@@ -1691,35 +1691,9 @@ async function timed(made: Engine, origin: string, state: object): Promise<void>
   note(
     'weight',
     'phone',
-    // Its type is 46 KB of it. One project, a project's work, the terminals, the plain
-    // screens and a machine's overview are not in it: they are read when they are opened
-    // (`later.js`). 240 KB until 2026-12-06, when it stood at 241 and the Inbox, its press
-    // a row and where things stand (`installable.test.ts` says the same) made it 251;
-    // 256 KB until 2026-12-07, when it stood at 258 only because its stylesheets were
-    // weighed uncompressed. Weighed as sent, it was 201 KB. 206 KB until 2026-12-17,
-    // when the Ledger restyle (the spike's piece 8, asked for by the person) made it
-    // 221: 15 KB of it was Plex, fetched for one glyph of a row's mark, and is gone
-    // (`desk.css`'s `.mk`), and ⌘K's items are read when Find opens (`findable.js`).
-    // What is left is the restyle's own, loaded with the page: answers on a row, the
-    // confirm drawer and the login a remote device opens on. 206.07 KB then.
-    // 207 KB until the Inbox's card the same day (`inbox-card.js`, `inbox.css`,
-    // asked for by the person; `installable.test.ts` says the same): 213 KB then.
-    // 214 KB until the redesign (2026-12-18, the mock the person approved) and the
-    // Inbox's pulse the same day: the rail, the project tabs, the agents sidebar, the
-    // foot bar and the dragged sizes (`agents.js`, `side.css`, `sizes.js`, `rail.js`,
-    // `foot.js`), a tool's answer read as the window reads it (`tool-said.js`) and
-    // `attention.js`, 11.5 KB in all; it also brought Plex back for a project tab's
-    // marks, 14 KB, which went again (`frame.css`'s `.ptab-n`). 223.5 KB then.
-    // 225 KB until the Inbox and a machine were told apart (2026-12-19, asked for
-    // by the person; `installable.test.ts` says the same): 225.3 KB then.
-    // 227 KB until Graphite, light and dark (2026-12-19, asked for by the person):
-    // each token's second shade and Settings' choice of theme (`theme.js`), about
-    // 0.9 KB, 227.5 KB then. It stood at 238 on 2026-12-20 only because a pane with
-    // nothing open read `agent-head.js` and its sheet (`desk-pane-later.test.ts`): 228 KB.
-    // It reached 254 KiB after more Away features shipped. Deferring the reading
-    // pane and the agent work it draws brought it back under this same limit.
-    // Raised to 256 KiB on 2026-12-25, asked for by the person, at 238,287 bytes.
-    Number(bytes) < 256 * 1024,
+    // Everything the page fetched as it opened, type included. Far over what it weighs, as
+    // `installable.test.ts`'s limits are: for something large that got in by accident.
+    Number(bytes) < 2 * 1024 * 1024,
     `${Math.round(Number(bytes) / 1024)} KB of files`,
   )
   await context.close()

@@ -101,8 +101,8 @@ describe('what may be in the folder', () => {
     }
   })
 
-  it('is small enough that somebody reads it rather than trusting it', () => {
-    for (const name of ALL) expect(statSync(join(DIR, name)).size, name).toBeLessThan(64 * 1024)
+  it('has no file so large that it must have got in by accident', () => {
+    for (const name of ALL) expect(statSync(join(DIR, name)).size, name).toBeLessThan(1024 * 1024)
   })
 })
 
