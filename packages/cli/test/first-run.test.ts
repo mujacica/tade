@@ -2,11 +2,11 @@ import { chmodSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { ConfigSchema } from '@tade/core'
+import { ConfigSchema, gitToldAt } from '@tade/core'
 import type { HarnessHere } from '@tade/workbench/machine'
-import { describe, expect, it } from 'vitest'
-import { appPath, loginPath } from '../src/app-path.ts'
-import { firstRun, type Machine } from '../src/first-run.ts'
+import { afterEach, describe, expect, it } from 'vitest'
+import { appPath, loginPath, pathWithGit } from '../src/app-path.ts'
+import { firstRun, type Machine, type Need } from '../src/first-run.ts'
 import { notAChild, unnamed } from '../src/parent.ts'
 
 const config = ConfigSchema.parse({})
@@ -143,6 +143,80 @@ describe('what a first run is missing', () => {
   })
 })
 
+describe('Git on Windows', () => {
+  const winget = 'C:\\Users\\me\\AppData\\Local\\Microsoft\\WindowsApps\\winget.exe'
+  const powershell = 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe'
+  const page = 'https://git-scm.com/downloads/win'
+  const all = ['C:\\Program Files\\Git\\cmd\\git.exe', 'C:\\Program Files\\Git\\bin\\bash.exe']
+
+  /** A Windows with these files, whose registry names `folder`. */
+  async function git(files: string[], says = 'git version 2.56.1.windows.2', folder = '') {
+    const found = await by(
+      machine({
+        platform: 'win32',
+        env: {
+          Path: 'C:\\mine;C:\\Windows\\System32',
+          ProgramFiles: 'C:\\Program Files',
+          LOCALAPPDATA: 'C:\\Users\\me\\AppData\\Local',
+        },
+        exists: (path) => files.includes(path),
+        run: (async (command: string) =>
+          ran(
+            0,
+            command === powershell ? Buffer.from(folder).toString('base64') : says,
+          )) as unknown as Machine['run'],
+      }),
+    )
+    return (found as unknown as { git: Need }).git
+  }
+  afterEach(() => gitToldAt([]))
+
+  it('is installed by one press where winget is', async () => {
+    const { state, said, fix } = await git([winget])
+    expect(state).toBe('missing')
+    expect(said).toContain('Git for Windows is not on this computer')
+    expect(fix).toMatchObject({ kind: 'run', command: powershell, page })
+    const line = (fix as { args: string[] }).args.at(-1) ?? ''
+    expect(line).toContain(`& '${winget}' install --id Git.Git --exact --source winget`)
+    expect(line).toContain('--accept-package-agreements --accept-source-agreements')
+    // What an app shows when it failed is the last line: where to get it by hand, and what to choose.
+    expect(line).toMatch(/'Git was not installed\. [^']*downloads\/win[^']*'; exit 1$/)
+    // Nothing a command line would need escaped.
+    expect(line).not.toContain('"')
+  })
+
+  it('is got by hand where winget is not', async () => {
+    const { state, fix } = await git([])
+    expect(state).toBe('missing')
+    expect(fix).toEqual({ kind: 'tell', says: expect.stringContaining(page), page })
+  })
+
+  it('is missing without its Git Bash', async () => {
+    const found = await git([winget, 'C:\\mine\\git.exe'])
+    expect(found).toMatchObject({ state: 'missing', fix: { kind: 'run' } })
+    expect(found.said).toContain('without Git Bash')
+  })
+
+  it('is found where it was installed since, with none on the PATH', async () => {
+    expect(await git(all)).toMatchObject({ state: 'ok', version: '2.56.1', fix: null })
+    const chosen = ['E:\\Git\\cmd\\git.exe', 'E:\\Git\\bin\\bash.exe']
+    expect(await git(chosen, undefined, 'E:\\Git')).toMatchObject({ state: 'ok' })
+  })
+
+  it('is updated the same way, and one that came another way is the person’s', async () => {
+    const old = 'git version 2.30.0.windows.1'
+    expect(await git([...all, winget], old)).toMatchObject({
+      state: 'too_old',
+      version: '2.30.0',
+      fix: { kind: 'run' },
+    })
+    expect(await git([...all, winget, 'C:\\mine\\git.exe'], old)).toMatchObject({
+      state: 'too_old',
+      fix: { kind: 'tell', says: expect.stringContaining('C:\\mine\\git.exe') },
+    })
+  })
+})
+
 describe('the PATH of a Tade an app started', () => {
   it('keeps the shell’s order, and has Tade’s own Node last', () => {
     const path = (login: string | null, had: string, node: string, home: string) =>
@@ -158,8 +232,24 @@ describe('the PATH of a Tade an app started', () => {
     expect(
       appPath(null, had, String.raw`C:\App\bin\node.exe`, String.raw`C:\Users\me`, 'win32'),
     ).toBe(
-      String.raw`C:\Windows\system32;C:\Program Files\Git\cmd;D:\tools;C:\Users\me\.local\bin;C:\App\bin;C:\App\git\cmd`,
+      String.raw`C:\Windows\system32;C:\Program Files\Git\cmd;D:\tools;C:\Users\me\.local\bin;C:\App\bin`,
     )
+  })
+
+  it('has a Git installed since last, where there is none on it', () => {
+    const git = 'C:\\Program Files\\Git\\cmd\\git.exe'
+    const on = (...files: string[]) => {
+      const has = (path: string) => files.includes(path)
+      const env = { ProgramFiles: 'C:\\Program Files' }
+      return { platform: 'win32' as const, env, runs: has, exists: has }
+    }
+    const path = 'C:\\mine;C:\\App\\bin'
+    const added = 'C:\\mine;C:\\App\\bin;C:\\Program Files\\Git\\cmd'
+    expect(pathWithGit(path, on(git))).toBe(added)
+    expect(pathWithGit(added, on(git))).toBe(added)
+    expect(pathWithGit(path, on())).toBe(path)
+    expect(pathWithGit(path, on(git, 'C:\\mine\\git.exe'))).toBe(path)
+    expect(pathWithGit('/usr/bin', { platform: 'darwin' })).toBe('/usr/bin')
   })
 
   it('is read past whatever the login says, and given up on where it hangs', async () => {

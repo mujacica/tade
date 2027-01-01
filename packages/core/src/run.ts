@@ -1,7 +1,9 @@
 import { type ChildProcess, spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { constants } from 'node:os'
+import { win32 } from 'node:path'
 import { setImmediate } from 'node:timers'
+import { gitToldAt, installedGit, windowsPowerShell } from './git-places.ts'
 import { envNamed, namesFile, resolveCommand } from './which.ts'
 import { inJob } from './windows-helper.ts'
 
@@ -80,10 +82,52 @@ export function located(
   const key = `${command}\0${path}`
   const now = Date.now()
   const known = looked.get(key)
-  if (known && now - known.at < LOOKUP_MS) return known.path ?? command
-  const found = resolveCommand(command, { PATH: path, PATHEXT: envNamed(env, 'PATHEXT') })
-  looked.set(key, { path: found, at: now })
+  let found = known?.path ?? null
+  if (!known || now - known.at >= LOOKUP_MS) {
+    found = resolveCommand(command, { PATH: path, PATHEXT: envNamed(env, 'PATHEXT') })
+    looked.set(key, { path: found, at: now })
+  }
+  if (found === null && command === 'git' && process.platform === 'win32') {
+    found = installedGit({ env })
+    // For the next one who asks: this one cannot wait.
+    if (found === null && now - asked >= ASK_AGAIN_MS) void askForGit()
+  }
   return found ?? command
+}
+
+const ASK_AGAIN_MS = 10_000
+let asked = Number.NEGATIVE_INFINITY
+
+/**
+ * In .NET's own words, for a cmdlet fails where another PowerShell's modules are named; and as
+ * base64, for a folder may have letters in it that a console's code page has not.
+ */
+const ASK_REGISTRY = `$all = foreach ($at in 'HKEY_CURRENT_USER\\Software', 'HKEY_LOCAL_MACHINE\\Software', 'HKEY_LOCAL_MACHINE\\Software\\WOW6432Node') {
+  [Microsoft.Win32.Registry]::GetValue($at + '\\GitForWindows', 'InstallPath', $null)
+}
+[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($all -join [char]10))`
+
+/**
+ * Ask the registry where Git for Windows is, for one person and for everybody,
+ * so that `located` and Git Bash find one in a folder somebody chose. Never
+ * throws; nothing to ask anywhere but on Windows.
+ */
+export async function askForGit(
+  env: Readonly<Record<string, string | undefined>> = process.env,
+  run: typeof runProgram = runProgram,
+  platform: NodeJS.Platform = process.platform,
+): Promise<readonly string[]> {
+  if (platform !== 'win32') return []
+  asked = Date.now()
+  const args = ['-NoProfile', '-NonInteractive', '-Command', ASK_REGISTRY]
+  const ran = await run(windowsPowerShell(env), args, { env, timeoutMs: 3_000 })
+  const folders = Buffer.from(ran.stdout.trim(), 'base64')
+    .toString('utf8')
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => win32.isAbsolute(line))
+  if (ran.code === 0) gitToldAt(folders)
+  return folders
 }
 
 /** Process groups started and not yet finished, so leaving never leaves one behind. */

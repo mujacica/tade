@@ -619,6 +619,13 @@ whatever is on screen, and say *missing* of what it could not read. Its PATH is 
 What installs a program without npm is `HowToInstall.script`, its makers' own: the Unix line on
 Mac and Linux, its `{ win32 }` PowerShell line on Windows, run by `installLaunch`.
 
+**On Windows, Git is Git for Windows**, for the Git Bash agents run their commands in: a Git without
+one is `missing`. Its fix is winget (`Git.Git`), or its download page, in `page`, where winget is not
+there or failed. winget's `--scope` changes nothing for it: an administrator is asked for permission
+and it goes in for everybody; a standard account is asked nothing and has it alone. A process keeps the
+PATH it started with, so one installed since is looked for where it is installed
+(`core/src/git-places.ts`) and where the registry says (`askForGit`).
+
 ## What a machine has
 
 The inventory (`core/src/inventory.ts`, gathered by `workbench/src/inventory.ts` and the env-file

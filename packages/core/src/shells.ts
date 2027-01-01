@@ -1,6 +1,8 @@
 import { existsSync } from 'node:fs'
 import { win32 } from 'node:path'
-import { envNamed, type LookedOn, resolveCommand } from './which.ts'
+import { type GitOn, gitPlaces, windowsPowerShell } from './git-places.ts'
+import { askForGit } from './run.ts'
+import { envNamed, resolveCommand } from './which.ts'
 
 // Which shell runs what. An agent's commands, and Tade's own Unix lines, run
 // in Git Bash on Windows. A program's install line is the exception: its
@@ -9,15 +11,10 @@ import { envNamed, type LookedOn, resolveCommand } from './which.ts'
 // Windows.
 
 /** A machine to choose a shell on: this one, unless a test says another. */
-export interface ShellOn extends LookedOn {
-  env?: Readonly<Record<string, string | undefined>>
-  exists?: (path: string) => boolean
-  /** The Node running this: `process.execPath`. */
-  node?: string
-}
+export type ShellOn = GitOn
 
 export const NO_GIT_BASH =
-  'there is no Git Bash on this machine, which agents run their commands in: install Git for Windows (https://git-scm.com/download/win)'
+  'there is no Git Bash on this machine, which agents run their commands in: install Git for Windows (https://git-scm.com/downloads/win)'
 
 /** `bash.exe` in a folder of Windows' own starts Linux (WSL), which has none of this machine's programs. */
 const startsLinux = (path: string): boolean =>
@@ -25,9 +22,9 @@ const startsLinux = (path: string): boolean =>
 
 /**
  * Git Bash: where Git is installed by default, then beside the `git` on `PATH`, then on `PATH`
- * itself, then in the folder Tade came in, which has a Git beside its Node (`scripts/release/windows.ts`).
+ * itself, then wherever else its installer puts it, which a `PATH` older than it does not say.
  */
-function gitBash(on: ShellOn): string | null {
+export function gitBash(on: ShellOn): string | null {
   const env = on.env ?? process.env
   const exists = on.exists ?? existsSync
   const roots = ['ProgramFiles', 'ProgramFiles(x86)'].flatMap((name) => {
@@ -43,8 +40,8 @@ function gitBash(on: ShellOn): string | null {
   }
   const found = resolveCommand('bash.exe', env, { ...on, platform: 'win32' })
   if (found && !startsLinux(found)) return found
-  const own = win32.join(on.node ?? process.execPath, '..', '..', 'git', 'bin', 'bash.exe')
-  return exists(own) ? own : null
+  const all = gitPlaces(env).map((root) => win32.join(root, 'bin', 'bash.exe'))
+  return all.find((one) => exists(one)) ?? null
 }
 
 /** The shell a command line is run in, by path. Throws in words on a Windows with no Git Bash. */
@@ -54,6 +51,12 @@ export function commandShell(on: ShellOn = {}): string {
   const bash = gitBash(on)
   if (bash === null) throw new Error(NO_GIT_BASH)
   return bash
+}
+
+/** The same for an agent's command, which can wait for the registry to be asked (`askForGit`). */
+export async function agentShell(): Promise<string> {
+  if (process.platform === 'win32' && gitBash({}) === null) await askForGit()
+  return commandShell()
 }
 
 /** `/bin/sh`, and Git Bash on Windows: for a script Tade wrote, with arguments of its own. */
@@ -93,11 +96,7 @@ export function terminalShell(on: ShellOn = {}): { command: string; args: string
   const found =
     resolveCommand('pwsh.exe', env, { ...on, platform: 'win32' }) ??
     resolveCommand('powershell.exe', env, { ...on, platform: 'win32' })
-  const root = envNamed(env, 'SystemRoot', 'win32') || 'C:\\Windows'
-  return {
-    command: found ?? win32.join(root, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'),
-    args: ['-NoLogo'],
-  }
+  return { command: found ?? windowsPowerShell(env), args: ['-NoLogo'] }
 }
 
 /** How setup runs a program's install line: PowerShell on Windows, `/bin/sh` elsewhere. */

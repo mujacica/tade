@@ -55,15 +55,15 @@ jobs:
           pnpm exec vitest run @tests
           exit $LASTEXITCODE
       # Tade in one folder, somewhere else and with a space in its name, as an
-      # installer may put it. Run with nothing of the runner's but Windows: both
-      # tests give it an environment with no Git, Node or ripgrep to find.
+      # installer may put it. Both tests run it with only Windows' own programs on
+      # the PATH: the Git an agent works with is found where it is installed.
       - name: make the folder
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
           $at = Join-Path $env:RUNNER_TEMP 'Tade folder'
-          node scripts/release/bundle.ts --platform win32-x64 --without-source --out $at
+          node scripts/release/bundle.ts --platform win32-x64 --out $at
           "TADE_FOLDER=$at" | Out-File -Append $env:GITHUB_ENV
       - name: run the folder
         run: pnpm exec vitest run test/windows-folder.test.ts packages/cli/test/serve-agent.test.ts
@@ -73,6 +73,3 @@ jobs:
           & "$env:SystemRoot\System32\tar.exe" -a -cf tade-win32-x64.zip -C $env:TADE_FOLDER .
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           '{0:N0} bytes packed' -f (Get-Item tade-win32-x64.zip).Length
-      # Not kept as an artifact: this repository is public, so that would hand the folder out without the
-      # source that `scripts/licences/git-for-windows.txt` says is published beside it. What a
-      # release is made of comes from `pnpm run windows-release`, which makes both or neither.

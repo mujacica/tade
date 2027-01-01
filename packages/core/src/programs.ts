@@ -200,7 +200,11 @@ export const TADE_PROGRAMS: readonly RequiredProgram[] = [
       // Every Mac has one behind the command line tools, which is a download
       // Apple runs rather than a package anybody installs — and a sentence
       // that is no answer anywhere else.
-      instead: { darwin: '`xcode-select --install`, which is where a Mac’s git comes from' },
+      instead: {
+        darwin: '`xcode-select --install`, which is where a Mac’s git comes from',
+        win32:
+          '`winget install --id Git.Git --exact --source winget`, or the Setup at git-scm.com/downloads/win: Git for Windows, whose Git Bash agents need too',
+      },
     },
   },
   {

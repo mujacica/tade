@@ -23,3 +23,4 @@ packages/workbench/test/windows-jobs.test.ts
 packages/core/test/prepare.test.ts
 packages/workbench/test/windows-setup.test.ts
 packages/cli/test/serve-agent.test.ts
+packages/core/test/installed-git.test.ts

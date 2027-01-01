@@ -2,15 +2,18 @@ import { createServer } from 'node:net'
 import { homedir } from 'node:os'
 import type { App } from '@tade/app/app'
 import {
+  askForGit,
   type Config,
   configRefused,
   defaultConfigPath,
   extensionEnabled,
   extensionsRoot,
+  installedGit,
   intakeGrantedHere,
   keptByService,
   loadConfig,
   OutsideDoor,
+  resolveCommand,
   runProgram,
   tadeHome,
   type Unclosed,
@@ -36,7 +39,7 @@ import { heldBy } from '@tade/workbench/lock'
 import { openedAs } from '@tade/workbench/upgrade'
 import { type Command, Option } from 'commander'
 import { agentsWork } from '../agents-work.ts'
-import { appPath, loginPath } from '../app-path.ts'
+import { appPath, loginPath, pathWithGit } from '../app-path.ts'
 import { writeFromShell } from '../config-write.ts'
 import { firstRun } from '../first-run.ts'
 import { configExit, Exit, type Io } from '../io.ts'
@@ -122,6 +125,8 @@ async function heldHere(home: string, pid: number, config: Config): Promise<Held
  */
 async function readiedFor(path: string, io: Io): Promise<Awaited<ReturnType<typeof loadConfig>>> {
   process.env.PATH = appPath(await loginPath(), process.env.PATH ?? '', process.execPath, homedir())
+  if (resolveCommand('git', process.env) === null && installedGit() === null) await askForGit()
+  process.env.PATH = pathWithGit(process.env.PATH)
   const read = await loadConfig(path)
   if (!read.ok) return read
   const surface = surfaceOf(read.config.surfaces.web)
@@ -597,7 +602,12 @@ async function serve(
     const asks = running.forParent()
     parent?.answerWith(async (ask) => {
       if (ask.do === 'where') return { ...asks.whereHere() }
-      if (ask.do === 'needs') return { ...(await firstRun(client.config, home)) }
+      if (ask.do === 'needs') {
+        const found = await firstRun(client.config, home)
+        // A Git installed while this ran is there for everything started from here on.
+        process.env.PATH = pathWithGit(process.env.PATH ?? '')
+        return { ...found }
+      }
       if (ask.do === 'sign-in') {
         const standing = asks.signInParent(ask.press)
         if (standing === null) throw new Refused('malformed', 'press: not a sign-in press')

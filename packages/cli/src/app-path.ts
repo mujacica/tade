@@ -1,6 +1,6 @@
 import { homedir, userInfo } from 'node:os'
 import { posix, win32 } from 'node:path'
-import { runProgram } from '@tade/core'
+import { type GitOn, installedGit, resolveCommand, runProgram } from '@tade/core'
 
 // The PATH a Tade started by an app has.
 //
@@ -46,9 +46,7 @@ export async function loginPath(
  * this process had, then where programs usually are. **Tade's own Node last**:
  * an agent in a project that wants the person's Node must find that one, and a
  * harness written for `node` still finds one where there is no other. On Windows
- * a PATH is split by `;`, an app is given the person's own, and the folder that
- * Node came in has a Git beside it (`scripts/release/windows.ts`), for a machine
- * with none.
+ * a PATH is split by `;`, and an app is given the person's own.
  */
 export function appPath(
   login: string | null,
@@ -60,11 +58,18 @@ export function appPath(
   const { delimiter, dirname, isAbsolute, join } = platform === 'win32' ? win32 : posix
   const all = [login ?? '', had].flatMap((one) => one.split(delimiter))
   const usual = platform === 'win32' ? [] : USUAL
-  const own = [
-    dirname(node),
-    ...(platform === 'win32' ? [join(node, '..', '..', 'git', 'cmd')] : []),
-  ]
-  return [...new Set([...all, join(home, '.local', 'bin'), ...usual, ...own])]
+  return [...new Set([...all, join(home, '.local', 'bin'), ...usual, dirname(node)])]
     .filter((one) => isAbsolute(one))
     .join(delimiter)
+}
+
+/**
+ * That PATH with an installed Git for Windows last, where no `git` is on it: one
+ * installed since this process started is on no PATH it was given.
+ */
+export function pathWithGit(path: string, on: GitOn = {}): string {
+  const git = installedGit(on)
+  if (git === null || resolveCommand('git', { PATH: path }, { ...on, platform: 'win32' }))
+    return path
+  return [path, win32.dirname(git)].filter((one) => one !== '').join(win32.delimiter)
 }

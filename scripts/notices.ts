@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { type Installed, type Kept, kindOf, pageOf, type Shipped } from './notices-page.ts'
 import { NOTICES, stampFor } from './notices-stamp.ts'
 import { NODE_VERSION, UNUSED } from './release/bundle.ts'
-import { GIT_VERSION, RIPGREP_VERSION } from './release/windows.ts'
+import { RIPGREP_VERSION } from './release/windows.ts'
 
 // Writes THIRD_PARTY_NOTICES.md: every package Tade installs, with its licence
 // and the licence text it ships, then the programs, services and data Tade
@@ -205,7 +205,7 @@ const lines: string[] = [
   '## Programs Tade runs',
   '',
   'Tade starts these as separate programs when they are installed, and ships none of them itself —',
-  'with two exceptions. The Windows app has Git in it, below. pi is also a dependency: the published `tade-sh` declares',
+  'with one exception. pi is also a dependency: the published `tade-sh` declares',
   '`@earendil-works/pi-coding-agent` and `@earendil-works/pi-tui`, so installing Tade installs pi',
   'with it. Its packages are in the Packages table below, with their licence and author.',
   '',
@@ -273,13 +273,12 @@ const lines: string[] = [
   '',
   '## In the Windows app',
   '',
-  'The Windows app has the same inside it, and these for a machine with none. The texts of their',
-  'licences are in its `licenses` folder and in `scripts/licences`; for Git and everything that comes',
-  'with it, so is where its source code is: published beside the app, in the same release.',
+  'The Windows app has the same inside it, and these. The texts of their licences are in its',
+  '`licenses` folder and in `scripts/licences`. Git for Windows is not in it: a person installs that',
+  'from its makers.',
   '',
   '| Work | Used for | Licence |',
   '|---|---|---|',
-  `| [Git for Windows](https://gitforwindows.org) ${GIT_VERSION}, with Git Bash, less what Tade leaves out | Git, and the shell an agent’s commands run in | GPL-2.0, and those of the packages in it (\`git-for-windows.txt\`) |`,
   `| [ripgrep](https://github.com/BurntSushi/ripgrep) ${RIPGREP_VERSION}, as its makers publish it | searching | MIT, and those of what is built into it (\`ripgrep.txt\`) |`,
   '| ConPTY, of [Windows Terminal](https://github.com/microsoft/terminal), in node-pty | terminals | MIT, and those in its notice (`windows-terminal.txt`) |',
   '',

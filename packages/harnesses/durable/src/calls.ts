@@ -11,7 +11,7 @@ import { StreamDecoder } from '@earendil-works/pi-durable/env'
 import { createBashTool } from '@earendil-works/pi-durable/tools'
 import { str } from '@earendil-works/pi-schema'
 import {
-  commandShell,
+  agentShell,
   lastingNode,
   NO_WINDOWS_HELPER,
   shellRun,
@@ -319,7 +319,7 @@ export function keptBash(opts: KeptOptions): ToolRegistration {
       if (!exit && !(await started(folder))) {
         const env = api.env as { cwd?: string } | undefined
         const runs = opts.envOf(String(api.conversationId))
-        const program = commandShell()
+        const program = await agentShell()
         const run = shellRun(fencedLine(args.command, runs, program), program)
         const line = (await opts.held?.(program, run.args)) ?? { shell: program, args: run.args }
         await startKept(

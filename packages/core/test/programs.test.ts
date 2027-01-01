@@ -558,6 +558,9 @@ describe('what would install a program that is not here', () => {
     expect(installWith(git?.install, machine(['dnf'], 'linux'))).toEqual({
       command: 'sudo dnf install -y git',
     })
+    expect(installWith(git?.install, machine([], 'win32'))).toEqual({
+      cannot: expect.stringContaining('winget install --id Git.Git'),
+    })
     // A Linux box with neither apt nor dnf is never told about xcode-select.
     expect(installWith(git?.install, machine([], 'linux'))).toEqual({
       cannot: 'it installs with apt or dnf, and this machine has none of them',

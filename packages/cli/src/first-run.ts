@@ -1,14 +1,22 @@
-import { existsSync } from 'node:fs'
+import { existsSync, lstatSync } from 'node:fs'
+import { win32 } from 'node:path'
 import {
+  askForGit,
   belowOldest,
   type Config,
+  envNamed,
+  type GitOn,
+  gitBash,
+  gitPlaces,
   type InstallCommand,
+  installedGit,
   installLaunch,
   parseVersion,
   resolveCommand,
   runProgram,
   stringEnv,
   TADE_PROGRAMS,
+  windowsPowerShell,
 } from '@tade/core'
 import { loggedInProviders } from '@tade/harnesses-durable/pi-models'
 import { type HarnessHere, lookAtHarnesses } from '@tade/workbench/machine'
@@ -25,13 +33,15 @@ import { type HarnessHere, lookAtHarnesses } from '@tade/workbench/machine'
 export type Fix =
   /**
    * Run this, once the person has said yes to `says`. Nothing in it needs a
-   * terminal; some of it opens a window of the system's own.
+   * terminal; some of it opens a window of the system's own. `page` is where to
+   * get it by hand, for when this did not work: an app older than it shows the
+   * last line the command printed, which says the same.
    */
-  | { kind: 'run'; command: string; args: string[]; says: string }
+  | { kind: 'run'; command: string; args: string[]; says: string; page?: string }
   /** Sign in, with `{"do":"sign-in"}` on the same pipe. */
   | { kind: 'sign-in'; says: string }
-  /** Nothing Tade can name: what to do, in words. */
-  | { kind: 'tell'; says: string }
+  /** Nothing Tade can run: what to do, in words, and the `page` it is done on where there is one. */
+  | { kind: 'tell'; says: string; page?: string }
 
 export interface Need {
   id: 'git' | 'harness' | 'sign-in'
@@ -62,6 +72,8 @@ export interface Machine {
   run: typeof runProgram
   harnesses: (config: Config, home: string) => Promise<HarnessHere[]>
   providers: () => Promise<string[]>
+  /** Whether a file is there, where the machine is a test's. */
+  exists?: (path: string) => boolean
 }
 
 const HERE: Machine = {
@@ -89,6 +101,7 @@ export async function firstRun(
 }
 
 async function lookAtGit(machine: Machine): Promise<Need> {
+  if (machine.platform === 'win32') return lookAtWindowsGit(machine)
   const wanted = TADE_PROGRAMS.find((one) => one.command === 'git')
   const need = { id: 'git' as const, title: 'Git' }
   const mac = machine.platform === 'darwin'
@@ -141,6 +154,97 @@ async function lookAtGit(machine: Machine): Promise<Need> {
           : { kind: 'tell', says: `Update the git at ${at} the way it was installed.` },
     }
   return { ...need, state: 'ok', version, said: `Git ${version}`, fix: null }
+}
+
+/** Git for Windows, from its makers. */
+const GIT_PAGE = 'https://git-scm.com/downloads/win'
+const BY_HAND = `Get it at ${GIT_PAGE}: press “Click here to download”, open what it downloads, and keep every choice as it is.`
+
+/**
+ * Git on Windows is Git for Windows: agents run their commands in the Git Bash it
+ * comes with, so a Git without one is as good as none. Looked for where it is
+ * installed and not only on a PATH that may be older than it.
+ */
+async function lookAtWindowsGit(machine: Machine): Promise<Need> {
+  const { env, exists } = machine
+  const on: GitOn = { platform: 'win32', env, ...(exists ? { exists, runs: exists } : {}) }
+  const look = () => ({ at: resolveCommand('git', env, on) ?? installedGit(on), bash: gitBash(on) })
+  let { at, bash } = look()
+  if (at === null || bash === null) {
+    await askForGit(env, machine.run, 'win32')
+    ;({ at, bash } = look())
+  }
+  const need = { id: 'git' as const, title: 'Git' }
+  if (at === null || bash === null)
+    return {
+      ...need,
+      state: 'missing',
+      version: null,
+      said:
+        at === null
+          ? 'Git for Windows is not on this computer: agents keep their work in it, and run their commands with it.'
+          : 'Git is here without Git Bash, which agents run their commands in. Git for Windows comes with both.',
+      fix: windowsGitFix(machine),
+    }
+  const ran = await machine.run(at, ['--version'], { env, timeoutMs: 10_000 })
+  const version = ran.code === 0 ? parseVersion(ran.stdout) : null
+  const said = `Git is here, at ${at}, and would not say its version.`
+  if (version === null) return { ...need, state: 'unknown', version, said, fix: null }
+  const oldest = TADE_PROGRAMS.find((one) => one.command === 'git')?.oldest
+  if (!belowOldest(version, oldest))
+    return { ...need, state: 'ok', version, said: `Git ${version}`, fix: null }
+  // One that came another way is first on the PATH and stays there, whatever is installed beside it.
+  await askForGit(env, machine.run, 'win32')
+  const own = gitPlaces(env).some((root) =>
+    at.toLowerCase().startsWith(`${win32.normalize(root)}\\`.toLowerCase()),
+  )
+  return {
+    ...need,
+    state: 'too_old',
+    version,
+    said: `Git ${version} is too old: Tade needs ${oldest}.`,
+    fix: own
+      ? windowsGitFix(machine)
+      : { kind: 'tell', says: `Update the Git at ${at} the way it was installed, or remove it.` },
+  }
+}
+
+/** Whether a name is in its folder. Not `existsSync`: winget is a link only Windows can follow. */
+function named(path: string): boolean {
+  try {
+    lstatSync(path)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Git for Windows by winget, which Windows comes with, or by hand where it is not.
+ *
+ * `--force` installs over one that is already there, which is also how an old one
+ * is updated. **Who it is for is not ours to say**: winget has the same installer
+ * for one person and for everybody, and that asks an administrator for permission
+ * and then installs for everybody, or installs for a standard account alone and
+ * asks nothing.
+ */
+function windowsGitFix({ env, exists = named }: Machine): Fix {
+  const local = envNamed(env, 'LOCALAPPDATA', 'win32')
+  const winget = local ? win32.join(local, 'Microsoft', 'WindowsApps', 'winget.exe') : null
+  if (winget === null || !exists(winget)) return { kind: 'tell', says: BY_HAND, page: GIT_PAGE }
+  const line = [
+    `& '${winget.replaceAll("'", "''")}' install --id Git.Git --exact --source winget --silent --force`,
+    '--accept-package-agreements --accept-source-agreements --disable-interactivity;',
+    'if ($LASTEXITCODE -eq 0) { exit 0 };',
+    `'Git was not installed. ${BY_HAND}'; exit 1`,
+  ].join(' ')
+  return {
+    kind: 'run',
+    command: windowsPowerShell(env),
+    args: ['-NoProfile', '-NonInteractive', '-Command', line],
+    says: 'It is downloaded from its makers, which takes a minute or two. Windows may ask you to allow it.',
+    page: GIT_PAGE,
+  }
 }
 
 async function lookAtHarness(

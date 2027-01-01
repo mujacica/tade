@@ -49,9 +49,9 @@ function inFolder(at: string): [string, ...string[]] {
   return [join(at, made.command), ...made.args.map((one) => (one[0] === '-' ? one : join(at, one)))]
 }
 
-/** An environment on a Windows that has nothing installed. */
+/** An environment on a Windows whose PATH has nothing installed: Git is found where it is. */
 function bare(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-  const gone = /^(path|programfiles.*|programw6432|exepath|msystem|shell)$/i
+  const gone = /^(path|exepath|msystem|shell)$/i
   const kept = Object.entries(env).filter(([name]) => !gone.test(name))
   const windows = process.env.SystemRoot ?? 'C:\\Windows'
   return { ...Object.fromEntries(kept), PATH: `${win32.join(windows, 'System32')};${windows}` }
@@ -182,10 +182,8 @@ setInterval(() => { if (fs.existsSync(at + '.go')) { console.log('let go'); proc
   )
   const all = gitEnv({ TADE_HOME: home, PI_CODING_AGENT_DIR: pi })
   const env = folder ? bare(all) : all
-  // A command of its own finds the folder's Git as `bin/tade.cmd` has it do.
-  const typed = folder
-    ? { ...env, PATH: [env.PATH, join(folder, 'bin'), join(folder, 'git', 'cmd')].join(';') }
-    : env
+  // A command of its own has the folder's programs as `bin/tade.cmd` has it do.
+  const typed = folder ? { ...env, PATH: [env.PATH, join(folder, 'bin')].join(';') } : env
   const tade = async (...args: string[]) =>
     (await promisify(execFile)(program, [...before, ...args], { env: typed })).stdout
 
@@ -202,7 +200,8 @@ setInterval(() => { if (fs.existsSync(at + '.go')) { console.log('let go'); proc
   if (folder) {
     const said = JSON.stringify(model.requests).toLowerCase()
     const at = slashed(folder).toLowerCase()
-    for (const one of ['git is', 'bash is']) expect(said).toContain(`${one} ${at}/git/`)
+    const git = slashed(join(process.env.ProgramFiles ?? 'C:\\Program Files', 'Git')).toLowerCase()
+    for (const one of ['git is', 'bash is']) expect(said).toContain(`${one} ${git}/`)
     expect(said).toContain(`rg is ${at}/bin/rg`)
     expect(JSON.stringify(model.requests)).toContain('NAMED PIPE')
   }

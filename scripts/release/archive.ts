@@ -9,17 +9,13 @@ export interface Archive {
   sha256: string
 }
 
-/** Where downloads are kept between one making of a folder and the next. */
-export const ARCHIVES = join(ROOT, 'dist/archives')
-
-export const nameOf = (url: string): string => url.slice(url.lastIndexOf('/') + 1)
-
-export const sha256Of = (path: string): string =>
-  createHash('sha256').update(readFileSync(path)).digest('hex')
-
-/** What is at an address, on this machine: downloaded once, and whatever it turns out to be. */
-export async function downloaded(url: string, dir = ARCHIVES): Promise<string> {
-  const path = join(dir, nameOf(url))
+/** An archive's path on this machine: downloaded once and checked every time. */
+export async function fetched(
+  { url, sha256 }: Archive,
+  dir = join(ROOT, 'dist/archives'),
+): Promise<string> {
+  const name = url.slice(url.lastIndexOf('/') + 1)
+  const path = join(dir, name)
   if (!existsSync(path)) {
     const got = await fetch(url, { signal: AbortSignal.timeout(900_000) })
     if (!got.ok) throw new Error(`${url} answered ${got.status}`)
@@ -27,16 +23,10 @@ export async function downloaded(url: string, dir = ARCHIVES): Promise<string> {
     writeFileSync(`${path}.part`, Buffer.from(await got.arrayBuffer()))
     renameSync(`${path}.part`, path)
   }
-  return path
-}
-
-/** An archive's path on this machine: downloaded once and checked every time. */
-export async function fetched({ url, sha256 }: Archive, dir = ARCHIVES): Promise<string> {
-  const path = await downloaded(url, dir)
-  const sha = sha256Of(path)
+  const sha = createHash('sha256').update(readFileSync(path)).digest('hex')
   if (sha !== sha256) {
     rmSync(path)
-    throw new Error(`${nameOf(url)} is not the one pinned here: its SHA-256 is ${sha}`)
+    throw new Error(`${name} is not the one pinned here: its SHA-256 is ${sha}`)
   }
   return path
 }

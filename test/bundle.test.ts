@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import { fetched } from '../scripts/release/archive.ts'
 import {
@@ -18,14 +18,7 @@ import {
 } from '../scripts/release/bundle.ts'
 import { ROOT, rootManifest } from '../scripts/release/repo.ts'
 import { developerIds, missing, plistOf, signArgs } from '../scripts/release/sign.ts'
-import {
-  GIT_VERSION,
-  LEFT_OUT,
-  launcher,
-  named,
-  RIPGREP_VERSION,
-  windowsParts,
-} from '../scripts/release/windows.ts'
+import { gitAmong, launcher, RIPGREP_VERSION, windowsParts } from '../scripts/release/windows.ts'
 
 // The folder the Mac app and the Windows app carry. Making one downloads Node and installs
 // everything Tade needs, so it is not made here: what is held is each rule
@@ -114,43 +107,41 @@ describe('what is in it on Windows', () => {
     expect(isPE(Buffer.from('MZ'))).toBe(false)
   })
 
-  it('leaves out what a pattern names, and nothing beside it', () => {
-    const at = join(scratch, 'git')
-    for (const path of ['bin/tk86.dll', 'bin/tkXdll', 'bin/gtk.dll', 'bin/tk/deep.dll', 'vim']) {
-      mkdirSync(dirname(join(at, path)), { recursive: true })
-      writeFileSync(join(at, path), '')
-    }
-    expect(named(at, 'bin/tk*').sort()).toEqual(['bin/tk', 'bin/tk86.dll', 'bin/tkXdll'])
-    expect(named(at, 'bin/tk*.dll')).toEqual(['bin/tk86.dll'])
-    expect(named(at, 'vim')).toEqual(['vim'])
-    expect(named(at, 'not/there')).toEqual([])
+  it('has nothing of Git for Windows, which is known by any of its programs', () => {
+    const git = [
+      'git/cmd/git.exe',
+      'bin\\Git.exe',
+      'x/git-remote-https.exe',
+      'x/git-lfs.exe',
+      'x/bash.exe',
+      'x/sh.exe',
+      'x/msys-2.0.dll',
+      'licenses/git-for-windows.txt',
+    ]
+    expect(gitAmong(git)).toEqual(git)
+    const ours = [
+      'bin/rg.exe',
+      'bin/node.exe',
+      'tade/native/windows/bin/tade-windows.exe',
+      'tade/node_modules/a/git.js',
+      'tade/node_modules/a/bash.js',
+      'licenses/ripgrep.txt',
+    ]
+    expect(gitAmong(ours)).toEqual([])
   })
 
-  it('has no file whose terms let nobody pass it on', () => {
-    expect(LEFT_OUT).toContain('ucrt64/bin/msalruntime.dll')
-  })
-
-  it('has Git’s licences with an address for the source of every package, and ripgrep’s', () => {
-    const licence = (name: string) => readFileSync(join(ROOT, 'scripts/licences', name), 'utf8')
-    const git = licence('git-for-windows.txt')
-    expect(git).toContain(`Git for Windows ${GIT_VERSION}`)
-    expect(git).toContain('is published beside the app,\nin the same release')
-    expect(git.slice(0, git.indexOf('\nPACKAGES\n'))).not.toMatch(/years|anybody who asks/)
-    const packages = git.slice(git.indexOf('\nPACKAGES\n'), git.indexOf('\nLICENCE TEXTS\n'))
-    const each = packages.trim().split('\n\n').slice(1)
-    expect(each.length).toBeGreaterThan(100)
-    expect(each.filter((one) => !/\n {2}Source: https:\/\/\S+/.test(one))).toEqual([])
-    expect(each.filter((one) => !/\n {2}Licence: [A-Za-z0-9]/.test(one))).toEqual([])
-    for (const said of packages.matchAll(/\[(\d+)\]/g)) expect(git).toContain(`\n[${said[1]}]\n`)
+  it('has ripgrep’s licence, and no word of a Git inside it', () => {
+    const licence = readFileSync(join(ROOT, 'scripts/licences/ripgrep.txt'), 'utf8')
+    expect(licence).toContain(`ripgrep ${RIPGREP_VERSION}`)
     const notices = readFileSync(join(ROOT, 'THIRD_PARTY_NOTICES.md'), 'utf8')
-    expect(notices).toContain(`(https://gitforwindows.org) ${GIT_VERSION}`)
     expect(notices).toContain(`BurntSushi/ripgrep) ${RIPGREP_VERSION}`)
-    expect(licence('ripgrep.txt')).toContain(`ripgrep ${RIPGREP_VERSION}`)
+    expect(notices).not.toContain('gitforwindows.org')
+    expect(existsSync(join(ROOT, 'scripts/licences/git-for-windows.txt'))).toBe(false)
   })
 
   it('starts Tade from a command prompt, the machine’s own programs first', () => {
     const said = launcher(NODE_ARGS, 'tade/a/bin.js')
-    expect(said).toContain('PATH=%PATH%;%~dp0;%~dp0..\\git\\cmd')
+    expect(said).toContain('PATH=%PATH%;%~dp0"')
     expect(said).toContain('"%~dp0node.exe" --disable-sigusr1 "%~dp0..\\tade\\a\\bin.js" %*\r\n')
   })
 
