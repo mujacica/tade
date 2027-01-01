@@ -467,6 +467,11 @@ export function taskIn(
     ...(task.persona ? { persona: task.persona } : {}),
     ...(sizeChangeOf(task) ? { sizeChange: sizeChangeOf(task) } : {}),
     ...(clashes.length > 0 ? { conflicts: clashes } : {}),
+    // What it waited on, kept once it started as the window's pane keeps it (`reality.ts`);
+    // a queued one's are its queue row's.
+    ...(extra.queue === '' && task.start && task.start.after.length > 0
+      ? { waitsOn: task.start.after.map((one) => ({ task: one.task, why: one.why ?? '' })) }
+      : {}),
     done: task.done ?? null,
     produces: task.produces === undefined ? null : { name: task.produces, written: extra.produced },
     harness: extra.ran.harness,

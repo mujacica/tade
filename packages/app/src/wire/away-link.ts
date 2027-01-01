@@ -188,6 +188,8 @@ export const LAPTOP_CAPABILITIES: BackendCapabilities = {
   origin: true,
   // And when each was made, which the page's team panel orders its agents by.
   createdAt: true,
+  // And what each started one had waited on, which the page's plan draws its chain from.
+  taskWaits: true,
   // And what each of its orchestrator's tools answered, in the one line its Away page draws.
   toolPreview: true,
   turns: true,

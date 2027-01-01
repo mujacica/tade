@@ -315,6 +315,8 @@ export const TaskRowSchema = z.strictObject({
    * ⇄ after its name, and which agent and which files under it. Absent where nothing would.
    */
   conflicts: z.array(ConflictOutSchema).max(CONFLICTS_MOST).optional(),
+  /** What it waited on before it started, and why (`TaskIn.waitsOn`); a queued one's are its queue row's. */
+  waitsOn: z.array(z.strictObject({ task: z.string(), why: SaidSchema.nullable() })).optional(),
   done: z.enum(DONE_RULES).nullable(),
   produces: z.strictObject({ name: z.string(), written: z.boolean() }).nullable(),
   harness: z.string().nullable(),

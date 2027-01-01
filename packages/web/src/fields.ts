@@ -72,6 +72,7 @@ export const AUTHORED: readonly string[] = [
   'tasks[].title.words',
   'tasks[].intent.words',
   'tasks[].account.words',
+  'tasks[].waitsOn[].why.words',
   'queue[].waitsOn[].why.words',
   'notes[].text.words',
   'notes[].summary.words',

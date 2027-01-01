@@ -138,6 +138,16 @@ export const GlanceConflict = z.strictObject({
 })
 export type GlanceConflict = z.infer<typeof GlanceConflict>
 
+/** The most waits one task, or one piece of queued work, carries on a glance. */
+export const GLANCE_WAITS_MOST = 16
+
+/** One wait: the task waited on — of any project — and the reason somebody gave, null for none. */
+export const GlanceWait = z.strictObject({
+  task: z.string().max(300),
+  why: z.string().max(300).nullable(),
+})
+export type GlanceWait = z.infer<typeof GlanceWait>
+
 /** The most check rows one task carries on a glance (`GlanceTask.checkRows`). */
 export const GLANCE_CHECKS_MOST = 24
 
@@ -290,6 +300,13 @@ export const GlanceTask = z.strictObject({
    * that says `createdAt`; absent where the frame had no room, and from any other device.
    */
   createdAt: When.optional(),
+  /**
+   * What it waited on before it started, and why, kept once it has: what the window's plan draws
+   * a working agent's chain from. Only for a task that is not in the queue, whose waits are its
+   * queue row's (`GlanceQueued.waitsOn`), and only to a hello that says `taskWaits`; absent where
+   * it waited on nothing, or the frame had no room, and from any other device.
+   */
+  waitsOn: z.array(GlanceWait).max(GLANCE_WAITS_MOST).optional(),
 })
 export type GlanceTask = z.infer<typeof GlanceTask>
 
@@ -488,9 +505,7 @@ export const GlanceQueued = z.strictObject({
   order: z.int().nullable(),
   /** Where it stands in its project's queue, first to last. */
   place: z.int().nonnegative().nullable(),
-  waitsOn: z
-    .array(z.strictObject({ task: z.string().max(300), why: z.string().max(300).nullable() }))
-    .max(16),
+  waitsOn: z.array(GlanceWait).max(GLANCE_WAITS_MOST),
   /** Its place in the SMART QUEUE's tree. Only to a hello that says `figures`; absent is not said. */
   tree: GlanceQueueTree.optional(),
   /** What its own page says before it starts (`GlanceQueuedPage`). Only to a hello that says `queuedPages`. */
@@ -1103,6 +1118,8 @@ export interface GlanceReads {
   origin?: boolean
   /** When each task was made (`GlanceTask.createdAt`). */
   createdAt?: boolean
+  /** What each started task had waited on (`GlanceTask.waitsOn`). */
+  taskWaits?: boolean
   /** The whole Inbox (`Glance.waiting`). */
   inbox?: boolean
 }
@@ -1164,6 +1181,7 @@ export function glanceFor(glance: Glance, reads: GlanceReads): Glance {
       finishSaid,
       origin,
       createdAt,
+      waitsOn,
       ...kept
     } = one
     return {
@@ -1177,6 +1195,7 @@ export function glanceFor(glance: Glance, reads: GlanceReads): Glance {
       ...(reads.finishSaid === true && finishSaid !== undefined ? { finishSaid } : {}),
       ...(reads.origin === true && origin !== undefined ? { origin } : {}),
       ...(reads.createdAt === true && createdAt !== undefined ? { createdAt } : {}),
+      ...(reads.taskWaits === true && waitsOn !== undefined ? { waitsOn } : {}),
     } as T
   }
   const queued = (one: GlanceQueued): GlanceQueued => {
@@ -1292,10 +1311,10 @@ export function fitGlance(glance: Glance, most: number): Glance {
         }),
   }
   const size = (one: Glance) => new TextEncoder().encode(JSON.stringify(one)).length
-  // What was said when a task finished, then who started each, then when each was made, off the
-  // last half of the rows still carrying it, before anything else: with none left, a glance is cut
+  // What was said when a task finished, then who started each, when each was made, and what each
+  // had waited on, off the last half of the rows still carrying it, before anything else: with none left, a glance is cut
   // exactly as it was before any row carried one.
-  for (const field of ['finishSaid', 'origin', 'createdAt'] as const) {
+  for (const field of ['finishSaid', 'origin', 'createdAt', 'waitsOn'] as const) {
     const less = <T extends GlanceTask | GlanceElsewhere>(one: T): T => {
       const { [field]: _off, ...rest } = one
       return rest as T

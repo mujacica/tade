@@ -36,6 +36,7 @@ import {
   GLANCE_TALKS_MOST,
   GLANCE_WAITING_MOST,
   GLANCE_WAITING_WORDS,
+  GLANCE_WAITS_MOST,
   GLANCE_WORDS,
   GlanceWaiting,
 } from '@tade/protocol/glance'
@@ -230,6 +231,7 @@ function taskOf(
     origin: { kind: task.origin.kind, name: cut(task.origin.name, 300) },
     // When it was made, as the page's team panel orders the agents of one tier by it.
     ...(Number.isFinite(Date.parse(task.createdAt)) ? { createdAt: task.createdAt } : {}),
+    ...(task.waitsOn && task.waitsOn.length > 0 ? { waitsOn: waitsOf(task.waitsOn) } : {}),
     // The machine answering: what its own tile on the rail is called, and what an act here carries.
     machine: 'here',
     ...(looked === null ? {} : { checkRows: checkRowsOf(looked) }),
@@ -278,6 +280,14 @@ export function elsewhereOf(beside: GlanceBeside): { rows: GlanceElsewhere[]; mo
   const ordered = elsewhereOrder(rows)
   const kept = ordered.slice(0, GLANCE_ELSEWHERE_MOST)
   return { rows: kept, more: ordered.length - kept.length }
+}
+
+/** What a task waits or waited on, and why, bounded as the schema bounds it. */
+function waitsOf(waits: NonNullable<TaskRow['waitsOn']>): GlanceQueued['waitsOn'] {
+  return waits.slice(0, GLANCE_WAITS_MOST).map((one) => ({
+    task: cut(one.task, 300),
+    why: one.why === null ? null : cut(one.why.words, 300),
+  }))
 }
 
 /** What a task's work would collide with (`GlanceConflict`), bounded as the schema bounds it. */
@@ -440,10 +450,7 @@ export function queuedOf(
     state: stateOf(row.state),
     order: row.order,
     place: row.place ?? null,
-    waitsOn: row.waitsOn.slice(0, 16).map((one) => ({
-      task: cut(one.task, 300),
-      why: one.why === null ? null : cut(one.why.words, 300),
-    })),
+    waitsOn: waitsOf(row.waitsOn),
     page: {
       ...(madeAt === undefined || !Number.isFinite(madeAt) || madeAt < 0
         ? {}

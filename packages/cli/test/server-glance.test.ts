@@ -121,6 +121,7 @@ it('says what waits on the person and how the queue stands, off the projection t
   expect(desk.welcome?.caps.finishSaid).toBe(true)
   expect(desk.welcome?.caps.origin).toBe(true)
   expect(desk.welcome?.caps.createdAt).toBe(true)
+  expect(desk.welcome?.caps.taskWaits).toBe(true)
   expect(desk.welcome?.caps.documentGallery).toBe(true)
   expect(desk.welcome?.caps.documentFiles).toBe(true)
   // Its thread lines are on the thread's own stream, and it keeps no to-do list: each says why.

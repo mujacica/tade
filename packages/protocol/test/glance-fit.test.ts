@@ -545,6 +545,38 @@ describe('who started a task, on a glance', () => {
   })
 })
 
+describe('what a started task had waited on, on a glance', () => {
+  const waited = (n: number): GlanceTask => ({
+    ...task(n),
+    waitsOn: [{ task: 'app/schema', why: 'it reads the new columns '.repeat(8) }],
+  })
+  const without = (one: Glance): Glance => ({
+    ...one,
+    tasks: one.tasks.map(({ waitsOn: _on, ...rest }) => rest),
+  })
+  const reads = { asks: false, documents: false, vitals: true }
+
+  it('goes only to a device whose hello says taskWaits, and is absent where it waited on nothing', () => {
+    const whole: Glance = { ...glance(0, 0), tasks: [waited(0), task(1)] }
+    expect(glanceFor(whole, reads)).toEqual(glanceFor(without(whole), reads))
+    const newer = glanceFor(whole, { ...reads, taskWaits: true })
+    expect(newer.tasks[0]?.waitsOn).toEqual(waited(0).waitsOn)
+    expect(newer.tasks[1]).not.toHaveProperty('waitsOn')
+    expect(GlanceSchema.parse(newer)).toEqual(newer)
+  })
+
+  it('gives up the waits before any row of a frame too big for them', () => {
+    const crowded: Glance = {
+      ...glance(0, 0),
+      tasks: Array.from({ length: 400 }, (_, n) => waited(n)),
+    }
+    expect(size(crowded)).toBeGreaterThan(ROOM)
+    expect(fitGlance(crowded, ROOM).tasks).toHaveLength(
+      fitGlance(without(crowded), ROOM).tasks.length,
+    )
+  })
+})
+
 describe('when a task was made, on a glance', () => {
   const made = (n: number): GlanceTask => ({
     ...task(n),

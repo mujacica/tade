@@ -277,6 +277,12 @@ export interface TaskIn {
    * Repository-relative paths, the way git names them. Absent where nothing would collide.
    */
   conflicts?: readonly ConflictIn[]
+  /**
+   * What it waited on before it started, kept once it has (`AgentPane.waitsOn`): the page's plan
+   * draws its chain from it. Absent for none, and for queued work, whose waits are its queue row's
+   * (`QueueIn.waitsOn`). `why` is AUTHORED.
+   */
+  waitsOn?: readonly { task: string; why: string }[]
   /** Metadata. Null where the task file says nothing. */
   done: DoneRule | null
   /** Metadata: the document's name, and whether it has been written. */

@@ -255,6 +255,10 @@ export const NO_ORIGIN =
 export const NO_CREATED_AT =
   'that Tade is older than this device and does not say when a task was made: update it'
 
+/** Why a glance does not say what a started task had waited on: the server's welcome does not say `taskWaits`. */
+export const NO_TASK_WAITS =
+  'that Tade is older than this device and says what a task waits on only while it is queued: update it'
+
 /** Why no line says which thread it was asked in: the server's welcome does not say `inThread`. */
 export const NO_IN_THREAD =
   'that Tade is older than this device and does not say which thread a question was asked in: update it'
@@ -1447,6 +1451,8 @@ export class LinkClient {
           origin: true,
           // And when each was made (`GlanceTask.createdAt`).
           createdAt: true,
+          // And what each had waited on before it started (`GlanceTask.waitsOn`).
+          taskWaits: true,
           // And which thread a question was asked in, with the words that began one (`inThread`).
           inThread: true,
           // And which part of the list each to-do is in (`TodoSaid.part`).

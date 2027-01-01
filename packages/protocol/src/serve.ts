@@ -56,6 +56,7 @@ import {
   NO_SPEND,
   NO_STEER_FILES_HERE,
   NO_TALKS,
+  NO_TASK_WAITS,
   NO_TELLS,
   NO_THREAD_COMMANDS_HERE,
   NO_THREAD_MODELS_HERE,
@@ -485,6 +486,8 @@ export interface BackendCapabilities {
   origin?: boolean
   /** Whether it puts when each task was made on a glance (`GlanceTask.createdAt`). */
   createdAt?: boolean
+  /** Whether it puts what each started task had waited on on a glance (`GlanceTask.waitsOn`). */
+  taskWaits?: boolean
   /** Whether its orchestrators' lines say the thread they were asked in (`Message.inThread`). */
   inThread?: boolean
   /** Whether its own to-do rows say their part of the list (`TodoSaid.part`), beside `todos`. */
@@ -1735,6 +1738,7 @@ export class LinkServer {
           finishSaid: frame.caps.finishSaid === true,
           origin: frame.caps.origin === true,
           createdAt: frame.caps.createdAt === true,
+          taskWaits: frame.caps.taskWaits === true,
           inThread: frame.caps.inThread === true,
           todoParts: frame.caps.todoParts === true,
           todoWork: frame.caps.todoWork === true,
@@ -1869,6 +1873,7 @@ class Peer {
   private readsFinishSaid = false
   private readsOrigin = false
   private readsCreatedAt = false
+  private readsTaskWaits = false
   /** Older clients read `Message.inThread` as malformed (`inThread`). */
   private readsInThread = false
   /** Older clients read `TodoSaid.part` as malformed, and an older Tade refuses to be asked it (`todoParts`). */
@@ -2041,6 +2046,7 @@ class Peer {
       finishSaid?: boolean
       origin?: boolean
       createdAt?: boolean
+      taskWaits?: boolean
       inThread?: boolean
       todoParts?: boolean
       todoWork?: boolean
@@ -2097,6 +2103,7 @@ class Peer {
     this.readsFinishSaid = offers.finishSaid === true
     this.readsOrigin = offers.origin === true
     this.readsCreatedAt = offers.createdAt === true
+    this.readsTaskWaits = offers.taskWaits === true
     this.readsInThread = offers.inThread === true
     this.readsTodoParts = offers.todoParts === true
     this.readsTodoWork = offers.todoWork === true
@@ -2151,6 +2158,7 @@ class Peer {
         finishSaid: this.saysOnGlance('finishSaid'),
         origin: this.saysOnGlance('origin'),
         createdAt: this.saysOnGlance('createdAt'),
+        taskWaits: this.saysOnGlance('taskWaits'),
         inThread: this.saysInThread,
         todoParts: this.saysTodoParts,
         todoWork: this.saysTodoWork,
@@ -2320,6 +2328,9 @@ class Peer {
         ...(this.saysOnGlance('createdAt')
           ? {}
           : { createdAt: caps.why.createdAt ?? NO_CREATED_AT }),
+        ...(this.saysOnGlance('taskWaits')
+          ? {}
+          : { taskWaits: caps.why.taskWaits ?? NO_TASK_WAITS }),
         ...(this.saysInThread ? {} : { inThread: caps.why.inThread ?? NO_IN_THREAD }),
         ...(this.saysTodoParts
           ? {}
@@ -2572,6 +2583,7 @@ class Peer {
       | 'finishSaid'
       | 'origin'
       | 'createdAt'
+      | 'taskWaits'
       | 'inbox',
   ): boolean {
     const caps = this.backend.capabilities
@@ -3325,6 +3337,7 @@ class Peer {
           finishSaid: this.readsFinishSaid && this.saysOnGlance('finishSaid'),
           origin: this.readsOrigin && this.saysOnGlance('origin'),
           createdAt: this.readsCreatedAt && this.saysOnGlance('createdAt'),
+          taskWaits: this.readsTaskWaits && this.saysOnGlance('taskWaits'),
           inbox: this.readsInbox && this.saysOnGlance('inbox'),
         })
         return this.out({ t: 'glanced', id: frame.id, glance })

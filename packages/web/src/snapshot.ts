@@ -229,6 +229,14 @@ function taskRow(task: TaskIn, budget: Budget): TaskRow {
     ...(task.conflicts && task.conflicts.length > 0
       ? { conflicts: conflictsOut(task.conflicts) }
       : {}),
+    ...(task.waitsOn && task.waitsOn.length > 0
+      ? {
+          waitsOn: task.waitsOn.map((one) => ({
+            task: one.task,
+            why: textOf(one.why, budget.text),
+          })),
+        }
+      : {}),
     done: task.done,
     produces: task.produces,
     harness: SOME(task.harness),

@@ -470,7 +470,7 @@ export interface ServerUnderTest {
   finishing?(): Promise<void>
   /**
    * Make the server's own Tade hold a task a person started (`STARTED.first`) and one that task's
-   * agent started (`STARTED.next`). Absent on a server whose glance says none of it, which must
+   * agent started (`STARTED.next`), which waited on the first (`STARTED.why`) and has started. Absent on a server whose glance says none of it, which must
    * then say so in its welcome.
    */
   starting?(): Promise<void>
@@ -634,6 +634,8 @@ export const STARTED = {
   project: 'app',
   first: 'app/look-into-refunds',
   next: 'app/fix-what-it-found',
+  /** Why the second waited on the first, which it goes on saying once started. */
+  why: 'it fixes what that one finds',
 } as const
 
 /** What a server under test holds of a thread an orchestrator was asked in (`askingInThread`). */
@@ -3519,6 +3521,37 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       const next = Date.parse(at(STARTED.next) ?? '')
       expect(Number.isNaN(first) || Number.isNaN(next)).toBe(false)
       expect(first).toBeLessThanOrEqual(next)
+    })
+
+    it('says what a started task had waited on only to a device whose hello reads it, and why where it cannot', async () => {
+      const token = await sessionOf(server, await linkDevice(server, 'phone'))
+      await server.starting?.()
+      const glanceOn = async (raw: Raw, id: string) => {
+        raw.send({ t: 'glance', id })
+        const at = await raw.heard(
+          (frame) => (frame.t === 'glanced' || frame.t === 'refused') && frame.id === id,
+          'an answer to a glance',
+        )
+        const answer = raw.frames[at]
+        return answer?.t === 'glanced' ? answer.glance : null
+      }
+      const older = await socket(token, { streams: true, createdAt: true })
+      for (const one of (await glanceOn(older.raw, 'g1'))?.tasks ?? [])
+        expect(one).not.toHaveProperty('waitsOn')
+      expect(older.raw.closed).toBeNull()
+      const newer = await socket(token, { streams: true, taskWaits: true })
+      const glance = await glanceOn(newer.raw, 'g2')
+      expect(newer.raw.closed).toBeNull()
+      if (newer.welcome.caps.taskWaits !== true) {
+        expect(newer.welcome.why.taskWaits).toBeTruthy()
+        for (const one of glance?.tasks ?? []) expect(one).not.toHaveProperty('waitsOn')
+        return
+      }
+      if (!server.starting || glance === null) return
+      const of = (task: string) => glance.tasks.find((one) => one.task === task)
+      expect(of(STARTED.next)?.waitsOn).toEqual([{ task: STARTED.first, why: STARTED.why }])
+      // One that waited on nothing says nothing, never an empty list.
+      expect(of(STARTED.first)).not.toHaveProperty('waitsOn')
     })
 
     it('reads its own to-do list a frame-bounded page at a time, only to a device whose hello says todos', async () => {

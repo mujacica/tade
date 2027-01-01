@@ -353,6 +353,9 @@ function foldPlace(held: ServerHeld, now: number): AwayHeld {
         lane: mark === 'working' || mark === 'idle' || mark === 'needs-you' ? 'running' : 'stopped',
         starts: 0,
         can: can.filter((verb) => AGENT_VERBS.includes(verb)).map((verb) => ({ verb, how: 'now' })),
+        ...(said?.waitsOn === undefined
+          ? {}
+          : { waitsOn: said.waitsOn.map((one) => ({ task: one.task, why: one.why ?? '' })) }),
         cannot: [
           ...(rev === null ? AGENT_VERBS.map((verb) => ({ verb, why: NOT_SAID })) : []),
           ...['model', 'thinking', 'account', 'branch'].map((verb) => ({ verb, why: NOT_SENT })),

@@ -221,7 +221,15 @@ serverConformance('scripted', async () => {
     starting: async () => {
       const glanced = server.backend.glanced ?? emptyGlance()
       const row = (task: string, origin: GlanceTask['origin'], createdAt: string) =>
-        glancedTask({ project: STARTED.project, task, origin, createdAt })
+        glancedTask({
+          project: STARTED.project,
+          task,
+          origin,
+          createdAt,
+          ...(task === STARTED.next
+            ? { waitsOn: [{ task: STARTED.first, why: STARTED.why }] }
+            : {}),
+        })
       server.backend.glanced = {
         ...glanced,
         tasks: [

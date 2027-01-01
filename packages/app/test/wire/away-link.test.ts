@@ -797,7 +797,22 @@ serverConformance('a laptop’s Away', async () => {
         [STARTED.next, `agent:${STARTED.first}`],
       ] as const) {
         const slug = task.slice(STARTED.project.length + 1)
-        await one.client.createTask({ project: STARTED.project, slug, intent: slug, by })
+        await one.client.createTask({
+          project: STARTED.project,
+          slug,
+          intent: slug,
+          by,
+          // Its waits stay in its task file once it starts; nothing here holds it in the queue.
+          ...(task === STARTED.next
+            ? {
+                start: {
+                  after: [{ task: STARTED.first, why: STARTED.why }],
+                  prompt: slug,
+                  touches: [],
+                },
+              }
+            : {}),
+        })
         one.watch(task)
       }
       await one.refresh()

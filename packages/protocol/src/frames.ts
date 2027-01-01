@@ -746,6 +746,12 @@ export const CAPABILITIES = [
    */
   'createdAt',
   /**
+   * What each started task had waited on and why (`GlanceTask.waitsOn`), so a chain keeps its links
+   * as its tasks start, as the window's plan does. Said by a server's welcome, read by a device
+   * whose hello says it; an older device gets no `waitsOn` on any task, and the queue's rows as ever.
+   */
+  'taskWaits',
+  /**
    * Where a question an orchestrator was asked in a thread was asked (`Message.inThread`), on its
    * conversation's stream, and the words that began a thread with one (`thread_started`), which
    * are on no other device's stream. Said by a server's welcome, read by a device whose hello

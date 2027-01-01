@@ -113,6 +113,21 @@ describe('a linked server, as this machine’s page draws it', () => {
     expect(row?.cannot.map((one) => one.verb)).toEqual(expect.arrayContaining(['model', 'account']))
   })
 
+  it('keeps what a started task had waited on, with the reason, as this machine’s own row does', () => {
+    const waitsOn = [
+      { task: 'tade/schema', why: 'it reads the new columns' },
+      { task: 'apps/client', why: null },
+    ]
+    const told = { ...glance({ task: 'tade/roam-search', waitsOn }) }
+    const [row] = snapshotOf(held({ glance: { said: told, at: NOW } })).tasks
+    expect(row?.waitsOn).toEqual([
+      { task: 'tade/schema', why: { words: 'it reads the new columns', more: false } },
+      { task: 'apps/client', why: null },
+    ])
+    // An older server says none, which is no wait rather than an empty list.
+    expect(snapshotOf(held()).tasks[0]).not.toHaveProperty('waitsOn')
+  })
+
   it('counts its tokens and its working time out of its lines, as this machine counts its own', () => {
     const [row] = snapshotOf(held()).tasks
     expect(row?.vitals?.tokens).toEqual({ input: 1_100, output: 200 })

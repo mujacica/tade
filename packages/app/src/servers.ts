@@ -189,6 +189,8 @@ export interface GlanceHeld {
     } | null
     movedAt: string | null
     rev: string
+    /** What it had waited on before it started (`GlanceTask.waitsOn`); absent for none, or not said. */
+    waitsOn?: readonly { task: string; why: string | null }[]
   }[]
   tasksMore: number
   queue: readonly {
