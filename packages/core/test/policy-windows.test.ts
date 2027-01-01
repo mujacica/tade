@@ -63,6 +63,28 @@ describe('keys on Windows', () => {
   })
 })
 
+describe('credential directories on Windows', () => {
+  it.each([
+    'C:\\Users\\me\\.ssh\\config',
+    'C:\\Users\\me\\.ssh\\known_hosts',
+    'C:\\Users\\me\\.aws\\credentials',
+    'C:\\Users\\me\\.aws\\config',
+  ])('treats %s as credentials by path and in a command', (path) => {
+    for (const decision of [read(path), write(path), command(`cat "${path}"`)]) {
+      expect(decision).toMatchObject({ tier: 'hard', rule: 'credentials' })
+    }
+  })
+
+  it.each(['my.ssh\\notes', 'my.aws\\credentials', '.sshconfig', '.awsome\\config'])(
+    'does not treat the look-alike %s as credentials',
+    (path) => {
+      for (const decision of [read(path), write(path), command(`cat ${path}`)]) {
+        expect(decision.tier).toBe('auto')
+      }
+    },
+  )
+})
+
 describe('deleting on Windows', () => {
   it('is free in its own folder, in either spelling', () => {
     for (const line of [

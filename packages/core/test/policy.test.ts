@@ -212,6 +212,26 @@ describe('classifyToolCall', () => {
   })
 })
 
+describe('credential directories', () => {
+  it.each(['~/.ssh/config', '~/.ssh/known_hosts', '~/.aws/credentials', '~/.aws/config'])(
+    'treats %s as credentials by path and in a command',
+    (path) => {
+      for (const facts of [file('read', path), file('write', path), bash(`cat ${path}`)]) {
+        expect(classifyToolCall(facts)).toMatchObject({ tier: 'hard', rule: 'credentials' })
+      }
+    },
+  )
+
+  it.each(['my.ssh/notes', 'my.aws/credentials', '.sshconfig', '.awsome/config'])(
+    'does not treat the look-alike %s as credentials',
+    (path) => {
+      for (const facts of [file('read', path), file('write', path), bash(`cat ${path}`)]) {
+        expect(classifyToolCall(facts).tier).toBe('auto')
+      }
+    },
+  )
+})
+
 describe('what a tool does, as its harness says', () => {
   // Claude Code's names. The policy never learns them: the harness says what
   // each one does, and the same rules judge it.

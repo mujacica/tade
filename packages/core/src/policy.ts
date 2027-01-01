@@ -221,7 +221,7 @@ const HARD_COMMANDS: Rule[] = [
   {
     rule: 'credentials',
     reason: 'touches credentials',
-    test: /(^|[\s"'/=])(\.env(\.[\w-]+)?|id_rsa|id_ed25519|\.ssh\/|\.aws\/|\.netrc|credentials\.json)(\s|$|["'])/,
+    test: /(^|[\s"'/=])(\.env(\.[\w-]+)?|id_rsa|id_ed25519|\.ssh\/|\.aws\/|\.netrc|credentials\.json)(\s|$|["'])|(^|[\s"'/=])(\.ssh\/|\.aws\/)/,
   },
   {
     rule: 'publish',
@@ -315,7 +315,7 @@ function firstString(input: Record<string, unknown>, keys: string[]): string | n
 
 function mentionsCredentials(text: string, style?: PathStyle): boolean {
   return says(
-    /(^|[\s"'/=])(\.env(\.[\w-]+)?|id_rsa|id_ed25519|\.ssh\/|\.aws\/|\.netrc)(\s|$|["'])/,
+    /(^|[\s"'/=])(\.env(\.[\w-]+)?|id_rsa|id_ed25519|\.ssh\/|\.aws\/|\.netrc)(\s|$|["'])|(^|[\s"'/=])(\.ssh\/|\.aws\/)/,
     `${text} `,
     style,
   )
