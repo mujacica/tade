@@ -437,11 +437,13 @@ export function agentsSideOf(ctx, pane) {
   const clockList = el('ol', { class: 'c-list' })
   clocks.body.append(clockList)
   // The filter over the queue, and its plan, as the window's pair of chips (`queueControls`):
-  // one small `all · next` toggle in the heading's own row, beside `plan`, never a row of its own.
+  // one small `all · next` toggle beside `plan`, on a row under both where the list is narrow.
   const scopes = el('div', { class: 'q-scopes', attrs: { role: 'group', 'aria-label': 'Show' } })
   const plan = el('a', { class: 'q-plan', text: 'plan' })
   const queueHead = el('div', { class: 'side-section-head' })
-  queue.head.before(queueHead)
+  const queueTop = el('div', { class: 'q-head' })
+  queue.head.before(queueTop)
+  queueTop.append(queueHead)
   into(queueHead, queue.head, scopes, plan)
   const queueNone = el('p', { class: 'sb-none' })
   queue.body.append(queueNone)

@@ -307,9 +307,20 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* `all · next` in the heading's row, at `plan`'s size (`queueControls`). */
+/* The heading, its count and `plan` keep one row. `all · next` joins it where all of it
+   fits, and is a row under it where the list is narrower, as the window's always is. */
+.q-head {
+  container: q-head / inline-size;
+}
+.q-head > .side-section-head {
+  position: relative;
+  display: grid;
+  grid-template: "head scopes plan" / minmax(0, 1fr) auto auto;
+}
+/* `all · next`, at `plan`'s size (`queueControls`). */
 .q-scopes {
-  flex: none;
+  grid-area: scopes;
+  justify-self: start;
   display: flex;
   margin-right: var(--s2);
   padding: 2px;
@@ -337,7 +348,7 @@
   color: var(--main-ink);
 }
 .q-plan {
-  flex: none;
+  grid-area: plan;
   margin-right: var(--s2);
   padding: 0 var(--s2);
   font: 600 var(--fs1) / 22px var(--mono);
@@ -446,6 +457,36 @@
     z-index: -1;
     background: var(--amber);
     border-radius: calc(var(--r) - 2px);
+  }
+}
+/* Two rows, `all · next` under the heading's word; a finger's 44px is the row's own then. */
+@container q-head (max-width: 299px) {
+  .q-head > .side-section-head {
+    grid-template: "head plan" "scopes scopes" / minmax(0, 1fr) auto;
+  }
+  .q-head .q-scopes {
+    margin-block: 0;
+    margin-left: calc(var(--s3) + var(--s2) * 2);
+  }
+}
+/* `paused` beside the count takes room of its own. */
+@container q-head (max-width: 359px) {
+  .q-head > .side-section-head:has(.sb-r:not(:empty)) {
+    grid-template: "head plan" "scopes scopes" / minmax(0, 1fr) auto;
+  }
+  .side-section-head:has(.sb-r:not(:empty)) > .q-scopes {
+    margin-block: 0;
+    margin-left: calc(var(--s3) + var(--s2) * 2);
+  }
+}
+
+/* Too narrow for it there: `paused` ends the second row instead. */
+@container q-head (max-width: 262px) {
+  .side-section-head:has(> .q-scopes:not([hidden])) > .sb-h > .sb-r {
+    position: absolute;
+    right: var(--s2);
+    bottom: 0;
+    line-height: 22px;
   }
 }
 

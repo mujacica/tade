@@ -193,6 +193,77 @@ async function still(made: Engine, origin: string, state: object) {
   }
 }
 
+/** The heading's parts as they are drawn: each one's box, its count, and the finger's room. */
+const HEAD = `(() => {
+  const box = (one) => { const at = document.querySelector('.q-head ' + one)?.getBoundingClientRect(); return at && { l: at.left, r: at.right, y: at.top + at.height / 2, w: at.width, h: at.height } }
+  const top = document.querySelector('.q-head .sb-h')
+  const held = top.querySelector('.sb-r')
+  const on = held.getBoundingClientRect()
+  const over = [...document.querySelectorAll('.q-head .q-plan, .q-head .q-scopes .btn, .q-head .sb-n')].some((one) => { const at = one.getBoundingClientRect(); return at.left < on.right + 4 && at.right > on.left - 4 && at.top < on.bottom && at.bottom > on.top })
+  return { wide: document.querySelector('.q-head').clientWidth, count: top.querySelector('.sb-n').textContent, words: top.querySelector('.sb-n').getBoundingClientRect().right, whole: held.textContent === '' || (held.scrollWidth <= held.clientWidth && on.width > 20 && !over), top: box('.sb-h'), plan: box('.q-plan'), scopes: box('.q-scopes'), all: box('.q-scopes .btn'), next: box('.q-scopes .btn + .btn') }
+})()`
+
+interface Box {
+  l: number
+  r: number
+  y: number
+  w: number
+  h: number
+}
+
+/** Heading, count and `plan` on one row; `all · next` with them where there is room, under them where not. */
+async function headings(made: Engine, origin: string, state: object) {
+  const at = (name: string, side?: number, paused = false) => ({ name, side, paused })
+  const LISTS = [
+    ...['phone', 'duo-small', 'duo-large', 'duo-large-up', 'tablet-up', 'tablet-side'].map((one) =>
+      at(one),
+    ),
+    ...[208, 240, 280, 300, 317, 340, 400, 520].map((side) => at('desk', side)),
+    ...[208, 280, 340, 380, 400, 520].map((side) => at('desk', side, true)),
+  ]
+  for (const { name, side, paused } of LISTS) {
+    input = both(CASES[2]?.[1] ?? []).input
+    const { context, page, go } = await opened(made, origin, state, size(name), true)
+    if (side !== undefined)
+      await context.addInitScript({
+        content: `localStorage.setItem('tade.next.sizes', '${JSON.stringify({ side })}')`,
+      })
+    await go('/?v=agents&j=app')
+    await page.waitForSelector('.q-scopes .btn + .btn')
+    await page.waitForTimeout(300)
+    if (paused)
+      await page.evaluate(`document.querySelector('.q-head .sb-r').textContent = 'paused'`)
+    const got = (await page.evaluate(HEAD)) as {
+      wide: number
+      count: string
+      words: number
+      whole: boolean
+    } & Record<'top' | 'plan' | 'scopes' | 'all' | 'next', Box>
+    const where = `head-${name}${side ?? ''}${paused ? '-paused' : ''}`
+    const one = Math.abs(got.scopes.y - got.top.y) < 2
+    const edge = one ? got.scopes.l : got.plan.l
+    note(
+      'heading',
+      where,
+      got.count === '20' &&
+        got.whole &&
+        Math.abs(got.plan.y - got.top.y) < 2 &&
+        edge - got.words >= 8 &&
+        (one || got.scopes.y - got.scopes.h / 2 >= got.top.y + got.top.h / 2 - 1),
+      `${got.wide} wide, ${one ? 'one row' : 'two rows'}, ${Math.round(edge - got.words)}px after the count`,
+    )
+    if (size(name).touch)
+      note(
+        'heading',
+        where,
+        [got.plan, got.all, got.next].every((press) => press.w >= 44 && press.h >= 44),
+        'plan, all and next are 44px',
+      )
+    await shot(page, where)
+    await context.close()
+  }
+}
+
 /** The window's own, for the same rows. */
 async function windows(made: Engine, origin: string, state: object) {
   if (shots === null) return
@@ -226,6 +297,7 @@ else {
     const state = await paired(made, origin, tickets)
     await presses(made, origin, state)
     await still(made, origin, state)
+    await headings(made, origin, state)
     await windows(made, origin, state)
     await looks(made, origin, state)
   } catch (problem) {
