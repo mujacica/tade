@@ -243,6 +243,34 @@ describe('setupLine', () => {
     // Not the opening, so nothing is said before it, whatever the setup does.
     expect(line.args.at(-5)).toBe('0')
   })
+
+  it('on Windows is Node’s own line, which starts the agent itself where there is no exec', () => {
+    const held = { file: 'C:\\tade-windows.exe', args: ['run', 'C:\\Git\\bin\\bash.exe', '-c'] }
+    const line = setupLine({
+      setup: { command: 'pnpm install', from: 'pnpm-lock.yaml', deadline_s: 600 },
+      log: 'setup.log',
+      ended: 'setup-ended.json',
+      root: 'C:\\app',
+      node: 'node.exe',
+      held,
+      line: { command: 'node.exe', args: ['view.ts', 'do it'] },
+      opening: true,
+    })
+    expect(line.command).toBe('node.exe')
+    expect(line.args[0]).toBe('-e')
+    expect(line.args[1]).toContain(JSON.stringify(held).slice(0, -1))
+    expect(line.args.slice(2)).toEqual([
+      'pnpm install',
+      'pnpm-lock.yaml',
+      '600',
+      'setup.log',
+      'setup-ended.json',
+      'C:\\app',
+      'node.exe',
+      'view.ts',
+      'do it',
+    ])
+  })
 })
 
 describe('a setup cut short', () => {

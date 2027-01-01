@@ -185,6 +185,8 @@ interface Lane {
   closing: Promise<void> | null
 }
 
+const WINDOWS = process.platform === 'win32'
+
 const DEFAULTS = {
   // What `drivers.pty.scrollback` defaults to as well: a driver made without a config keeps the same.
   scrollback: 10_000,
@@ -434,6 +436,10 @@ export class PtyDriver implements WorkspaceDriver {
       lane.exits.clear()
     })
     safely(() => this.lookForLeak())
+    if (WINDOWS && socket) {
+      await started(pty, socket)
+      lane.handle.pid = pty.pid || null
+    }
     return { ...lane.handle }
   }
 
@@ -654,7 +660,9 @@ export class PtyDriver implements WorkspaceDriver {
     // child ignores the hangup. Wait for the stream's close, not the child's exit.
     await lane.writing
     if (HOLDING.has(lane.pty)) (lane.pty as Pty).destroy()
-    await lane.masterClosed
+    // Windows has no master to run out of, and node-pty holds its stream open a second longer for
+    // what was printed last, which is more than the whole of closing Tade is given.
+    if (!WINDOWS) await lane.masterClosed
     this.release(lane)
   }
 
@@ -1018,10 +1026,25 @@ function programName(command: string): string {
 /**
  * The name of the program in the foreground of a lane's terminal, or null where
  * the pty cannot say. node-pty answers from the kernel, and with the file it
- * started where the kernel would not say, so this does not throw.
+ * started where the kernel would not say, so this does not throw. On Windows it
+ * answers with the terminal's own name whatever runs, which is no answer.
  */
 function foreground(lane: Lane): string | null {
-  return lane.pty.process || null
+  return WINDOWS ? null : lane.pty.process || null
+}
+
+/**
+ * A lane's program started, or over before it did. On Windows node-pty starts it once its output is
+ * being read, a moment after `spawn` has returned, and until then its pid is 0.
+ */
+async function started(pty: IPty, socket: NodeJS.EventEmitter): Promise<void> {
+  if (pty.pid > 0) return
+  await new Promise<void>((resolve) => {
+    // node-pty's own word that it has a pid, after its own listener has taken it.
+    socket.once('ready_datapipe', resolve)
+    // What could not be started is an exit, and its stream closed.
+    socket.once('close', resolve)
+  })
 }
 
 function saw(lane: Lane, seq: number, screen: LaneScreen): void {

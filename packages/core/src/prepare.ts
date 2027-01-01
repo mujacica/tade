@@ -500,11 +500,16 @@ export function shellQuote(arg: string): string {
  * ending's `SETUP_TOLD_EXIT`, so the lane's shell can say so in the opening: a
  * setup that failed, was skipped or was cut short is a fact the agent is told,
  * never a reason it does not start.
+ *
+ * Windows has no groups and no `exec`, so there (`held`) the command runs under what ends with all
+ * it started, and the agent is started from here once the setup is over, in the lane's terminal.
+ * Neither outlives this process: Node ends what it did not detach.
  */
 const SETUP_JS = `
 const { spawn } = require('node:child_process')
 const fs = require('node:fs')
-const [command, from, secs, log, endedAt, root] = process.argv.slice(1)
+const held = null
+const [command, from, secs, log, endedAt, root, ...line] = process.argv.slice(1)
 const out = fs.createWriteStream(log)
 const told = ${JSON.stringify(SETUP_TOLD_EXIT)}
 const say = (s) => { process.stdout.write(s); out.write(s) }
@@ -521,16 +526,25 @@ const finish = (end, kind) => {
   say('\\n' + end + '; the agent starts now.\\n')
   const at = Date.now()
   try { fs.writeFileSync(endedAt, JSON.stringify({ how: kind, command, deadline_s: Number(secs), ran_s: Math.round((at - began) / 1000), at, said: end }) + '\\n') } catch (err) { say('could not write down how it ended, ' + endedAt + ': ' + err.message + '\\n') }
-  out.end(() => process.exit(told[kind] ?? 0))
+  out.end(() => held && kind !== 'closed' ? agent(held.told[kind]) : process.exit(told[kind] ?? 0))
+}
+const agent = (note) => {
+  const [program, ...args] = line
+  if (note && held.opening) args.push(note + args.pop())
+  const ran = spawn(program, args, { stdio: 'inherit' })
+  ran.on('error', (err) => { process.stderr.write('could not start the agent: ' + err.message + '\\n'); process.exit(1) })
+  ran.on('exit', (code) => process.exit(code ?? 1))
 }
 const given = null
 const own = given ? Object.fromEntries(given.names.flatMap((name) => process.env[name] === undefined ? [] : [[name, process.env[name]]])) : process.env
-const child = spawn('/bin/sh', ['-c', command], { detached: true, stdio: ['ignore', 'pipe', 'pipe'], env: { ...own, ...(given && given.path !== null ? { PATH: given.path } : {}), ROOT_WORKTREE_PATH: root } })
-for (const stream of [child.stdout, child.stderr]) stream.on('data', (b) => { process.stdout.write(b); out.write(b) })
+const [shell, args, apart] = held ? [held.file, held.args, { windowsHide: true }] : ['/bin/sh', ['-c'], { detached: true }]
+const child = spawn(shell, [...args, command], { ...apart, stdio: ['ignore', 'pipe', 'pipe'], env: { ...own, ...(given && given.path !== null ? { PATH: given.path } : {}), ROOT_WORKTREE_PATH: root } })
+for (const stream of [child.stdout, child.stderr]) stream.on('data', (b) => { if (held && ended) return; process.stdout.write(b); out.write(b) })
 const stop = (reason, kind) => {
   if (why || ended) return
   why = reason
   how = kind
+  if (held) return child.kill()
   try { process.kill(-child.pid, 'SIGTERM') } catch {}
   setTimeout(() => { try { process.kill(-child.pid, 'SIGKILL') } catch {} }, 5000).unref()
 }
@@ -538,8 +552,13 @@ const timer = setTimeout(() => stop('stopped: it ran past ' + secs + 's', 'deadl
 process.on('SIGINT', () => stop('skipped with ctrl+c', 'skipped'))
 process.on('SIGHUP', () => stop('stopped: the lane closed', 'closed'))
 child.on('error', (err) => finish('could not start it: ' + err.message, 'unstarted'))
-child.on('exit', (code, signal) =>
-  finish(why || (code === 0 ? 'done' : 'failed: ' + (signal ? 'killed by ' + signal : 'exit ' + code)), how || (code === 0 ? 'done' : 'failed')))
+child.on('exit', (code, signal) => {
+  const over = () => finish(why || (code === 0 ? 'done' : 'failed: ' + (signal ? 'killed by ' + signal : 'exit ' + code)), how || (code === 0 ? 'done' : 'failed'))
+  if (!held) return over()
+  // This process goes on as the agent's: its last words first, but never waiting on what it left running.
+  child.once('close', over)
+  setTimeout(over, 1000)
+})
 `
 
 /** What a linked project's setup runs under (`setupLine`). */
@@ -573,8 +592,11 @@ export function setupLine(opts: {
   root: string
   /** The Node that runs Tade. */
   node: string
-  /** The shell its lines run in: `scriptShell()`, `/bin/sh` unless said. */
-  shell?: string
+  /**
+   * On Windows, what the setup command is the last argument of: a shell, in a job that ends with
+   * it (`inJob`). Handed in, because finding either asks the machine and this file does not.
+   */
+  held?: { file: string; args: readonly string[] }
   /**
    * The variables it runs under, by name, and its `PATH`, where the project
    * says which (`given.ts`): all the lane has otherwise. Names and never
@@ -585,13 +607,41 @@ export function setupLine(opts: {
   /** Whether the line's last argument is the agent's opening instruction. */
   opening?: boolean
 }): { command: string; args: string[] } {
+  const js = SETUP_JS.replace('const given = null', () =>
+    opts.given ? `const given = ${JSON.stringify(opts.given)}` : 'const given = null',
+  )
+  const setup = [
+    opts.setup.command,
+    opts.setup.from,
+    String(opts.setup.deadline_s),
+    opts.log,
+    opts.ended,
+    opts.root,
+  ]
+  const told = TOLD.map((how) => `${endingTold(how, opts.setup, opts.log)}\n\n`)
+  if (opts.held) {
+    const held = {
+      ...opts.held,
+      told: Object.fromEntries(TOLD.map((how, i) => [how, told[i]])),
+      opening: opts.opening ?? false,
+    }
+    return {
+      command: opts.node,
+      args: [
+        '-e',
+        js.replace('const held = null', () => `const held = ${JSON.stringify(held)}`),
+        ...setup,
+        opts.line.command,
+        ...opts.line.args,
+      ],
+    }
+  }
   // `trap : INT` so ctrl+c reaches the setup and not the shell that will become
   // the agent; a handler rather than an ignore, because an ignored signal stays
   // ignored across `exec` and the agent would never hear ctrl+c again. The
   // `for` rebuilds the arguments with the last one told first: its list is
   // expanded once, before the `set --` inside it empties them. Each ending's
   // sentence is an argument, from `$9`, in `TOLD`'s order; any other exit says nothing.
-  const shell = opts.shell ?? '/bin/sh'
   const which = TOLD.map((how, i) => `${SETUP_TOLD_EXIT[how]}) note=\${${9 + i}};;`).join(' ')
   const script = [
     `trap : INT; "$1" -e "$2" "$3" "$4" "$5" "$6" "$7" "$8"; s=$?; trap - INT`,
@@ -600,24 +650,15 @@ export function setupLine(opts: {
     'exec "$@"',
   ].join('\n')
   return {
-    command: shell,
+    command: '/bin/sh',
     args: [
       '-c',
       script,
       'tade-prepare',
       opts.node,
-      SETUP_JS.replace("spawn('/bin/sh'", () =>
-        shell === '/bin/sh' ? "spawn('/bin/sh'" : `spawn(${JSON.stringify(shell)}`,
-      ).replace('const given = null', () =>
-        opts.given ? `const given = ${JSON.stringify(opts.given)}` : 'const given = null',
-      ),
-      opts.setup.command,
-      opts.setup.from,
-      String(opts.setup.deadline_s),
-      opts.log,
-      opts.ended,
-      opts.root,
-      ...TOLD.map((how) => `${endingTold(how, opts.setup, opts.log)}\n\n`),
+      js,
+      ...setup,
+      ...told,
       opts.opening ? '1' : '0',
       opts.line.command,
       ...opts.line.args,

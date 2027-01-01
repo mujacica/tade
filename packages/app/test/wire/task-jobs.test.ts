@@ -14,6 +14,7 @@ let log: EventLog
 let jobs: BackgroundJobs
 let runs: { task: string }[]
 let where: string | null
+let platform: NodeJS.Platform
 const reopened = vi.fn(async () => {})
 const steered = vi.fn(async (_task: string, _text: string) => {})
 const noted: unknown[] = []
@@ -23,6 +24,7 @@ beforeEach(async () => {
   log = await EventLog.open({ path: join(home, 'events.jsonl') })
   runs = [{ task: TASK }]
   where = home
+  platform = 'darwin'
   noted.length = 0
   reopened.mockClear()
   steered.mockReset().mockResolvedValue(undefined)
@@ -37,6 +39,9 @@ beforeEach(async () => {
   jobs = new BackgroundJobs({
     wire,
     told: () => ({ started: true, tell: async () => {}, note: () => {} }),
+    get platform() {
+      return platform
+    },
   } as unknown as JobsWiring)
   await jobs.jobs.open()
 })
@@ -109,4 +114,21 @@ it('says where an agent could not be told', async () => {
   await ended()
   jobs.beat()
   await vi.waitFor(() => expect(String(noted[0])).toContain('no lane'))
+})
+
+it('says on Windows, where one is started and listed, that what it reads is not watched', async () => {
+  const unseen = 'On Windows Tade cannot see which files a job has open'
+  const ask = { kind: 'command', what: 'Wait', command: 'exec sleep 30', cwd: home } as const
+  const { start, list, stop } = jobs.tools()
+  const quiet = await start(ask)
+  expect(quiet).not.toContain(unseen)
+  expect(await list(false)).not.toContain(unseen)
+  platform = 'win32'
+  const there = jobs.tools()
+  expect(await there.list(false)).toContain(unseen)
+  const said = await there.start(ask)
+  expect(said).toContain(unseen)
+  for (const one of [quiet, said]) await stop(/j-[0-9a-f]{6}/.exec(one)?.[0] ?? '')
+  // Nothing running is nothing unwatched.
+  expect(await there.list(false)).toBe('no background jobs running')
 })

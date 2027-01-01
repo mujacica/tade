@@ -245,6 +245,25 @@ describe('what local Tade keeps of a linked server', () => {
     await client.close()
   })
 
+  it('puts a file in its place with the rename its caller hands it, and no other', async () => {
+    const dir = tmp('tade-linked-')
+    const moved: [string, string][] = []
+    // Moves nothing, so a file put in place anyway was put there by Node's own.
+    const rename = async (from: string, to: string) => void moved.push([from, to])
+    await keepLinked(
+      dir,
+      { name: 'dev', url: 'u', device: 'd', user: 'u_1', key: makeDeviceKey(), linked: '' },
+      { rename },
+    )
+    const device = join(dir, 'device.json')
+    expect(moved).toEqual([[expect.stringMatching(/device\.json\..*tmp$/), device]])
+    expect(existsSync(device)).toBe(false)
+    await new StreamCopy(dir, 'tasks', { rename }).compact([])
+    const copy = join(dir, 'streams', 'tasks.jsonl')
+    expect(moved[1]).toEqual([`${copy}.compacting`, copy])
+    expect(existsSync(copy)).toBe(false)
+  })
+
   it('keeps a copy of a stream to show offline, resumes it by cursor, and throws it away on a resync', async () => {
     const dir = tmp('tade-linked-')
     const copy = new StreamCopy(dir, 'conversation/orchestrator:u_1')

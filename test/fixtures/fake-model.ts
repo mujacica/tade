@@ -11,6 +11,11 @@ export interface FakeModelOptions {
   /** The tool the model asks for on its first reply. Omit for a plain answer. */
   tool?: { name: string; arguments: Record<string, unknown> }
   /**
+   * Instead of `tool`, one call after another: which comes next is read off how many answers to
+   * calls the request carries, so a turn taken up again goes on where it was.
+   */
+  tools?: readonly { name: string; arguments: Record<string, unknown> }[]
+  /**
    * What it says before that call, in the same message, streamed; the call follows once
    * `written` has settled, so a test can see the words drawn before the call is made.
    */
@@ -86,17 +91,23 @@ export async function startFakeModel(opts: FakeModelOptions = {}): Promise<FakeM
         res.end(JSON.stringify(opts.refuse.body))
         return
       }
+      const said = Array.isArray(request.messages) ? (request.messages as { role?: string }[]) : []
+      const answers = said.filter((one) => one.role === 'tool').length
+      // A request that offers no tools is a question on the side, never the turn.
+      const offered = Array.isArray(request.tools) && request.tools.length > 0
+      const tool = opts.tools ? (offered ? opts.tools[answers] : undefined) : opts.tool
       const first =
-        opts.tool !== undefined && (opts.main ? own && mains === 1 : requests.length === 1)
-      const toolCall = opts.tool
+        tool !== undefined &&
+        (opts.tools !== undefined || (opts.main ? own && mains === 1 : requests.length === 1))
+      const toolCall = tool
         ? [
             {
               index: 0,
-              id: 'call_1',
+              id: `call_${opts.tools ? answers + 1 : 1}`,
               type: 'function',
               function: {
-                name: opts.tool.name,
-                arguments: JSON.stringify(opts.tool.arguments),
+                name: tool.name,
+                arguments: JSON.stringify(tool.arguments),
               },
             },
           ]

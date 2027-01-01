@@ -6,6 +6,7 @@ import {
   type GivesWay,
   givesWay,
   harnessNow,
+  inJob,
   type LaneId,
   LaneKind,
   lastingNode,
@@ -377,7 +378,7 @@ export class LaneRegistry {
     // deadline is said before (`setupLine`).
     const prepared = req.before
       ? setupLine({
-          shell: scriptShell(),
+          ...(process.platform === 'win32' ? { held: inJob(scriptShell(), ['-c']) } : {}),
           ...req.before,
           node: lastingNode(),
           line,

@@ -25,6 +25,10 @@ import { knownHere } from './web-lanes.ts'
 /** How long reading a helper's last words may take before it is told without them. */
 const WORDS_MS = 5_000
 
+/** Said of a command on Windows, where the guard on what a job reads cannot be kept (`@tade/workbench`'s `jobs.ts`). */
+const READS_UNSEEN =
+  'On Windows Tade cannot see which files a job has open, so nothing stops a command that reads outside the projects: the limits on its time, memory and writing still hold.'
+
 /** What `tade_background` asks of the window. */
 export interface BackgroundTools {
   start(ask: Omit<JobAsk, 'by'>): Promise<string>
@@ -38,6 +42,8 @@ export interface JobsWiring {
   threadTalk: () => ThreadTalk
   /** A helper's own thread, opened in Threads. */
   openThread: (thread: string) => Promise<void> | void
+  /** The system its jobs run on: this one, unless a test says another. */
+  platform?: NodeJS.Platform
 }
 
 export class BackgroundJobs implements Subject {
@@ -175,6 +181,8 @@ export class BackgroundJobs implements Subject {
 
   /** What the orchestrator's `tade_background` does. */
   tools(): BackgroundTools {
+    const windows = (this.deps.platform ?? process.platform) === 'win32'
+    const unseen = (jobs: readonly Job[]) => windows && jobs.some((one) => one.kind === 'command')
     return {
       start: async (ask) => {
         const job = await this.jobs.start({ ...ask, by: 'orchestrator' })
@@ -182,7 +190,7 @@ export class BackgroundJobs implements Subject {
           job.kind === 'helper'
             ? `as ${job.agent}, in a thread of its own in #general; you are told what it found when its turn ends`
             : `in ${job.cwd}, stopped after ${Math.round((job.limit ?? 0) / 60)}m; you are told how it ended and the end of what it printed`
-        return `started background job ${job.id} (${job.what}) ${where}. Your turn can end now: carry on with the person. tade_background stop with job ${job.id} ends it.`
+        return `started background job ${job.id} (${job.what}) ${where}. Your turn can end now: carry on with the person. tade_background stop with job ${job.id} ends it.${unseen([job]) ? ` ${READS_UNSEEN}` : ''}`
       },
       stop: async (job) => {
         const stopped = await this.jobs.stop(job, 'orchestrator')
@@ -192,7 +200,8 @@ export class BackgroundJobs implements Subject {
         const now = Date.now()
         const jobs = all ? this.jobs.all().slice(-20) : this.jobs.running()
         if (jobs.length === 0) return all ? 'no background jobs yet' : 'no background jobs running'
-        return jobs.map((one) => jobLine(one, now)).join('\n')
+        const lines = jobs.map((one) => jobLine(one, now))
+        return [...lines, ...(unseen(jobs) ? [READS_UNSEEN] : [])].join('\n')
       },
     }
   }

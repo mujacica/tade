@@ -43,8 +43,9 @@ const ENV = {
 export const gitEnv = (extra: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv => ({ ...ENV, ...extra })
 
 export function tmp(prefix = 'tade-'): string {
-  // realpath: macOS tmpdir is a symlink, and git reports resolved paths.
-  return realpathSync(mkdtempSync(join(tmpdir(), prefix)))
+  // realpath: macOS tmpdir is a symlink, and git reports resolved paths. Native, because Windows
+  // may name it by a short name (`RUNNER~1`), which only that one spells out.
+  return realpathSync.native(mkdtempSync(join(tmpdir(), prefix)))
 }
 
 export function runGit(cwd: string, ...args: string[]): string {

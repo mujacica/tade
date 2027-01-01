@@ -15,6 +15,7 @@ import {
 } from '@tade/app/servers'
 import { serverDir } from '@tade/core/home'
 import { lastingNode } from '@tade/core/lasting-node'
+import { rename } from '@tade/core/rename'
 import { type LinkClient, NO_MACHINES } from '@tade/protocol/client'
 import { type ConversationId, type Item, turnOf } from '@tade/protocol/frames'
 import { makeDeviceKey } from '@tade/protocol/keys'
@@ -228,7 +229,7 @@ export function linkedServers(
   }
 
   const read = async (server: LinkedServer): Promise<void> => {
-    const copy = new StreamCopy(serverDir(home, server.name), STREAM)
+    const copy = new StreamCopy(serverDir(home, server.name), STREAM, { rename })
     const one: One = {
       name: server.name,
       link: 'linking',
@@ -396,7 +397,7 @@ export function linkedServers(
     }
     const conversation = one.conversation
     const talkStream = `conversation/${conversation}`
-    const talkCopy = new StreamCopy(serverDir(home, server.name), talkStream)
+    const talkCopy = new StreamCopy(serverDir(home, server.name), talkStream, { rename })
     const said = (item: Item) => {
       const turn = turnOf(item)
       if (turn !== null && item.detail.conversation === conversation) {
@@ -655,7 +656,7 @@ export function linkedServers(
             key,
             linked: new Date(now()).toISOString(),
           }
-          await keepLinked(dir, record)
+          await keepLinked(dir, record, { rename })
           await read(record)
         })
         .catch((err: Error) => {

@@ -1,4 +1,5 @@
 import { chmodSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ConfigSchema } from '@tade/core'
@@ -129,10 +130,21 @@ describe('what a first run is missing', () => {
 
 describe('the PATH of a Tade an app started', () => {
   it('keeps the shell’s order, and has Tade’s own Node last', () => {
-    expect(appPath('/mine:/usr/bin', '/usr/bin:/bin', '/App/node/bin/node', '/Users/me')).toBe(
+    const path = (login: string | null, had: string, node: string, home: string) =>
+      appPath(login, had, node, home, 'darwin')
+    expect(path('/mine:/usr/bin', '/usr/bin:/bin', '/App/node/bin/node', '/Users/me')).toBe(
       '/mine:/usr/bin:/bin:/Users/me/.local/bin:/opt/homebrew/bin:/usr/local/bin:/App/node/bin',
     )
-    expect(appPath(null, 'relative::/bin', '/n/node', '/h')).not.toContain('relative')
+    expect(path(null, 'relative::/bin', '/n/node', '/h')).not.toContain('relative')
+  })
+
+  it('keeps every folder Windows has on it, drive letters and all', () => {
+    const had = String.raw`C:\Windows\system32;C:\Program Files\Git\cmd;relative;;D:\tools`
+    expect(
+      appPath(null, had, String.raw`C:\App\node\node.exe`, String.raw`C:\Users\me`, 'win32'),
+    ).toBe(
+      String.raw`C:\Windows\system32;C:\Program Files\Git\cmd;D:\tools;C:\Users\me\.local\bin;C:\App\node`,
+    )
   })
 
   it('is read past whatever the login says, and given up on where it hangs', async () => {
@@ -156,12 +168,21 @@ describe('whose the pipe is', () => {
     expect(unnamed({ isFIFO: () => false, isSocket: () => true, nlink: 1 })).toBe(true)
   })
   it('is asked of both, and a closed one is nobody’s', () => {
-    expect(notAChild(() => pipe(0))).toBeNull()
-    expect(notAChild((fd) => (fd === 1 ? file : pipe(0)))).toContain('standard output')
+    const on = { platform: 'darwin' as const }
+    expect(notAChild(() => pipe(0), on)).toBeNull()
+    expect(notAChild((fd) => (fd === 1 ? file : pipe(0)), on)).toContain('standard output')
     expect(
       notAChild(() => {
         throw new Error('EBADF')
-      }),
+      }, on),
     ).toContain('standard input')
+  })
+  it('is asked of the streams on Windows, whose descriptors never say they are pipes', () => {
+    const streams = (stdin: unknown, stdout: unknown) =>
+      notAChild(() => file, { platform: 'win32', streams: () => [stdin, stdout] })
+    const terminal = Object.assign(new Socket(), { isTTY: true })
+    expect(streams(new Socket(), new Socket())).toBeNull()
+    expect(streams(terminal, new Socket())).toContain('standard input')
+    expect(streams(new Socket(), {})).toContain('standard output')
   })
 })

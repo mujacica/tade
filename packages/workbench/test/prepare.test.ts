@@ -302,6 +302,36 @@ describe('the setup line, run', () => {
     expect(failed.ended).toMatchObject({ how: 'failed', said: 'failed: exit 3' })
   })
 
+  it.each([
+    ['exit 3', 'failed', 7],
+    ['echo installed', null, 7],
+  ] as const)(
+    'starts the agent itself after `%s` where no shell can become it, as on Windows',
+    async (command, how, code) => {
+      const dir = tmp('tade-setup-held-')
+      const log = join(dir, 'setup.log')
+      const line = setupLine({
+        setup: { command, from: 'a test', deadline_s: 60 },
+        log,
+        ended: join(dir, 'setup-ended.json'),
+        root: dir,
+        node: process.execPath,
+        held: { file: '/bin/sh', args: ['-c'] },
+        line: { command: '/bin/sh', args: ['-c', `${ARGS}; exit 7`, 'agent', 'do the work'] },
+        opening: true,
+      })
+      const child = spawn(line.command, line.args, { cwd: dir })
+      let stdout = ''
+      child.stdout.on('data', (b: Buffer) => {
+        stdout += b.toString()
+      })
+      expect(await new Promise((done) => child.on('close', done))).toBe(code)
+      const told = how ? `${endingTold(how, { command, deadline_s: 60 }, log)}\n\n` : ''
+      expect(stdout).toContain(`[${told}do the work]`)
+      expect(readFileSync(log, 'utf8')).toContain('the agent starts now.')
+    },
+  )
+
   it('says a setup skipped with ctrl+c before the agent’s opening', async () => {
     const dir = tmp('tade-setup-skipped-')
     const log = join(dir, 'setup.log')

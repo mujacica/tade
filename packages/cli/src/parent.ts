@@ -1,4 +1,5 @@
 import { fstatSync } from 'node:fs'
+import { Socket } from 'node:net'
 import { z } from 'zod'
 
 // `tade serve --parent`: Tade started as the child of an app — the Mac app,
@@ -156,15 +157,36 @@ export function unnamed(stream: Stream): boolean {
  */
 const lookedAt = (fd: number): Stream => fstatSync(fd, { bigint: true })
 
+/**
+ * Whether a stream is a pipe, as Windows is asked: Node says no to `isFIFO` and `isSocket` of
+ * every descriptor there, but makes a socket of a pipe and of nothing else a stream can be but a
+ * terminal. Every pipe has a name there, and one Node or Electron makes for a child takes a single
+ * other end, which this process is.
+ */
+const piped = (stream: unknown): boolean =>
+  stream instanceof Socket && (stream as { isTTY?: boolean }).isTTY !== true
+
+/** The machine, and this process's own streams: a test may say others. */
+export interface ChildOn {
+  platform?: NodeJS.Platform
+  streams?: () => readonly [unknown, unknown]
+}
+
 /** Why this process may not speak to a parent, or null where it may. */
-export function notAChild(stat: (fd: number) => Stream = lookedAt): string | null {
+export function notAChild(
+  stat: (fd: number) => Stream = lookedAt,
+  {
+    platform = process.platform,
+    streams = () => [process.stdin, process.stdout] as const,
+  }: ChildOn = {},
+): string | null {
   for (const [fd, name] of [
     [0, 'standard input'],
     [1, 'standard output'],
   ] as const) {
     let ok = false
     try {
-      ok = unnamed(stat(fd))
+      ok = platform === 'win32' ? piped(streams()[fd]) : unnamed(stat(fd))
     } catch {
       // Closed: nobody is at the other end of it.
     }

@@ -160,6 +160,7 @@ export function registerNode(program: Command, io: Io, setExit: (code: number) =
       ) => {
         const { askToLink, waitToBeLinked } = await import('@tade/protocol/linking')
         const { keepLinked, readLinked } = await import('@tade/protocol/linked')
+        const { rename } = await import('@tade/core/rename')
         const { makeDeviceKey } = await import('@tade/protocol/keys')
         const { masterDir, nodeHome, KEYS_FILE } = await import('@tade/node')
         const home = opts.home ?? nodeHome()
@@ -197,15 +198,19 @@ export function registerNode(program: Command, io: Io, setExit: (code: number) =
             const local = `http://127.0.0.1:${String(given.port)}`
             const origin = typeof given.origin === 'string' ? given.origin : null
             const called = calledBy(given.label, name)
-            await keepLinked(dir, {
-              name: called,
-              url: local,
-              ...(origin !== null && origin !== new URL(local).origin ? { origin } : {}),
-              device: String(given.device),
-              user: String(given.user),
-              key,
-              linked: new Date().toISOString(),
-            })
+            await keepLinked(
+              dir,
+              {
+                name: called,
+                url: local,
+                ...(origin !== null && origin !== new URL(local).origin ? { origin } : {}),
+                device: String(given.device),
+                user: String(given.user),
+                key,
+                linked: new Date().toISOString(),
+              },
+              { rename },
+            )
             if (opts.json)
               io.out(JSON.stringify({ name: called, url: local, device: given.device }))
             else
@@ -277,14 +282,18 @@ export function registerNode(program: Command, io: Io, setExit: (code: number) =
             return
           }
           const called = linked.label ?? name
-          await keepLinked(dir, {
-            name: called,
-            url: base.origin,
-            device: linked.device,
-            user: linked.user,
-            key,
-            linked: new Date().toISOString(),
-          })
+          await keepLinked(
+            dir,
+            {
+              name: called,
+              url: base.origin,
+              device: linked.device,
+              user: linked.user,
+              key,
+              linked: new Date().toISOString(),
+            },
+            { rename },
+          )
           if (opts.json)
             io.out(JSON.stringify({ name: called, url: base.origin, device: linked.device }))
           else io.out(`Node ${called} linked to ${base.origin}: device ${linked.device}.`)
@@ -318,6 +327,7 @@ export function registerNode(program: Command, io: Io, setExit: (code: number) =
       async (url: string, opts: RunOptions & { token: string; name?: string; run: boolean }) => {
         const { joinWithToken } = await import('@tade/protocol/linking')
         const { keepLinked, readLinked } = await import('@tade/protocol/linked')
+        const { rename } = await import('@tade/core/rename')
         const { makeDeviceKey } = await import('@tade/protocol/keys')
         const { masterDir, nodeHome } = await import('@tade/node')
         const home = opts.home ?? nodeHome()
@@ -355,14 +365,18 @@ export function registerNode(program: Command, io: Io, setExit: (code: number) =
               label: name,
             })
             const called = joined.label ?? name
-            await keepLinked(dir, {
-              name: called,
-              url: base.origin,
-              device: joined.device,
-              user: joined.user,
-              key,
-              linked: new Date().toISOString(),
-            })
+            await keepLinked(
+              dir,
+              {
+                name: called,
+                url: base.origin,
+                device: joined.device,
+                user: joined.user,
+                key,
+                linked: new Date().toISOString(),
+              },
+              { rename },
+            )
             io.err(`Node ${called} joined ${base.origin}: device ${joined.device}.`)
             if (called !== name) io.err(renamed(name, called))
           } else io.err(`This node is joined to a server already (${dir}/device.json); running it.`)

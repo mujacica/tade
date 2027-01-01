@@ -1,4 +1,12 @@
-import { appendFile, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import {
+  appendFile,
+  mkdir,
+  rename as nodeRename,
+  readdir,
+  readFile,
+  rm,
+  writeFile,
+} from 'node:fs/promises'
 import { join } from 'node:path'
 import { LinkClient, type LinkState } from './client.ts'
 import type { Cursor, Item } from './frames.ts'
@@ -45,8 +53,21 @@ export interface LinkedServer {
 /** Where every linked server is kept: `serverDir`'s parent, by name. */
 const deviceFile = (dir: string) => join(dir, 'device.json')
 
+/**
+ * How a file written beside another is put in its place. Node's own unless the caller says:
+ * Windows refuses that one while anybody has the file open, and this package depends on nothing
+ * of Tade's, so what waits that out (`@tade/core/rename`) is handed in by whoever has it.
+ */
+export interface Renaming {
+  rename?: (from: string, to: string) => Promise<void>
+}
+
 /** Keep a newly linked server, its key readable by its owner alone. */
-export async function keepLinked(dir: string, server: LinkedServer): Promise<void> {
+export async function keepLinked(
+  dir: string,
+  server: LinkedServer,
+  { rename = nodeRename }: Renaming = {},
+): Promise<void> {
   await mkdir(dir, { recursive: true, mode: 0o700 })
   const path = deviceFile(dir)
   const tmp = `${path}.${process.pid}.tmp`
@@ -235,8 +256,10 @@ const fileOf = (stream: string) => `${stream.replace(/[^A-Za-z0-9._-]/g, '_')}.j
 export class StreamCopy {
   private readonly path: string
   private readonly cursorPath: string
+  private readonly rename: NonNullable<Renaming['rename']>
 
-  constructor(dir: string, stream: string) {
+  constructor(dir: string, stream: string, { rename = nodeRename }: Renaming = {}) {
+    this.rename = rename
     this.path = join(dir, 'streams', fileOf(stream))
     this.cursorPath = `${this.path}.cursor`
   }
@@ -298,7 +321,7 @@ export class StreamCopy {
     await writeFile(next, items.map((item) => `${JSON.stringify(item)}\n`).join(''), {
       mode: 0o600,
     })
-    await rename(next, this.path)
+    await this.rename(next, this.path)
   }
 
   /** Where the copy resumes from, as its cursor file says; null where it says nothing readable. */

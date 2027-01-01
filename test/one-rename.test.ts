@@ -13,7 +13,8 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const OWN = [
   /^packages\/core\/src\/rename\.ts$/,
   /^packages\/(server|node|sandboxes)\//,
-  // Depends on nothing of Tade's, so it has no `@tade/core` to ask.
+  // Depends on nothing of Tade's, so it has no `@tade/core` to ask: Node's own is what it falls back
+  // to where its caller handed it no other (`Renaming`), and what runs here hands it this one.
   /^packages\/protocol\/src\/linked\.ts$/,
 ]
 
@@ -28,4 +29,15 @@ it('is the only rename in what runs on a person’s machine', () => {
     ),
   )
   expect(around).toEqual([])
+})
+
+it('is handed to what cannot ask for it, wherever that is called on a person’s machine', () => {
+  const calls = execFileSync(
+    'git',
+    ['grep', '-hE', '-A14', 'await keepLinked\\(|new StreamCopy\\(', '--', 'packages/cli/src'],
+    { cwd: ROOT, encoding: 'utf8' },
+  )
+  const made = calls.match(/await keepLinked\(|new StreamCopy\(/g) ?? []
+  expect(made.length).toBeGreaterThan(5)
+  expect(calls.match(/\{ rename \},?\s*\)/g)).toHaveLength(made.length)
 })

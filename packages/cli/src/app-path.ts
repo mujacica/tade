@@ -1,5 +1,5 @@
 import { homedir, userInfo } from 'node:os'
-import { dirname, join } from 'node:path'
+import { posix, win32 } from 'node:path'
 import { runProgram } from '@tade/core'
 
 // The PATH a Tade started by an app has.
@@ -45,11 +45,20 @@ export async function loginPath(
  * The PATH everything Tade starts will have: the shell's order kept, then what
  * this process had, then where programs usually are. **Tade's own Node last**:
  * an agent in a project that wants the person's Node must find that one, and a
- * harness written for `node` still finds one where there is no other.
+ * harness written for `node` still finds one where there is no other. On Windows
+ * a PATH is split by `;`, and an app is given the person's own.
  */
-export function appPath(login: string | null, had: string, node: string, home: string): string {
-  const all = [login ?? '', had].flatMap((one) => one.split(':'))
-  return [...new Set([...all, join(home, '.local/bin'), ...USUAL, dirname(node)])]
-    .filter((one) => one.startsWith('/'))
-    .join(':')
+export function appPath(
+  login: string | null,
+  had: string,
+  node: string,
+  home: string,
+  platform: NodeJS.Platform = process.platform,
+): string {
+  const { delimiter, dirname, isAbsolute, join } = platform === 'win32' ? win32 : posix
+  const all = [login ?? '', had].flatMap((one) => one.split(delimiter))
+  const usual = platform === 'win32' ? [] : USUAL
+  return [...new Set([...all, join(home, '.local', 'bin'), ...usual, dirname(node)])]
+    .filter((one) => isAbsolute(one))
+    .join(delimiter)
 }

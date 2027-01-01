@@ -911,6 +911,7 @@ function registerLinked(server: Command, io: Io, setExit: (code: number) => void
       const { machineLabel } = await import('@tade/core/machine-name')
       const { askToLink, waitToBeLinked } = await import('@tade/protocol/linking')
       const { keepLinked, readLinked } = await import('@tade/protocol/linked')
+      const { rename } = await import('@tade/core/rename')
       const { makeDeviceKey } = await import('@tade/protocol/keys')
       const base = URL.canParse(url) ? new URL(url) : null
       if (base === null || (base.protocol !== 'https:' && base.protocol !== 'http:')) {
@@ -971,7 +972,7 @@ function registerLinked(server: Command, io: Io, setExit: (code: number) => void
           key,
           linked: new Date().toISOString(),
         }
-        await keepLinked(dir, record)
+        await keepLinked(dir, record, { rename })
         if (opts.json)
           io.out(
             JSON.stringify({ name, url: base.origin, device: linked.device, user: linked.user }),
@@ -1099,7 +1100,8 @@ function registerLinked(server: Command, io: Io, setExit: (code: number) => void
         if (!linked) return
         const { clientOf, StreamCopy } = await import('@tade/protocol/linked')
         const { serverDir, tadeHome } = await import('@tade/core/home')
-        const copy = new StreamCopy(serverDir(tadeHome(), linked.name), stream)
+        const { rename } = await import('@tade/core/rename')
+        const copy = new StreamCopy(serverDir(tadeHome(), linked.name), stream, { rename })
         const before = await copy.read()
         const print = (item: import('@tade/protocol/frames').Item) =>
           io.out(opts.json ? JSON.stringify(item) : lineOf(item))

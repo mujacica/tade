@@ -265,7 +265,8 @@ export async function groupMemory(pids: readonly number[]): Promise<number | nul
 
 /**
  * The files a group holds open, from `lsof`'s fields; empty where it could not
- * be asked. Never its root directory (`rtd`): Linux lists `/` for every process
+ * be asked, which on Windows is always: whoever starts or lists one is told so
+ * (`READS_UNSEEN`, the window's `wire/jobs.ts`). Never its root directory (`rtd`): Linux lists `/` for every process
  * there is, which read as every job reading outside the projects. Nor what is
  * mapped (`txt`) out of `/System`: the fonts and libraries macOS hands a browser.
  */
