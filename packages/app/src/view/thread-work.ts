@@ -1,6 +1,7 @@
 import {
   askSays,
   liveOf,
+  mainOf,
   printable,
   REACTION_WORDS,
   type ReactionState,
@@ -8,6 +9,7 @@ import {
   type Thread,
   type ThreadLive,
   type ThreadLiveState,
+  talkDoing,
   workedElapsed,
 } from '@tade/core/pure'
 import type { ThreadsFacts } from '../frame.ts'
@@ -55,7 +57,9 @@ export function asking(
   facts: ThreadsFacts,
 ): { says: string; ahead: number } {
   const ahead = who.seq === undefined ? 0 : (facts.ahead?.get(who.seq) ?? 0)
-  const doing = who.id.includes('/') ? doingIn(thread, who.id, facts) : null
+  const doing = who.id.includes('/')
+    ? doingIn(thread, who.id, facts)
+    : talkDoing(facts.talks?.get(thread.key), who.id, who.seq ?? null)
   const says = askSays(askedName(who.id, who.name), {
     ahead,
     doing: doing === null ? null : printable(doing),
@@ -278,6 +282,10 @@ export function waitRows(
     )
     out.push(said(says, ahead))
   }
+  // On it in its main conversation, where no line here waits for it.
+  const main = mainOf(facts.talks?.get(thread.key))
+  if (main !== null && !thread.asks.some((one) => one.to === main && one.failed === undefined))
+    out.push(said(asking(thread, { id: main, name: called(main) }, facts).says, 0))
   if (own && !theirs) out.push(said(asking(thread, { id: 'here/', name: 'Agent' }, facts).says, 0))
   const failed = thread.asks.find((one) => one.failed !== undefined)
   if (failed !== undefined) {

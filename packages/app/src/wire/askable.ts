@@ -2,7 +2,7 @@ import {
   type Askable,
   type Config,
   mayHearTask,
-  ORCH_SAYS,
+  ORCH_NAMES,
   orchestratorName,
   type Whose,
 } from '@tade/core'
@@ -47,7 +47,7 @@ export function askableIn({ config, owner, agents, own, inThread, whose }: Askab
     why: null,
   }
   const heard = agents.filter(({ task }) => mayHearTask(config, owner, task, whose))
-  const taken = new Set([orchestrator.says, owner.replace(/^@/, ''), ORCH_SAYS, OWN_SAYS])
+  const taken = new Set([orchestrator.says, owner.replace(/^@/, ''), ...ORCH_NAMES, OWN_SAYS])
   const nameOf = (task: string) => task.slice(task.indexOf('/') + 1)
   const times = new Map<string, number>()
   for (const { task } of heard) {

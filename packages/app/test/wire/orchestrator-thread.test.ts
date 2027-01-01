@@ -72,7 +72,7 @@ describe('a line typed in a thread, in the main conversation', () => {
     ])
   })
 
-  it('says nothing of a line that asked nobody: a note is the thread’s alone', async () => {
+  it('says nothing of a line that asked nobody', async () => {
     const t = talking()
     t.one.sayInThread('topic:t1', 'remember the tag', async () => ({ to: 'nobody' }))
     await t.settled()

@@ -1,11 +1,13 @@
 import {
   type Askable,
   isNewTo,
+  mainOf,
   mentionsIn,
   NEW_AGENT,
   newReplies,
   printable,
   streamState,
+  TADE,
   type Thread,
   type ThreadLine,
   whoAnswers,
@@ -58,31 +60,33 @@ export function calledName(id: string, facts: Pick<ThreadsFacts, 'owners'> | nul
 
 /** Whom the words on the line ask, as they are typed. */
 export interface GoesTo {
-  /** By id; empty for a note. */
+  /** By id; empty where it is refused, or who is here is still being read. */
   ids: readonly string[]
-  /** What they are called; `a note` for nobody; that who is here is still being read. */
+  /** What they are called; empty where it is refused; that who is here is still being read. */
   to: string
   /** Why it would not go, or an `@name` in it that is nobody here: seen before it is sent. */
   trouble: string | null
 }
 
-/** Whom the words on the line ask: whoever they mention, and nobody where they mention nobody. */
+/** Whom the words on the line ask: whoever they mention, else `owner`, whose the channel is. */
 export function goesTo(
   text: string,
   quoted: readonly number[] | undefined,
   known: readonly Askable[] | undefined,
   facts: Pick<ThreadsFacts, 'owners'> | null,
+  owner: string = TADE,
 ): GoesTo {
   const typed = mentionsIn(text).filter((one) => !quoted?.includes(one.from))
-  if (typed.length === 0) return { ids: [], to: 'a note', trouble: null }
-  // Never called a note while it is not known: they may be somebody.
+  // Who is here is read once a name is typed (`wire/mentions.ts`): plain words need no list.
+  if (typed.length === 0) return { ids: [owner], to: calledName(owner, facts), trouble: null }
+  // Never said to go to it while that is not known: they may be somebody.
   if (known === undefined) return { ids: [], to: 'reading who is here', trouble: null }
   const going = whoAnswers({ text, quoted, known })
   const trouble =
     going.refused ??
     (going.unknown.length > 0 ? `@${going.unknown.join(', @')} is nobody here` : null)
   const named = going.to.map((id) => calledName(id, facts))
-  return { ids: going.to, to: named.join(', ') || 'a note', trouble }
+  return { ids: going.to, to: named.join(', '), trouble }
 }
 
 /** Who a message is by, as its channel and the top of its thread say it. */
@@ -122,6 +126,7 @@ export function happeningIn(
   const state = streamState(
     thread,
     (agent) => facts.called?.get(agent) === 'working' || (own && agent.startsWith('here/')),
+    mainOf(facts.talks?.get(thread.key)),
   )
   if (state === null) return null
   if (state.state === 'asks')

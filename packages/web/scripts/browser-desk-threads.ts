@@ -46,15 +46,15 @@ import {
 // desk, light and dark. It looks (nothing off an edge, under a band or too small to press, one
 // control height, the newest message on the screen), and presses: a message typed in a channel is on
 // the screen before it is answered and opens its thread beside it, `@` lists who can be asked and
-// says who the words go to, words that name nobody are a note, ⤢ and ✕ and the way back, ⌘. and
+// says who the words go to, words that name nobody go to Tade, ⤢ and ✕ and the way back, ⌘. and
 // ⌘J, a channel read as a list, search, and ⌘K. Then the same place where there are several
 // orchestrators, each channel somebody's (`--owned` for that alone). And the folds of long messages
-// (`--folds` for those alone).
+// (`--folds` for those alone). And a message that tags nobody, from sent to answered (`--plain`).
 //
 // Run by hand, as `browser-desk.ts` is: `node scripts/browser-desk-threads.ts --shots DIR`.
 
-/** Nobody answers a thread by itself: who a message asks is in its words. */
-const NOTES = { who: 'nobody', name: 'Nobody' } as const
+/** Who a message that mentions nobody asks: its channel's orchestrator. */
+const PLAIN = { who: 'orchestrator', name: 'Tade' } as const
 const SHAPES: readonly Size[] = [
   SIZES[0], // phone
   SIZES[8], // phone on its side
@@ -92,7 +92,7 @@ const place = (name: string, over: Partial<PlaceOut> = {}): PlaceOut => ({
   follows: [],
   model: model('Opus 5.5'),
   notify: 'all',
-  answers: { ...NOTES, from: 'default' },
+  answers: { ...PLAIN, from: 'default' },
   unreadFollowed: 0,
   newest: null,
   rev: name,
@@ -127,7 +127,7 @@ const thread = (key: string, title: string, minutes: number, over: Partial<Threa
     automations: 0,
     titled: 'tade',
     notify: 'all',
-    with: NOTES,
+    with: PLAIN,
     sort: { active: ago(minutes), created: ago(minutes + 90), title: title.toLowerCase() },
     rev: key.slice(0, 60),
     ...over,
@@ -186,7 +186,7 @@ const LOGIN = thread('topic:login', 'Safari login fails', 3, {
   unread: 1,
   state: 'open',
   agent: undefined as never,
-  with: NOTES,
+  with: PLAIN,
   messages: 5,
   last: { at: ago(3), by: 'orchestrator', who: 'Tade', says: 'I would keep the old cookie.' },
 })
@@ -280,7 +280,7 @@ const root = (thread: string, minutes: number, says: string, over: Partial<RootO
     who: 'You',
     at: ago(minutes),
     says,
-    with: NOTES,
+    with: PLAIN,
     faces: [TADE],
     replies: 1,
     replied: ago(minutes - 1),
@@ -297,7 +297,7 @@ const ROOTS: RootOut[] = [
     root(`topic:old${n}`, 60 * 26 - n * 9, `an older question, number ${n + 1}`),
   ),
   root('topic:fan', 300, 'what is eating my disk in ~/Downloads? an agent can dig', {
-    with: NOTES,
+    with: PLAIN,
     faces: [{ id: 'here/fan', name: 'Fan' }],
     replies: 4,
     replied: ago(281),
@@ -309,7 +309,7 @@ const ROOTS: RootOut[] = [
     replied: ago(238),
   }),
   root('topic:note', 180, 'note: ask Regal about the annual price before Friday', {
-    with: { who: 'nobody', name: 'Nobody' },
+    with: PLAIN,
     faces: [],
     replies: 0,
     replied: null,
@@ -471,7 +471,7 @@ const northwinds = (key: string, title: string, minutes: number, over: Partial<T
   return {
     ...one,
     owner: 'northwind',
-    with: NOTES,
+    with: PLAIN,
     model: model('Opus 5.5', 'default', 'nw-team'),
     ...over,
   } as ThreadOut
@@ -491,7 +491,7 @@ const COMPANIES: PlacesOut = {
     place('northwind', {
       owner: 'northwind',
       threads: 2,
-      answers: { ...NOTES, from: 'default' },
+      answers: { ...PLAIN, from: 'default' },
     }),
     place('invoices', { owner: 'northwind' }),
     place('harbor', { owner: 'harbor' }),
@@ -588,6 +588,78 @@ let folding = false
 /** What a thread's start waits for before it is answered: nothing, unless a look holds it. */
 let answering: Promise<void> = Promise.resolve()
 
+/** How the one message of `--plain` stands, as the machine would say it. */
+let standing: 'thinking' | 'ahead' | 'main' | 'answered' | 'failed' | null = null
+const PLAIN_SAID = 'is the Safari fix out yet?'
+const WHY = 'Tade could not answer: its account is signed out.'
+const PLAIN_SAYS = {
+  thinking: 'Tade is thinking…',
+  ahead: 'Tade is on something else · 2 ahead',
+  main: 'Tade · Reading the checks',
+  failed: 'Tade could not answer',
+} as const
+
+/** The channel's message and its thread as they stand, for whichever thread was begun. */
+function plainView(key: string): { root: RootOut; view: ThreadViewOut } {
+  const stands = standing ?? 'thinking'
+  const answered = stands === 'answered'
+  const mark = answered ? 'done' : stands === 'failed' ? 'failed' : 'seen'
+  const says = answered ? null : PLAIN_SAYS[stands]
+  const over = { unread: 0, state: 'open' as const, agent: undefined as never }
+  return {
+    root: root(key, 0, PLAIN_SAID, {
+      faces: answered ? [TADE] : [],
+      replies: answered ? 1 : 0,
+      replied: answered ? ago(0) : null,
+      mark,
+      state:
+        says === null
+          ? null
+          : {
+              is: stands === 'failed' ? 'failed' : stands === 'main' ? 'working' : 'thinking',
+              who: 'Tade',
+              says,
+            },
+    }),
+    view: {
+      thread: thread(key, PLAIN_SAID, 0, over),
+      lines: [
+        { seq: 1, at: ago(0), by: 'you', kind: 'said', says: PLAIN_SAID, to: [TADE.id], mark },
+        ...(answered
+          ? [
+              {
+                seq: 2,
+                at: ago(0),
+                by: 'orchestrator' as const,
+                kind: 'said' as const,
+                from: TADE.id,
+                who: 'Tade',
+                says: 'Not yet: it is merged, and goes out with the next release.',
+              },
+            ]
+          : []),
+      ],
+      asks:
+        says === null
+          ? []
+          : [
+              {
+                line: 1,
+                to: TADE.id,
+                name: 'Tade',
+                at: ago(0),
+                says,
+                ...(stands === 'ahead' ? { ahead: 2 } : {}),
+                ...(stands === 'failed' ? { failed: WHY } : {}),
+              },
+            ],
+      left: 0,
+      agentWords: 'read',
+      why: null,
+    },
+  }
+}
+
 /** What the page asked of the machine, as it asked it. */
 const asked: { verb: string; [field: string]: unknown }[] = []
 const acting = Object.fromEntries([
@@ -605,11 +677,10 @@ const acting = Object.fromEntries([
             faces: [],
             replies: 0,
             replied: null,
-            // One that asks nobody is a note, which nobody is thinking about.
-            state: (call as { to?: string[] }).to?.length ? { is: 'thinking', who: 'Tade' } : null,
+            state: { is: 'thinking', who: 'Tade' },
           }),
         )
-        GENERAL.push(thread(rev, says, 0, { with: NOTES, unread: 0 }))
+        GENERAL.push(thread(rev, says, 0, { with: PLAIN, unread: 0 }))
       }
       // Held while `answering` is: what is on the screen meanwhile is the page's own.
       return (begun ? answering : Promise.resolve()).then(() => ({
@@ -637,8 +708,18 @@ async function read(name: string, query: string): Promise<string> {
       unreadThreads: { followed: 3, unread: 3 },
     })
   if (name === 'mentions') return JSON.stringify(WHO)
+  if (name === 'thread' && standing !== null)
+    return JSON.stringify(plainView(wanted.get('thread') ?? '').view)
   if (name === 'channel') {
     const channel = wanted.get('channel') ?? ''
+    if (standing !== null)
+      return JSON.stringify({
+        channel,
+        roots: [...ROOTS.slice(-3), ...started.slice(-1).map((one) => plainView(one.thread).root)],
+        left: 0,
+        before: null,
+        why: null,
+      } satisfies ChannelOut)
     const every =
       channel === 'channel:general'
         ? folding
@@ -647,7 +728,7 @@ async function read(name: string, query: string): Promise<string> {
         : channel === 'channel:northwind'
           ? NORTHWIND.map((one, n) =>
               root(one.key, 90 - n * 80, one.title, {
-                with: NOTES,
+                with: PLAIN,
                 faces: [{ id: 'northwind', name: 'Northwind' }],
                 replies: 2,
               }),
@@ -1320,7 +1401,7 @@ async function owned(made: Engine, origin: string, state: object): Promise<void>
         note(
           'whose it is',
           at,
-          /^(Write a note|A note|Note) · @orch .* in NNorthwind › # northwind$/.test(String(box)),
+          /^Ask Northwind\b.* in NNorthwind › # northwind$/.test(String(box)),
           String(box),
         )
         await page.goto(`${origin}/?v=threads&list=1`)
@@ -1439,13 +1520,13 @@ async function pressed(made: Engine, origin: string, state: object): Promise<voi
       `the channel is ${await wide('.th-chan')}px and its thread ${await wide('.th-main')}px`,
     )
     await shot('pressed-sent')
-    // Words that name nobody are a note, said while they are typed.
+    // Words that name nobody ask the channel's orchestrator, said while they are typed.
     await page.click('.th-chan .th-box textarea')
     await page.keyboard.type('an idea for later')
     // Waited for, never slept for: a busy machine draws it later. Never drawn, it throws and is said.
-    await until(page, `document.querySelector('.th-chan .th-goes').textContent === 'A note'`)
-    note('who it asks', 'nobody', true, 'the box says A note')
-    await shot('pressed-note')
+    await until(page, `document.querySelector('.th-chan .th-goes').textContent === 'To Tade'`)
+    note('who it asks', 'a plain message', true, 'the box says To Tade')
+    await shot('pressed-plain')
     await page.fill('.th-chan .th-box textarea', '')
 
     await page.goto(`${origin}/?v=threads&w=channel:general&at=topic:login`)
@@ -1813,6 +1894,88 @@ async function beside(made: Engine, origin: string, state: object): Promise<void
     }
 }
 
+/** Duo closed, its strip down the right, as Amir holds it. */
+const DUO_CLOSED = {
+  name: 'duo-closed',
+  width: 466,
+  height: 678,
+  touch: true,
+  insets: [0, 84, 34, 0],
+} as const
+
+/** A message that tags nobody: sent from a channel's box, then the thread and the channel's row in every state after. */
+async function plain(made: Engine, origin: string, state: object): Promise<void> {
+  for (const size of [SIZES[6], SIZES[0], DUO_CLOSED] as readonly Size[])
+    for (const dark of [true, false]) {
+      standing = 'thinking'
+      started.length = 0
+      asked.length = 0
+      const { context, page } = await opened(made, state, size, dark)
+      const at = `@ ${size.name} ${dark ? 'dark' : 'light'}`
+      const shot = async (name: string) => {
+        if (shots === null) return
+        await mkdir(shots, { recursive: true })
+        await page.screenshot({
+          path: join(shots, `plain-${name}-${size.name}-${dark ? 'dark' : 'light'}.png`),
+        })
+      }
+      const words = (where: string) =>
+        page.evaluate(
+          `[...document.querySelectorAll(${JSON.stringify(where)})].filter((one) => one.checkVisibility()).map((one) => one.textContent).join(' | ')`,
+        ) as Promise<string>
+      try {
+        await page.goto(`${origin}/?v=threads&w=channel:general`)
+        await page.waitForSelector('.th-chan .th-box textarea:visible', { timeout: 8_000 })
+        await page.click('.th-chan .th-box textarea')
+        await page.keyboard.type(PLAIN_SAID)
+        const goes = await soon(
+          page,
+          () => words('.th-chan .th-goes'),
+          (now) => now.includes('To Tade'),
+        )
+        note('says who', at, goes.includes('To Tade'), goes)
+        await shot('typed')
+        await page.click('.th-chan .th-box .send')
+        await page.waitForSelector('.th-main .th-ask:visible', { timeout: 8_000 })
+        const sent = asked.find((one) => one.change === 'start')
+        note(
+          'asks by tagging nobody',
+          at,
+          sent?.text === PLAIN_SAID && String(sent?.to ?? '') === '',
+          JSON.stringify(sent),
+        )
+        const key = started.at(-1)?.thread ?? ''
+        for (const one of ['thinking', 'ahead', 'main', 'failed', 'answered'] as const) {
+          standing = one
+          const told = one === 'answered' ? 'goes out with the next release' : PLAIN_SAYS[one]
+          await page.goto(`${origin}/?v=threads&w=channel:general&at=${key}`)
+          const said = await soon(
+            page,
+            () => words('.th-main .th-lines'),
+            (now) => now.includes(told),
+          )
+          note(`${one} in the thread`, at, said.includes(told), said)
+          if (one === 'failed')
+            note('to ask again', at, said.includes('Try again') && said.includes(WHY), said)
+          await shot(`${one}-thread`)
+          await page.goto(`${origin}/?v=threads&w=channel:general`)
+          const row = one === 'answered' ? '1 reply' : told
+          const roots = await soon(
+            page,
+            () => words('.th-chan .th-root'),
+            (now) => now.includes(row),
+          )
+          note(`${one} in the channel`, at, roots.includes(row), roots)
+          await shot(`${one}-channel`)
+        }
+      } catch (problem) {
+        note('plain', at, false, said(problem))
+      }
+      await context.close()
+    }
+  standing = null
+}
+
 async function run(): Promise<void> {
   const made = await engine()
   if (made === null) return
@@ -1821,6 +1984,7 @@ async function run(): Promise<void> {
   const { server, origin, tickets } = await serve(home)
   try {
     const state = await paired(made, origin, tickets)
+    if (process.argv.includes('--plain')) return await plain(made, origin, state)
     if (process.argv.includes('--beside')) return await beside(made, origin, state)
     if (process.argv.includes('--folds')) return await folds(made, origin, state)
     if (!process.argv.includes('--presses') && !process.argv.includes('--owned'))

@@ -205,7 +205,7 @@ export const VOICE_IS_GONE =
 
 /** What became of who answers a thread by itself (`threads.answers`, a channel's own). */
 export const MENTIONS_ANSWER =
-  'nobody answers a thread by itself now: a message in one is a note, and @orch or an agent’s @name asks'
+  'who answers a thread is no setting now: every message asks its channel’s orchestrator, and an agent’s @name asks that agent instead'
 
 /**
  * What became of lessons (`orchestrator.reflect`, `tade skills`,

@@ -31,7 +31,7 @@
       │                                          ▕│     Check 16 passed on both.                                                                               █
    ▦  │                                          ▕│ enter reply · b close · w wide · n write in the channel · i about · p pin · m mute · f follow · r rename ·… 
    ≡  │                                          ▕│╭─ Reply in this thread ────────────────────────────────────────────────────────────────────────────────────╮
-   ○  │                                          ▕││ Write a note · @orch asks Tade · @name asks an agent · / commands                                         │
+   ○  │                                          ▕││ Ask Tade (@tade) · @name asks an agent instead · / commands                                               │
       │                                          ▕│╰─ click or enter to reply ─────────────────────────────────────────────────────────────────────────────────╯
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 

@@ -1,4 +1,4 @@
-import { type Askable, mentionsIn, printable } from '@tade/core/pure'
+import { type Askable, mentionsIn, printable, TADE_SAYS } from '@tade/core/pure'
 import { isAction } from '../commands.ts'
 import type { Frame, MentionShown } from '../frame.ts'
 import type { AppState } from '../model.ts'
@@ -59,7 +59,14 @@ export function mentionRows(frame: Pick<Frame, 'mention'>, skin: Skin): MenuRow[
     const about =
       one.why ??
       (one.kind === 'orchestrator'
-        ? `orchestrator${one.inThread ? ' · in this thread' : ''}`
+        ? [
+            'orchestrator',
+            // `@tade` is whoever's the channel is, whatever that one is called.
+            one.says === TADE_SAYS ? null : `@${TADE_SAYS} too`,
+            one.inThread ? 'in this thread' : null,
+          ]
+            .filter(Boolean)
+            .join(' · ')
         : [
             // A thread's own agent is of no project: what it is stands there.
             printable(one.project ?? one.name),

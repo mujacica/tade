@@ -31,7 +31,7 @@
       │                                          ▕│      N  1 reply  Today at 13:55  1 new                                                                      
    ▦  │                                          ▕│ j/k · enter · J/K unread · n write · s sort · / search                                                      
    ≡  │                                          ▕│╭─ New thread ──────────────────────────────────────────────────────────────────────────────────────────────╮
-   ○  │                                          ▕││ Write a note · @orch asks Northwind · @name asks an agent · / commands                                    │
+   ○  │                                          ▕││ Ask Northwind (@tade) · @name asks an agent instead · / commands                                          │
       │                                          ▕│╰─ click or n to write ─────────────────────────────────────────────────────────────────────────────────────╯
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 

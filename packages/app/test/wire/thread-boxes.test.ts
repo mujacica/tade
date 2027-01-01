@@ -30,7 +30,7 @@ describe('writing in the Threads place', () => {
 
     const box = find('click or n to write')
     click(box.col + 1, box.row)
-    await see('the cursor in the box', /╭─ New thread ─ A note/)
+    await see('the cursor in the box', /╭─ New thread ─ To Tade/)
     type('hello there')
     await see('the words in the box', /││ *hello there *│/)
 
@@ -41,19 +41,19 @@ describe('writing in the Threads place', () => {
     expect(shown(/││ *hello there *│/)).toBe(true)
 
     terminal.press('\t')
-    await see('the cursor back in the box', /╭─ New thread ─ A note/)
+    await see('the cursor back in the box', /╭─ New thread ─ To Tade/)
     terminal.press('\x1b')
     await see('the box left with its words', /click or n to write/)
     expect(shown(/││ *hello there *│/)).toBe(true)
 
     terminal.press('n')
-    await see('the box again', /╭─ New thread ─ A note/)
+    await see('the box again', /╭─ New thread ─ To Tade/)
     terminal.press('\r')
     await see('the thread it began, in the channel', /Reply in thread/)
     // Sent from the box, which stays open and empty for the next one.
     expect(shown(/hello there/)).toBe(true)
     expect(shown(/││ *hello there *│/)).toBe(false)
-    expect(shown(/╭─ New thread ─ A note/)).toBe(true)
+    expect(shown(/╭─ New thread ─ To Tade/)).toBe(true)
     expect(shown(/^\s*for tade/)).toBe(true)
   })
   it('takes a paste and a picture in the channel’s box, and sends neither from Tade’s line', async () => {
@@ -77,7 +77,7 @@ describe('writing in the Threads place', () => {
     await see('the channel’s box', /╭─ New thread/)
     terminal.press('\x1b')
     terminal.press('n')
-    await see('the cursor in the box', /╭─ New thread ─ A note/)
+    await see('the cursor in the box', /╭─ New thread ─ To Tade/)
     terminal.press(asPaste('pasted words'))
     await see('the paste in the box', /││ *pasted words *│/)
     // Once it is offered there, as a picture taken before the clipboard was seen is offered again.
@@ -93,7 +93,7 @@ describe('writing in the Threads place', () => {
     expect(pictures[0]).toMatch(/││ *▣ shot\.png/)
 
     terminal.press('\t')
-    await see('the cursor back in the box', /╭─ New thread ─ A note/)
+    await see('the cursor back in the box', /╭─ New thread ─ To Tade/)
     terminal.press('\r')
     await see('the thread it began', /Reply in thread/)
     await until('the box emptied', () => !shown(/││ *(▣ shot\.png|pasted words)/))

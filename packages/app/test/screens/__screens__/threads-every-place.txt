@@ -15,11 +15,11 @@
       │                                          ▕│                                                                                                             
       │                                          ▕│                                                                                                             
       │                                          ▕│ Start the first thread                                                                                      
-──────│                                          ▕│ Press n, or click the box below, and write. Each message starts a thread; @orch or @name in it asks         
-      │                                          ▕│ somebody.                                                                                                   
+──────│                                          ▕│ Press n, or click the box below, and write. Each message starts a thread, and Tade answers in it; @name     
+      │                                          ▕│ asks an agent instead.                                                                                      
    ▦  │                                          ▕│ j/k · enter · J/K unread · n write · s sort · / search                                                      
    ≡  │                                          ▕│╭─ New thread ──────────────────────────────────────────────────────────────────────────────────────────────╮
-   ○  │                                          ▕││ Write a note · @orch asks Tade · @name asks an agent · / commands                                         │
+   ○  │                                          ▕││ Ask Tade (@tade) · @name asks an agent instead · / commands                                               │
       │                                          ▕│╰─ click or n to write ─────────────────────────────────────────────────────────────────────────────────────╯
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 

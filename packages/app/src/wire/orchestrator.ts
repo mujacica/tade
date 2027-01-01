@@ -31,6 +31,7 @@ import {
   wordsHeading,
 } from '@tade/core'
 import type { SkillSaid, SkillsHere } from '@tade/harnesses-core'
+import { doingWords } from '@tade/web/queue-figures'
 import type { Frame } from '../frame.ts'
 import { readImage } from '../images.ts'
 import {
@@ -898,6 +899,16 @@ export class Orchestrator implements Subject {
   /** Whether a turn is in flight, as its harness folds the signals. */
   busy(): boolean {
     return this.thinker?.busy?.() ?? false
+  }
+
+  /** What it is doing in the turn in flight, in the agent rows' words; null where no call is open. */
+  doing(): string | null {
+    if (!this.busy()) return null
+    const open = this.wire.state.transcript.entries.findLast(
+      (one) => one.kind === 'tool' && one.state === 'running',
+    )
+    if (open?.kind !== 'tool') return null
+    return doingWords({ tool: open.tool, about: open.detail }) || null
   }
 
   /** Whether the turn in flight is on the person's own words (`Thinker.forPerson`). */

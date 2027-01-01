@@ -25,6 +25,8 @@ export interface WorkState {
   ahead?: number
   answering?: boolean
   doing?: string
+  /** The orchestrator is on it in its main conversation, doing this. */
+  main?: string
   /** Whom the question asks; the orchestrator unless said. */
   to?: readonly string[]
 }
@@ -49,12 +51,20 @@ const REVIEW: WorkState['after'][number] = [
 export const WORK_STATES: readonly WorkState[] = [
   {
     name: 'no-reply',
-    about: 'A note nobody was asked about: the way to be the first to reply.',
+    about:
+      'A note from before every message asked: nobody was, and the way to be the first to reply.',
     after: [],
     to: [],
   },
   { name: 'thinking', about: 'Asked, and being thought about.', after: [], answering: true },
   { name: 'ahead', about: 'Asked, behind two others.', after: [], ahead: 2 },
+  {
+    name: 'from-main',
+    about: 'An old note the orchestrator is on now, in its main conversation.',
+    after: [],
+    to: [],
+    main: 'Reading the checks',
+  },
   {
     name: 'could-not-answer',
     about: 'Asked, and nobody could answer: why, and Try again.',
@@ -230,6 +240,7 @@ export function workFacts(one: WorkState): ThreadsFacts {
     live: livesOf(thread, liveIn),
     called: new Map([[TASK, (one.live?.called ?? 'unknown') as never]]),
     ...(one.live?.doing ? { doing: new Map([[TASK, one.live.doing]]) } : {}),
+    ...(one.main ? { talks: new Map([[ASKED, { who: TADE, seq: null, doing: one.main }]]) } : {}),
     ...(one.ahead ? { ahead: new Map([[asked.seq, one.ahead]]) } : {}),
     thinking: true,
   }
@@ -247,9 +258,18 @@ export const workScreen = (one: WorkState, width: number, thread: boolean): Scen
   frame: frame({ width, height: width > 80 ? 46 : 40, threads: workFacts(one), waiting: [] }),
 })
 
-/** The ones held to their golden: a question unanswered, work going and finished, at both widths. */
+/** The ones held to their golden: a question in every state it is in, work going and finished, at both widths. */
 export const THREAD_WORK_SCREENS: Scenario[] = WORK_STATES.filter((one) =>
-  ['no-reply', 'thinking', 'steps', 'finished'].includes(one.name),
+  [
+    'no-reply',
+    'thinking',
+    'ahead',
+    'from-main',
+    'could-not-answer',
+    'answered',
+    'steps',
+    'finished',
+  ].includes(one.name),
 ).flatMap((one) =>
   [80, 160].flatMap((width) => [workScreen(one, width, false), workScreen(one, width, true)]),
 )

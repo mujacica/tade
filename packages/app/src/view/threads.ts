@@ -1072,6 +1072,7 @@ function renderChannel(
   const sort = sortOf(state, key)
   const top: { text: string; hits: Hit[] }[] = []
   const owner = ownerShown(facts, place?.owner)
+  const asksHere = calledName(place?.owner ?? TADE, facts)
   const pressed = (row: Row, text: string, name: string) => {
     const target: Target = { kind: 'action', name }
     row.text(text, pointingIn(pointer.hover, [target]) ? skin.link : skin.where, target)
@@ -1145,7 +1146,7 @@ function renderChannel(
         blank(w),
         new Row(w, skin, pointer).space().text('Start the first thread', skin.you).build(),
         ...wrapWords(
-          `Press n, or click the box below, and write. Each message starts a thread; @orch or @name in it asks somebody.`,
+          `Press n, or click the box below, and write. Each message starts a thread, and ${asksHere} answers in it; @name asks an agent instead.`,
           Math.max(8, w - 2),
         ).map((text) => new Row(w, skin, pointer).space().text(text, skin.hint).build()),
       ]

@@ -215,13 +215,13 @@ export function threadsFind(ctx, parts) {
     ])
   }
 
-  /** Whom `@orch` asks and which agents were called, as rows in a thread's menu (`whoOf`). */
+  /** Whom a message asks and which agents were called, as rows in a thread's menu (`whoOf`). */
   function whoGroups(view, owners, open) {
     const who = whoOf(view, owners)
     if (who === null) return { groups: [], note: '' }
     return {
       groups: [
-        [{ label: `@orch asks ${who.answers}`, glyph: 'talk', off: ' ' }],
+        [{ label: `Messages go to ${who.answers}`, glyph: 'talk', off: ' ' }],
         who.agents.map((one) => ({
           label: one.name,
           glyph: 'person',
@@ -234,7 +234,7 @@ export function threadsFind(ctx, parts) {
   }
 
   /**
-   * A thread's ⋯, as an agent's head has one: pin, whom `@orch` asks, the bell (§7.3), another channel,
+   * A thread's ⋯, as an agent's head has one: pin, whom a message asks, the bell (§7.3), another channel,
    * its task's agent, then Start fresh and what its agent knows (§9.2) — in away's line icons.
    */
   async function threadMenu(from, view, does) {

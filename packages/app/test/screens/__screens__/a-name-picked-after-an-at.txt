@@ -30,8 +30,8 @@
 ──────│                                          ▕│     @ci-cache how far is the cache work?             │ @tade          orchestrator · in this thread         
       │                                          ▕│      C  1 reply  Today at 13:21                      │ @agent         A new agent                           
    ▦  │                                          ▕│ j/k · enter · J/K unread · n write · s sort · / sea… │ @ci-cache      tade · idle                           
-   ≡  │                                          ▕│╭─ New thread ───────────────────────────────────────╮│╭─ Reply in this thread ─ A note ────────────────────╮
-   ○  │                                          ▕││ Write a note · @orch or @name asks · / commands    │││ is this right, @▏                                  │
+   ≡  │                                          ▕│╭─ New thread ───────────────────────────────────────╮│╭─ Reply in this thread ─ To Tade ───────────────────╮
+   ○  │                                          ▕││ Ask Tade (@tade) · @name asks an agent             │││ is this right, @▏                                  │
       │                                          ▕│╰─ click or n to write ──────────────────────────────╯│╰─ enter sends · tab next box ───────────────────────╯
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 

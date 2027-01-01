@@ -40,9 +40,7 @@ describe('a channel’s and a thread’s own box', () => {
   it('says what it does and how to get into it, with no cursor in it', () => {
     const channel = text(box(CHANNEL, inThread(null)))
     expect(channel[0]).toContain('New thread')
-    expect(channel[1]).toContain(
-      'Write a note · @orch asks Tade · @name asks an agent · / commands',
-    )
+    expect(channel[1]).toContain('Ask Tade (@tade) · @name asks an agent instead · / commands')
     expect(channel.at(-1)).toContain('click or n to write')
     const thread = text(box(THREAD, inThread(THREAD)))
     expect(thread[0]).toContain('Reply in this thread')
@@ -64,19 +62,21 @@ describe('a channel’s and a thread’s own box', () => {
           askable ? { askable } : {},
         ),
       ).join('\n')
-    expect(typed('is it in?')).toContain('A note')
+    expect(typed('is it in?')).toContain('To Tade')
+    expect(typed('@TADE is it in?')).toContain('To Tade')
+    expect(typed('/find')).toContain('A command or a skill')
     expect(typed('@ci-cache is it in?')).toContain('To ci-cache')
     expect(typed('@ci-cache and @tade?')).toContain('To ci-cache, Tade')
     expect(typed('@orch is it in?')).toContain('To Tade')
     expect(typed('is it in, @kenan?')).toContain('@kenan is nobody here')
-    expect(typed('mail me@tade.sh')).not.toContain('To ')
+    expect(typed('mail me@tade.sh')).toContain('To Tade')
   })
 
-  it('never calls a note what names somebody while who is here is still being read', () => {
+  it('never says who is asked of a name while who is here is still being read', () => {
     const state = { ...openBox(inThread(THREAD), THREAD), dictation: '@ci-cache is it in?' }
     const [top] = text(box(THREAD, state))
     expect(top).toContain('Reading who is here')
-    expect(top).not.toContain('A note')
+    expect(top).not.toContain('To ')
   })
 
   it('shows what was left half written and its pictures, the cursor elsewhere', () => {

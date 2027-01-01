@@ -33,7 +33,7 @@
       │                                          ▕│     0.6.0.                                     █
    ▦  │                                          ▕│ o open agent · enter reply · b close · w wide … 
    ≡  │                                          ▕│╭─ Reply in this thread ────────────────────────╮
-   ○  │                                          ▕││ Write a note · @orch asks                     │
+   ○  │                                          ▕││ Ask Tade (@tade) · @name asks an agent        │
       │                                          ▕│╰─ click or enter to reply ─────────────────────╯
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                     

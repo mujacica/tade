@@ -1,0 +1,40 @@
+ ▄▀   T A D E    Threads  # general                   ! 1  ⠋ 1   in checkout    
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  ▄▄▄ │ THREADS                        / search  ▕│ # general                   
+   ✓  │                                          ▕│─────────────────────────────
+  ▀▀▀ │  ↳ Threads                  Catch up   1 ▕│                             
+  ▄▄▄ │                                          ▕│                             
+   #  │  # general                               ▕│                             
+  ▀▀▀ │  # releases                            1 ▕│                             
+──────│  # incidents                             ▕│                             
+▖ ▄▄▄ │                                          ▕│                             
+▌  M  │  + Add channel                           ▕│                             
+▘ ▀▀▀ │                                          ▕│                             
+      │                                          ▕│                             
+      │                                          ▕│                             
+      │                                          ▕│                             
+      ┃                                          ▕│                             
+      │                                          ▕│                             
+      │                                          ▕│ Today                       
+      │                                          ▕│ ─────────────────────────── 
+      │                                          ▕│  Y  You  13:40              
+      │                                          ▕│     Why is CI slow since    
+      │                                          ▕│     Tuesday? Fix it if it   
+      │                                          ▕│     is the install.         
+──────│                                          ▕│      ◌ Seen                 
+      │                                          ▕│     Tade is on something e… 
+   ▦  │                                          ▕│ j/k · enter · J/K unread ·… 
+   ≡  │                                          ▕│╭─ New thread ──────────────╮
+   ○  │                                          ▕││ Ask Tade (@tade)          │
+      │                                          ▕│╰─ click or n to write ─────╯
+━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
+                                                                                
+                                                                               ▕
+                                                                               ▕
+                                                                               ▕
+                                                                               ▕
+ ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its tools          ▕
+─ ↳ Tade ────────────────────────────────────────────────  click or T to write ─
+ Ask Tade anything                                                              
+────────────────────────────────────────────────────────────────────────────────
+            claude-opus-5 ▾ │ high ▾ │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

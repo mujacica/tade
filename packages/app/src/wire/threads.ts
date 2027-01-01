@@ -35,6 +35,7 @@ import {
   STOPPED_READS,
   TADE,
   type TadeEvent,
+  type TalkIn,
   THREAD_READS,
   type Thread,
   type ThreadAsked,
@@ -255,6 +256,8 @@ export interface ThreadsDeps {
   beside?(thread: Thread): Pick<ThreadsShown, 'jobs' | 'live'>
   /** How many an orchestrator answers before a question put to it, by the question's line. */
   ahead?(to: string, line: number): number
+  /** The threads an orchestrator is on now, and what it does there (`ThreadTalk.atWork`). */
+  talks?(): ReadonlyMap<string, TalkIn>
   /** The mark under each message of a channel and of the open thread, by its line (`marksOf`). */
   marks?(
     threads: readonly Thread[],
@@ -746,8 +749,10 @@ export class Threads implements Subject {
     )
     const shownNow = thread === undefined || here.includes(thread) ? here : [...here, thread]
     const asked = shownNow.flatMap((one) => one.asks.filter((ask) => ask.failed === undefined))
+    const talks = this.deps.talks?.()
     const turns =
       asked.length > 0 ||
+      shownNow.some((one) => talks?.has(one.key)) ||
       [...(got?.agents ?? [])].some(([, how]) => how === 'working') ||
       shownNow.some((one) => one.agents.some((task) => got?.called?.get(task) === 'working'))
     const ahead = new Map<number, number>()
@@ -762,6 +767,7 @@ export class Threads implements Subject {
       ...(begins === null ? {} : { begins }),
       ...(turns ? { thinking: true as const } : {}),
       ...(ahead.size > 0 ? { ahead } : {}),
+      ...(talks && talks.size > 0 ? { talks } : {}),
       ...(thread !== undefined ? (got?.beside ?? {}) : {}),
       ...(got?.marks ? { marks: got.marks.of } : {}),
       ...(got?.models ? { models: got.models } : {}),

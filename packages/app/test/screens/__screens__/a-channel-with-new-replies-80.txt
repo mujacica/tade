@@ -15,7 +15,7 @@
       │                                          ▕│      A  1 reply    1 new   █
    ▦  │                                          ▕│ j/k · enter · J/K unread ·… 
    ≡  │                                          ▕│╭─ New thread ──────────────╮
-   ○  │                                          ▕││ Write a note              │
+   ○  │                                          ▕││ Ask Tade (@tade)          │
       │                                          ▕│╰─ click or n to write ─────╯
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                 

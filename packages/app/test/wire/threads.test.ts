@@ -313,7 +313,7 @@ describe('the Threads subject', () => {
     ])
     expect(window.state.threads).toMatchObject({ thread: 'topic:begun1', line: 'channel' })
     expect(window.state.threads.draft).toBeUndefined()
-    // The next message is another one, a note of its own.
+    // The next message is another one, asked of nobody by name.
     await window.threads.sendDraft('and the notes?', undefined, [])
     expect(told[1]).toEqual({ channel: 'channel:releases', text: 'and the notes?', to: [] })
   })
@@ -515,7 +515,7 @@ describe('the Threads subject', () => {
     const behind = await handed(['@tade'], 2)
     expect([...(behind.ahead ?? [])]).toEqual([[1, 2]])
     expect(behind.thinking).toBe(true)
-    // None ahead is nothing said, and a note asks nobody.
+    // None ahead is nothing said, and an old note asked nobody.
     expect((await handed(['@tade'], 0)).ahead).toBeUndefined()
     expect((await handed([], 2)).thinking).toBeUndefined()
   })

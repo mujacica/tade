@@ -618,8 +618,9 @@ const NARROW = 640
  * asked as they leave the box, which answers what sends them — `send({ ids, to })`, answering
  * `{ ok, said }` — and `gone()`, for words that were not taken.
  *
- * **Its words are a note unless they mention somebody**: who they go to is said beside Send as they
- * are typed, and `to` is exactly those, empty for a note, since only here is it known what was pasted.
+ * **Its words ask whoever they mention, and the channel's orchestrator where they mention nobody**:
+ * who they go to is said beside Send as they are typed, and `to` is exactly those mentioned, empty
+ * for none, since only here is it known what was pasted.
  */
 export function boxOf(ctx, on) {
   const node = el('form', { class: 'th-box' })
@@ -629,7 +630,7 @@ export function boxOf(ctx, on) {
   send.setAttribute('type', 'submit')
   const model = button('', { kind: 'bare th-chip-model', does: () => void on.model(model) })
   model.setAttribute('aria-haspopup', 'menu')
-  /** Who the words go to, as they are typed: `A note`, or `To` whoever they mention. */
+  /** Who the words go to, as they are typed: `To` whoever they mention, or the channel's orchestrator. */
   const goes = el('span', { class: 'th-goes', attrs: { role: 'status' } })
   const said = el('p', { class: 'quiet', attrs: { role: 'status' } })
   // Dictation: the words after what is typed, never sent by it.
@@ -653,7 +654,16 @@ export function boxOf(ctx, on) {
   /** What it is on now, and the words left unsent in each other place. */
   let at = null
   const unsent = new Map()
-  let shown = { box: [''], model: null }
+  const ASKS = { name: 'Tade', none: '' }
+  let shown = { box: [''], model: null, asks: ASKS }
+  /** Whom the words in the box ask; nobody where the orchestrator they would is gone. */
+  function namesIn(typed, who, pasted) {
+    const { name, none } = shown.asks ?? ASKS
+    const named = namedIn(typed, who, pasted, name)
+    const plain = named.to.length + named.unread.length === 0 && !named.stops
+    if (!plain || none === '' || typed.trim() === '') return named
+    return { ...named, trouble: none, stops: !typed.trim().startsWith('/') }
+  }
   /** The words a starter put here, which another starter replaces while they are untouched. */
   let started = ''
 
@@ -726,7 +736,7 @@ export function boxOf(ctx, on) {
     looking = true
     const place = at
     setTimeout(async () => {
-      const { unread } = namedIn(words.value, known, quoted)
+      const { unread } = namesIn(words.value, known, quoted)
       const got =
         place !== at || unread.length === 0 ? null : await read(on.mentions(), known, unread)
       looking = false
@@ -749,22 +759,21 @@ export function boxOf(ctx, on) {
 
   function draw() {
     placeholder(...shown.box)
-    const named = namedIn(words.value, known, quoted)
+    const named = namesIn(words.value, known, quoted)
     if (named.unread.length > 0) lookUp()
     const typed = words.value.trim()
-    const asks = named.to.length > 0
-    // `/` with nobody asked is a command, or refused in words: never called a note.
+    // `/` with nobody named is a command, a skill, or refused in words: said of nobody.
     const heads =
       named.unread.length > 0
         ? 'Reading who is here'
-        : asks
+        : named.to.length > 0
           ? `To ${named.names.join(', ')}`
           : typed === '' || typed.startsWith('/') || named.stops
             ? ''
-            : 'A note'
+            : `To ${(shown.asks ?? ASKS).name}`
     textIn(goes, heads)
     goes.hidden = heads === ''
-    classOn(goes, 'is-asked', asks)
+    classOn(goes, 'is-asked', heads.startsWith('To '))
     model.hidden = shown.model === null || !named.to.some((id) => id.startsWith('here/'))
     textIn(model.querySelector('.btn-words'), shown.model === null ? '' : `${shown.model.said} ▾`)
     classOn(model, 'is-told', shown.model?.told === true)
@@ -787,7 +796,7 @@ export function boxOf(ctx, on) {
     if (typed.trim() === '') return
     list.close()
     const from = at
-    const named = namedIn(typed, known, quoted)
+    const named = namesIn(typed, known, quoted)
     if (named.stops) return draw()
     const as = { typed, quoted, known, named, path: on.mentions() }
     const mine = on.begin(typed)
@@ -803,7 +812,7 @@ export function boxOf(ctx, on) {
     const got = await read(path, known, named.unread)
     if (got === null)
       return { why: 'Who is here could not be read, so it was not sent. Send again.' }
-    const now = namedIn(typed, got, quoted)
+    const now = namesIn(typed, got, quoted)
     return now.stops ? { why: now.trouble } : { to: now.to }
   }
   async function sent(as, mine, from) {

@@ -86,9 +86,9 @@ describe('what is asked in a thread', () => {
     const { heart, adapter, topic, say, idle, asked, words } = await opening()
     await topic('topic:disk')
     await topic('topic:login')
-    const first = heart.threadTalk.typed('topic:disk', '@orch what is eating my disk?')
+    const first = heart.threadTalk.typed('topic:disk', 'what is eating my disk?')
     await vi.waitFor(() => expect(asked().join()).toContain('eating my disk'))
-    const second = heart.threadTalk.typed('topic:login', '@orch login fails on Safari')
+    const second = heart.threadTalk.typed('topic:login', '@tade login fails on Safari')
     // Its words are in its thread at once, and wait there for the turn before them.
     await vi.waitFor(async () => expect(await words('topic:login')).toHaveLength(1))
     await new Promise((resolve) => setImmediate(resolve))
@@ -101,11 +101,11 @@ describe('what is asked in a thread', () => {
     idle()
     await Promise.all([first, second])
     expect(await words('topic:disk')).toEqual([
-      ['you', '@orch what is eating my disk?'],
+      ['you', 'what is eating my disk?'],
       ['tade', 'Old Docker images.'],
     ])
     expect(await words('topic:login')).toEqual([
-      ['you', '@orch login fails on Safari'],
+      ['you', '@tade login fails on Safari'],
       ['tade', 'The cookie lost SameSite.'],
     ])
   })

@@ -2,11 +2,13 @@ import {
   type Askable,
   asksWaiting,
   channelStream,
+  mainOf,
   newestSaid,
   type ReactionState,
   type StreamState,
   streamState,
   type ThreadLine,
+  talkDoing,
 } from '@tade/core/pure'
 import { type NewsOut, newsOut } from './catch-up-out.ts'
 import { askSaysOut, type LiveOut, liveOut, markOut, stateSaysOut } from './thread-updates-out.ts'
@@ -30,11 +32,11 @@ import {
 // this package does not import it.
 
 /**
- * Who answers where a message mentions nobody: nobody, always (`whoAnswers`). Still said, because a
- * device from when somebody might draws its box by it, and says there that its words are a note.
+ * Who answers where a message mentions nobody: the orchestrator whose the channel is, always
+ * (`whoAnswers`). A device draws its box by it, so an older one says `To Tade` there too.
  */
 export interface WithOut {
-  who: 'nobody'
+  who: 'orchestrator'
   name: string
 }
 
@@ -122,8 +124,11 @@ export function nameOf(id: string, more: ThreadsIn['more']): string {
   return cut(more?.owners?.name(id) ?? 'Tade', 120)
 }
 
-/** As `WithOut` says it, everywhere. */
-export const NOTES: WithOut = { who: 'nobody', name: 'Nobody' }
+/** Who answers where a message mentions nobody, as `WithOut` says it: the orchestrator `id`. */
+export const answersOut = (id: string, more: ThreadsIn['more']): WithOut => ({
+  who: 'orchestrator',
+  name: nameOf(id, more),
+})
 
 /** A channel's messages, newest page or those before `before`. Null for a channel the area does not know. */
 export function channelOut(
@@ -144,7 +149,7 @@ export function channelOut(
     channel,
     roots: page.roots.map(({ thread, line, replies, replied, faces }): RootOut => {
       const owner = more?.owners?.ofThread(thread.key) ?? ''
-      const state = streamState(thread, working)
+      const state = streamState(thread, working, mainOf(more?.talkIn?.(thread.key)))
       const who = state?.who == null ? null : nameOf(state.who, more)
       const mark = markOut(thread, line, input)
       const from = line.from ?? (line.by === 'agent' ? (line.task ?? thread.task) : null)
@@ -165,7 +170,7 @@ export function channelOut(
               })),
             }
           : {}),
-        with: NOTES,
+        with: answersOut(owner, more),
         faces: faces.map((id) => ({ id, name: nameOf(id, more) })),
         replies,
         replied: replied === null ? null : isoOf(replied),
@@ -242,15 +247,41 @@ export function asksOut(
   input: Pick<ThreadsIn, 'clean' | 'more'>,
   ahead: (to: string, line: number) => number,
 ): AskOut[] {
-  return asksWaiting(thread, ASKS_MOST, ahead).map((one) => ({
+  const talk = input.more?.talkIn?.(thread.key)
+  const main = mainOf(talk)
+  const waiting = asksWaiting(thread, ASKS_MOST, ahead).map((one) => ({
     line: one.line,
     to: one.to,
     name: nameOf(one.to, input.more),
     at: isoOf(one.at),
     ...(one.ahead > 0 ? { ahead: one.ahead } : {}),
     ...(one.failed === undefined ? {} : { failed: cut(input.clean(one.failed), 400) }),
-    ...askSaysOut(one, nameOf(one.to, input.more), one.ahead, input),
+    ...askSaysOut(
+      one,
+      nameOf(one.to, input.more),
+      one.ahead,
+      input,
+      talkDoing(talk, one.to, one.line),
+    ),
   }))
+  if (main === null || waiting.length >= ASKS_MOST) return waiting
+  if (thread.asks.some((one) => one.to === main && one.failed === undefined)) return waiting
+  // On it in its main conversation: said as one who is asked, on the person's newest line.
+  const line =
+    thread.lines.findLast((one) => one.by === 'you' || one.by === 'device') ??
+    thread.root ??
+    thread.lines.at(-1)
+  const name = nameOf(main, input.more)
+  return [
+    ...waiting,
+    {
+      line: line?.seq ?? 0,
+      to: main,
+      name,
+      at: isoOf(line?.at ?? thread.last),
+      ...askSaysOut({ to: main }, name, 0, input, talkDoing(talk, main, null)),
+    },
+  ]
 }
 
 /** The work made in a thread: one card each, however much its agent does. */

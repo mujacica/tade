@@ -75,7 +75,7 @@ import type { Settings, SettingTools } from './wire/settings.ts'
 import { SlashSkills, skillsAt } from './wire/slash-skills.ts'
 import { Spend } from './wire/spend.ts'
 import { talkWire } from './wire/talk-wire.ts'
-import { skillAsksNobody, type ThreadTools } from './wire/thread-talk.ts'
+import type { ThreadTools } from './wire/thread-talk.ts'
 import { Todos } from './wire/todos.ts'
 import { unseenTerminal } from './wire/unseen.ts'
 import { Updates, type UpdateTools } from './wire/updates.ts'
@@ -445,9 +445,8 @@ export class App {
           typed ?? { text: said, quoted: [] },
         )
         const [first] = to
-        if (first === undefined) throw new Error(skillAsksNobody(said))
         // A new agent has none of its own yet: the channel's orchestrator's are what it is given.
-        if (first.includes('/') && first !== NEW_AGENT)
+        if (first?.includes('/') && first !== NEW_AGENT)
           return { at: { to: 'agent', task: first, thread: at.thread }, to }
         const id = at.thread === null ? null : this.heart.threads.whose(at.thread)
         return {

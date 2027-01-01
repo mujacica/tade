@@ -144,9 +144,9 @@ export type FaceSaid = z.infer<typeof FaceSaid>
 export const CHANNEL_ANSWERS = ['orchestrator', 'agent', 'nobody'] as const
 
 /**
- * Who answers in a thread where a message mentions nobody (`channelStream`). Always `nobody` since
- * a message asks whoever it mentions and is a note otherwise; an older Tade says `orchestrator`, its
- * channel's; `agent`, its own; `nobody`, notes; or one task's agent, by its id. What `with` takes.
+ * Who answers in a thread where a message mentions nobody (`channelStream`). Always `orchestrator`,
+ * the one whose the channel is; an older Tade says `nobody`, notes; `agent`, its own; or one task's
+ * agent, by its id. What `with` takes.
  */
 export const Answerer = z.union([
   z.enum(CHANNEL_ANSWERS),
@@ -160,8 +160,9 @@ export const Answerer = z.union([
 export const ASKED_MOST = 4
 
 /**
- * Whom a message asks, by the ids `mentions` gave: exactly these, and nobody where it is empty.
- * Left out, the `@names` in its words say. Checked again where the words arrive.
+ * Whom a message asks, by the ids `mentions` gave: exactly these. **Empty, it mentions nobody, and
+ * asks the orchestrator whose the channel is** — an older device's note too. Left out, the `@names`
+ * in its words say, `@tade` and `@orch` being that orchestrator. Checked again where the words arrive.
  */
 export const AskedTo = z.array(Somebody).max(ASKED_MOST)
 
@@ -324,8 +325,8 @@ export const PlaceSaid = z.strictObject({
   /** Whose it is (`PlacesSaid.owners`), where there are several orchestrators: only to a device whose hello says `threadOwners`. */
   owner: Owner.optional(),
   /**
-   * Who answers a new thread in it where a message mentions nobody: `nobody`, but from an older
-   * Tade, which says where it was told (`channel`, `threads`, or `default`). This and the two after it only to a device whose hello says `channelStream`.
+   * Who answers a new thread in it where a message mentions nobody: `orchestrator`, but from an
+   * older Tade, which says where it was told (`channel`, `threads`, or `default`). This and the two after it only to a device whose hello says `channelStream`.
    */
   answers: z
     .strictObject({
@@ -1050,7 +1051,7 @@ export const CATCH_UP_CHANGES = ['read', 'keep', 'all', 'undo'] as const
 
 /**
  * What the `thread` verb does: `start` a topic in a channel — with its own
- * agent told the words, in one act, unless `agent: false` — and the rest
+ * agent told the words, in one act, where they are asked of it — and the rest
  * about one thread. `model` tells what its agent runs on (`''` as its
  * channel); a running agent switches once its turn ends. `notify` tells when
  * it tells the person a reply came (`thread_notify`): `all`, `asks`, `none`
@@ -1136,7 +1137,7 @@ export const ThreadActBody = z
     text: z.string().max(8_000).default(''),
     /** `start`, `rename`: its title — for `start`, its first words where none is given. */
     title: z.string().max(300).default(''),
-    /** `start`: with its own agent, told `text` first (design §3.1). */
+    /** An older device's, and read by nobody now: whom `text` asks is in `to`, or its words. */
     agent: z.boolean().default(true),
     /** `start`, `model`: a size, a route's name or a model id; `''` as its channel. */
     model: z.string().max(120).default(''),
@@ -1148,7 +1149,7 @@ export const ThreadActBody = z
     files: z.array(FileId).min(1).max(FILES_MOST).optional(),
     /** `notify`: every reply, only when it asks, never (muted), or `''` as its channel. */
     notify: z.union([z.literal(''), z.enum(THREAD_NOTIFY)]).optional(),
-    /** An older device's: who was to answer in it. Refused in words but for `nobody`: `to`, or the words, say it. */
+    /** An older device's: who was to answer in it. Read as a plain message, or refused in words where it names an agent `to` does not. */
     with: Answerer.optional(),
     /** `start`: whom its words ask. */
     to: AskedTo.optional(),

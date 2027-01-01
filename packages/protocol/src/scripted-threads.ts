@@ -138,11 +138,15 @@ const TADE = '@tade'
 /** A new thread's own agent, before there is a thread for it to be of. */
 const NEW_AGENT = 'here/new'
 
-/** Who answers where a message mentions nobody. */
-const NOTES = { who: 'nobody', name: 'Nobody' } as const
+/** Who answers where a message mentions nobody: the orchestrator whose the channel is. */
+const PLAIN = { who: 'orchestrator', name: 'Tade' } as const
+
+/** What it may always be called (`ORCH_NAMES`, core). */
+const ORCH_NAMES = ['orch', 'tade']
 
 /** What an older device that sets who answers is told. */
-const MENTIONS_SAY = 'A message asks whoever it mentions with @, and is a note otherwise.'
+const MENTIONS_SAY =
+  'A message asks whoever it mentions with @, and its channel’s orchestrator otherwise.'
 
 /** The agent a scripted Tade has at work, to be mentioned. */
 export const SCRIPTED_AGENT = 'tade/ci-cache'
@@ -321,8 +325,8 @@ export class ScriptedThreads {
   }
 
   /**
-   * Whom words in a thread ask, or why they cannot be: whoever they mention, and nobody where they
-   * mention nobody. `picked` says exactly whom instead, where it is given.
+   * Whom words in a thread ask, or why they cannot be: whoever they mention, and the channel's
+   * orchestrator where they mention nobody. `picked` says exactly whom instead, where it is given.
    */
   asked(key: string | null, text: string, picked?: readonly string[]): string[] | string {
     const known = this.known(key)
@@ -330,18 +334,17 @@ export class ScriptedThreads {
     const typed = [...plain.matchAll(/(?<![\w@./+-])@([\w./-]+)/g)]
     const named: string[] = []
     for (const id of picked ?? typed.map((found) => (found[1] ?? '').replace(/[./-]+$/, ''))) {
-      const found = known.find(
-        (each) =>
-          each.says === id || each.id === id || (id === 'orch' && each.kind === 'orchestrator'),
-      )
+      const found = ORCH_NAMES.includes(id.toLowerCase())
+        ? known.find((each) => each.kind === 'orchestrator')
+        : known.find((each) => each.says === id || each.id === id)
       if (found && !named.includes(found.id)) named.push(found.id)
       if (!found && picked !== undefined) return `There is no ${id} here to ask.`
     }
     if (named.length > ASKED_MOST) return `One message asks at most ${ASKED_MOST}.`
-    // Begun with a name that is nobody's, it was meant for somebody: never kept as a note.
+    // Begun with a name that is nobody's, it was meant for somebody: nobody else is asked.
     if (named.length === 0 && picked === undefined && /^\s*@\w/.test(plain))
       return 'That names nobody here to ask.'
-    return named
+    return named.length > 0 || text.trim() === '' ? named : [TADE]
   }
 
   /** Why words in a thread cannot be said, or null where they can. */
@@ -448,7 +451,7 @@ export class ScriptedThreads {
           at: root.at,
           says: root.says.slice(0, 2_000),
           ...(root.files ? { files: root.files } : {}),
-          with: NOTES,
+          with: PLAIN,
           faces: faces.map((id) => ({ id, name: nameOf(id) })),
           replies: said.length,
           replied: said.at(-1)?.at ?? null,
@@ -722,7 +725,11 @@ export class ScriptedThreads {
         if (!channel || title === '') return 'malformed'
         const key = `topic:s${(++this.minted).toString(16).padStart(7, '0')}`
         const picked = Array.isArray(call.to) ? (call.to as string[]) : undefined
-        if (str('with') !== '' && str('with') !== 'nobody' && !picked?.length)
+        if (
+          str('with') !== '' &&
+          !['nobody', 'orchestrator'].includes(str('with')) &&
+          !picked?.length
+        )
           return { did: false, rev: '-', said: MENTIONS_SAY }
         const asks = this.asked(null, text, picked)
         if (typeof asks === 'string') return { did: false, rev: '-', said: asks }
@@ -734,10 +741,10 @@ export class ScriptedThreads {
               .filter((id): id is string => typeof id === 'string')
               .map((id) => ({ id, name: `${id.slice(0, 6)}.png`, picture: true }))
           : undefined
-        // Its own agent, told the words, where it is who they ask — unless it says nobody is.
+        // Its own agent, told the words where it is who they ask.
         const own = `here/${key.slice('topic:'.length)}`
         const to = asks.map((id) => (id === NEW_AGENT ? own : id))
-        if (held && call.agent !== false && (to.includes(own) || str('model') !== ''))
+        if (held && (to.includes(own) || str('model') !== ''))
           held.agent = {
             id: own,
             running: true,
@@ -746,7 +753,7 @@ export class ScriptedThreads {
             turns: 0,
             told: false,
           }
-        if (text !== '') this.said(key, text, files, call.agent === false ? [] : to)
+        if (text !== '') this.said(key, text, files, to)
         return {
           did: true,
           rev: key,
@@ -1085,7 +1092,7 @@ export class ScriptedThreads {
       follows: [],
       model: this.modelSaid(one.model, one.model ? 'channel' : 'default', false),
       notify: 'all',
-      answers: { ...NOTES, from: 'default' },
+      answers: { ...PLAIN, from: 'default' },
       unreadFollowed: one.muted
         ? 0
         : threads.filter((each) => each.seen < each.lines.length && each.followed && !each.muted)
@@ -1135,7 +1142,7 @@ export class ScriptedThreads {
       messages: one.lines.filter((line) => line.kind === 'said').length,
       automations: 0,
       titled: 'person',
-      with: NOTES,
+      with: PLAIN,
       notify: one.muted ? 'none' : one.notify || 'all',
       ...(one.agent?.running
         ? { doing: one.lines.at(-1)?.card ? 'Waits for you' : one.agent.busy ? 'Thinking' : 'Idle' }

@@ -2,6 +2,7 @@ import {
   type ChannelOwner,
   fromSlack,
   mentionsIn,
+  ORCH_NAMES,
   printable,
   printableLines,
   TADE,
@@ -125,7 +126,13 @@ export function namesIn(
   called: (id: string) => string,
 ): ReadonlySet<string> {
   const ids = [...(line.to ?? []), ...(thread.agents ?? []), ...(thread.answered ?? [])]
-  return new Set(ids.flatMap((id) => [called(id).toLowerCase(), id.toLowerCase()]))
+  return new Set(
+    ids.flatMap((id) => [
+      called(id).toLowerCase(),
+      id.toLowerCase(),
+      ...(id.includes('/') ? [] : ORCH_NAMES),
+    ]),
+  )
 }
 
 /**

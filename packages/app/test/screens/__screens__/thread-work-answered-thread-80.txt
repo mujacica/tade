@@ -1,0 +1,40 @@
+ ▄▀   T A D E    Threads  # general                   ! 1  ⠋ 1   in checkout    
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  ▄▄▄ │ THREADS                        / search  ▕│ ‹ Thread  # gen…          ⋯ 
+   ✓  │                                          ▕│─────────────────────────────
+  ▀▀▀ │  ↳ Threads                  Catch up   2 ▕│                             
+  ▄▄▄ │                                          ▕│                             
+   #  │  # general                             1 ▕│                             
+  ▀▀▀ │  # releases                            1 ▕│                             
+──────│  # incidents                             ▕│                             
+▖ ▄▄▄ │                                          ▕│                             
+▌  M  │  + Add channel                           ▕│                             
+▘ ▀▀▀ │                                          ▕│                             
+      │                                          ▕│                             
+      │                                          ▕│  Y  You  Today at 13:40     
+      │                                          ▕│ Why is CI slow since        
+      ┃                                          ▕│ Tuesday? Fix it if it is    
+      │                                          ▕│ the install.                
+      │                                          ▕│  ✓ Done                     
+      │                                          ▕│─────────────────────────────
+      │                                          ▕│ 1 reply                     
+      │                                          ▕│─────────────────────────────
+      │                                          ▕│                             
+      │                                          ▕│  T  Tade  13:42             
+──────│                                          ▕│     The install takes six   
+      │                                          ▕│     of its nine minutes.    
+   ▦  │                                          ▕│ enter reply · b close · w … 
+   ≡  │                                          ▕│╭─ Reply in this thread ────╮
+   ○  │                                          ▕││ Ask Tade (@tade)          │
+      │                                          ▕│╰─ click or enter to reply ─╯
+━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
+                                                                                
+                                                                               ▕
+                                                                               ▕
+                                                                               ▕
+                                                                               ▕
+ ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its tools          ▕
+─ ↳ Tade ────────────────────────────────────────────────  click or T to write ─
+ Ask Tade anything                                                              
+────────────────────────────────────────────────────────────────────────────────
+            claude-opus-5 ▾ │ high ▾ │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

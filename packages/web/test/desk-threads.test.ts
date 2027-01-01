@@ -239,7 +239,7 @@ describe('who a box’s words go to', () => {
   }
   const none = { to: [], names: [], unread: [], trouble: '', stops: false }
 
-  it('is whoever they name, each once, never in code or an address; and nobody else: a note', () => {
+  it('is whoever they name, each once, never in code or an address; and none where they name nobody', () => {
     expect(mentionsIn('ask @ci-cache. or `@tade`, me@tade.sh').map((one) => one.name)).toEqual([
       'ci-cache',
     ])
@@ -249,7 +249,23 @@ describe('who a box’s words go to', () => {
       names: ['ci-cache', 'Tade'],
     })
     expect(namedIn('now, @orch?', known).to).toEqual(['@tade'])
+    for (const said of ['@tade', '@Tade', '@TADE', '@ORCH', '@orch and @tade'])
+      expect(namedIn(`${said} now?`, known).to, said).toEqual(['@tade'])
     expect(namedIn('hello, me@tade.sh and `@tade`', known)).toEqual(none)
+  })
+
+  it('is the channel’s own orchestrator for @tade, whatever it or an agent is called', () => {
+    const theirs = {
+      left: 0,
+      who: [
+        { id: 'search/tade', kind: 'agent', says: 'tade', name: 'tade', why: null },
+        { id: 'northwind', kind: 'orchestrator', says: 'northwind', name: 'Northwind', why: null },
+      ],
+    }
+    expect(namedIn('@tade now?', theirs).to).toEqual(['northwind'])
+    expect(namedIn('@orch now?', theirs).to).toEqual(['northwind'])
+    expect(namedIn('@search/tade now?', theirs).to).toEqual(['search/tade'])
+    expect(namedIn('@kenan now?', theirs, [], 'Northwind').trouble).toContain('to ask Northwind')
   })
 
   it('is never somebody whose @ was pasted, wherever it moves to', () => {
@@ -264,7 +280,7 @@ describe('who a box’s words go to', () => {
     expect(namedIn('@kenan?', known)).toMatchObject({
       to: [],
       stops: true,
-      trouble: '@kenan is nobody here to ask. Take the @ off to keep it as a note.',
+      trouble: '@kenan is nobody here to ask. Take the @ off to ask Tade.',
     })
     expect(namedIn('look, @old', known)).toMatchObject({
       stops: true,
@@ -1106,7 +1122,7 @@ describe('the screen', () => {
     expect(doc.activeElement).toBe(box)
     await settle(m, { of: 'channel:releases' }, 1)
     expect(box?.getAttribute('placeholder')).toBe(
-      'Write a note · @orch asks Tade · @name asks an agent · / skills',
+      'Ask Tade (@tade) · @name asks an agent instead · / skills',
     )
     expect(m.asked.some((one) => one.method === 'POST')).toBe(false)
     // An address from before the box was one reads as the channel.
@@ -1130,7 +1146,7 @@ describe('the screen', () => {
     const started = posts(m, '/api/act/thread')
     expect(started.map((each) => each.text)).toEqual(['find a cheaper flight', 'and the hotel?'])
     expect(started[0]).toMatchObject({ change: 'start', channel: 'channel:general', was: 'new' })
-    // Nobody named: a note, said to ask nobody rather than left for the machine to work out.
+    // Nobody named: the machine asks the channel’s orchestrator (`whoAnswers`).
     expect(started[0].with).toBeUndefined()
     expect(started[0].to).toEqual([])
     expect(started[0].key).not.toBe(started[1].key)
@@ -1540,25 +1556,25 @@ describe('the screen', () => {
     expect(await foot({ state: 'working', doing: 'Idle' })).toBe('')
   })
 
-  it('says in the box how a message works, and under it who the words go to: a note, until they name somebody', async () => {
+  it('says in the box how a message works, and under it who the words go to: Tade, until they name somebody', async () => {
     const m = machine()
     await settle(m, { of: 'channel:general', at: APNS.key })
     const box = m.shell.node.querySelector(`${MAIN} textarea`) as StillElement
     expect(box.getAttribute('placeholder')).toBe(
-      'Write a note · @orch asks Tade · @name asks an agent · / commands',
+      'Ask Tade (@tade) · @name asks an agent instead · / commands',
     )
     const goes = () => m.shell.node.querySelector(`${MAIN} .th-goes`)?.textContent
     expect(goes()).toBe('')
     type(m, MAIN, 'is it in?')
-    expect(goes()).toBe('A note')
-    // Never called a note while who is here is not known.
+    expect(goes()).toBe('To Tade')
+    // Never said to go to anybody by a name while who is here is not known.
     type(m, MAIN, 'is it in, @tade?')
     expect(goes()).toBe('Reading who is here')
     await vi.waitUntil(() => goes() === 'To Tade')
     // A name nobody has stops words that begin with it, before they are sent.
     enter(type(m, MAIN, '@kenan is it in?'))
     const told = [...m.shell.node.querySelectorAll(`${MAIN} p`)].map((one) => one.textContent)
-    expect(told).toContain('@kenan is nobody here to ask. Take the @ off to keep it as a note.')
+    expect(told).toContain('@kenan is nobody here to ask. Take the @ off to ask Tade.')
     expect(posts(m, '/api/ask/thread')).toEqual([])
     enter(type(m, MAIN, 'thanks'))
     await vi.waitUntil(() => posts(m, '/api/ask/thread').length === 1)
@@ -1597,18 +1613,18 @@ describe('the screen', () => {
     // A starter is words in the box, finished or sent by whoever pressed it, and never over theirs.
     const starts = none?.querySelectorAll('.th-starts button') ?? []
     expect(starts.map((one) => one.textContent)).toEqual([
-      'An idea for…',
-      '@orch What needs me?',
+      'What needs me?',
+      'Help me plan…',
       '@agent Look into…',
     ])
     const box = m.shell.node.querySelector(`${CHAN} textarea`) as StillElement
     starts[0]?.dispatchEvent(new StillEvent('click'))
-    expect(box.value).toBe('An idea for ')
+    expect(box.value).toBe('What needs me?')
     starts[2]?.dispatchEvent(new StillEvent('click'))
     expect(box.value).toBe('@agent Look into ')
     box.value = 'My own'
     starts[1]?.dispatchEvent(new StillEvent('click'))
-    expect(box.value).toBe('My own\n@orch What needs me?')
+    expect(box.value).toBe('My own\nHelp me plan ')
     expect(posts(m, '/api/act/thread')).toEqual([])
   })
 

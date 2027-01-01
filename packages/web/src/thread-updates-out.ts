@@ -12,6 +12,7 @@ import {
   type ThreadLine,
   type ThreadLiveState,
   type ThreadMilestone,
+  talkDoing,
 } from '@tade/core/pure'
 import { isoOf, type ThreadsIn } from './threads-out.ts'
 
@@ -100,10 +101,12 @@ export function askSaysOut(
   name: string,
   ahead: number,
   input: Pick<ThreadsIn, 'clean' | 'more'>,
+  /** What an orchestrator asked does now: an agent's is its own row's. */
+  does: string | null = null,
 ): { says?: string } {
   const liveIn = input.more?.liveIn
   if (liveIn === undefined) return {}
-  const doing = ask.to.includes('/') ? liveIn(ask.to).doing : null
+  const doing = ask.to.includes('/') ? liveIn(ask.to).doing : does
   return {
     says: cut(
       askSays(name, {
@@ -127,12 +130,15 @@ export function stateSaysOut(
   if (state.state === 'asks') return { says: 'Needs you' }
   const who = name ?? 'Tade'
   const waiting = asksWaiting(thread, thread.asks.length, input.more.ahead ?? (() => 0))
-  const ahead = waiting.find((one) => one.to === state.who)?.ahead ?? 0
+  const asked = waiting.find((one) => one.to === state.who)
+  const thinking = state.state === 'thinking'
+  const talk = input.more.talkIn?.(thread.key)
   return askSaysOut(
     { to: state.who ?? '', ...(state.state === 'failed' ? { failed: '' } : {}) },
     who,
-    state.state === 'thinking' ? ahead : 0,
+    thinking ? (asked?.ahead ?? 0) : 0,
     input,
+    talkDoing(talk, state.who ?? '', thinking ? (asked?.line ?? null) : null),
   )
 }
 

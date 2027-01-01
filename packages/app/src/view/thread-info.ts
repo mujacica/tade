@@ -60,8 +60,8 @@ export function threadInfoRows(
   out.push(
     new Row(width, skin, pointer)
       .space()
-      .text('@orch asks ', skin.hint)
-      .text(shortened(whose, Math.max(4, width - 14)), skin.busy)
+      .text('Messages go to ', skin.hint)
+      .text(shortened(whose, Math.max(4, width - 18)), skin.busy)
       .build(),
   )
   const agents = thread.agents

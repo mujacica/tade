@@ -10,7 +10,7 @@
       │                                          ▕│  A  its agent  13:30                                                         ▕│──────────────────────────────────────────────────────────────────────────────▕
    ▦  │  + Add channel                           ▕│ j/k · enter · J/K unread · n write · s sort · / search             ↓ 1 new  G │ o open agent · enter reply · b close · w wide · n write in the…    ↓ 1 new  G 
    ≡  │                                          ▕│╭─ New thread ────────────────────────────────────────────────────────────────╮│╭─ Reply in this thread ──────────────────────────────────────────────────────╮
-   ○  │                                          ▕││ Write a note · @orch asks Tade · @name asks an agent · / commands           │││ Write a note · @orch asks Tade · @name asks an agent · / commands           │
+   ○  │                                          ▕││ Ask Tade (@tade) · @name asks an agent instead · / commands                 │││ Ask Tade (@tade) · @name asks an agent instead · / commands                 │
       │                                          ▕│╰─ click or n to write ───────────────────────────────────────────────────────╯│╰─ click or enter to reply ───────────────────────────────────────────────────╯
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                                                                   

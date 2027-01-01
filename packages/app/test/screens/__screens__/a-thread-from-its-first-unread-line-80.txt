@@ -15,7 +15,7 @@
       │                                          ▕│     start takes 0.4 s, not ▕
    ▦  │                                          ▕│ enter reply …   ↓ newest  G 
    ≡  │                                          ▕│╭─ Reply in this thread ────╮
-   ○  │                                          ▕││ Write a note              │
+   ○  │                                          ▕││ Ask Tade (@tade)          │
       │                                          ▕│╰─ click or enter to reply ─╯
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                 

@@ -11,7 +11,7 @@ export interface ThreadSkillsDeps {
   agent(task: string): Promise<SkillsHere>
   /** The agent a thread is of, by its id, or null for none (`agentOfThread`). */
   agentIn(thread: string): Promise<string | null>
-  /** Whom the line asks, by id, as `ThreadTalk` will ask them; empty for a note. */
+  /** Whom the line asks, by id, as `ThreadTalk` will ask them; empty where it is refused. */
   asks(thread: string, said: string, to?: readonly string[]): Promise<readonly string[]>
   /** The skills of the orchestrator whose thread it is (`talkSkills`). */
   talk(thread: string): Promise<SkillsHere>

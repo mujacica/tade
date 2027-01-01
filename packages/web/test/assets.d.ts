@@ -1943,6 +1943,7 @@ declare module '*/assets/next/threads.js' {
     text: string,
     known: { who: Said[]; left: number; asked?: string[] } | null,
     quoted?: readonly number[],
+    owner?: string,
   ): { to: string[]; names: string[]; unread: string[]; trouble: string; stops: boolean }
   export function quotedAfter(
     quoted: readonly number[],

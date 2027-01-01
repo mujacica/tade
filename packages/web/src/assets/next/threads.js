@@ -82,8 +82,11 @@ export function keepThreads(kept) {
   }
 }
 
-/** What an empty channel offers to write, a note and what is asked: words for its box, never sent. */
-export const STARTS = ['An idea for ', '@orch What needs me?', '@agent Look into ']
+/** What an empty channel offers to write, to its orchestrator and to an agent: words for its box, never sent. */
+export const STARTS = ['What needs me?', 'Help me plan ', '@agent Look into ']
+
+/** What the orchestrator whose the channel is may always be called, whatever its name (`ORCH_NAMES`, core). */
+export const ORCH_NAMES = ['orch', 'tade']
 
 /** The channels as the side lists them, `#general` first, muted ones counting nothing. */
 export function railOf(places) {
@@ -571,7 +574,7 @@ export const ownRuns = (thread) => Boolean(thread?.agent) || thread?.model?.from
 export const typedAs = (id, name) => [
   name,
   name.replace(/\s+/g, '-'),
-  id.startsWith('here/') ? 'agent' : id.includes('/') ? id : 'orch',
+  ...(id.startsWith('here/') ? ['agent'] : id.includes('/') ? [id] : ORCH_NAMES),
 ]
 
 /** The `@names` in somebody's words, and where each is: never in code or an address (`mentionsIn`, core). */
@@ -588,12 +591,12 @@ const ASKS_MOST = 4
 
 /**
  * Whom the words in a box ask, as they are typed: `to`, the ids of those they name, and their
- * `names`; with nobody in it they are a note. `quoted` is where the `@`s that were pasted are, which
+ * `names`; with nobody in it they ask `owner`, the orchestrator whose the channel is. `quoted` is where the `@`s that were pasted are, which
  * ask nobody. `known` is who is here, null until that is read: `unread` are the names it cannot say
  * yet. `trouble` is a name that is nobody's or cannot be asked, and `stops` whether they cannot be
- * sent for it: words begun with a name were meant for somebody, and are never kept as a note.
+ * sent for it: words begun with a name were meant for somebody, and never ask `owner` instead.
  */
-export function namedIn(text, known, quoted = []) {
+export function namedIn(text, known, quoted = [], owner = 'Tade') {
   const out = { to: [], names: [], unread: [], trouble: '', stops: false }
   const stop = (why) => Object.assign(out, { trouble: why, stops: true })
   const begins = text.length - text.trimStart().length
@@ -601,9 +604,13 @@ export function namedIn(text, known, quoted = []) {
   for (const { name, from } of mentionsIn(text)) {
     if (quoted.includes(from)) continue
     const said = name.toLowerCase()
+    const always = ORCH_NAMES.includes(said)
     const one = known?.who.find((each) => {
+      const orchestrator = each.kind === 'orchestrator'
+      // The channel's own before anybody who is called the same.
+      if (always) return orchestrator
       const words = [each.says, each.id, each.id.replace(/^@/, '')]
-      if (each.kind === 'orchestrator') words.push(each.name.replace(/\s+/g, '-'), 'orch')
+      if (orchestrator) words.push(each.name.replace(/\s+/g, '-'))
       return words.some((word) => word.toLowerCase() === said)
     })
     if (one === undefined) {
@@ -622,7 +629,7 @@ export function namedIn(text, known, quoted = []) {
   if (out.to.length > ASKS_MOST)
     return stop(`One message asks at most ${ASKS_MOST}: this one names ${out.to.length}.`)
   if (first !== '' && out.to.length === 0 && out.unread.length === 0)
-    return stop(`@${first} is nobody here to ask. Take the @ off to keep it as a note.`)
+    return stop(`@${first} is nobody here to ask. Take the @ off to ask ${owner}.`)
   return out
 }
 
@@ -659,6 +666,7 @@ export function asksOf(view) {
     .filter((one) => one.failed !== undefined || one.says || !(working && own(one)))
     .map((one) => ({
       line: one.line,
+      to: one.to,
       own: own(one),
       failed: one.failed !== undefined,
       why: one.failed ?? '',
@@ -721,7 +729,7 @@ export function answersIn(thread, channel, owners) {
   const owner = owners?.get(thread?.owner ?? channel?.owner)
   if (!owner) return null
   const where = thread?.home === null ? '' : ` › # ${channel?.name ?? ''}`
-  const box = owner.gone ? 'Write a note · its orchestrator is gone: say whose the channel is' : ''
+  const box = owner.gone ? 'Nobody answers here: say whose the channel is' : ''
   return { owner, said: `${owner.name}${where}`, box }
 }
 

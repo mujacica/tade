@@ -10,7 +10,7 @@
       │                                          ▕│────────────────────────────────────────────────▕
    ▦  │  + Add channel                           ▕│ o open agent · enter reply · b c…    ↓ 1 new  G 
    ≡  │                                          ▕│╭─ Reply in this thread ────────────────────────╮
-   ○  │                                          ▕││ Write a note · @orch asks                     │
+   ○  │                                          ▕││ Ask Tade (@tade) · @name asks an agent        │
       │                                          ▕│╰─ click or enter to reply ─────────────────────╯
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                     

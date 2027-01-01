@@ -8,7 +8,7 @@
   ▀▀▀▕│  # releases                ? asks you  1 ▕│     going?                 ▕
 ──────┃  # incidents                             ▕│      T  1 reply    1 new   █
       │                                          ▕│ j/k · enter · J/K unread ·… 
-   ▦  │  + Add channel                           ▕│╭─ New thread ─ A note ─────╮
+   ▦  │  + Add channel                           ▕│╭─ New thread ─ To Tade ────╮
    ≡  │                                          ▕││ ask Regal about the       │
    ○  │                                          ▕││ price▏                    │
       │                                          ▕│╰─ enter sends ─────────────╯

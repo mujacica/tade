@@ -4,7 +4,7 @@
 ▌  1  │                                          ▕│ links tade-mobile, tade                              │ Release 0.6.0                                        
 ▘ ▀▀▀ │  ↳ Threads                  Catch up   4 ▕│──────────────────────────────────────────────────────│  ★ unpin  p   unfollow  f   mute  m                  
   ▄▄▄ │                                          ▕│ ─────────────────────────────────────────────────── ▕│ 6 msgs · started Sun 13 Sep 12:10                    
-   #  │  T  Tade                             +   ▕│  Y  You  12:10  ★                                   █│ @orch asks Tade                                      
+   #  │  T  Tade                             +   ▕│  Y  You  12:10  ★                                   █│ Messages go to Tade                                  
   ▀▀▀ │  # general                             2 ▕│     Cut 0.6.0 once the two agents land. Track it    █│   tade/release-0-6-0  task                ? asks you 
 ──────│  # releases                ? asks you  1 ▕│     here.                                           █│──────────────────────────────────────────────────────
 ▖ ▄▄▄ │  # incidents                             ▕│      T  5 replies  ! Needs you  2 new               █│                                                     ▕
@@ -19,7 +19,7 @@
       │                                          ▕│ follows: task:release-* in tade, tade-mobile         │     ▌ also in Inbox ›                               █
    ▦  │                                          ▕│ j/k · enter · J/K unread · n write · s sort · / sea… │ o open agent · enter reply · b close · w wide · n w… 
    ≡  │                                          ▕│╭─ New thread ───────────────────────────────────────╮│╭─ Reply in this thread ─────────────────────────────╮
-   ○  │                                          ▕││ Write a note · @orch or @name asks · / commands    │││ Write a note · @orch or @name asks · / commands    │
+   ○  │                                          ▕││ Ask Tade (@tade) · @name asks an agent             │││ Ask Tade (@tade) · @name asks an agent             │
       │                                          ▕│╰─ click or n to write ──────────────────────────────╯│╰─ click or enter to reply ──────────────────────────╯
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 

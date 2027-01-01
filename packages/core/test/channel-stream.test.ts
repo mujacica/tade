@@ -209,6 +209,22 @@ describe('what a thread waits for', () => {
     events.push(back('topic:a', { from: '@tade', answers: at }))
     expect(streamState(one(events, 'topic:a'))).toBeNull()
   })
+
+  it('says the orchestrator on it from its main conversation, and a question or a failure before it', () => {
+    const events = [started('topic:a', 'an idea', { to: [] })]
+    expect(streamState(one(events, 'topic:a'))).toBeNull()
+    expect(streamState(one(events, 'topic:a'), () => false, '@tade')).toEqual({
+      state: 'working',
+      who: '@tade',
+    })
+    const asked = [started('topic:b', 'is it in?', { to: ['@tade'] })]
+    expect(streamState(one(asked, 'topic:b'), () => false, '@tade')?.state).toBe('thinking')
+  })
+
+  it('leaves a message kept as a note before every message asked unasked', () => {
+    const old = [started('topic:old', 'ask Regal about the price', { to: [] })]
+    expect(one(old, 'topic:old').asks).toEqual([])
+  })
 })
 
 describe('following a thread', () => {

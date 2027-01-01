@@ -22,6 +22,7 @@ import {
   printable,
   TADE,
   type TadeEvent,
+  type TalkIn,
   threadAgentOf,
   titlesOf,
   whoAnswers,
@@ -865,7 +866,10 @@ export class Heart {
         // What the person handed from the Inbox goes with their words, and comes
         // back when the turn that heard them leaves it unsettled.
         sent: (said, device, keys) => this.decisions.handedWith(said, device, keys, id),
-        turned: (over) => this.decisions.turned(over, id),
+        turned: (over) => {
+          this.decisions.turned(over, id)
+          if (over) this.threadTalk.turnOver(id)
+        },
         compacted: () => this.undecidedOf(id).compacted(),
         moved: () => {
           // A company's conversation, said over `tade/1` as its own (`away-talk-lines.ts`).
@@ -1153,6 +1157,7 @@ export class Heart {
         live: livesOf(thread, liveInsOf(this.liveSources())),
       }),
       ahead: (to, line) => this.threadTalk.ahead(to, line),
+      talks: () => this.talksNow(),
       marks: (threads, channel, open) =>
         marksOf(
           threads,
@@ -1305,6 +1310,7 @@ export class Heart {
       retry: (thread, line, by) => this.threadTalk.retry(thread, line, by),
       ahead: (id, line) => this.threadTalk.ahead(id, line),
       answering: (id, line) => this.threadTalk.answering(id, line),
+      talks: () => this.talksNow(),
       askable: (at) => this.askableAt(at),
       startAgent: async (thread, prompt) => {
         const got = await threadAgentIn(this.wire.opts.client, thread, prompt ? { prompt } : {})
@@ -2153,6 +2159,14 @@ export class Heart {
     const going = whoAnswers({ ...typed, known: await this.askableAt(at) })
     if (going.refused !== null) throw new Error(going.refused)
     return going.to
+  }
+
+  /** The threads an orchestrator is on now, and what it does there (`ThreadTalk.atWork`). */
+  private talksNow(): ReadonlyMap<string, TalkIn> {
+    const out = new Map<string, TalkIn>()
+    for (const [thread, one] of this.threadTalk.atWork())
+      out.set(thread, { ...one, doing: this.orchestrators.of(one.who).doing() })
+    return out
   }
 
   /** Whose a channel is, by the orchestrator's id. */

@@ -47,6 +47,11 @@ describe('a channel’s message', () => {
     expect(has(shown('could-not-answer', false).rows, 'Tade could not answer')).toBe(true)
   })
 
+  it('says the orchestrator is on it from its main conversation, in the channel and the thread', () => {
+    for (const thread of [false, true])
+      expect(has(shown('from-main', thread).rows, 'Tade · Reading the checks')).toBe(true)
+  })
+
   it.each([
     ['ahead', 'Seen'],
     ['thinking', 'Working'],

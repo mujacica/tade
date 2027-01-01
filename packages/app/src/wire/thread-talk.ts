@@ -39,7 +39,7 @@ import { oldChatOfThread, type Threads, type ThreadsShown } from './threads.ts'
 // The orchestrator in threads (THREADS.md §3.4, §8 row 1.4), from the window:
 // what the person types in a thread, and what `tade_thread` asks for.
 //
-// **A line typed in a thread goes to whoever it mentions, and is a note where it mentions nobody**
+// **A line typed in a thread goes to whoever it mentions, and to its orchestrator where it mentions nobody**
 // (`@tade/core`'s `whoAnswers`, the one rule every surface has). The words are one line there — a `said`, or the
 // `thread_started` of a new thread — saying whom they ask, and each answer is a `said_back` in the
 // same thread naming the line it answers. So what still waits is worked out from the lines, and
@@ -240,8 +240,6 @@ export interface StartAsk {
   files?: readonly SaidWithFile[]
   /** The skill its words call, one of its channel's orchestrator's. */
   skill?: SkillSaid
-  /** Ask nobody about these words: a thread only made. */
-  quiet?: boolean
 }
 
 /** What became of words said in a thread: written, whom they ask, and their answers when they come. */
@@ -285,10 +283,6 @@ const why = (err: unknown): string => (err instanceof Error ? err.message : Stri
 const asked = (known: readonly Askable[], to: readonly string[]): Askable[] =>
   known.filter((one) => to.includes(one.id))
 
-/** Why words that call a skill and ask nobody are not sent: kept as a note, they would look done. */
-export const skillAsksNobody = (line: string): string =>
-  `${/^\S+/.exec(line.trim())?.[0] ?? 'A skill'} needs somebody to do it: add @orch, or an agent’s @name.`
-
 /** An agent is told with words, so it is told where each picture is kept: it reads them there. */
 function withPaths(words: string, files: readonly string[]): string {
   if (files.length === 0) return words
@@ -299,14 +293,17 @@ export class ThreadTalk {
   private readonly deps: ThreadTalkDeps
   /** What each orchestrator was asked in threads and has not answered, in the order asked. */
   private readonly questions = new Map<string, Asking[]>()
+  /** The thread each orchestrator was last seen at work on from its main conversation, this turn. */
+  private readonly main = new Map<string, string>()
 
   constructor(deps: ThreadTalkDeps) {
     this.deps = deps
   }
 
   /**
-   * A line the person typed in `thread`, to whoever it mentions, or kept as a note: written down first, with whom it asks. What refuses it is thrown in words, and nothing is
-   * written. What goes wrong once it is written is said in the thread (`answered` never throws).
+   * A line the person typed in `thread`, to whoever it mentions, or to its orchestrator: written
+   * down first, with whom it asks. What refuses it is thrown in words, and nothing is written. What
+   * goes wrong once it is written is said in the thread (`answered` never throws).
    */
   async say(thread: string, line: string, how: SaidHow = {}): Promise<Asked> {
     if (threadKind(thread) === null) throw new Error(`${thread} is not a thread`)
@@ -314,7 +311,6 @@ export class ThreadTalk {
     const known = await this.deps.askable({ thread, channel: null })
     const going = whoAnswers({ text: line, picked: how.to, known })
     if (going.refused !== null) throw new Error(going.refused)
-    if (how.skill && going.to.length === 0) throw new Error(skillAsksNobody(line))
     const words = withoutMentions(line, asked(known, going.to))
     if (words === '' && files.length === 0) throw new Error('Say something after the mention.')
     const named = files.map(({ id, name, picture }) => ({ id, name, picture }))
@@ -372,7 +368,7 @@ export class ThreadTalk {
 
   /**
    * A message typed in a channel: the thread it begins, titled by its first words unless told,
-   * asked of whoever it mentions, or a note. Written once whoever it asks may be asked; what
+   * asked of whoever it mentions, or its channel's orchestrator. Written once whoever it asks may be asked; what
    * refuses it is thrown.
    */
   async start(req: StartAsk): Promise<Asked> {
@@ -387,12 +383,11 @@ export class ThreadTalk {
     const known = await this.deps.askable({ thread: null, channel: channel.key })
     const going = whoAnswers({ text, picked: req.to, known })
     if (going.refused !== null) throw new Error(going.refused)
-    if (req.skill && going.to.length === 0) throw new Error(skillAsksNobody(text))
     const words = withoutMentions(text, asked(known, going.to))
     const title = req.title?.trim() || firstWords(words || text)
     if (title === '') throw new Error('Say something to begin it with.')
     const to =
-      req.quiet === true || (text === '' && files.length === 0)
+      text === '' && files.length === 0
         ? []
         : // An agent of its own is one of the thread there is now.
           going.to.map((id) => (id === NEW_AGENT && own !== null ? own : id))
@@ -470,6 +465,25 @@ export class ThreadTalk {
   /** Whether an orchestrator is at a question's turn now, rather than on something before it. */
   answering(orchestrator: string, seq: number): boolean {
     return this.questions.get(orchestrator)?.some((one) => one.seq === seq && one.began) === true
+  }
+
+  /**
+   * The threads an orchestrator is on now, by thread: answering the line `seq` there, or — `seq`
+   * null — at work on it in its main conversation. The second is known from the moment it does
+   * something to the thread by name (`act`), and ends with that turn; it is never guessed before.
+   */
+  atWork(): Map<string, { who: string; seq: number | null }> {
+    const out = new Map<string, { who: string; seq: number | null }>()
+    for (const [who, thread] of this.main)
+      if (this.deps.busy?.(who) === true) out.set(thread, { who, seq: null })
+    for (const [who, line] of this.questions)
+      for (const one of line) if (one.began) out.set(one.thread, { who, seq: one.seq })
+    return out
+  }
+
+  /** An orchestrator's turn is over: what it worked on from its main conversation it no longer does. */
+  turnOver(orchestrator: string): void {
+    this.main.delete(orchestrator)
   }
 
   /** Whether a question waits for an orchestrator now, or is being answered. */
@@ -856,6 +870,10 @@ export class ThreadTalk {
     }
     if (req.thread) mine(req.thread)
     if (req.task) mine(`task:${req.task}`)
+    // Named by the orchestrator in a turn no thread asked for: its main conversation's.
+    const id = asking?.id ?? TADE
+    const main = this.deps.busy?.(id) === true && !this.questions.get(id)?.some((one) => one.began)
+    if (req.thread && main) this.main.set(id, req.thread)
     switch (req.act) {
       case 'start': {
         const title = (req.title ?? '').trim()

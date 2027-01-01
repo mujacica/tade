@@ -28,9 +28,9 @@ const SHORT = 9
 export const boxInner = (width: number): number => Math.max(4, width - 2)
 
 interface Goes {
-  /** `A note`, `To ci-cache`: what the words in it are, as they are. */
+  /** `To Tade`, `To ci-cache`: whom the words in it ask, as they are. */
   who: string
-  /** Somebody is asked: anything else is kept as a note. */
+  /** Somebody is asked: anything else is not sent. */
   asks: boolean
   /** Why it would not go as written: a name nobody has, or somebody who may not answer there. */
   trouble: string | null
@@ -38,10 +38,26 @@ interface Goes {
   model: { label: string; target: Target } | null
 }
 
+/** Said where the orchestrator a channel was given to is no longer there. */
+const NOBODY_ANSWERS = 'Nobody answers here: /owner says whose the channel is'
+
+/** Whose the channel or the thread `key` is; undefined for Tade's own. */
+const ownerOf = (key: string, facts: ThreadsFacts | null): string | undefined =>
+  key.startsWith('channel:')
+    ? facts?.area.channels.find((one) => one.key === key)?.owner
+    : facts?.owners?.of.get(key)
+
 /** Whom what is typed in the box with the cursor asks: worked out from the words as they are. */
 function goesIn(key: string, state: AppState, frame: Frame, facts: ThreadsFacts | null): Goes {
   const typed = state.dictation ?? ''
-  const { ids, to, trouble } = goesTo(typed, frame.input?.quoted, frame.askable, facts)
+  const owner = ownerOf(key, facts)
+  const going = goesTo(typed, frame.input?.quoted, frame.askable, facts, owner)
+  const { ids, to } = going
+  const gone = facts && ids.includes(owner ?? TADE) ? ownerShown(facts, owner)?.gone : false
+  const trouble = going.trouble ?? (gone ? NOBODY_ANSWERS : null)
+  // The window's own act asks nobody, and a skill the same: only its name says which.
+  if (isAction(typed) && ids.length === 1 && ids[0] === (owner ?? TADE) && !typed.includes('@'))
+    return { who: 'A command or a skill', asks: false, trouble: null, model: null }
   const asks = ids.length > 0
   const drafted = state.threads.draft?.place === key ? facts?.models?.get(DRAFT_MODEL) : undefined
   const model =
@@ -49,7 +65,7 @@ function goesIn(key: string, state: AppState, frame: Frame, facts: ThreadsFacts 
       ? (drafted ?? facts?.models?.get(key))
       : undefined
   return {
-    who: asks ? `To ${to}` : `${to[0]?.toUpperCase()}${to.slice(1)}`,
+    who: asks ? `To ${to}` : to === '' ? 'Not sent' : `${to[0]?.toUpperCase()}${to.slice(1)}`,
     asks,
     trouble,
     model:
@@ -64,18 +80,17 @@ function goesIn(key: string, state: AppState, frame: Frame, facts: ThreadsFacts 
 
 /** What an empty box invites, as long as there is room for. */
 function invite(key: string, facts: ThreadsFacts | null, room: number): string {
-  const owner = key.startsWith('channel:')
-    ? facts?.area.channels.find((one) => one.key === key)?.owner
-    : facts?.owners?.of.get(key)
+  const owner = ownerOf(key, facts)
+  const name = calledName(owner ?? TADE, facts)
   const says =
     facts && ownerShown(facts, owner)?.gone
-      ? ['Write a note · nobody else answers here: /owner says whose the channel is']
+      ? [NOBODY_ANSWERS, 'Nobody answers here: /owner']
       : [
-          `Write a note · @orch asks ${calledName(owner ?? TADE, facts)} · @name asks an agent · / commands`,
-          'Write a note · @orch or @name asks · / commands',
-          'Write a note · @orch asks',
+          `Ask ${name} (@tade) · @name asks an agent instead · / commands`,
+          `Ask ${name} (@tade) · @name asks an agent`,
+          `Ask ${name} (@tade)`,
         ]
-  return says.find((one) => widthOf(one) <= room) ?? 'Write a note'
+  return says.find((one) => widthOf(one) <= room) ?? `Ask ${name}`
 }
 
 /** Whether this box has the cursor. */

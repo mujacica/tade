@@ -25,7 +25,7 @@
       │                                          ▕│ ⠋ Tade is thinking…                                      █
    ▦  │                                          ▕│ o open agent · enter reply · b close · w wide · n write … 
    ≡  │                                          ▕│╭─ Reply in this thread ──────────────────────────────────╮
-   ○  │                                          ▕││ Write a note · @orch or @name asks · / commands         │
+   ○  │                                          ▕││ Ask Tade (@tade) · @name asks an agent                  │
       │                                          ▕│╰─ click or enter to reply ───────────────────────────────╯
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                               

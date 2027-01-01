@@ -4696,7 +4696,7 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
           thread,
           says: 'what is eating my disk?',
           replies: 1,
-          with: { who: 'nobody' },
+          with: { who: 'orchestrator' },
           state: null,
         })
         expect(root?.faces).toHaveLength(1)
@@ -4737,11 +4737,11 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
         await on.say(thread, 'and now?', { to: [on.who.agent] })
         const again = await on.answered(thread)
         expect(again.lines.filter((line) => line.from === on.who.agent)).toHaveLength(2)
-        // Nobody goes on answering: the next words that mention nobody are a note.
+        // The agent does not go on answering: the next words that mention nobody ask the orchestrator.
         await on.say(thread, 'thanks')
-        const told = await on.view(thread)
-        expect(told.asks).toEqual([])
-        expect(told.lines.at(-1)).toMatchObject({ says: 'thanks', to: [] })
+        const told = await on.answered(thread)
+        expect(told.lines.at(-1)).toMatchObject({ says: 'heard: thanks', by: 'orchestrator' })
+        expect(told.lines.filter((line) => line.from === on.who.agent)).toHaveLength(2)
         // An older device that sets who answers is told how it is said now, and changes nothing.
         const was = told.thread?.rev
         const done = await on.act('thread', { change: 'with', thread, was, with: on.who.agent })
@@ -4749,27 +4749,25 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
         expect(done.outcome?.said ?? done.refused).toContain('@')
       })
 
-      it('keeps a message that mentions nobody as a note, and asks whoever one mentions', async () => {
+      it('asks the channel’s orchestrator where a message mentions nobody, in a new thread and a reply', async () => {
         const on = await inChannel()
         if (on === null) return
         const { rev: thread } = await on.start('ask Regal about the price')
-        const view = await on.view(thread)
-        expect(view.thread?.with?.who).toBe('nobody')
-        expect(view.asks).toEqual([])
-        expect(view.lines).toHaveLength(1)
-        expect(view.lines[0]?.to).toEqual([])
-        // An `@` in code or an address is nobody's name, nor is one the box says was pasted.
-        await on.say(thread, 'mail me@tade.dev, then run `@tade`')
-        await on.say(thread, 'they wrote: @tade do it', { to: [] })
-        const notes = await on.view(thread)
-        expect(notes.asks).toEqual([])
-        expect(notes.lines).toHaveLength(3)
-        await on.say(thread, '@tade remind me of this')
-        expect((await on.answered(thread)).lines.at(-1)?.says).toContain('heard: ')
-        await on.say(thread, '@orch and of this')
-        expect(
-          (await on.answered(thread)).lines.filter((one) => one.by === 'orchestrator'),
-        ).toHaveLength(2)
+        const view = await on.answered(thread)
+        expect(view.thread?.with?.who).toBe('orchestrator')
+        expect(view.lines[0]?.to).toHaveLength(1)
+        // What answered asked nobody: one question, one answer.
+        expect(view.lines).toHaveLength(2)
+        const answers = async () =>
+          (await on.answered(thread)).lines.filter((one) => one.by === 'orchestrator').length
+        // An older device says a plain message with an empty `to`: it asks the same.
+        await on.say(thread, 'and what of the tax?', { to: [] })
+        expect(await answers()).toBe(2)
+        // `@tade` and `@orch` are that orchestrator, in any case, and both in one message ask it once.
+        await on.say(thread, '@TADE remind me of this')
+        expect(await answers()).toBe(3)
+        await on.say(thread, '@orch and @tade, and of this')
+        expect(await answers()).toBe(4)
         // Meant for somebody nobody here is: refused, never kept as though it were sent.
         expect((await on.say(thread, '@nobody-here look at this')).t).toBe('refused')
       })
@@ -4778,7 +4776,10 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
         const on = await inChannel()
         if (on === null) return
         expect((await on.start('look into it', { with: 'agent' })).did).toBe(false)
-        expect((await on.start('only a note', { with: 'nobody' })).did).toBe(true)
+        // Its `nobody` is a plain message, which asks the channel's orchestrator.
+        const plain = await on.start('only a note', { with: 'nobody' })
+        expect(plain.did).toBe(true)
+        expect((await on.answered(plain.rev)).lines.at(-1)?.by).toBe('orchestrator')
       })
 
       it('lists nobody who may not be asked there, and refuses them where they are sent', async () => {
@@ -4874,16 +4875,16 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
         expect((await on.answered(thread)).thread?.followed).toBe(false)
       })
 
-      it('says nobody answers in a channel unasked, and takes no setting for it', async () => {
+      it('says its orchestrator answers in a channel, and takes no setting for it', async () => {
         const on = await inChannel()
         if (on === null) return
         const now = async () => (await on.places()).channels.find((one) => one.key === on.channel)
         const before = await now()
-        expect(before?.answers).toMatchObject({ who: 'nobody', from: 'default' })
-        const set = { channel: on.channel, answers: 'orchestrator' }
+        expect(before?.answers).toMatchObject({ who: 'orchestrator', from: 'default' })
+        const set = { channel: on.channel, answers: 'nobody' }
         const done = await on.act('channelanswers', { ...set, was: before?.rev })
         expect(done.outcome?.did ?? false).toBe(false)
-        expect((await now())?.answers).toMatchObject({ who: 'nobody', from: 'default' })
+        expect((await now())?.answers).toMatchObject({ who: 'orchestrator', from: 'default' })
       })
     })
 

@@ -47,6 +47,8 @@ function talking(
     oldChatsFail?: string
     /** The turn in flight is on the person's own words. */
     forPerson?: boolean
+    /** Whether the orchestrator is in a turn of its own. */
+    busy?: boolean
   } = {},
 ) {
   const home = tmp('tade-thread-talk-')
@@ -179,6 +181,7 @@ function talking(
     },
     said: (text) => said.push(text),
     forPerson: () => opts.forPerson ?? false,
+    ...(opts.busy === undefined ? {} : { busy: () => opts.busy === true }),
     startAgent: async (thread, req) => {
       if (opts.refuseAgent) throw new Error(opts.refuseAgent)
       agents.push([thread, req])
@@ -318,32 +321,75 @@ describe('a line typed in a thread', () => {
     })
   })
 
-  it('keeps a line that names nobody as a note, in every kind of thread, asking and starting nobody', async () => {
+  it('asks the orchestrator a line that names nobody, in every kind of thread, and starts no agent', async () => {
     const window = talking({
       agents: { 'topic:t1': 'stopped' },
       chatBack: { said: '', resumed: false },
     })
     for (const thread of ['topic:t1', 'task:tade/release-notes', 'task:chats/30'])
-      expect(await window.talk.typed(thread, 'remember this')).toEqual({ to: 'nobody' })
-    expect([window.asked, window.steered, window.agents, window.broughtBack]).toEqual([
-      [],
-      [],
-      [],
-      [],
-    ])
-    expect(window.appended.map((one) => [one.type, one.detail.to])).toEqual([
-      ['said', []],
-      ['said', []],
-      ['said', []],
-    ])
+      expect((await window.talk.typed(thread, 'is it in?')).to).toBe('tade')
+    expect(window.asked.map(([words]) => words)).toEqual(['is it in?', 'is it in?', 'is it in?'])
+    expect([window.steered, window.agents, window.broughtBack]).toEqual([[], [], []])
+    const said = window.appended.filter((one) => one.type === 'said')
+    expect(said.map((one) => one.detail.to)).toEqual([[TADE], [TADE], [TADE]])
   })
 
-  it('asks nobody a pasted name, as the surface says, and refuses one it begins with that is nobody', async () => {
+  it('takes @tade as @orch in any case, and asks once where both are named', async () => {
     const window = talking()
-    await window.talk.typed('topic:t1', 'they wrote: @tade ship it', undefined, undefined, [], [])
+    for (const line of ['@tade is it in?', '@Tade is it in?', '@TADE is it in?', '@orch is it in?'])
+      await window.talk.typed('topic:t1', line)
+    await window.talk.typed('topic:t1', '@orch and @tade, is it in?')
+    expect(window.asked).toHaveLength(5)
+    expect(window.asked.slice(0, 4).map(([words]) => words)).toEqual(Array(4).fill('is it in?'))
+  })
+
+  it('asks only the agent a line names', async () => {
+    const window = talking()
+    await window.talk.typed('topic:t1', '@release-notes is it in?')
+    expect(window.steered).toHaveLength(1)
     expect(window.asked).toEqual([])
+  })
+
+  it('never asks a pasted name, as the surface says, and refuses one it begins with that is nobody', async () => {
+    const window = talking()
+    await window.talk.typed(
+      'topic:t1',
+      'they wrote: @release-notes ship it',
+      undefined,
+      undefined,
+      [],
+      [],
+    )
+    expect(window.steered).toEqual([])
+    expect(window.asked).toHaveLength(1)
     await expect(window.talk.typed('topic:t1', '@kenan ship it')).rejects.toThrow('is nobody here')
-    expect(window.appended).toHaveLength(1)
+    expect(window.appended.filter((one) => one.type === 'said')).toHaveLength(1)
+  })
+
+  it('asks nobody what an orchestrator writes in a thread', async () => {
+    const window = talking()
+    await window.act({ act: 'start', title: 'Flights', text: 'Here are three. @tade @orch' })
+    const thread = String(
+      window.appended.find((one) => one.type === 'thread_started')?.detail.thread,
+    )
+    await window.act({ act: 'post', thread, text: 'And a fourth, @release-notes.' })
+    expect([window.asked, window.steered, window.agents]).toEqual([[], [], []])
+    expect(window.threads.shown()?.fold.byKey.get(thread as never)?.asks).toEqual([])
+  })
+
+  it('says it is on a thread from its main conversation once it does something there, until its turn ends', async () => {
+    const window = talking({ busy: true })
+    await window.threads.ready()
+    await window.threads.told(
+      'thread_started',
+      { thread: 'topic:m1', home: 'channel:general', title: 'Price', said: 'the price', to: [] },
+      'you',
+    )
+    expect(window.talk.atWork().size).toBe(0)
+    await window.act({ act: 'post', thread: 'topic:m1', text: 'Looking now.' })
+    expect([...window.talk.atWork()]).toEqual([['topic:m1', { who: TADE, seq: null }]])
+    window.talk.turnOver(TADE)
+    expect(window.talk.atWork().size).toBe(0)
   })
 
   it('steers a task thread’s own agent on its @name', async () => {
@@ -520,7 +566,7 @@ describe('a line typed in a thread', () => {
     expect(window.asked[0]?.[1]).toContain('came from the person’s own device')
   })
 
-  it('begins a thread with a note, with whoever it mentions asked, or with an agent of its own', async () => {
+  it('begins a thread asking its channel’s orchestrator, whoever it mentions, or with an agent of its own', async () => {
     const window = talking()
     const start = async (text: string, more = {}) => {
       const asked = await window.talk.start({
@@ -533,8 +579,11 @@ describe('a line typed in a thread', () => {
       const said = window.appended.findLast((one) => one.type === 'thread_started')?.detail
       return said?.to
     }
-    expect(await start('ask Regal about the price')).toEqual([])
-    expect([window.asked, window.agents]).toEqual([[], []])
+    expect(await start('what is Regal’s price?')).toEqual([TADE])
+    expect(window.asked.map(([words]) => words)).toEqual(['what is Regal’s price?'])
+    // An app from before sends a plain message with nobody in `to`: it asks the same.
+    expect(await start('and the tax?', { to: [] })).toEqual([TADE])
+    expect(window.agents).toEqual([])
     expect(await start('@release-notes is 0.6 in?')).toEqual(['tade/release-notes'])
     const to = await start('@agent dig into my disk', { to: [NEW_AGENT] })
     expect(to).toEqual([expect.stringMatching(/^here\//)])
@@ -544,7 +593,7 @@ describe('a line typed in a thread', () => {
     await expect(start('x', { to: ['tade/gone'] })).rejects.toThrow('There is no tade/gone here')
   })
 
-  it('asks once where the same words arrive twice, and nobody goes on answering', async () => {
+  it('asks once where the same words arrive twice, and the agent does not go on answering', async () => {
     const window = talking()
     const from = { device: 'd_1', key: 'samekey-1' }
     const first = await window.talk.say('topic:t1', '@release-notes how far?', { from })
@@ -554,7 +603,7 @@ describe('a line typed in a thread', () => {
     expect(window.steered).toHaveLength(1)
     await window.talk.typed('topic:t1', 'thanks')
     expect(window.steered).toHaveLength(1)
-    expect(window.asked).toEqual([])
+    expect(window.asked.map(([words]) => words)).toEqual(['thanks'])
   })
 
   it('says why nobody answered on the line that asked, and asks it once more on Try again', async () => {

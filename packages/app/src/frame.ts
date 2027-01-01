@@ -5,6 +5,7 @@ import type {
   ChannelOwner,
   InboxPulse,
   ReactionState,
+  TalkIn,
   ThreadArea,
   ThreadFold,
   ThreadLive,
@@ -866,6 +867,8 @@ export interface ThreadsFacts {
   marks?: ReadonlyMap<number, ReactionState>
   /** How many each question in the open channel and thread waits behind, by its line; absent for none. */
   ahead?: ReadonlyMap<number, number>
+  /** The threads an orchestrator is on now, by thread: answering in it, or from its main conversation. */
+  talks?: ReadonlyMap<string, TalkIn>
   /** Somebody asked there has not answered yet, or work made there is going: something on screen turns. */
   thinking?: true
   /**

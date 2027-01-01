@@ -1316,7 +1316,7 @@ export const Message = z.strictObject({
   /**
    * The thread these words were said in, where they asked an orchestrator there: that
    * orchestrator's conversation carries the line, and its `conversation` is the thread's. Only to
-   * a device whose hello says `inThread`; absent on a note, which asked nobody.
+   * a device whose hello says `inThread`; absent on a note from before every message asked, which asked nobody.
    */
   inThread: InThread.optional(),
 })

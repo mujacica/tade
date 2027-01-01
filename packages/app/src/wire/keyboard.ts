@@ -13,7 +13,7 @@ import {
 } from '@earendil-works/pi-tui'
 import type { AsTyped, LaneId } from '@tade/core'
 import type { Askable } from '@tade/core/pure'
-import { quotedAfter, remembered, SAID_MOST } from '@tade/core/pure'
+import { ORCH_NAMES, quotedAfter, remembered, SAID_MOST } from '@tade/core/pure'
 import {
   asPaste,
   caretOf,
@@ -953,7 +953,10 @@ export class Keyboard implements Subject {
     const found = this.deps.mentioned?.() ?? []
     const one = found[Math.min(this.wire.state.menuPick, found.length - 1)]
     if (typed === null || one === undefined) return false
-    if (sends && typed.q.toLowerCase() === one.says.toLowerCase()) return false
+    const q = typed.q.toLowerCase()
+    const whole =
+      q === one.says.toLowerCase() || (one.kind === 'orchestrator' && ORCH_NAMES.includes(q))
+    if (sends && whole) return false
     if (one.why !== null) return true
     const said = withMention(this.wire.state.dictation ?? '', typed.from, one)
     this.selection.letGo()

@@ -107,10 +107,8 @@ describe('a line in a company’s channel', () => {
     await channel('northwind', 'northwind')
     await topic('topic:t1', 'channel:northwind')
     await topic('topic:t2', 'channel:general')
-    await expect(heart.threadTalk.typed('topic:t1', '@tade hi')).rejects.toThrow(
-      '@tade is nobody here to ask',
-    )
-    expect(await heart.threadTalk.typed('topic:t1', '@northwind hi')).toEqual({
+    // `@tade` is the channel's own orchestrator, as `@orch` is, never Tade beside it.
+    expect(await heart.threadTalk.typed('topic:t1', '@tade hi')).toEqual({
       to: 'tade',
       answer: 'northwind answers',
     })

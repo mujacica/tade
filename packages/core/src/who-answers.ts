@@ -2,15 +2,19 @@ import type { ThreadLine } from './threads.ts'
 
 // Who a message in a thread is for, decided in one place for every surface.
 //
-// **Whoever it mentions is asked, and nobody else is.** A message that mentions nobody is a note:
-// kept in the thread, asking nobody (`to` empty on its line), starting no turn and no agent. It is
-// so in every thread and for the message that begins one, and nothing about a thread changes it.
+// **Whoever it mentions is asked and nobody else, and one that mentions nobody asks the
+// orchestrator whose thread it is.** It is so in every thread and for the message that begins one.
+// A line from before that asked nobody has an empty `to`, and is asked nothing now.
 //
-// **Only what the person typed mentions anybody**: never what an agent, a ticket or a platform
-// wrote, and never an `@` that came in with what they pasted (`quoted`, `quotedAfter`).
+// **`@orch` and `@tade` are that same orchestrator, whatever it is called and whoever's the
+// channel is** (`ORCH_NAMES`): never a second one, and an agent called either is asked by its
+// whole id.
 //
-// **What was meant for somebody never becomes a note in silence**: a message that begins with a
-// name nobody here has is refused, and one further in is said before it is sent.
+// **Only the person's own message asks**: this is asked of nothing an agent, a watch or Tade
+// wrote, and an `@` that came in with what they pasted mentions nobody (`quoted`, `quotedAfter`).
+//
+// **What was meant for somebody else is never asked of Tade in silence**: a message that begins
+// with a name nobody here has is refused, and one further in is said before it is sent.
 //
 // Pure: who can be asked is handed in.
 
@@ -35,6 +39,12 @@ export interface Askable {
 
 /** What the orchestrator a thread is of is mentioned by, whatever it is called. */
 export const ORCH_SAYS = 'orch'
+
+/** And by what it is called where there is one, in every channel: `@tade` is whoever's the channel is. */
+export const TADE_SAYS = 'tade'
+
+/** Every name that is the orchestrator a thread is of: nobody else is ever mentioned by one. */
+export const ORCH_NAMES: readonly string[] = [ORCH_SAYS, TADE_SAYS]
 
 /** A message as it was typed: with its long pastes not written out, and where its pasted `@`s are. */
 export interface AsTyped {
@@ -73,16 +83,19 @@ export function mentionsIn(text: string): Mention[] {
 /** Whom a mention names among those there are, or null where it names nobody. */
 export function mentioned(name: string, known: readonly Askable[]): Askable | null {
   const said = name.toLowerCase()
-  return known.find((one) => namesOf(one).includes(said)) ?? null
+  const orchestrators = known.filter((one) => one.kind === 'orchestrator')
+  return (
+    (ORCH_NAMES.includes(said) ? orchestrators[0] : undefined) ??
+    orchestrators.find((one) => namesOf(one).includes(said)) ??
+    known.find((one) => namesOf(one).includes(said)) ??
+    null
+  )
 }
 
-/** Everything somebody may be mentioned by: an orchestrator by its own name too, and as `@orch`. */
+/** Everything somebody may be mentioned by, but for `ORCH_NAMES`: an orchestrator by its own name too. */
 function namesOf(one: Askable): string[] {
   const names = [one.says, one.id, one.id.replace(/^@/, '')]
-  if (one.kind === 'orchestrator') {
-    names.push(one.name.replace(/\s+/g, '-'))
-    names.push(ORCH_SAYS)
-  }
+  if (one.kind === 'orchestrator') names.push(one.name.replace(/\s+/g, '-'))
   return names.map((each) => each.toLowerCase())
 }
 
@@ -113,7 +126,7 @@ export function quotedAfter(
 
 /** Who a message asks. */
 export interface Answering {
-  /** By id, in the order named; empty where nobody is asked. */
+  /** By id, in the order named; empty only where it is refused. */
   to: string[]
   /** `@names` in it that are nobody here: they stay words. */
   unknown: string[]
@@ -124,12 +137,13 @@ export interface Answering {
 export function whoAnswers(ask: {
   text: string
   /**
-   * Whom the surface it was typed on says it asks, by id: exactly those, and nobody where it is
-   * empty, since only there is it known what was pasted. `orch` is the orchestrator it is of.
+   * Whom the surface it was typed on says it mentions, by id: exactly those, since only there is it
+   * known what was pasted. `orch` is the orchestrator it is of. Empty, it mentions nobody — what an
+   * app from when that was a note sends, and it asks the orchestrator as any plain message does.
    * Absent, the words say.
    */
   picked?: readonly string[] | undefined
-  /** Where the `@`s in `text` that were pasted are (`quotedAfter`): they ask nobody. */
+  /** Where the `@`s in `text` that were pasted are (`quotedAfter`): they mention nobody. */
   quoted?: readonly number[] | undefined
   known: readonly Askable[]
 }): Answering {
@@ -141,10 +155,11 @@ export function whoAnswers(ask: {
     if (!to.includes(one.id)) to.push(one.id)
     return null
   }
+  const owner = ask.known.find((one) => one.kind === 'orchestrator')
   for (const id of ask.picked ?? []) {
-    const one = ask.known.find(
-      (each) => each.id === id || (id === ORCH_SAYS && each.kind === 'orchestrator'),
-    )
+    const one =
+      ask.known.find((each) => each.id === id) ??
+      (ORCH_NAMES.includes(id.toLowerCase()) ? owner : undefined)
     if (one === undefined) return refuse(`There is no ${id} here to ask.`)
     const no = add(one)
     if (no !== null) return refuse(no)
@@ -164,10 +179,15 @@ export function whoAnswers(ask: {
   }
   if (to.length > MENTIONS_MOST)
     return refuse(`One message asks at most ${MENTIONS_MOST}: this one names ${to.length}.`)
-  // Begun with a name, it was meant for somebody: kept as a note it would look sent.
-  if (to.length === 0 && first !== null)
-    return refuse(`@${first} is nobody here to ask. Take the @ off to keep it as a note.`)
-  return { to, unknown, refused: null }
+  if (to.length > 0) return { to, unknown, refused: null }
+  // Begun with a name, it was meant for somebody else than who would answer it.
+  if (first !== null)
+    return refuse(
+      `@${first} is nobody here to ask. Take the @ off to ask ${owner?.name ?? 'Tade'}.`,
+    )
+  if (owner === undefined) return refuse('There is nobody here to ask.')
+  const no = add(owner)
+  return no === null ? { to, unknown, refused: null } : refuse(no)
 }
 
 /** Words without the mentions they begin with, which said who they are for and nothing else. */
@@ -192,7 +212,13 @@ export function askableFirst(known: readonly Askable[], q = ''): Askable[] {
   const rank = (one: Askable) =>
     one.inThread ? 0 : one.kind === 'orchestrator' ? 1 : one.state === 'working' ? 2 : 3
   return known
-    .filter((one) => [...namesOf(one), one.name.toLowerCase()].some((each) => each.includes(said)))
+    .filter((one) =>
+      [
+        ...namesOf(one),
+        one.name.toLowerCase(),
+        ...(one.kind === 'orchestrator' ? ORCH_NAMES : []),
+      ].some((each) => each.includes(said)),
+    )
     .map((one, at) => ({ one, at }))
     .sort((a, b) => rank(a.one) - rank(b.one) || a.at - b.at)
     .map(({ one }) => one)

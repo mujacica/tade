@@ -10,7 +10,7 @@
       │                                          ▕│  A  its agent  13:30                           ▕│────────────────────────────────────────────────▕
    ▦  │  + Add channel                           ▕│ j/k · enter · J/K unread · n wri…    ↓ 1 new  G │ o open agent · enter reply · b c…    ↓ 1 new  G 
    ≡  │                                          ▕│╭─ New thread ──────────────────────────────────╮│╭─ Reply in this thread ────────────────────────╮
-   ○  │                                          ▕││ Write a note · @orch asks                     │││ Write a note · @orch asks                     │
+   ○  │                                          ▕││ Ask Tade (@tade) · @name asks an agent        │││ Ask Tade (@tade) · @name asks an agent        │
       │                                          ▕│╰─ click or n to write ─────────────────────────╯│╰─ click or enter to reply ─────────────────────╯
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                       

@@ -10,6 +10,7 @@ import {
   readTo,
   type ScheduleHome,
   TADE,
+  type TalkIn,
   threadAgentOf,
   type Waiting,
 } from '@tade/core'
@@ -104,6 +105,8 @@ export interface ThreadReadsDeps {
   ahead?(orchestrator: string, line: number): number
   /** Whether an orchestrator is at a question's turn now (`ThreadTalk.answering`). */
   answering?(orchestrator: string, line: number): boolean
+  /** The threads an orchestrator is on now, and what it does there (`ThreadTalk.atWork`). */
+  talks?(): ReadonlyMap<string, TalkIn>
   /** Who can be asked in a thread, or in a new one of a channel (`askable.ts`). */
   askable?(at: { thread: string | null; channel: string | null }): Promise<Askable[]>
   /** Start a topic's own agent, or bring back the one it had (`threadAgentIn`). */
@@ -231,6 +234,7 @@ export class ThreadReads implements WebThreadReads {
     const known = this.deps.known()
     const m = this.deps.more
     const owners = this.ownersIn(shown)
+    const talks = this.deps.talks?.()
     const more: ThreadsMore | undefined =
       m === undefined
         ? undefined
@@ -284,6 +288,7 @@ export class ThreadReads implements WebThreadReads {
                 }
               : {}),
             ahead: (to: string, line: number) => this.deps.ahead?.(to, line) ?? 0,
+            talkIn: (thread: string) => talks?.get(thread) ?? null,
             wordsAt: (thread, n) => {
               const file = m.words(thread)
               if (file === undefined || file === null) return null
@@ -666,7 +671,7 @@ export class ThreadReads implements WebThreadReads {
   /**
    * A message typed in a channel on a device, which begins a thread (`ThreadTalk.start`): titled
    * by its first words unless told, on the model it names or its channel's, and asked of whoever
-   * it mentions — nobody where `agent` is false. Answered once it is written: what whoever it
+   * it mentions, or its channel's orchestrator. Answered once it is written: what whoever it
    * asked says comes in the thread.
    */
   private async start(call: ThreadCall, from: From): Promise<Outcome> {
@@ -674,9 +679,10 @@ export class ThreadReads implements WebThreadReads {
     const channel = placeIn(input.area, call.channel)
     if (channel === null || channel.archived)
       throw new NotThere(`there is no channel ${call.channel} here to start it in`)
-    // Kept as a note, words sent to be answered would look sent.
-    if (call.with !== undefined && call.with !== 'nobody' && !call.to?.length)
-      throw new NotThere(MENTIONS_ANSWER)
+    // An older device that chose an agent without naming it: sent, its words would ask somebody else.
+    // Its `nobody` is a plain message like an empty `to`, which asks the channel's orchestrator.
+    const plain = [undefined, 'nobody', 'orchestrator'].includes(call.with)
+    if (!plain && !call.to?.length) throw new NotThere(MENTIONS_ANSWER)
     const m = this.deps.more
     const asksMore = call.model !== '' || call.account !== '' || call.thinking !== ''
     if ((asksMore || call.files !== undefined) && m === undefined)
@@ -693,7 +699,6 @@ export class ThreadReads implements WebThreadReads {
       text: call.text,
       title: call.title,
       by: byOf(from),
-      quiet: !call.agent,
       files,
       ...(call.to === undefined ? {} : { to: call.to }),
       ...(asksMore

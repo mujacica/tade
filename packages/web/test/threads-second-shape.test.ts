@@ -1,5 +1,6 @@
-import type { PlaceView, Thread, ThreadFold, ThreadLine, Waiting } from '@tade/core/pure'
+import type { PlaceView, TalkIn, Thread, ThreadFold, ThreadLine, Waiting } from '@tade/core/pure'
 import { describe, expect, it, vi } from 'vitest'
+import { asksOut } from '../src/channel-out.ts'
 import { type RepliedNow, repliedBetween, repliedWas } from '../src/noticed.ts'
 import { readHere, threadsWanted, type WebAttachmentReads } from '../src/reads.ts'
 import {
@@ -114,6 +115,35 @@ const input = (one: Thread, extra?: ThreadsMore): ThreadsIn => {
     ...(extra ? { more: extra } : {}),
   }
 }
+
+describe('an orchestrator on a thread from its main conversation', () => {
+  const on = (talk: TalkIn | null, over: Partial<Thread> = {}) =>
+    asksOut(
+      thread(over),
+      input(thread(over), {
+        ...more(),
+        liveIn: () => ({ called: 'unknown', doing: null, worked: null }),
+        talkIn: () => talk,
+      } as ThreadsMore),
+      () => 0,
+    )
+
+  it('is said at its foot with what it does, and only while it is known', () => {
+    expect(on(null)).toEqual([])
+    expect(on({ who: '@tade', seq: null, doing: 'Reading the checks' })).toMatchObject([
+      { line: 1, to: '@tade', says: 'Tade · Reading the checks' },
+    ])
+    expect(on({ who: '@tade', seq: null, doing: null })[0]?.says).toBe('Tade is thinking…')
+  })
+
+  it('is one row where a question already waits for it', () => {
+    const asks = [{ seq: 1, to: '@tade', at: NOW }] as Thread['asks']
+    const rows = on({ who: '@tade', seq: null, doing: 'Reading the checks' }, { asks })
+    expect(rows).toHaveLength(1)
+    // What it does for somebody else's turn is never said of the question.
+    expect(rows[0]?.says).toBe('Tade is thinking…')
+  })
+})
 
 describe('a thread in the second shape', () => {
   it('says its model, counts, sort keys and who said its last message in words', () => {

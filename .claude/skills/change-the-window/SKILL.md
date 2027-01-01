@@ -475,10 +475,12 @@ second pane.**
   live in threads"). Every door to one — ctrl+shift+t, ctrl+j, Search, an Inbox `↳`, a thread's own
   agent the orchestrator opened — goes to the Threads place (`wire/new-threads.ts`, `threadOfLane` in
   `wire/lanes.ts`). A chat from before threads is a thread too: `terminalsOf` keeps its lane off the row.
-- **In a thread a message asks whoever its `@` names, and is otherwise a note**, its first message too
-  (`whoAnswers`, `core/src/who-answers.ts`: one rule for the window and the Desk). A note is `said` with
-  `to` empty and starts nothing. A box says which it is while you type, never `A note` while who is here
-  is unread, and only the box knows what was pasted, so the `to` it sends is exactly who is asked.
+- **In a thread a message asks whoever its `@` names, and otherwise the orchestrator whose the channel
+  is**, its first message too (`whoAnswers`, `core/src/who-answers.ts`: one rule for the window, the Desk
+  and `tade/1`). `@tade` and `@orch` are that orchestrator whatever it is called; an agent called `tade`
+  is asked by its whole id. Only a person's own words ask. A box says who while you type, and only it
+  knows what was pasted, so the `to` it sends is exactly who is named: empty asks the orchestrator. A
+  line stored with `to` empty is a note from before this, and is never asked.
 - **The `+` opens a terminal, as ctrl+t does**: the one thing opened down here, so it asks nothing.
 - **There is one set of terminals a machine** (`shellsFrom`, `workbench/src/terminals.ts`): these tabs,
   the away view's (`web-shells.ts`) and the orchestrator's `tade_terminal_*` are the same lanes, so a

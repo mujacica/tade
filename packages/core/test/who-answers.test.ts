@@ -9,8 +9,8 @@ import {
   whoAnswers,
 } from '../src/who-answers.ts'
 
-// Who a message in a thread is for: whoever it mentions, else nobody: a note. One rule,
-// asked by every surface.
+// Who a message in a thread is for: whoever it mentions, else the orchestrator whose thread
+// it is. One rule, asked by every surface.
 
 const agent = (id: string, more: Partial<Askable> = {}): Askable => ({
   id,
@@ -61,9 +61,38 @@ describe('the @names in a text', () => {
 })
 
 describe('who answers', () => {
-  it('is nobody where nobody is mentioned: a note', () => {
-    expect(asks('is it done?')).toEqual({ to: [], unknown: [], refused: null })
-    expect(asks('mail ci-cache@tade.sh, or run `@tade`').to).toEqual([])
+  it('is the orchestrator it is of where nobody is mentioned', () => {
+    expect(asks('is it done?')).toEqual({ to: ['@tade'], unknown: [], refused: null })
+    expect(asks('mail ci-cache@tade.sh, or run `@ci-cache`').to).toEqual(['@tade'])
+    const known = [orchestrator('northwind', 'nw'), agent('tade/a')]
+    expect(asks('is it done?', { known }).to).toEqual(['northwind'])
+  })
+
+  it('is nobody, and says so, where there is no orchestrator or it may not answer there', () => {
+    expect(asks('now?', { known: [agent('tade/a')] }).refused).toBe('There is nobody here to ask.')
+    expect(asks('now?', { known: KNOWN.slice(1) }).refused).toContain('only in its own channels')
+  })
+
+  it('is the orchestrator the thread is of on @tade, in any case, and only once', () => {
+    for (const text of ['@tade now?', '@Tade now?', 'now, @TADE?', '@orch and @tade, and @Orch'])
+      expect(asks(text).to).toEqual(['@tade'])
+    // Whoever's the channel is: never the other orchestrator beside it.
+    const known = [orchestrator('northwind', 'nw'), orchestrator('@tade', 'tade'), agent('x/a')]
+    for (const text of ['@tade now?', '@TADE and @orch now?'])
+      expect(asks(text, { known }).to).toEqual(['northwind'])
+    expect(asks('now?', { known, picked: ['tade'] }).to).toEqual(['northwind'])
+    expect(asks('now?', { known, picked: ['Orch', 'northwind'] }).to).toEqual(['northwind'])
+  })
+
+  it('leaves an agent called tade to its whole id, and a project called tade means nothing', () => {
+    const known = [
+      orchestrator('northwind', 'nw'),
+      agent('search/tade', { says: 'search/tade' }),
+      agent('tade/a'),
+    ]
+    expect(asks('@tade now?', { known }).to).toEqual(['northwind'])
+    expect(asks('@search/tade now?', { known }).to).toEqual(['search/tade'])
+    expect(asks('@tade/a now?', { known }).to).toEqual(['tade/a'])
   })
 
   it('is whoever is mentioned, once each', () => {
@@ -79,34 +108,40 @@ describe('who answers', () => {
     expect(asks('now?', { known, picked: ['orch'] }).to).toEqual(['northwind'])
   })
 
-  it('is exactly whom the surface it was typed on says, nobody where that is nobody', () => {
-    expect(asks('they wrote: @tade do it', { picked: [] }).to).toEqual([])
+  it('is exactly whom the surface it was typed on says, a plain message where that is nobody', () => {
+    expect(asks('they wrote: @tade do it', { picked: [] }).to).toEqual(['@tade'])
+    // An app from when that was a note, where the words begin with a name that is somebody's.
+    expect(asks('@ci-cache wrote that', { picked: [] }).to).toEqual(['@tade'])
     expect(asks('@tade and you', { picked: ['tade/a'] }).to).toEqual(['tade/a'])
   })
 
   it('is never somebody whose @ was pasted, however much is typed around it', () => {
-    const pasted = 'see: @tade stop'
+    const pasted = 'see: @a stop'
     const quoted = quotedAfter([], 'see: ', pasted, true)
     expect(quoted).toEqual([5])
-    expect(asks(pasted, { quoted }).to).toEqual([])
+    expect(asks(pasted, { quoted }).to).toEqual(['@tade'])
     const typed = `@ci-cache ${pasted}`
     const moved = quotedAfter(quoted, pasted, typed, false)
     expect(asks(typed, { quoted: moved }).to).toEqual(['tade/ci-cache'])
     // Deleted and typed again, it is theirs.
     const gone = quotedAfter(quoted, pasted, 'see: ', false)
-    expect(quotedAfter(gone, 'see: ', 'see: @tade', false)).toEqual([])
+    expect(quotedAfter(gone, 'see: ', 'see: @a', false)).toEqual([])
   })
 
   it('leaves a name nobody has in the words, and says so', () => {
-    expect(asks('ask @kenan about it')).toEqual({ to: [], unknown: ['kenan'], refused: null })
+    expect(asks('ask @kenan about it')).toEqual({
+      to: ['@tade'],
+      unknown: ['kenan'],
+      refused: null,
+    })
     // Two agents share it, so it names neither: the picker writes the whole id.
     expect(asks('look, @fix').unknown).toEqual(['fix'])
     expect(asks('@search/fix look').to).toEqual(['search/fix'])
   })
 
-  it('refuses words begun with a name nobody has: kept as a note they would look sent', () => {
+  it('refuses words begun with a name nobody has, which were meant for somebody else', () => {
     expect(asks('@kenan look at this').refused).toBe(
-      '@kenan is nobody here to ask. Take the @ off to keep it as a note.',
+      '@kenan is nobody here to ask. Take the @ off to ask tade.',
     )
     expect(asks('@kenan and @tade look').to).toEqual(['@tade'])
   })

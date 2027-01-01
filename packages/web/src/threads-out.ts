@@ -4,6 +4,7 @@ import type {
   PlaceView,
   ReactionState,
   ScheduleHome,
+  TalkIn,
   Thread,
   ThreadArea,
   ThreadAsk,
@@ -16,12 +17,12 @@ import { automationsIn, threadKind } from '@tade/core/pure'
 import { firstNewAt, type NewsOut, newsOut, unreadOut, unseenOut } from './catch-up-out.ts'
 import {
   type AskOut,
+  answersOut,
   asksOut,
   type JobIn,
   type JobOut,
   jobsOut,
   lineMoreOut,
-  NOTES,
   newestIn,
   type WithOut,
 } from './channel-out.ts'
@@ -414,6 +415,8 @@ export interface ThreadsMore {
   calledState?(task: string): ThreadCalledState
   /** How many a question waits behind, by whom it asked and its line (`ThreadTalk.ahead`). */
   ahead?(to: string, line: number): number
+  /** The orchestrator on a thread now, and what it does there; null for none. */
+  talkIn?(thread: string): TalkIn | null
   /** What is known of an agent for its card in the thread that made it. */
   jobOf?(task: string): JobIn
   /** What is known now of work made in a thread (`liveOf`); absent, no live message and no mark is said. */
@@ -648,7 +651,7 @@ export function threadOut(
             title: sortTitle(input.clean(thread.title)),
           },
           ...(thread.autoArchived ? { autoArchived: true as const } : {}),
-          with: NOTES,
+          with: answersOut(more.owners?.ofThread(thread.key) ?? '', more),
         }),
     rev: threadRev(thread, agent),
   }
@@ -681,7 +684,7 @@ function placeOut(place: PlaceView, clean: (text: string) => string, more?: Thre
           model: more.channelModel(place.key),
           notify: more.channelNotify(place.key),
           ...(more.owners ? { owner: more.owners.ofPlace(place) } : {}),
-          answers: { ...NOTES, from: 'default' },
+          answers: { ...answersOut(more.owners?.ofPlace(place) ?? '', more), from: 'default' },
           unreadFollowed: place.unreadFollowed,
           newest: newestIn(place.threads, { clean, more }),
         }),

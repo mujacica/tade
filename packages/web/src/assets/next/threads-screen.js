@@ -913,16 +913,19 @@ export function threadsScreen(ctx, shell) {
     }
   }
 
+  /** The orchestrator words that name nobody ask. */
+  const asksIn = (owned) => owned?.owner.name ?? 'Tade'
+
   /** How a message works, as an empty box says it: whole, or shorter where that does not fit. */
-  const howTo = (owned, channel, lists) =>
+  const howTo = (owned, lists) =>
     owned?.box
-      ? [owned.box, 'Write a note']
+      ? [owned.box, 'Nobody answers here']
       : [
-          `Write a note · @orch asks ${ownerName(channel)} · @name asks an agent · / ${lists}`,
-          `Write a note · @orch or @name asks · / ${lists}`,
-          'A note · @orch or @name asks',
-          'Note · @orch or @name asks',
-          'A note, or @ to ask',
+          `Ask ${asksIn(owned)} (@tade) · @name asks an agent instead · / ${lists}`,
+          `Ask ${asksIn(owned)} (@tade) · @name asks an agent`,
+          `Ask ${asksIn(owned)} · @name asks an agent`,
+          `Ask ${asksIn(owned)} (@tade)`,
+          `Ask ${asksIn(owned)}`,
         ]
 
   /** The channel: its messages, or its threads as a list; and what its box says. */
@@ -946,7 +949,7 @@ export function threadsScreen(ctx, shell) {
       open === '' ? 'Pick a channel' : 'Start the first thread',
       channel === null
         ? ''
-        : `What you write in # ${channel.name} is a note. @ somebody to ask them: the answer comes in a thread under it.`,
+        : `${asksIn(answersIn(null, channel, owners))} answers what you write in # ${channel.name}, in a thread under it. @name asks an agent instead.`,
       channel === null ? [] : STARTS,
     )
     textIn(chan.said, drawn.why)
@@ -959,7 +962,8 @@ export function threadsScreen(ctx, shell) {
     const mine = asModel(chosen)
     const base = chipOf(null, channel, held.places.body)
     chanBox.update(open, {
-      box: howTo(owned, channel, 'skills'),
+      box: howTo(owned, 'skills'),
+      asks: { name: asksIn(owned), none: owned?.box ?? '' },
       model:
         base === null || onPocket()
           ? null
@@ -1014,7 +1018,7 @@ export function threadsScreen(ctx, shell) {
     // Its own agent at work on what nobody is said to wait for: a row in its state word.
     if (inTurn(thread) && !asks.some((ask) => ask.own && !ask.failed))
       out.push({ key: 'ask:doing', ask: { failed: false, why: '', said: typingOf(thread) } })
-    out.push(...asks.map((ask) => ({ key: `ask:${ask.line}`, ask })))
+    out.push(...asks.map((ask) => ({ key: `ask:${ask.line}:${ask.to}:${ask.failed}`, ask })))
     return { out, keys: said.map((one) => one.key) }
   }
 
@@ -1226,7 +1230,8 @@ export function threadsScreen(ctx, shell) {
     textIn(main.sub, owned === null ? in_ : '')
     mainBox.node.hidden = thread === null && answer !== null
     mainBox.update(place.at, {
-      box: thread === null ? [''] : howTo(owned, channelAt(thread.home), 'commands'),
+      box: thread === null ? [''] : howTo(owned, 'commands'),
+      asks: { name: asksIn(owned), none: owned?.box ?? '' },
       // What its own agent runs on is in the row under its first message; here, only what one that
       // `@agent` would start is to run on.
       model:

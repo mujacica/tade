@@ -227,7 +227,7 @@ export const SLACK_LINES: TadeEvent[] = [
 
 /**
  * A morning in #general as Slack draws one: what the person typed there, each with what hangs
- * under it — answered by Tade, by a task's agent asked with `@`, a note nobody answers, an
+ * under it — answered by Tade, by a task's agent asked with `@`, a note from before every message asked, an
  * automation's — and a fix whose agent works in the thread it was asked for in, with a question.
  */
 export const STREAM_LINES: TadeEvent[] = [
@@ -752,7 +752,7 @@ export const THREAD_SCREENS: Scenario[] = [
     name: 'a-narrow-window-in-a-thread',
     about:
       'Under 140 columns a thread takes its channel’s place: ‹ goes back, and its line ' +
-      'says what is typed there is a note unless it mentions somebody.',
+      'says who answers what is typed there.',
     state: inThreads('channel:general', 'topic:l0gin'),
     frame: frame({ width: 110, height: 40, threads: streamFacts(), waiting: RELEASE_WAITS }),
   },
@@ -894,7 +894,7 @@ export const THREAD_SCREENS: Scenario[] = [
     name: 'a-thread-written-in-a-narrow-window',
     about:
       'Eighty by twenty-four, the cursor in the channel’s own box at its foot: its border is lit ' +
-      'and says a note is one. The line below is Tade’s, with what was left half written on it.',
+      'and says who the words go to. The line below is Tade’s, with what was left half written on it.',
     state: {
       ...inThreads('channel:general', null),
       typingIn: 'channel:general',

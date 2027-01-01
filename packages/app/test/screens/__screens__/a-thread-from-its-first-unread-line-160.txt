@@ -15,7 +15,7 @@
       │                                          ▕│                                                      │     takes 0.4 s, not 6 s.                           █
    ▦  │                                          ▕│  ● Which of our test files are slowe… 1 new  12:20   │ enter reply · b close · w wide · n write in the cha… 
    ≡  │                                          ▕│    # general  agent: heart.test.ts, at 41 seconds.   │╭─ Reply in this thread ─────────────────────────────╮
-   ○  │                                          ▕│                                                      ││ Write a note · @orch or @name asks · / commands    │
+   ○  │                                          ▕│                                                      ││ Ask Tade (@tade) · @name asks an agent             │
       │                                          ▕│ enter open · R all read                              │╰─ click or enter to reply ──────────────────────────╯
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 

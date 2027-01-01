@@ -1,0 +1,46 @@
+ ▄▀   T A D E    Threads  # general                                                        ! 1 waiting  ⠋ 1 working   in checkout      ctrl   +   k   search    
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  ▄▄▄ │ THREADS                        / search  ▕│ # general                                            │ Thread  # general                       ⋯   wide   × 
+   ✓  │                                          ▕│──────────────────────────────────────────────────────│──────────────────────────────────────────────────────
+  ▀▀▀ │  ↳ Threads                  Catch up   1 ▕│                                                      │                                                      
+  ▄▄▄ │                                          ▕│                                                      │                                                      
+   #  │  # general                               ▕│                                                      │                                                      
+  ▀▀▀ │  # releases                            1 ▕│                                                      │                                                      
+──────│  # incidents                             ▕│                                                      │                                                      
+▖ ▄▄▄ │                                          ▕│                                                      │                                                      
+▌  M  │  + Add channel                           ▕│                                                      │                                                      
+▘ ▀▀▀ │                                          ▕│                                                      │                                                      
+      │                                          ▕│                                                      │                                                      
+      │                                          ▕│                                                      │                                                      
+      │                                          ▕│                                                      │                                                      
+      │                                          ▕│                                                      │                                                      
+      │                                          ▕│                                                      │                                                      
+      │                                          ▕│                                                      │                                                      
+      ┃                                          ▕│                                                      │                                                      
+      │                                          ▕│                                                      │                                                      
+      │                                          ▕│                                                      │                                                      
+      │                                          ▕│                                                      │                                                      
+      │                                          ▕│                                                      │  Y  You  Today at 13:40                              
+      │                                          ▕│                                                      │ Why is CI slow since Tuesday? Fix it if it is the    
+      │                                          ▕│                                                      │ install.                                             
+      │                                          ▕│ Today                                                │──────────────────────────────────────────────────────
+      │                                          ▕│ ──────────────────────────────────────────────────── │ ⠋ working                                            
+      │                                          ▕│  Y  You  13:40                                       │──────────────────────────────────────────────────────
+      │                                          ▕│     Why is CI slow since Tuesday? Fix it if it is    │                                                      
+──────│                                          ▕│     the install.                                     │                                                      
+      │                                          ▕│     ⠋ Tade · Reading the checks                      │ ⠋ Tade · Reading the checks                          
+   ▦  │                                          ▕│ j/k · enter · J/K unread · n write · s sort · / sea… │ enter reply · b close · w wide · n write in the cha… 
+   ≡  │                                          ▕│╭─ New thread ───────────────────────────────────────╮│╭─ Reply in this thread ─────────────────────────────╮
+   ○  │                                          ▕││ Ask Tade (@tade) · @name asks an agent             │││ Ask Tade (@tade) · @name asks an agent             │
+      │                                          ▕│╰─ click or n to write ──────────────────────────────╯│╰─ click or enter to reply ──────────────────────────╯
+━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
+                                                                                                                                                                
+                                                                                                                                                               ▕
+                                                                                                                                                               ▕
+                                                                                                                                                               ▕
+                                                                                                                                                               ▕
+ ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its tools                                                                                          ▕
+─ ↳ Tade ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────  click or T to write ─
+ Ask Tade anything                                                                                                                                              
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ away off                                                           claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

@@ -305,7 +305,7 @@ describe('what is drawn of it', () => {
       NO_POINTER,
     )
     expect(drawn.rows.map((row) => stripTerminalSequences(row)).join()).toContain(
-      'Write a note · nobody else answers here: /owner says whose the channel is',
+      'Nobody answers here: /owner says whose the channel is',
     )
   })
 })

@@ -33,7 +33,7 @@
       │                                          ▕│      T  1 reply  Today at 13:31  1 new                                        │     Yes: it is on main, and goes out with 0.6.0.                             █
    ▦  │                                          ▕│ j/k · enter · J/K unread · n write · s sort · / search                        │ o open agent · enter reply · b close · w wide · n write in the channel · i a… 
    ≡  │                                          ▕│╭─ New thread ────────────────────────────────────────────────────────────────╮│╭─ Reply in this thread ──────────────────────────────────────────────────────╮
-   ○  │                                          ▕││ Write a note · @orch asks Tade · @name asks an agent · / commands           │││ Write a note · @orch asks Tade · @name asks an agent · / commands           │
+   ○  │                                          ▕││ Ask Tade (@tade) · @name asks an agent instead · / commands                 │││ Ask Tade (@tade) · @name asks an agent instead · / commands                 │
       │                                          ▕│╰─ click or n to write ───────────────────────────────────────────────────────╯│╰─ click or enter to reply ───────────────────────────────────────────────────╯
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                                                                   

@@ -26,9 +26,9 @@ export function triggerAt(words, caret, sources) {
 /** The rows with what is typed in their name: the one that is it, those that begin with it, the rest. */
 export function narrowed(rows, typed) {
   const want = typed.toLowerCase()
-  const rank = ({ word, name }) => {
-    const names = [word.toLowerCase(), name.toLowerCase()]
-    if (names[0] === want) return 0
+  const rank = ({ word, name, also = [] }) => {
+    const names = [word.toLowerCase(), name.toLowerCase(), ...also]
+    if (names[0] === want || also.includes(want)) return 0
     if (names.some((one) => one.startsWith(want))) return 1
     return names.some((one) => one.includes(want)) ? 2 : 3
   }
@@ -79,12 +79,14 @@ export const mentionsOf = (ctx, path, heard) => ({
       const orchestrator = one.kind === 'orchestrator'
       const about = [
         // A thread's own agent is of no project: what it is stands there.
-        orchestrator ? '' : (one.project ?? one.name),
+        // `@tade` is whoever's the channel is, whatever that one is called.
+        orchestrator ? (one.says === 'tade' ? '' : '@tade too') : (one.project ?? one.name),
         one.state === null ? '' : (STANDS[one.state] ?? one.state),
       ]
       return {
         word: one.says,
         name: one.name,
+        ...(orchestrator ? { also: ['orch', 'tade'] } : {}),
         about: '',
         from: one.why ?? about.filter(Boolean).join(' · '),
         off: one.why,
@@ -258,7 +260,8 @@ export function triggerList(input, on) {
       draw()
     } else if (event.key === 'Enter' && rows.length > 0) {
       // A name typed whole is in the box already: Enter is the box's.
-      const whole = now()?.typed.toLowerCase() === rows[at].word.toLowerCase()
+      const typed = now()?.typed.toLowerCase() ?? ''
+      const whole = typed === rows[at].word.toLowerCase() || rows[at].also?.includes(typed)
       if (whole && rows[at].off === null) {
         close()
         return false

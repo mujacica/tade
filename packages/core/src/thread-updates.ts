@@ -210,7 +210,7 @@ const FIRST: readonly ReactionState[] = [
 ]
 
 /**
- * The one mark under a person's message, or null for none: a note that asked nobody, somebody
+ * The one mark under a person's message, or null for none: a line that asked nobody, somebody
  * else's words, one from before a message said whom it asked, and work that was stopped. An answer
  * is done, unless the message made work: then the work's state is its.
  */

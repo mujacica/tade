@@ -113,20 +113,43 @@ export function asksWaiting(
 /** What is happening in a thread now, for the end of its message's line: the first that is so. */
 export type StreamState = 'asks' | 'failed' | 'thinking' | 'working'
 
+/** An orchestrator on a thread now: whose turn it is, on which line, and what it does in it. */
+export interface TalkIn {
+  /** By id. */
+  who: string
+  /** The line it answers; null where it works on the thread in its main conversation. */
+  seq: number | null
+  /** In the agent rows' words; null while it only thinks. */
+  doing: string | null
+}
+
+/** The orchestrator at work on a thread in its main conversation, for `streamState`. */
+export const mainOf = (talk: TalkIn | null | undefined): string | null =>
+  talk?.seq === null ? talk.who : null
+
+/** What an orchestrator does for one it is on: the line `seq`, or the thread itself where that is null. */
+export const talkDoing = (
+  talk: TalkIn | null | undefined,
+  who: string,
+  seq: number | null,
+): string | null => (talk?.who === who && talk.seq === seq ? talk.doing : null)
+
 /**
  * What is happening in a thread, and who it is about: a question to the person first, then an
  * answer that failed, then somebody asked and not answered yet, then an agent at work. Null where
- * nothing is.
+ * nothing is. `main` is the orchestrator that works on it in its main conversation now, if one does.
  */
 export function streamState(
   thread: Pick<Thread, 'waiting' | 'asks' | 'agents'>,
   working: (agent: string) => boolean = () => false,
+  main: string | null = null,
 ): { state: StreamState; who: string | null } | null {
   if (thread.waiting > 0) return { state: 'asks', who: null }
   const failed = thread.asks.find((one) => one.failed !== undefined)
   if (failed) return { state: 'failed', who: failed.to }
   const asked = thread.asks[0]
   if (asked) return { state: 'thinking', who: asked.to }
+  if (main !== null) return { state: 'working', who: main }
   const agent = thread.agents.find(working)
   return agent === undefined ? null : { state: 'working', who: agent }
 }
