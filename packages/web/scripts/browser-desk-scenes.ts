@@ -27,6 +27,7 @@ import {
   type Size,
   shots,
   toTalk,
+  uncut,
 } from './desk-harness.ts'
 
 // Three screens `browser-desk.ts` has no world for, at a phone's width and a
@@ -219,6 +220,7 @@ async function looked(made: Engine, origin: string, state: object, size: Size) {
       await scene.open(page, origin, size.touch)
       await page.waitForTimeout(450)
       note('shows', where, (await page.evaluate(scene.has)) === true, scene.shows)
+      await uncut(page, where)
       if (shots === null) continue
       const file = `${scene.name}-${size.name}-light.png`
       await page.screenshot({ path: join(shots, file) })

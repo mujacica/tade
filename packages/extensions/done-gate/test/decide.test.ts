@@ -312,7 +312,7 @@ describe('two looks at one commit', () => {
     expect((await w.look()).found).toHaveLength(1)
     await w.call('done_gate_overrule', {
       point: 'all',
-      why: 'the clip is the shot’s own edge',
+      said: 'the clip is the shot’s own edge',
       looked: 'plans-phone.png',
     })
     expect(settled).toEqual([TASK, 'shop/twin'])

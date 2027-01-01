@@ -219,8 +219,9 @@ function named(path: string): boolean {
   try {
     lstatSync(path)
     return true
-  } catch {
-    return false
+  } catch (err) {
+    // One that is there and cannot be looked at is there: running it says what is wrong.
+    return !['ENOENT', 'ENOTDIR'].includes((err as NodeJS.ErrnoException).code ?? '')
   }
 }
 
