@@ -46,7 +46,9 @@ export async function loginPath(
  * this process had, then where programs usually are. **Tade's own Node last**:
  * an agent in a project that wants the person's Node must find that one, and a
  * harness written for `node` still finds one where there is no other. On Windows
- * a PATH is split by `;`, and an app is given the person's own.
+ * a PATH is split by `;`, an app is given the person's own, and the folder that
+ * Node came in has a Git beside it (`scripts/release/windows.ts`), for a machine
+ * with none.
  */
 export function appPath(
   login: string | null,
@@ -58,7 +60,11 @@ export function appPath(
   const { delimiter, dirname, isAbsolute, join } = platform === 'win32' ? win32 : posix
   const all = [login ?? '', had].flatMap((one) => one.split(delimiter))
   const usual = platform === 'win32' ? [] : USUAL
-  return [...new Set([...all, join(home, '.local', 'bin'), ...usual, dirname(node)])]
+  const own = [
+    dirname(node),
+    ...(platform === 'win32' ? [join(node, '..', '..', 'git', 'cmd')] : []),
+  ]
+  return [...new Set([...all, join(home, '.local', 'bin'), ...usual, ...own])]
     .filter((one) => isAbsolute(one))
     .join(delimiter)
 }

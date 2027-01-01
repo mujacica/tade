@@ -54,3 +54,28 @@ jobs:
           if ($tests.Count -eq 0) { throw 'No Windows test files are named.' }
           pnpm exec vitest run @tests
           exit $LASTEXITCODE
+      # Tade in one folder, somewhere else and with a space in its name, as an
+      # installer may put it. Run with nothing of the runner's but Windows: both
+      # tests give it an environment with no Git, Node or ripgrep to find.
+      - name: make the folder
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $at = Join-Path $env:RUNNER_TEMP 'Tade folder'
+          node scripts/release/bundle.ts --platform win32-x64 --out $at
+          "TADE_FOLDER=$at" | Out-File -Append $env:GITHUB_ENV
+      - name: run the folder
+        run: pnpm exec vitest run test/windows-folder.test.ts packages/cli/test/serve-agent.test.ts
+      - name: pack the folder
+        shell: pwsh
+        run: |
+          & "$env:SystemRoot\System32\tar.exe" -a -cf tade-win32-x64.zip -C $env:TADE_FOLDER .
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          '{0:N0} bytes packed' -f (Get-Item tade-win32-x64.zip).Length
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: tade-win32-x64
+          path: tade-win32-x64.zip
+          compression-level: 0
+          retention-days: 7

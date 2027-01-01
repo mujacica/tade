@@ -1,5 +1,4 @@
 import { execFileSync } from 'node:child_process'
-import { createHash } from 'node:crypto'
 import {
   chmodSync,
   copyFileSync,
@@ -9,32 +8,36 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
-  renameSync,
   rmSync,
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join, relative, resolve } from 'node:path'
+import { join, posix, relative, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { fetched, TAR } from './archive.ts'
 import { ROOT, rootManifest } from './repo.ts'
 import { stage } from './stage.ts'
+import { launcher, windowsParts } from './windows.ts'
 
 // Tade in one folder: Node, the staged package and everything it needs for
-// one platform, run with nothing else installed. It is what the Mac app
-// carries inside it.
+// one platform, run with nothing else installed. It is what the Mac app and
+// the Windows app carry inside them.
 //
 //   pnpm run bundle --platform darwin-arm64
 //   pnpm run bundle --platform darwin-x64
+//   pnpm run bundle --platform win32-x64     with Git and ripgrep (`windows.ts`)
 //
-//   <out>/bin/node      Node, as its makers publish it
-//   <out>/bin/tade      the one command: `bin/tade serve --parent`
+//   <out>/bin/node      Node, as its makers publish it; `node.exe` on Windows
+//   <out>/bin/tade      the one command: `bin/tade serve --parent`; `tade.cmd` on Windows
 //   <out>/tade/         the staged `tade-sh`, its `node_modules` beside it
 //   <out>/licenses/     Node's licence, and the notices for everything else
 //   <out>/bundle.json   what is in it and how it is started (`Bundle`)
 //
 // Nothing is compiled and no install script runs: every native module Tade
 // uses publishes its binaries, and the platform is a parameter of the install
-// rather than the machine this runs on. So either Mac builds both, and a
-// platform is added by its row in `PLATFORMS`.
+// rather than the machine this runs on. So any Mac builds all of them, as
+// Windows does, and a platform is added by its row in `PLATFORMS`. The one
+// thing built elsewhere is Tade's own program for Windows, which GitHub makes.
 //
 // **The versions are the lockfile's**: the repository's own, narrowed to what
 // the staged package declares, and installed frozen. Node is pinned here by
@@ -50,7 +53,9 @@ export interface Platform {
   /** Node's archive for it, and the SHA-256 in that release's `SHASUMS256.txt`. */
   archive: string
   sha256: string
-  /** What Node must be allowed to do under the hardened runtime (`sign.ts`). */
+  /** Where Node is in that archive, past the folder everything in it is under. */
+  node: string
+  /** What Node must be allowed to do under a Mac's hardened runtime (`sign.ts`). */
   entitlements: string[]
 }
 
@@ -62,6 +67,7 @@ export const PLATFORMS: Readonly<Record<string, Platform>> = {
     os: 'darwin',
     cpu: 'arm64',
     archive: `node-v${NODE_VERSION}-darwin-arm64.tar.gz`,
+    node: 'bin/node',
     sha256: 'a729e07b7a04780eaf657544ab0a6d6c25a64a06f835cbc4caf50d9fe4126e14',
     entitlements: [JIT],
   },
@@ -69,10 +75,19 @@ export const PLATFORMS: Readonly<Record<string, Platform>> = {
     os: 'darwin',
     cpu: 'x64',
     archive: `node-v${NODE_VERSION}-darwin-x64.tar.gz`,
+    node: 'bin/node',
     sha256: '584e8ea7a28ae61bd74d550c23883026b6febf7c0def35588a0ff62128875272',
     // V8 on Intel asks for the memory it writes code into without saying it is
     // for that: with `allow-jit` alone it dies before the first line runs.
     entitlements: [JIT, UNSIGNED_MEMORY],
+  },
+  'win32-x64': {
+    os: 'win32',
+    cpu: 'x64',
+    archive: `node-v${NODE_VERSION}-win-x64.zip`,
+    node: 'node.exe',
+    sha256: '97cde0e6f2bfc44422cdb37ea507ca06f257b8bd70852ee532d44684e46561fc',
+    entitlements: [],
   },
 }
 
@@ -84,7 +99,7 @@ export interface Bundle {
   /** The program, and what comes before a `tade` command's own arguments. */
   command: string
   args: string[]
-  /** Every binary in the folder, each of which is signed on its own. */
+  /** Every binary in the folder, each of which is signed on its own; on Windows, all but Git's. */
   binaries: string[]
   /** The entitlements of the one binary that needs any, by its path. */
   entitlements: Record<string, string[]>
@@ -117,7 +132,7 @@ const UNUSED_PARTS = [
 
 /** Files that only a compiler or a debugger reads. */
 export function unread(name: string): boolean {
-  return /\.(map|d\.[cm]?ts|tsbuildinfo)$/.test(name)
+  return /\.(map|d\.[cm]?ts|tsbuildinfo|pdb)$/.test(name)
 }
 
 /**
@@ -156,29 +171,10 @@ export function lockFor(lock: string, dependencies: Readonly<Record<string, stri
   return `${own.slice(0, from)}${lines.join('\n')}\n${own.slice(to)}`
 }
 
-/** Node's archive, downloaded once and checked every time. */
-async function nodeArchive(platform: Platform): Promise<string> {
-  const path = join(ROOT, 'dist/node', platform.archive)
-  if (!existsSync(path)) {
-    const url = `https://nodejs.org/dist/v${NODE_VERSION}/${platform.archive}`
-    const got = await fetch(url, { signal: AbortSignal.timeout(300_000) })
-    if (!got.ok) throw new Error(`${url} answered ${got.status}`)
-    mkdirSync(dirname(path), { recursive: true })
-    writeFileSync(`${path}.part`, Buffer.from(await got.arrayBuffer()))
-    renameSync(`${path}.part`, path)
-  }
-  const sha = createHash('sha256').update(readFileSync(path)).digest('hex')
-  if (sha !== platform.sha256) {
-    rmSync(path)
-    throw new Error(`${platform.archive} is not the one pinned here: its SHA-256 is ${sha}`)
-  }
-  return path
-}
-
 /** Every file under `dir`, and every link, from `dir`. */
 function under(dir: string, at = ''): string[] {
   return readdirSync(join(dir, at), { withFileTypes: true }).flatMap((one) => {
-    const path = join(at, one.name)
+    const path = posix.join(at, one.name)
     return one.isDirectory() ? under(dir, path) : [path]
   })
 }
@@ -192,10 +188,17 @@ export function isMachO(head: Buffer): boolean {
   return magic === 0xcafebabe && head.readUInt32BE(4) < 20
 }
 
-/** The Mac binaries under `dir`, from `dir`. */
-export function binariesIn(dir: string): string[] {
+/** Whether a file is a Windows binary, by its first bytes: a program, a DLL or a `.node`. */
+export function isPE(head: Buffer): boolean {
+  if (head.length < 64 || head.toString('latin1', 0, 2) !== 'MZ') return false
+  const at = head.readUInt32LE(60)
+  return head.toString('latin1', at, at + 4) === 'PE\0\0'
+}
+
+/** The binaries under `dir`, from `dir`: a Mac's unless asked for others. */
+export function binariesIn(dir: string, is: (head: Buffer) => boolean = isMachO): string[] {
   return under(dir)
-    .filter((path) => lstatSync(join(dir, path)).isFile() && isMachO(readFileSync(join(dir, path))))
+    .filter((path) => lstatSync(join(dir, path)).isFile() && is(readFileSync(join(dir, path))))
     .sort()
 }
 
@@ -234,6 +237,8 @@ export async function bundle(opts: {
   platform: string
   out?: string
   version?: string
+  /** Tade's own Windows program, where it is not in this checkout. */
+  helper?: string
 }): Promise<Bundle & { out: string }> {
   const platform = PLATFORMS[opts.platform]
   if (platform === undefined)
@@ -244,7 +249,11 @@ export async function bundle(opts: {
   const out = resolve(ROOT, opts.out ?? `dist/bundle/${opts.platform}`)
   if (existsSync(out) && readdirSync(out).length > 0 && !existsSync(join(out, 'bundle.json')))
     throw new Error(`${out} has something in it that is not a bundle: it is left as it is`)
-  const archive = await nodeArchive(platform)
+  const windows = platform.os === 'win32'
+  const archive = await fetched({
+    url: `https://nodejs.org/dist/v${NODE_VERSION}/${platform.archive}`,
+    sha256: platform.sha256,
+  })
   rmSync(out, { recursive: true, force: true })
 
   const tade = join(out, 'tade')
@@ -275,40 +284,48 @@ export async function bundle(opts: {
       '--cpu',
       platform.cpu,
     ],
-    { cwd: tade, stdio: ['ignore', 'ignore', 'inherit'] },
+    // On Windows pnpm may be a `.cmd`, which only a shell starts.
+    { cwd: tade, stdio: ['ignore', 'ignore', 'inherit'], shell: process.platform === 'win32' },
   )
   rmSync(join(tade, 'pnpm-lock.yaml'))
   rmSync(join(tade, 'pnpm-workspace.yaml'))
   trim(join(tade, 'node_modules'), platform)
 
+  const node = windows ? 'bin/node.exe' : 'bin/node'
   const scratch = mkdtempSync(join(tmpdir(), 'tade-node-'))
   try {
-    const inside = platform.archive.replace(/\.tar\.gz$/, '')
-    execFileSync('tar', ['-xzf', archive, '-C', scratch, `${inside}/bin/node`, `${inside}/LICENSE`])
-    const licence = readFileSync(join(scratch, inside, 'LICENSE'))
-    if (!licence.equals(readFileSync(join(ROOT, 'scripts/licences/node.txt'))))
+    const inside = platform.archive.replace(/\.(tar\.gz|zip)$/, '')
+    const wanted = [platform.node, 'LICENSE'].map((one) => `${inside}/${one}`)
+    execFileSync(TAR, ['-xf', archive, '-C', scratch, ...wanted])
+    const licence = readFileSync(join(scratch, inside, 'LICENSE'), 'utf8').replaceAll('\r\n', '\n')
+    if (licence !== readFileSync(join(ROOT, 'scripts/licences/node.txt'), 'utf8'))
       throw new Error(
         'Node’s licence is not the one in the notices: keep it as scripts/licences/node.txt, then `pnpm notices`',
       )
     mkdirSync(join(out, 'bin'))
     mkdirSync(join(out, 'licenses'))
-    copyFileSync(join(scratch, inside, 'bin/node'), join(out, 'bin/node'))
+    copyFileSync(join(scratch, inside, platform.node), join(out, node))
     copyFileSync(join(scratch, inside, 'LICENSE'), join(out, 'licenses/node.txt'))
   } finally {
     rmSync(scratch, { recursive: true, force: true })
   }
-  chmodSync(join(out, 'bin/node'), 0o755)
+  chmodSync(join(out, node), 0o755)
   copyFileSync(join(tade, 'THIRD_PARTY_NOTICES.md'), join(out, 'licenses/THIRD_PARTY_NOTICES.md'))
-  writeFileSync(join(out, 'bin/tade'), LAUNCHER, { mode: 0o755 })
+  if (windows) {
+    writeFileSync(join(out, 'bin/tade.cmd'), launcher(NODE_ARGS, ENTRY))
+    await windowsParts(out, opts.helper)
+  } else writeFileSync(join(out, 'bin/tade'), LAUNCHER, { mode: 0o755 })
 
   const made: Bundle = {
     tade: version,
     node: NODE_VERSION,
     platform: opts.platform,
-    command: 'bin/node',
+    command: node,
     args: [...NODE_ARGS, ENTRY],
-    binaries: binariesIn(out),
-    entitlements: { 'bin/node': platform.entitlements },
+    binaries: windows
+      ? binariesIn(out, isPE).filter((path) => !path.startsWith('git/'))
+      : binariesIn(out),
+    entitlements: windows ? {} : { [node]: platform.entitlements },
   }
   const links = under(out).filter((path) => lstatSync(join(out, path)).isSymbolicLink())
   if (links.length > 0) throw new Error(`links in the folder, which may not survive: ${links}`)
@@ -321,7 +338,7 @@ export function weight(dir: string): number {
   return under(dir).reduce((sum, path) => sum + lstatSync(join(dir, path)).size, 0)
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const args = process.argv.slice(2)
   const given = (name: string): string | undefined => {
     const at = args.indexOf(name)
@@ -329,10 +346,12 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   }
   const out = given('--out')
   const version = given('--version')
+  const helper = given('--helper')
   const made = await bundle({
     platform: given('--platform') ?? `${process.platform}-${process.arch}`,
     ...(out === undefined ? {} : { out }),
     ...(version === undefined ? {} : { version }),
+    ...(helper === undefined ? {} : { helper: resolve(helper) }),
   })
   process.stdout.write(
     `Tade ${made.tade} on Node ${made.node} for ${made.platform}: ` +

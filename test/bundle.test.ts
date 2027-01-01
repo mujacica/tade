@@ -1,10 +1,11 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import {
   bundle,
   isMachO,
+  isPE,
   lockFor,
   NODE_ARGS,
   NODE_VERSION,
@@ -16,8 +17,16 @@ import {
 } from '../scripts/release/bundle.ts'
 import { ROOT, rootManifest } from '../scripts/release/repo.ts'
 import { developerIds, missing, plistOf, signArgs } from '../scripts/release/sign.ts'
+import {
+  GIT_VERSION,
+  LEFT_OUT,
+  launcher,
+  named,
+  RIPGREP_VERSION,
+  windowsParts,
+} from '../scripts/release/windows.ts'
 
-// The folder the Mac app carries. Making one downloads Node and installs
+// The folder the Mac app and the Windows app carry. Making one downloads Node and installs
 // everything Tade needs, so it is not made here: what is held is each rule
 // that decides what is in it, and how it is signed.
 
@@ -73,6 +82,68 @@ describe('what is in the folder', () => {
   })
 })
 
+describe('what is in it on Windows', () => {
+  const windows = PLATFORMS['win32-x64'] as Platform
+
+  it('keeps Windows’ own binaries, and nothing only a debugger reads', () => {
+    expect(otherPlatform('win32-x64.node', windows)).toBe(false)
+    expect(['win32-arm64', 'darwin-x64'].every((one) => otherPlatform(one, windows))).toBe(true)
+    expect(unread('conpty.pdb')).toBe(true)
+  })
+
+  it('knows a Windows binary from anything else that starts the same', () => {
+    const program = Buffer.alloc(128)
+    program.write('MZ')
+    program.writeUInt32LE(64, 60)
+    expect(isPE(program)).toBe(false)
+    program.write('PE\0\0', 64, 'latin1')
+    expect(isPE(program)).toBe(true)
+    expect(isPE(Buffer.from('MZ'))).toBe(false)
+  })
+
+  it('leaves out what a pattern names, and nothing beside it', () => {
+    const at = join(scratch, 'git')
+    for (const path of ['bin/tk86.dll', 'bin/tkXdll', 'bin/gtk.dll', 'bin/tk/deep.dll', 'vim']) {
+      mkdirSync(dirname(join(at, path)), { recursive: true })
+      writeFileSync(join(at, path), '')
+    }
+    expect(named(at, 'bin/tk*').sort()).toEqual(['bin/tk', 'bin/tk86.dll', 'bin/tkXdll'])
+    expect(named(at, 'bin/tk*.dll')).toEqual(['bin/tk86.dll'])
+    expect(named(at, 'vim')).toEqual(['vim'])
+    expect(named(at, 'not/there')).toEqual([])
+  })
+
+  it('has no file whose terms let nobody pass it on', () => {
+    expect(LEFT_OUT).toContain('ucrt64/bin/msalruntime.dll')
+  })
+
+  it('has Git’s licences with an address for the source of every package, and ripgrep’s', () => {
+    const licence = (name: string) => readFileSync(join(ROOT, 'scripts/licences', name), 'utf8')
+    const git = licence('git-for-windows.txt')
+    expect(git).toContain(`Git for Windows ${GIT_VERSION}`)
+    expect(git).toContain('for at least three years')
+    const packages = git.slice(git.indexOf('\nPACKAGES\n'), git.indexOf('\nLICENCE TEXTS\n'))
+    const each = packages.trim().split('\n\n').slice(1)
+    expect(each.length).toBeGreaterThan(100)
+    expect(each.filter((one) => !/\n {2}Source: https:\/\/\S+/.test(one))).toEqual([])
+    for (const said of packages.matchAll(/\[(\d+)\]/g)) expect(git).toContain(`\n[${said[1]}]\n`)
+    const notices = readFileSync(join(ROOT, 'THIRD_PARTY_NOTICES.md'), 'utf8')
+    expect(notices).toContain(`(https://gitforwindows.org) ${GIT_VERSION}`)
+    expect(notices).toContain(`BurntSushi/ripgrep) ${RIPGREP_VERSION}`)
+    expect(licence('ripgrep.txt')).toContain(`ripgrep ${RIPGREP_VERSION}`)
+  })
+
+  it('starts Tade from a command prompt, the machine’s own programs first', () => {
+    const said = launcher(NODE_ARGS, 'tade/a/bin.js')
+    expect(said).toContain('PATH=%PATH%;%~dp0;%~dp0..\\git\\cmd')
+    expect(said).toContain('"%~dp0node.exe" --disable-sigusr1 "%~dp0..\\tade\\a\\bin.js" %*\r\n')
+  })
+
+  it('is not made without Tade’s own program, and says where that is from', async () => {
+    await expect(windowsParts(scratch, join(scratch, 'none.exe'))).rejects.toThrow('tade-windows')
+  })
+})
+
 describe('signing it', () => {
   it('knows a Mac binary, and a Java class from a fat one', () => {
     const head = (...words: number[]) =>
@@ -85,7 +156,7 @@ describe('signing it', () => {
   })
 
   it('gives Node what it needs to run code, and never what lets others attach', () => {
-    for (const one of Object.values(PLATFORMS)) {
+    for (const one of Object.values(PLATFORMS).filter(({ os }) => os === 'darwin')) {
       expect(one.entitlements).toContain('com.apple.security.cs.allow-jit')
       expect(plistOf(one.entitlements)).not.toContain('get-task-allow')
       expect(plistOf(one.entitlements)).not.toContain('disable-library-validation')

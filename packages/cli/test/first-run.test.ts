@@ -141,9 +141,9 @@ describe('the PATH of a Tade an app started', () => {
   it('keeps every folder Windows has on it, drive letters and all', () => {
     const had = String.raw`C:\Windows\system32;C:\Program Files\Git\cmd;relative;;D:\tools`
     expect(
-      appPath(null, had, String.raw`C:\App\node\node.exe`, String.raw`C:\Users\me`, 'win32'),
+      appPath(null, had, String.raw`C:\App\bin\node.exe`, String.raw`C:\Users\me`, 'win32'),
     ).toBe(
-      String.raw`C:\Windows\system32;C:\Program Files\Git\cmd;D:\tools;C:\Users\me\.local\bin;C:\App\node`,
+      String.raw`C:\Windows\system32;C:\Program Files\Git\cmd;D:\tools;C:\Users\me\.local\bin;C:\App\bin;C:\App\git\cmd`,
     )
   })
 

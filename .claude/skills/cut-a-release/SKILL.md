@@ -363,10 +363,11 @@ otherwise rebuild it from scratch to learn the same two things:
 It came out because four ways in are enough and a fifth was a second thing to keep green. If it
 comes back, `git show f85e4f1` is the whole of it.
 
-## Tade in one folder, for the Mac app
+## Tade in one folder, for the Mac and Windows apps
 
 ```sh
 pnpm run bundle --platform darwin-arm64   # dist/bundle/darwin-arm64; darwin-x64 the same way
+pnpm run bundle --platform win32-x64      # with Git and ripgrep; --helper <tade-windows.exe>
 pnpm run sign --missing                   # what this Mac has not got to sign for a download
 pnpm run sign Tade.app --notarise         # every binary, the app, then Apple
 ```
@@ -384,6 +385,16 @@ output (`packages/cli/src/parent.ts`, which also says why only that app can be l
   Sentry's plugins for build tools. Run the folder after changing it; nothing else would notice.
 - **Intel's Node needs `allow-unsigned-executable-memory`** as well as `allow-jit`, or V8 dies
   before the first line. Under Rosetta it does so too, so an Apple silicon Mac can tell you.
+- **Windows comes with no Git, so its folder does** (`scripts/release/windows.ts`): Git for Windows
+  less `LEFT_OUT`, ripgrep, and `tade-windows.exe`, which only GitHub builds (the `tade-windows`
+  artifact of the windows workflow, from the commit you are making the folder of). All come last on
+  the PATH, so the person's own are used first.
+- **Moving Git** is its pin, then `scripts/licences/git-for-windows.txt`: a licence and a source
+  address for every package in `etc/package-versions.txt`. **Read the terms of a new DLL before it
+  ships**: `msalruntime.dll` is left out because Microsoft's let nobody pass it on.
+- **The windows workflow makes the folder and runs it** (`test/windows-folder.test.ts` and
+  `serve-agent.test.ts`, with `TADE_FOLDER`) in an environment with nothing installed, and keeps it
+  as the `tade-win32-x64` artifact.
 - **Sign last.** A file changed in the folder afterwards breaks the app's seal, which is also why
   this Tade never updates itself: `lookAtTade` says it moves with its app.
 

@@ -11,6 +11,8 @@ import { envNamed, type LookedOn, resolveCommand } from './which.ts'
 export interface ShellOn extends LookedOn {
   env?: Readonly<Record<string, string | undefined>>
   exists?: (path: string) => boolean
+  /** The Node running this: `process.execPath`. */
+  node?: string
 }
 
 export const NO_GIT_BASH =
@@ -20,7 +22,10 @@ export const NO_GIT_BASH =
 const startsLinux = (path: string): boolean =>
   /\\(?:system32|sysnative|windowsapps)\\/i.test(win32.normalize(path))
 
-/** Git Bash: where Git is installed by default, then beside the `git` on `PATH`, then on `PATH` itself. */
+/**
+ * Git Bash: where Git is installed by default, then beside the `git` on `PATH`, then on `PATH`
+ * itself, then in the folder Tade came in, which has a Git beside its Node (`scripts/release/windows.ts`).
+ */
 function gitBash(on: ShellOn): string | null {
   const env = on.env ?? process.env
   const exists = on.exists ?? existsSync
@@ -36,7 +41,9 @@ function gitBash(on: ShellOn): string | null {
     if (exists(bash)) return bash
   }
   const found = resolveCommand('bash.exe', env, { ...on, platform: 'win32' })
-  return found && !startsLinux(found) ? found : null
+  if (found && !startsLinux(found)) return found
+  const own = win32.join(on.node ?? process.execPath, '..', '..', 'git', 'bin', 'bash.exe')
+  return exists(own) ? own : null
 }
 
 /** The shell a command line is run in, by path. Throws in words on a Windows with no Git Bash. */

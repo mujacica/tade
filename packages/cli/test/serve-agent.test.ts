@@ -1,7 +1,7 @@
 import { type ChildProcess, execFile, spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
-import { join } from 'node:path'
+import { join, win32 } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { alive } from '@tade/harnesses-durable/calls'
@@ -14,6 +14,12 @@ import { gitEnv, mkrepo, tmp } from '../../../test/fixtures/mkrepo.ts'
 // and a scripted model. The Windows check runs it too, so it asks for nothing only Unix has.
 
 const bin = fileURLToPath(new URL('../src/bin.ts', import.meta.url))
+/**
+ * Tade in one folder (`scripts/release/bundle.ts`), run instead of this checkout's where the Windows
+ * workflow has made one: with Windows' own programs on its PATH and nothing else of the machine's.
+ */
+const folder = process.env.TADE_FOLDER
+const [program, ...before] = folder ? inFolder(folder) : [process.execPath, bin]
 const TASK = 'app/one'
 const WAIT_MS = 90_000
 
@@ -35,8 +41,24 @@ afterEach(async () => {
   for (const close of closing.splice(0).reverse()) await close()
 })
 
+function inFolder(at: string): [string, ...string[]] {
+  const made = JSON.parse(readFileSync(join(at, 'bundle.json'), 'utf8')) as {
+    command: string
+    args: string[]
+  }
+  return [join(at, made.command), ...made.args.map((one) => (one[0] === '-' ? one : join(at, one)))]
+}
+
+/** An environment on a Windows that has nothing installed. */
+function bare(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const gone = /^(path|programfiles.*|programw6432|exepath|msystem|shell)$/i
+  const kept = Object.entries(env).filter(([name]) => !gone.test(name))
+  const windows = process.env.SystemRoot ?? 'C:\\Windows'
+  return { ...Object.fromEntries(kept), PATH: `${win32.join(windows, 'System32')};${windows}` }
+}
+
 function serve(env: NodeJS.ProcessEnv): Serving {
-  const child = spawn(process.execPath, [bin, 'serve', '--parent'], {
+  const child = spawn(program, [...before, 'serve', '--parent'], {
     env,
     stdio: ['pipe', 'pipe', 'pipe'],
   })
@@ -116,6 +138,13 @@ setInterval(() => { if (fs.existsSync(at + '.go')) { console.log('let go'); proc
         },
       },
       bash('echo "the heading is: $(head -n 1 README.md)"'),
+      ...(folder
+        ? [
+            bash(
+              'for one in git rg bash; do echo "$one is $(cygpath -m "$(command -v $one)")"; done; rg -c edited README.md; cat <(echo named pipe | tr a-z A-Z)',
+            ),
+          ]
+        : []),
       bash('git commit -q -m "Edit the heading" -- README.md'),
       hold('first'),
       hold('second'),
@@ -150,9 +179,14 @@ setInterval(() => { if (fs.existsSync(at + '.go')) { console.log('let go'); proc
       surfaces: { web: { enabled: true, network: false, port: await freePort() } },
     }),
   )
-  const env = gitEnv({ TADE_HOME: home, PI_CODING_AGENT_DIR: pi })
+  const all = gitEnv({ TADE_HOME: home, PI_CODING_AGENT_DIR: pi })
+  const env = folder ? bare(all) : all
+  // A command of its own finds the folder's Git as `bin/tade.cmd` has it do.
+  const typed = folder
+    ? { ...env, PATH: [env.PATH, join(folder, 'bin'), join(folder, 'git', 'cmd')].join(';') }
+    : env
   const tade = async (...args: string[]) =>
-    (await promisify(execFile)(process.execPath, [bin, ...args], { env })).stdout
+    (await promisify(execFile)(program, [...before, ...args], { env: typed })).stdout
 
   const first = serve(env)
   await ready(first)
@@ -164,6 +198,13 @@ setInterval(() => { if (fs.existsSync(at + '.go')) { console.log('let go'); proc
   expect(repo.git('status', '--porcelain')).toBe('')
   // What the command printed reached the model.
   expect(JSON.stringify(model.requests)).toContain('the heading is: # edited by the agent')
+  if (folder) {
+    const said = JSON.stringify(model.requests).toLowerCase()
+    const at = slashed(folder).toLowerCase()
+    for (const one of ['git is', 'bash is']) expect(said).toContain(`${one} ${at}/git/`)
+    expect(said).toContain(`rg is ${at}/bin/rg`)
+    expect(JSON.stringify(model.requests)).toContain('NAMED PIPE')
+  }
 
   // Tade goes, and the agent and its command do not.
   const host = readFileSync(join(home, 'runs', 'durable', 'host.lock'), 'utf8')

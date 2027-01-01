@@ -38,6 +38,10 @@ describe('the manual Windows workflow', () => {
     const built = runs.findIndex((run) => run.includes('cargo build --release --locked'))
     expect(built).toBeGreaterThan(-1)
     expect(built).toBeLessThan(runs.findIndex((run) => run.includes('pnpm exec vitest run')))
+    // The folder carries that program too, and is run once it is made.
+    const made = runs.findIndex((run) => run.includes('bundle.ts --platform win32-x64'))
+    expect(made).toBeGreaterThan(built)
+    expect(runs[made + 1]).toContain('test/windows-folder.test.ts')
     expect(runs).toContain('pnpm exec biome ci .')
     expect(runs).toContain('pnpm exec tsc -p tsconfig.json')
     expect(runs.some((run) => run.includes('pnpm exec vitest run @tests'))).toBe(true)

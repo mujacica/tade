@@ -1,7 +1,15 @@
-import { execFileSync } from 'node:child_process'
-import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { createRequire } from 'node:module'
-import { dirname, join, posix, relative, resolve } from 'node:path'
+import { basename, dirname, join, posix, relative, resolve, sep } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { COMMAND, git, type Manifest, manifests, PUBLISHED, ROOT, rootManifest } from './repo.ts'
 
 // The publish directory: the whole workspace, as one package called `tade-sh`.
@@ -349,13 +357,13 @@ const NOT_FILES: Readonly<Record<string, readonly string[]>> = {
  */
 function check(out: string, manifest: Published): void {
   const wrong: string[] = []
-  const here = (path: string): string => relative(out, path)
+  const here = (path: string): string => relative(out, path).replaceAll(sep, '/')
   const staged = walk(out)
 
   for (const path of staged) {
     if (path.endsWith('.ts'))
       wrong.push(`${here(path)} is TypeScript. Node will not strip types under node_modules.`)
-    if (posix.basename(path) === 'package.json' && dirname(path) !== out)
+    if (basename(path) === 'package.json' && dirname(path) !== out)
       wrong.push(
         `${here(path)} is a second package.json.\n` +
           '  It would become the closest package scope for the files beside it, and\n' +
@@ -411,11 +419,14 @@ function answered(keys: readonly string[], subpath: string): boolean {
 }
 
 function walk(dir: string): string[] {
-  const out = execFileSync('find', [dir, '-type', 'f'], { encoding: 'utf8' })
-  return out.split('\n').filter((path) => path !== '')
+  return readdirSync(dir, { withFileTypes: true }).flatMap((one) => {
+    const path = join(dir, one.name)
+    if (one.isDirectory()) return walk(path)
+    return one.isFile() ? [path] : []
+  })
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const args = process.argv.slice(2)
   const at = args.indexOf('--version')
   const version = at === -1 ? rootManifest().version : (args[at + 1] ?? '0.0.0')

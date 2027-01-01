@@ -78,6 +78,14 @@ describe('the shell of an agent’s commands', () => {
     expect(commandShell({ ...beside, env: git })).toBe('D:\\Git\\bin\\bash.exe')
   })
 
+  it('is the one in Tade’s own folder where the machine has none', () => {
+    const own = 'C:\\Tade\\git\\bin\\bash.exe'
+    const on = { env: git, node: 'C:\\Tade\\bin\\node.exe' }
+    expect(commandShell({ ...windows(own, wsl), ...on })).toBe(own)
+    const usual = 'C:\\Program Files\\Git\\bin\\bash.exe'
+    expect(commandShell({ ...windows(own, usual), ...on })).toBe(usual)
+  })
+
   it('is never the bash that starts Linux, and says what to install', () => {
     expect(() => commandShell({ ...windows(wsl), env: git })).toThrow(NO_GIT_BASH)
   })
