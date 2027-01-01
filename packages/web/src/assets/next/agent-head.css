@@ -470,7 +470,8 @@
     display: contents;
   }
   .agent-bar .agent-vitals {
-    grid-column: 3 / -1;
+    /* The fifth column is the head's action: the figures end before it, and give way whole. */
+    grid-column: 3 / 5;
     grid-row: 2;
     display: flex;
     align-items: center;
@@ -885,7 +886,8 @@
 }
 .look-step {
   color: var(--st-work);
-  font-variant-numeric: tabular-nums;
+  /* The face's tabular stop puts a visible gap before the comma. */
+  font-variant-numeric: normal;
 }
 .look-holds {
   flex-basis: 100%;
@@ -924,6 +926,12 @@
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   gap: var(--s2);
+}
+/* The shared mark centres itself; here it belongs to the first line, however many follow. */
+.look-press > .mk,
+.look-points li > .mk {
+  align-self: start;
+  line-height: inherit;
 }
 .look-evidence {
   color: var(--dim);

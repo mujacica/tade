@@ -763,6 +763,12 @@ async function run(): Promise<void> {
               )
             }
             if (look.name === 'gate-list-narrow') await gateWords(page, where)
+            if (
+              look.name === 'gate-going' ||
+              look.name === 'gate-clear' ||
+              look.name === 'gate-red'
+            )
+              await gateGeometry(page, size, where)
             if (look.name === 'very-long-end') await scrolledUp(page, size, where)
             if (look.name === 'approve' || look.name === 'question') await told(page, where)
             if (look.name === 'long-command') await wrapped(page, where)
@@ -890,6 +896,89 @@ async function agentRows(page: Page, where: string): Promise<void> {
     broken.map((one) => `${one.name} ${JSON.stringify(one.lines)}`).join(', ') ||
       `${drawn.length} rows, two lines each at 390px`,
   )
+}
+
+/** A gate's figures clear of its head's painted actions, and every mark on its words' first line. */
+async function gateGeometry(page: Page, size: Size, where: string): Promise<void> {
+  const drawn = (await page.evaluate(`(() => {
+    const shown = (one) => one != null && one.checkVisibility() && one.getClientRects().length > 0
+    const boxOf = (one) => {
+      const r = one.getBoundingClientRect()
+      return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height }
+    }
+    const boxesOf = (one) => {
+      const range = document.createRange()
+      range.selectNodeContents(one)
+      return [...range.getClientRects()].filter((r) => r.width > 1 && r.height > 1).map((r) =>
+        ({ left: r.left, right: r.right, top: r.top, bottom: r.bottom }))
+    }
+    const overlaps = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 &&
+      Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1
+    const actions = [...document.querySelectorAll(
+      '.agent-bar .mh > .acts > .btn:not(.is-stop), .agent-bar .mh > .acts > .is-stop .btn-words'
+    )].filter(shown).map((one) => ({ said: one.textContent.trim(), box: boxOf(one) }))
+    const figures = [...document.querySelectorAll('.agent-bar .agent-vitals [data-vital]')]
+      .filter((one) => !one.hidden && shown(one))
+    const covered = []
+    for (const part of figures) {
+      const words = part.querySelector('.vital-said') ?? part
+      for (const box of boxesOf(words)) for (const action of actions)
+        if (overlaps(box, action.box)) covered.push(part.getAttribute('data-vital') + ' under ' + action.said)
+    }
+    const rows = [
+      ...[...document.querySelectorAll('.look-press')].map((one) => ({
+        mark: one.querySelector(':scope > .mk'), words: one.querySelector('.look-head') })),
+      ...[...document.querySelectorAll('.look-points li')].map((one) => ({
+        mark: one.firstElementChild, words: one.children[1]?.firstElementChild })),
+    ].filter((one) => shown(one.mark) && shown(one.words))
+    const misaligned = []
+    for (const row of rows) {
+      const boxes = boxesOf(row.words)
+      if (boxes.length === 0) { misaligned.push({ said: row.words.textContent, apart: null }); continue }
+      const top = Math.min(...boxes.map((one) => one.top))
+      const first = boxes.filter((one) => Math.abs(one.top - top) < 1)
+      const bottom = Math.max(...first.map((one) => one.bottom))
+      const mark = boxOf(row.mark)
+      const apart = Math.abs((mark.top + mark.bottom - top - bottom) / 2)
+      if (apart > 2) misaligned.push({ said: row.words.textContent.trim().slice(0, 60), apart })
+    }
+    const presses = [...document.querySelectorAll(
+      '.look-press, .look-see, .agent-bar .mh > .acts > .btn'
+    )].filter(shown)
+    const small = ${size.touch} ? presses.map((one) => ({ said: one.textContent.trim(), ...boxOf(one) }))
+      .filter((one) => one.width < 44 || one.height < 44) : []
+    return { figures: figures.length, covered: [...new Set(covered)], marks: rows.length,
+      misaligned, presses: presses.length, small }
+  })()`)) as {
+    figures: number
+    covered: string[]
+    marks: number
+    misaligned: { said: string; apart: number | null }[]
+    presses: number
+    small: { said: string; width: number; height: number }[]
+  }
+  if (size.touch)
+    note(
+      'gate figures',
+      where,
+      drawn.figures > 0 && drawn.covered.length === 0,
+      drawn.covered.join(', ') || `${drawn.figures} figures clear of the head's actions`,
+    )
+  note(
+    'gate marks',
+    where,
+    drawn.marks > 0 && drawn.misaligned.length === 0,
+    drawn.misaligned.map((one) => JSON.stringify(one)).join(', ') ||
+      `${drawn.marks} marks beside their first lines`,
+  )
+  if (size.touch)
+    note(
+      'gate targets',
+      where,
+      drawn.presses > 0 && drawn.small.length === 0,
+      drawn.small.map((one) => JSON.stringify(one)).join(', ') ||
+        `${drawn.presses} presses at least 44px`,
+    )
 }
 
 /** A gate's step on each row it holds, whole inside the one line its row shows, however narrow. */

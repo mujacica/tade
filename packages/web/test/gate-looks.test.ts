@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import type { GateLook } from '@tade/core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { StillDocument, type StillElement, StillEvent } from '../scripts/still-dom.ts'
@@ -252,5 +253,19 @@ describe('the message and the row', () => {
     ])
     saysIn(node, 'Working', undefined)
     expect([node.textContent, node.classList.contains('ag-gate')]).toEqual(['Working', false])
+  })
+})
+
+describe('the look’s stylesheet', () => {
+  const css = readFileSync(new URL('../src/assets/next/agent-head.css', import.meta.url), 'utf8')
+
+  it('puts each mark on its first line and keeps the step’s comma close', () => {
+    const marks =
+      /\.look-press > \.mk,\s*\.look-points li > \.mk\s*\{([^}]*)\}/.exec(css)?.[1] ?? ''
+    expect(marks).toContain('align-self: start')
+    expect(marks).toContain('line-height: inherit')
+    const step = /\.look-step\s*\{([^}]*)\}/.exec(css)?.[1] ?? ''
+    expect(step).toContain('font-variant-numeric: normal')
+    expect(step).not.toContain('tabular-nums')
   })
 })

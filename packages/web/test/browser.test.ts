@@ -134,6 +134,13 @@ describe('the looks at a gate’s check', () => {
       expect(desk, name).toContain(`name: '${name}'`)
     expect(desk).toContain(`side: ${SIZES.side.min} }`)
   })
+
+  it('checks the head figures, first-line marks and touch targets in those pictures', () => {
+    const desk = script('browser-desk.ts')
+    expect(desk).toContain('await gateGeometry(page, size, where)')
+    for (const name of ['gate figures', 'gate marks', 'gate targets'])
+      expect(desk).toContain(`'${name}'`)
+  })
 })
 
 describe('the desk talk read-back', () => {

@@ -290,6 +290,10 @@ describe('the agent phone stylesheet', () => {
     expect(rule('.agent-bar .agent-vitals')).not.toContain('overflow-x: auto')
   })
 
+  it('ends the phone figures before the head’s action column', () => {
+    expect(rule('.agent-bar .agent-vitals')).toContain('grid-column: 3 / 5')
+  })
+
   it('aligns the header controls on one row, with no second row of tabs', () => {
     expect(rule('.agent-bar.is-compact > .mh')).toContain('align-items: center')
     expect(rule('.agent-bar.is-compact > .mh')).toContain('grid-template-rows: auto auto')
