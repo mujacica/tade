@@ -1408,6 +1408,19 @@ describe('tade/1 at a laptop’s Away: what only a laptop’s door is', () => {
     expect(paired.at(-1)?.detail).toMatchObject({ device, code: 'tade/1' })
   })
 
+  it('lets the app that started it in by its key, and not once the person took it off', async () => {
+    const one = await laptop()
+    const { publicKey } = makeDeviceKey()
+    const device = await one.away.letInParent(publicKey, 'This Mac')
+    expect(device).not.toBeNull()
+    expect(await one.away.letInParent(publicKey, 'This Mac')).toBe(device)
+    await revoke(one, String(device))
+    expect(await one.away.letInParent(publicKey, 'This Mac')).toBeNull()
+    // Another key is another device, which the person can see and take off too.
+    const other = await one.away.letInParent(makeDeviceKey().publicKey, 'This Mac')
+    expect(other).not.toBe(device)
+  })
+
   it('carries an act as a page’s, with the journal saying which device did it', async () => {
     const one = await laptop()
     const url = `http://127.0.0.1:${one.port}`

@@ -3,6 +3,7 @@ import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { type Installed, type Kept, kindOf, pageOf, type Shipped } from './notices-page.ts'
 import { NOTICES, stampFor } from './notices-stamp.ts'
+import { NODE_VERSION, UNUSED } from './release/bundle.ts'
 
 // Writes THIRD_PARTY_NOTICES.md: every package Tade installs, with its licence
 // and the licence text it ships, then the programs, services and data Tade
@@ -91,7 +92,19 @@ function optionalOf(one: Licensed): string[] {
 // cannot run without — `@lydell/node-pty`'s binary is this platform's optional
 // package — so those are counted as running with whatever declares them.
 const prod = listed(true)
-const running = new Set([...prod.map((one) => one.name), ...prod.flatMap(optionalOf)])
+/**
+ * In the Mac app's folder (`scripts/release/bundle.ts`) and in no list pnpm makes of what runs:
+ * chord asks for esbuild as an optional peer, and it is installed where something already has it.
+ */
+const IN_THE_APP = ['esbuild', 'has-flag', 'supports-color']
+const running = new Set([
+  ...prod.map((one) => one.name),
+  ...prod.flatMap(optionalOf),
+  ...IN_THE_APP,
+  ...listed(false)
+    .map((one) => one.name)
+    .filter((name) => name.startsWith('@esbuild/')),
+])
 const packages = new Map<string, Licensed>()
 for (const one of listed(false)) {
   const known = packages.get(one.name)
@@ -242,6 +255,16 @@ const lines: string[] = [
   '|---|---|---|',
   '| [PDF.js](https://github.com/mozilla/pdf.js) (`pdfjs-dist` 6.5.438) in `packages/web/vendor/pdfjs` | drawing a PDF on the Desk, fetched when one is opened | Apache-2.0 |',
   '',
+  '## In the Mac app',
+  '',
+  'The Mac app has a Tade of its own inside it, made by `scripts/release/bundle.ts`: the packages',
+  'below that Tade needs to run, and the Node they run on. Left out of it, with what they bring:',
+  `${UNUSED.map((one) => `\`${one}\``).join(', ')}.`,
+  '',
+  '| Work | Used for | Licence |',
+  '|---|---|---|',
+  `| [Node.js](https://nodejs.org) ${NODE_VERSION}, as its makers publish it | running Tade | MIT, and those of what is built into it |`,
+  '',
   '## Type',
   '',
   'Drawn by the Desk, the page at `/next`, and served by Tade itself so nothing is loaded from',
@@ -299,6 +322,19 @@ lines.push(
   '```',
   read(join(root, 'packages/web/vendor/pdfjs/LICENSE')),
   '```',
+  '',
+)
+
+lines.push(
+  '### Node.js',
+  '',
+  'Licence: MIT, and those of what is built into it',
+  '',
+  `Source: https://github.com/nodejs/node, as v${NODE_VERSION}`,
+  '',
+  '````',
+  licence('node.txt'),
+  '````',
   '',
 )
 

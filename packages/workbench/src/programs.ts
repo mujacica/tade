@@ -636,6 +636,20 @@ export async function lookAtTade(
   const root = options.root ?? tadeRoot()
   const version = versionAt(root)
   const env = options.env ?? process.env
+  // Inside an app (`scripts/release/bundle.ts`), whatever else PATH calls `tade`: it moves with the app.
+  if (existsSync(join(dirname(root), 'bundle.json'))) {
+    return {
+      version,
+      from: 'install',
+      where: root,
+      branch: null,
+      commit: null,
+      install: null,
+      newer: null,
+      cannotTell: 'this Tade came inside the app, which says when there is a newer one',
+      update: { cannot: 'it is updated with the app it came in' },
+    }
+  }
   if (!existsSync(join(root, '.git'))) {
     // Run with npx, the running Tade is the answer, whatever PATH says: `tade`
     // there is the npx cache's own `.bin` while it runs, or somebody's global

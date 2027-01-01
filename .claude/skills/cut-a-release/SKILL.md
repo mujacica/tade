@@ -15,6 +15,9 @@ release does not add one: the types come off at publish and the repository still
 | `scripts/release/stage.ts` | `stage`, `rewrite`, `exportsFor`, and the private `check`, `depsFor`, `manifestFor`; `NOT_SHIPPED`, `AT_ROOT`, `DEFAULT_OUT` |
 | `scripts/release/changelog.ts` | `releases`, `changelogFor`, `notesFor`, `tags`, `today`, `RELEASE_COMMIT` |
 | `scripts/release/release.ts` | the command: `parse`, `refusals`, `smoke`, and the four writes |
+| `scripts/release/bundle.ts` | Tade in one folder, for the Mac app: `bundle`, `PLATFORMS`, `NODE_VERSION`, `UNUSED`, `lockFor`, and `Bundle` (`bundle.json`) |
+| `scripts/release/sign.ts` | that folder, or an app with it inside, signed and notarised: `sign`, `missing`, `signArgs` |
+| `test/bundle.test.ts` | what is in the folder, its licences, and how it is signed |
 | `scripts/install-hooks.mjs` | `prepare`, and the one install script that does **not** ship |
 | `packages/cli/src/bin.ts` | the door: `nodeTooOld` before anything is imported, then `nativeTrouble` |
 | `packages/cli/src/version.ts` | `version`, `needsNode` — the root manifest, three levels up in both layouts |
@@ -359,6 +362,30 @@ otherwise rebuild it from scratch to learn the same two things:
 
 It came out because four ways in are enough and a fifth was a second thing to keep green. If it
 comes back, `git show f85e4f1` is the whole of it.
+
+## Tade in one folder, for the Mac app
+
+```sh
+pnpm run bundle --platform darwin-arm64   # dist/bundle/darwin-arm64; darwin-x64 the same way
+pnpm run sign --missing                   # what this Mac has not got to sign for a download
+pnpm run sign Tade.app --notarise         # every binary, the app, then Apple
+```
+
+Node, the staged package and its `node_modules`, started with `bin/tade`; nothing else is needed on
+the machine. An app starts `tade serve --parent` in it and the two talk over its standard input and
+output (`packages/cli/src/parent.ts`, which also says why only that app can be let in this way).
+
+- **Nothing is compiled, so either Mac makes both**, and a platform is a row in `PLATFORMS`. The
+  versions are `pnpm-lock.yaml`'s; Node is pinned by its checksum.
+- **Moving Node** is `NODE_VERSION`, each row's `sha256` out of that release's `SHASUMS256.txt`,
+  its `LICENSE` kept as `scripts/licences/node.txt`, then `pnpm notices`. Making the folder refuses
+  where the licence is another one.
+- **`UNUSED` keeps a licence out as well as weight**: `sentry` is FSL-1.1, and comes only with
+  Sentry's plugins for build tools. Run the folder after changing it; nothing else would notice.
+- **Intel's Node needs `allow-unsigned-executable-memory`** as well as `allow-jit`, or V8 dies
+  before the first line. Under Rosetta it does so too, so an Apple silicon Mac can tell you.
+- **Sign last.** A file changed in the folder afterwards breaks the app's seal, which is also why
+  this Tade never updates itself: `lookAtTade` says it moves with its app.
 
 ## What a user's install runs is nothing
 

@@ -602,6 +602,16 @@ each state a box can be in.
 own, proved in `tade-vps-jammy` ("Proving it"), and the journal's `tade_opened` after it is the new
 part, held by `workbench/test/upgrade.test.ts` against a real workbench.
 
+## A Tade an app started
+
+`tade serve --parent` is for somebody who has no terminal, so what is missing is told to the app as
+facts and not as a line to type: `firstRun` (`packages/cli/src/first-run.ts`) answers git, Claude
+Code and the sign-in, each with a `fix` the app can carry out. Two things it may never do: run a
+Mac's `/usr/bin/git` before asking `xcode-select -p`, which would open Apple's installer over
+whatever is on screen, and say *missing* of what it could not read. Its PATH is the login shell's
+(`app-path.ts`), because an app opened from the Finder has neither Homebrew nor `~/.local/bin`.
+What installs a program without npm is `HowToInstall.script`, its makers' own.
+
 ## What a machine has
 
 The inventory (`core/src/inventory.ts`, gathered by `workbench/src/inventory.ts` and the env-file

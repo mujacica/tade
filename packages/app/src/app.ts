@@ -1062,6 +1062,14 @@ export class App {
     return this.unseen ? this.heart.updateTools() : this.updates.tools()
   }
 
+  /**
+   * What the app that started this Tade may ask of it (`tade serve --parent`):
+   * where it answers, to be let in by its key, and the orchestrator's sign-in.
+   */
+  forParent(): Pick<Away, 'whereHere' | 'letInParent' | 'signInParent'> {
+    return this.away
+  }
+
   /** What the `ToolHost` asks at every call. `Away.arming` has the argument. */
   awayTools(): Arming {
     return this.heart.awayTools()

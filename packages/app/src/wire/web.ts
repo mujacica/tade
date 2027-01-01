@@ -80,6 +80,7 @@ import {
   reachOf,
   reachOfKey,
   readDevices,
+  type SignInStanding,
   SKILLS_MS,
   type Snapshot,
   type SnapshotInput,
@@ -88,6 +89,7 @@ import {
   saidHere,
   shareBase,
   sharesAnswer,
+  signInPress,
   surfaceOf,
   type TaskFacts,
   type TaskIn,
@@ -216,6 +218,9 @@ import { workFor } from './web-work.ts'
  * read (`earlierHalf`): enough for a page of them, and then the page asks again.
  */
 const EARLIER_ROUNDS = 4
+
+/** Who the app that started this Tade is, where a paired device has its id. */
+const PARENT_DEVICE = 'this-computer'
 
 /** How many tool ids `tade/1` remembers having said before it forgets those the transcript let go. */
 const TOOLS_SEEN_MOST = 1_024
@@ -1865,6 +1870,29 @@ export class Away implements Subject {
   address(): string | null {
     const facts = this.panelFacts()
     return remoteOf(facts)?.url ?? localOf(facts)?.url ?? null
+  }
+
+  /** Where a program on this machine reaches it, or why it cannot. */
+  whereHere(): { address: string | null; why: string | null } {
+    const at = localOf(this.panelFacts())
+    if (at !== null) return { address: at.loopback, why: null }
+    return { address: null, why: this.problem ?? 'nothing is listening on this machine' }
+  }
+
+  /**
+   * The app that started this Tade, let in as a device of this machine
+   * (`AwayLink.letIn`); null where the person had taken it off. Called only by
+   * `tade serve --parent`, for what it read off its own pipe.
+   */
+  async letInParent(key: string, label: string): Promise<string | null> {
+    if (this.link === null) throw new Error(this.whereHere().why ?? 'no device can be linked here')
+    const device = await this.link.letIn(key, label)
+    return device?.id ?? null
+  }
+
+  /** The orchestrator's sign-in pressed by the app that started this Tade; null for no such press. */
+  signInParent(press: unknown): SignInStanding | null {
+    return signInPress(press, PARENT_DEVICE, this.signIn)
   }
 
   facts(): Partial<Frame> {

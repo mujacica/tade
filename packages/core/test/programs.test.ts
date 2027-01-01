@@ -431,6 +431,14 @@ describe('what would install a program that is not here', () => {
     })
   })
 
+  it('has its makers’ own installer for a machine with no package manager at all', () => {
+    const how = { npm: 'a-harness', script: 'curl -fsSL https://example.com/install.sh | bash' }
+    expect(installWith(how, machine(['npm']))).toEqual({
+      command: 'npm install --global a-harness',
+    })
+    expect(installWith(how, machine([]))).toEqual({ command: how.script })
+  })
+
   it('gives a server the exact line it can run: the package lists first, and sudo only where it is needed', () => {
     // A fresh box's lists are stale, and a container's are empty, so an install
     // on its own fails to find a package that is there.
