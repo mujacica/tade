@@ -320,6 +320,7 @@ describe('a device', () => {
       whose: (thread: string) => window.threads.whose(thread),
       channelMuted: () => false,
       told: () => undefined,
+      pending: () => false,
       thinksAt: () => [],
     } as never)
     const stopped: string[] = []

@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs'
 import { mkdir, realpath, writeFile } from 'node:fs/promises'
-import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
+import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { expandHome, isBelow, located, taskDocumentsDir, taskFolder } from '@tade/core'
 import {
@@ -32,9 +32,13 @@ const text = (value: unknown): string => (typeof value === 'string' ? value.trim
 const figure = (value: unknown): number | undefined =>
   typeof value === 'number' && Number.isFinite(value) ? value : undefined
 
-/** The nearest folder of a path that is there, by its real name: a link out of a place is out of it. */
+/**
+ * A path by its real name, what is not made yet under the nearest folder that is: a link out of a
+ * place is out of it, and a place not made yet is itself and never the folder over it.
+ */
 async function realFolder(path: string): Promise<string> {
-  for (let at = path; ; at = dirname(at)) if (existsSync(at)) return realpath(at)
+  for (let at = path; ; at = dirname(at))
+    if (existsSync(at)) return join(await realpath(at), relative(at, path))
 }
 
 interface Of {
@@ -63,8 +67,7 @@ async function filmOf(ctx: ToolContext, said: string): Promise<Of> {
   const real = await realFolder(`${path}.scenes`)
   const places = await Promise.all([documents, caller.cwd].map(realFolder))
   const asked = [documents, caller.cwd].some((one) => isBelow(path, one))
-  // A documents folder not made yet is known by what is over it.
-  if (!asked || !places.some((one) => real === one || isBelow(real, one)))
+  if (!asked || !places.some((one) => isBelow(real, one)))
     throw new Error(`a film is kept in your task’s documents, ${documents}, or where you work`)
   const project = ctx.project().name
   const work = join(ctx.home, 'video', 'work', project, taskFolder(caller.task), name)
