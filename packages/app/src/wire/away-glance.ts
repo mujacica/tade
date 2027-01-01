@@ -228,7 +228,7 @@ function taskOf(
     ...(task.finishSaid ? { finishSaid: cut(task.finishSaid.words, GLANCE_FINISH_WORDS) } : {}),
     // An agent's is its task's id, cut as `task` above is, so the two still match.
     origin: { kind: task.origin.kind, name: cut(task.origin.name, 300) },
-    // When it was made, as the page's team graph orders the agents of one tier by it.
+    // When it was made, as the page's team panel orders the agents of one tier by it.
     ...(Number.isFinite(Date.parse(task.createdAt)) ? { createdAt: task.createdAt } : {}),
     // The machine answering: what its own tile on the rail is called, and what an act here carries.
     machine: 'here',

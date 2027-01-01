@@ -18,7 +18,6 @@ import { button, markIn, markOf } from './make.js'
 import { HOME, pathOf } from './place.js'
 import { rowsOfTalk, tadesOf } from './talks.js'
 import { countsSaid, doingOf, figuresOf, headMarks, LEAVES, lineSaid, teamIn } from './team.js'
-import { graphOn } from './team-graph.js'
 import { keepTeam, teamKept } from './team-kept.js'
 
 /** A dropdown's widest; narrower room than `SHEET_FROM` is filled whole, as a sheet. */
@@ -416,23 +415,15 @@ export function teamOn(ctx, node, talk, slot = null, pane = null) {
 
   globalThis.addEventListener?.('resize', fit)
 
-  // The same agents as a graph over the conversation, always there; the panel has their menus and
-  // how long a finished one stays.
-  const graph = graphOn(ctx, talk, pane)
-
   return {
     /** `on` is whether the conversation has the page; `store` is the machine's that is drawn. */
-    look({ on, side = false, store, rows, now }) {
+    look({ on, store, rows, now }) {
       if (!on) {
         shows(false)
         menuShows(false)
         bar.hidden = true
         if (slot) slot.hidden = true
-        if (!side) return graph.rest()
-        // Docked at a side, it has the graph and no tabs of its own.
-        const all = talk.here(store) ? talk.shown() : []
-        const tades = tadesOf(all, rows)
-        return draw({ ...inFront(tades, all, rows), store: talk.store(store), now })
+        return
       }
       bar.hidden = false
       if (slot) slot.hidden = false
@@ -454,14 +445,10 @@ export function teamOn(ctx, node, talk, slot = null, pane = null) {
       links.hidden = !narrow
       // Another machine's lists are read on it.
       todos.hidden = docs.hidden = !talk.here(store)
-      draw({ ...inFront(tades, all, rows), store: talk.store(store), now })
+      // One being removed is gone while its Undo is held, as it is from the sidebar.
+      const here = rowsOfTalk(rows, all, tade.id).filter((row) => !leaving.has(row.key))
+      draw({ tade, rows: here, store: talk.store(store), now })
     },
-  }
-
-  /** Who is in front, and its agents: one being removed is gone while its Undo is held. */
-  function inFront(tades, all, rows) {
-    const tade = tades.find((one) => one.on) ?? tades[0]
-    return { tade, rows: rowsOfTalk(rows, all, tade.id).filter((row) => !leaving.has(row.key)) }
   }
 
   /** `tade` is who is in front, `rows` the agents that are its, `store` its conversation's. */
@@ -481,7 +468,7 @@ export function teamOn(ctx, node, talk, slot = null, pane = null) {
         first = true
       }
     if (first) keepTeam(kept, now)
-    const team = teamIn(rows, { ...kept, now, open: graph.open() })
+    const team = teamIn(rows, { ...kept, now })
 
     const busy = talkOf(store)?.busy === true
     const is = doingOf(team, lines, busy, byId)
@@ -495,8 +482,6 @@ export function teamOn(ctx, node, talk, slot = null, pane = null) {
     if (boss.className !== look) boss.className = look
     marksIn(counts, headMarks(team), 'team-c')
     textIn(said, [is.now, ...countsSaid(team).map((one) => one.said)].join(', '))
-
-    graph.draw({ tade, team, is, rows, lines, store })
 
     const rowsShown = gone ? [...team.boxes, ...team.gone] : team.boxes
     keyed(

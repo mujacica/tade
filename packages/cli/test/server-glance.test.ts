@@ -228,7 +228,7 @@ it('says what waits on the person and how the queue stands, off the projection t
   expect(nested.tasks[0]?.origin).toEqual({ kind: 'agent', name: parent })
   expect(GlanceSchema.parse(nested)).toEqual(nested)
   expect(said.tasks[2]?.finishSaid).toBe('Refunds are charged once.')
-  // When each was made, as the page's team graph orders them by it.
+  // When each was made, as the page's team panel orders them by it.
   expect(said.tasks.map((one) => one.createdAt)).toEqual(
     [asking, row, finished].map((one) => one.createdAt),
   )

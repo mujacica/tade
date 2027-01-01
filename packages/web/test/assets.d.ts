@@ -2248,7 +2248,6 @@ declare module '*/assets/next/team.js' {
       seen: ReadonlyMap<string, number>
       minutes: number | null
       now: number
-      open?: string | null
     },
   ): Team
   export function countsSaid(team: Team): { key: string; said: string }[]
@@ -2262,25 +2261,6 @@ declare module '*/assets/next/team.js' {
   export function lineSaid(row: any): string
   export function headMarks(team: Team): { key: string; n: number }[]
   export function figuresOf(row: any, now: number): { tokens: string; runtime: string }
-  export function isActive(team: Team): boolean
-  export function parentOf(row: any, byId: ReadonlyMap<string, any>): any
-  export const CELL: Record<'circle' | 'high' | 'gap' | 'bus' | 'gutter' | 'least' | 'most', number>
-  export function graphOf(
-    rows: readonly any[],
-    room: number,
-  ): {
-    cells: { row: any; x: number; y: number }[]
-    lines: { x: number; y: number; w: number; h: number }[]
-    ways: Map<string, [number, number][]>
-    high: number
-    wide: number
-  }
-  export function momentOf(rows: readonly any[], lines: readonly any[]): any
-  export function flightsIn(
-    was: any,
-    rows: readonly any[],
-    lines: readonly any[],
-  ): { from: string; to: string; tone: string }[]
 }
 
 declare module '*/assets/next/todos.js' {
@@ -2337,9 +2317,7 @@ declare module '*/assets/next/team-screen.js' {
     talk: any,
     slot?: any,
     pane?: any,
-  ): {
-    look(view: { on: boolean; side?: boolean; rows: readonly any[]; store: any; now: number }): void
-  }
+  ): { look(view: { on: boolean; rows: readonly any[]; store: any; now: number }): void }
 }
 
 declare module '*/assets/next/team-kept.js' {

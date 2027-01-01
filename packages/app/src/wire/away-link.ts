@@ -185,7 +185,7 @@ export const LAPTOP_CAPABILITIES: BackendCapabilities = {
   finishSaid: true,
   // And who started each task, as the page's row says it.
   origin: true,
-  // And when each was made, which the page's team graph orders its agents by.
+  // And when each was made, which the page's team panel orders its agents by.
   createdAt: true,
   // And what each of its orchestrator's tools answered, in the one line its Away page draws.
   toolPreview: true,

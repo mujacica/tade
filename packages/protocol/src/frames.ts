@@ -718,7 +718,7 @@ export const CAPABILITIES = [
    */
   'origin',
   /**
-   * When each task was made (`GlanceTask.createdAt`), which Away's team graph orders agents of one
+   * When each task was made (`GlanceTask.createdAt`), which Away's team panel orders agents of one
    * tier by. Said by a server's welcome, read by a device whose hello says it; an older device
    * gets no `createdAt` on any task.
    */

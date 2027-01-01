@@ -233,11 +233,6 @@ export function talksIn(ctx, deps) {
       return front().head
     },
     through: (does) => front().through(does),
-    /** Stand something over the words of the one in front (`team-graph.js`). */
-    over(node) {
-      const { head } = front()
-      if (head.nextSibling !== node) head.after(node)
-    },
     /** The one in front at its newest line: it was opened by somebody's press. */
     toFoot: () => front().toFoot(),
     /** Whose it is, by the project; Tade's where the machine has one. */
@@ -313,10 +308,9 @@ export function talksIn(ctx, deps) {
 }
 
 /**
- * Who works for the orchestrator in front: a small graph over its conversation, wherever that has
- * the page's height (`on`, or `side` where it is docked at one), and all of it from a press in the
- * top bar (`slot`). Read when either is first shown (`team-screen.js`), and again the next time
- * where it could not be.
+ * Who works for the orchestrator in front, from a press in the top bar (`slot`) that opens it over
+ * the page, never beside the conversation: read when that screen is first opened (`team-screen.js`),
+ * and again the next time where it could not be.
  */
 export function teamBeside(ctx, talk, slot = null, pane = null) {
   const node = el('aside', { class: 'team', attrs: { 'aria-label': 'Who is working' } })
@@ -327,13 +321,11 @@ export function teamBeside(ctx, talk, slot = null, pane = null) {
     node,
     update(view) {
       if (team !== null) return team.look(view)
-      const shown = view.on || view.side === true
-      if (shown && !asked)
+      if (view.on && !asked)
         void Promise.all([
           import('./team-screen.js'),
           import('./team.js'),
           import('./team-kept.js'),
-          import('./team-graph.js'),
           sheetRead('team-sheet', 'team.css'),
         ]).then(
           ([{ teamOn }]) => {
@@ -342,7 +334,7 @@ export function teamBeside(ctx, talk, slot = null, pane = null) {
           },
           (err) => ctx.announce(`Who is working could not be shown (${err?.message ?? err}).`),
         )
-      asked = shown
+      asked = view.on
     },
   }
 }

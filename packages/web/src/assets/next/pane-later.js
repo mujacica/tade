@@ -198,8 +198,6 @@ export function paneLater(ctx) {
       }
     },
     put: (key, words) => use((made) => made.put(key, words)),
-    /** Every agent's box, for a screen that draws one of its own (`team-graph.js`); null unread. */
-    boxFor: () => load().then((made) => made?.boxFor ?? null),
     cleanup: (rows) => use((made) => made.cleanup(rows)),
     rowMenu: (row, href, from, edge) => use((made) => made.rowMenu(row, href, from, edge)),
     rowQuick: (row, action, from) => use((made) => made.rowQuick(row, action, from)),

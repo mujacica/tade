@@ -286,7 +286,7 @@ export const GlanceTask = z.strictObject({
    */
   origin: GlanceOrigin.optional(),
   /**
-   * When it was made: what Away's team graph orders the agents of one tier by. Only to a hello
+   * When it was made: what Away's team panel orders the agents of one tier by. Only to a hello
    * that says `createdAt`; absent where the frame had no room, and from any other device.
    */
   createdAt: When.optional(),
