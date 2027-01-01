@@ -369,6 +369,8 @@ export class ServerBackend implements LinkBackend {
       documentGallery: true,
       // And a film's and a PDF's own bytes, a part at a time.
       documentFiles: true,
+      // And what each was when it was handed over before.
+      documentVersions: true,
       // A to-do list belongs to one machine, never this server's shared journal. A linked
       // laptop answers its own through the relay above; the server's own place says none.
       todos: false,

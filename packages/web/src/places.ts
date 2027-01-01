@@ -266,6 +266,8 @@ export interface PlaceReadAsk {
     | 'document small'
     | 'document file'
     | 'document captions'
+    | 'document versions'
+    | 'document version'
     | 'todos'
     | 'commits'
     | 'hunks'

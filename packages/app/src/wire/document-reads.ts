@@ -5,6 +5,7 @@ import {
   DOCUMENT_READ_PIECE,
   DOCUMENT_TILE_PICTURES,
   DOCUMENT_TILE_WORDS,
+  DOCUMENT_VERSIONS_PAGE,
   DOCUMENT_WORDS,
   DOCUMENTS_READ_PAGE,
   type DocumentCaptionsSaid,
@@ -14,11 +15,13 @@ import {
   type DocumentSmallSaid,
   type DocumentsSaid,
   type DocumentTileSaid,
+  type DocumentVersionsSaid,
 } from '@tade/protocol/documents'
 import {
   DOCUMENT_WHYS,
   type DocumentRow,
   FILM_NAME,
+  noVersions,
   PICTURE_NAME,
   type SaidPicture,
   type WebDocuments,
@@ -104,6 +107,36 @@ export function documentReads(
   half: () => WebDocuments | undefined,
   small?: Small,
 ): WebDocumentReads {
+  /** One piece of a document's words, or of what a version of it was. */
+  async function pieced(
+    of: { task: string; name: string; version?: string },
+    from: number,
+    file: string,
+    most: number,
+    loose: boolean,
+  ): Promise<string> {
+    const documents = half()
+    if (documents === undefined) return JSON.stringify(nothing(from, DOCUMENT_WHYS.off))
+    for (let size = DOCUMENT_READ_PIECE; ; size = Math.floor(size / 2)) {
+      const got = await documents.piece({ ...of, from, file, most: size })
+      const row = got.row
+      const said: DocumentPieceSaid = {
+        // Waiting is the list's to say; a piece says how it stands, and what was decided.
+        document: row === null ? null : documentSaid(row, false, loose),
+        words: got.words,
+        from: got.from,
+        next: got.next,
+        bytes: got.bytes,
+        file: cut(got.file, 64),
+        why: whySaid(got.why),
+      }
+      const body = JSON.stringify(said)
+      if (bytes(body) <= most) return body
+      // Its words cleaned and escaped past a frame: a smaller piece, down to a line's worth.
+      if (size <= 1024) return JSON.stringify(nothing(from, DOCUMENT_WHYS['long line']))
+    }
+  }
+
   return {
     async list(project, from, most, loose, gallery = false) {
       const documents = half()
@@ -145,27 +178,34 @@ export function documentReads(
       return JSON.stringify(out(kept))
     },
 
-    async piece(task, name, from, file, most, loose) {
+    piece: (task, name, from, file, most, loose) => pieced({ task, name }, from, file, most, loose),
+
+    version: (task, name, version, from, file, most) =>
+      pieced({ task, name, version }, from, file, most, false),
+
+    async versions(task, name, from, most) {
       const documents = half()
-      if (documents === undefined) return JSON.stringify(nothing(from, DOCUMENT_WHYS.off))
-      for (let size = DOCUMENT_READ_PIECE; ; size = Math.floor(size / 2)) {
-        const got = await documents.piece({ task, name, from, file, most: size })
-        const row = got.row
-        const said: DocumentPieceSaid = {
-          // Waiting is the list's to say; a piece says how it stands, and what was decided.
-          document: row === null ? null : documentSaid(row, false, loose),
-          words: got.words,
-          from: got.from,
-          next: got.next,
-          bytes: got.bytes,
-          file: cut(got.file, 64),
-          why: whySaid(got.why),
-        }
-        const body = JSON.stringify(said)
-        if (bytes(body) <= most) return body
-        // Its words cleaned and escaped past a frame: a smaller piece, down to a line's worth.
-        if (size <= 1024) return JSON.stringify(nothing(from, DOCUMENT_WHYS['long line']))
-      }
+      const got = (await documents?.versions({ task, name })) ?? noVersions('off')
+      const page = got.versions.slice(from, from + DOCUMENT_VERSIONS_PAGE).map((one) => ({
+        id: one.id,
+        n: one.n,
+        at: one.at,
+        bytes: one.bytes,
+        said: one.said === null ? null : cut(one.said.words, DOCUMENT_WORDS),
+      }))
+      const out = (kept: typeof page): DocumentVersionsSaid => ({
+        versions: kept,
+        all: got.versions.length,
+        now: got.now,
+        refresh: got.refresh,
+        from,
+        next: from + kept.length < got.versions.length ? from + kept.length : null,
+        why: whySaid(got.why),
+      })
+      let kept = page
+      while (kept.length > 1 && bytes(JSON.stringify(out(kept))) > most)
+        kept = kept.slice(0, Math.ceil(kept.length / 2))
+      return JSON.stringify(out(kept))
     },
 
     async tile(task, name) {

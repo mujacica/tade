@@ -453,6 +453,12 @@ export const CAPABILITIES = [
    */
   'documentFiles',
   /**
+   * What a document was each time it was handed over: the reads `document versions` (which there
+   * are) and `document version` (one's words, a piece at a time). Said by a server's welcome where
+   * it says `documents`, asked only by a device whose hello says it.
+   */
+  'documentVersions',
+  /**
    * The machine's to-do list (`place.ts`'s `todos` read, `todos.ts`): a
    * server that says it in its welcome answers it for its own place (`here`),
    * a page at a time, out of the rows its own Away's `/api/todos` answers

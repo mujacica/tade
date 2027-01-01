@@ -431,7 +431,9 @@ export function fitPlaceView(view: PlaceView, most: number): PlaceView {
  * (`document tile`), and a picture one is made small, the same query
  * (`document small`), and to one whose hello says `documentFiles` a film's or a PDF's own bytes,
  * the query `name=…&from=N&file=…` (`document file`), and a film's captions, `name=…&from=N`
- * (`document captions`); and the machine's
+ * (`document captions`), and to one whose hello says `documentVersions` the versions kept of one,
+ * `name=…&from=N` (`document versions`), and one's words, `name=…&version=…&from=N&file=…`
+ * (`document version`); and the machine's
  * to-do list (`todos.ts`), `task` `here` and the query `from=N` (`todos`),
  * to a device whose hello says `todos`; one task's
  * newest commits, `task` its task and nothing in the query (`commits`);
@@ -458,6 +460,8 @@ export const READS = [
   'document small',
   'document file',
   'document captions',
+  'document versions',
+  'document version',
   'todos',
   'commits',
   'hunks',
@@ -532,6 +536,8 @@ export const DOCUMENT_READS: readonly ReadName[] = [
   'document small',
   'document file',
   'document captions',
+  'document versions',
+  'document version',
 ]
 
 /** The gallery's reads of one document (`documentGallery`): a small preview of it, and a picture made small. */
@@ -539,6 +545,9 @@ export const DOCUMENT_GALLERY_READS: readonly ReadName[] = ['document tile', 'do
 
 /** The reads a player asks (`documentFiles`): a film's or a PDF's own bytes, and a film's captions. */
 export const DOCUMENT_FILE_READS: readonly ReadName[] = ['document file', 'document captions']
+
+/** The reads of what a document was (`documentVersions`): the versions kept of it, and one's words. */
+export const DOCUMENT_VERSION_READS: readonly ReadName[] = ['document versions', 'document version']
 
 /** The machine's to-do list (`todos.ts`), which a welcome's `todos` says a server answers of its own. */
 export const TODOS_READS: readonly ReadName[] = ['todos']

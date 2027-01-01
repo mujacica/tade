@@ -13,11 +13,14 @@ import { THUMB_BYTES } from '@tade/protocol/attachments'
 import {
   DOCUMENT_CAPTIONS_PIECE,
   DOCUMENT_FILE_PIECE,
+  DOCUMENT_VERSIONS_PAGE,
   DocumentCaptionsSaid,
   DocumentFileSaid,
+  DocumentPieceSaid,
   DocumentSmallSaid,
   type DocumentsSaid,
   DocumentTileSaid,
+  DocumentVersionsSaid,
 } from '@tade/protocol/documents'
 import { DOCUMENT_PICTURE, DOCUMENT_PIECE, DOCUMENT_TILE, type DocumentOnly } from '@tade/web'
 import { keepVersion } from '@tade/workbench'
@@ -177,6 +180,46 @@ describe('its versions', () => {
     expect((await read().picture(src)).why).toBe('none')
     const saved = await read().file({ ...of('b.png'), version: shot })
     expect(Buffer.concat((await saved?.read.toArray()) ?? [])).toEqual(PNG)
+  })
+
+  it('go to a tade/1 device a page at a time, and each as the words it was', async () => {
+    const first = await hands(
+      'a.md',
+      `# One\ns3cret-key-value-1234\n${'line\n\n'.repeat(3000)}`,
+      'A?',
+    )
+    for (let n = 2; n <= DOCUMENT_VERSIONS_PAGE + 1; n += 1) await hands('a.md', `# ${n}\n`, '')
+    const reads = documentReads(() => read())
+    const list = async (from: number, most = 60_000) =>
+      DocumentVersionsSaid.parse(
+        JSON.parse((await reads.versions?.(TASK, 'a.md', from, most)) ?? ''),
+      )
+    const page = await list(0)
+    expect(page).toMatchObject({ all: 41, now: true, refresh: true, next: 40, why: null })
+    expect(page.versions[0]).toMatchObject({ n: 41, said: null })
+    const last = await list(40)
+    expect(last).toMatchObject({ next: null })
+    expect(last.versions).toMatchObject([{ id: first, n: 1, said: 'A?' }])
+    // Fitted to a frame from its end, and the rest is where it says.
+    const small = await list(0, 2_000)
+    expect(small.versions.length).toBeLessThan(40)
+    expect(small.next).toBe(small.versions.length)
+    let words = ''
+    for (let from: number | null = 0, file = ''; from !== null; ) {
+      const got: DocumentPieceSaid = DocumentPieceSaid.parse(
+        JSON.parse((await reads.version?.(TASK, 'a.md', first, from, file, 60_000)) ?? ''),
+      )
+      expect(got.why).toBeNull()
+      words += got.words
+      ;({ next: from, file } = got)
+    }
+    expect(words).toMatch(/^# One\n/)
+    expect(words.match(/line/g)).toHaveLength(3000)
+    expect(words).not.toContain('s3cret')
+    const gone = JSON.parse((await reads.version?.(TASK, 'a.md', '9-1-a', 0, '', 60_000)) ?? '')
+    expect(gone).toMatchObject({ words: '', why: 'that version is not kept any more' })
+    const off = documentReads(() => undefined)
+    expect(JSON.parse((await off.versions?.(TASK, 'a.md', 0, 60_000)) ?? '').why).toBeTruthy()
   })
 
   it('say whether an open one is read again by itself, as the setting does', async () => {

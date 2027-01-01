@@ -631,6 +631,29 @@ serverConformance('Tade Server', async () => {
       server.holdReads('u_1', async (ask) => readDocumentsOf(held, ask))
       return { task: 'pay/plan', name: 'tour.mp4' }
     },
+    versioned: async ([was, now]) => {
+      const said = {
+        task: 'pay/plan',
+        name: 'twice.md',
+        title: null,
+        at: '2026-12-27T06:00:00.000Z',
+        state: 'written' as const,
+        bytes: now.length,
+        waiting: false,
+        decided: null,
+        asked: null,
+        summary: null,
+        rev: 'f1.u',
+      }
+      const version = (n: number, text: string) => ({
+        said: { id: `${n}-a`, n, at: said.at, bytes: text.length, said: 'A or B?' },
+        words: text,
+      })
+      const versions = [version(2, now), version(1, was)]
+      const held = new Map([['pay/plan\ntwice.md', { said, words: now, versions }]])
+      server.holdReads('u_1', async (ask) => readDocumentsOf(held, ask))
+      return { task: 'pay/plan', name: 'twice.md' }
+    },
     // The person's Tade, holding a document in pay that waits on them, and an agent saying what it runs on.
     documenting: async () => {
       const repeats = 600

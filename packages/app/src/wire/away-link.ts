@@ -227,6 +227,7 @@ function capabilitiesOf(deps: AwayLinkDeps): BackendCapabilities {
     documentGallery: deps.read !== undefined,
     // And a film's and a PDF's own bytes, a part at a time, as its player and its PDF reader ask them.
     documentFiles: deps.read !== undefined,
+    documentVersions: deps.read !== undefined,
     todos: deps.read !== undefined,
     // And which part of the list each is in, as its To-do page groups them.
     todoParts: deps.read !== undefined,
@@ -326,6 +327,7 @@ function capabilitiesOf(deps: AwayLinkDeps): BackendCapabilities {
             looseDocuments: NOT_DOCUMENTS,
             documentGallery: NOT_DOCUMENTS,
             documentFiles: NOT_DOCUMENTS,
+            documentVersions: NOT_DOCUMENTS,
             todos: NOT_TODOS,
             todoParts: NOT_TODOS,
             todoWork: NOT_TODOS,

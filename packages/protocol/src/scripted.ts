@@ -14,6 +14,7 @@ import {
   DOCUMENT_READ_PIECE,
   DOCUMENT_TILE_PICTURES,
   DOCUMENT_TILE_WORDS,
+  DOCUMENT_VERSIONS_PAGE,
   type DocumentCaptionsSaid,
   type DocumentFileSaid,
   type DocumentPieceSaid,
@@ -21,6 +22,8 @@ import {
   type DocumentSmallSaid,
   type DocumentsSaid,
   type DocumentTileSaid,
+  type DocumentVersionSaid,
+  type DocumentVersionsSaid,
 } from './documents.ts'
 import {
   backlogMost,
@@ -150,6 +153,7 @@ export class ScriptedBackend implements LinkBackend {
     looseDocuments: true,
     documentGallery: true,
     documentFiles: true,
+    documentVersions: true,
     todos: true,
     machine: true,
     checkRows: true,
@@ -1180,12 +1184,14 @@ export function readTodosOf(todos: readonly TodoSaid[], ask: ReadAsk): Readed {
   return { body: JSON.stringify(fitTodosSaid(page, READ_MOST)), refused: null }
 }
 
-/** A document a test holds: how it is said, its words, a picture made small, or a film and its captions. */
+/** A document a test holds: how it is said, its words, a picture made small, a film and its captions, or what it was. */
 export interface HeldDocument {
   said: DocumentSaid
   words: string
   small?: DocumentSmallSaid
   film?: { bytes: Uint8Array; captions: string }
+  /** Newest first. */
+  versions?: { said: DocumentVersionSaid; words: string }[]
 }
 
 /**
@@ -1256,6 +1262,40 @@ export function readDocumentsOf(
       data: moved ? '' : Buffer.from(piece).toString('base64'),
       file: film === undefined || moved ? '' : 'f1',
       why: moved ? 'it was written again' : why,
+    }
+    return { body: JSON.stringify(said), refused: null }
+  }
+  if (ask.name === 'document versions' || ask.name === 'document version') {
+    const name = query.get('name') ?? ''
+    if (name === '' || name.split('/').some((part) => part === '' || part === '.' || part === '..'))
+      return { body: null, refused: 'that read was not one this machine answers' }
+    const one = documents.get(`${ask.task}\n${name}`)
+    const from = Number(query.get('from') ?? '0')
+    const why = one === undefined ? 'there is no such document' : null
+    if (ask.name === 'document versions') {
+      const every = one?.versions ?? []
+      const page = every.slice(from, from + DOCUMENT_VERSIONS_PAGE)
+      const said: DocumentVersionsSaid = {
+        versions: page.map((version) => version.said),
+        all: every.length,
+        now: every[0]?.words === one?.words && one !== undefined,
+        refresh: true,
+        from,
+        next: from + page.length < every.length ? from + page.length : null,
+        why,
+      }
+      return { body: JSON.stringify(said), refused: null }
+    }
+    const was = one?.versions?.find((version) => version.said.id === query.get('version'))
+    const { loose: _loose, set: _set, ...standing } = one?.said ?? ({} as DocumentSaid)
+    const said: DocumentPieceSaid = {
+      document: one === undefined ? null : standing,
+      words: was?.words ?? '',
+      from,
+      next: null,
+      bytes: was?.words.length ?? 0,
+      file: was === undefined ? '' : 'f1',
+      why: why ?? (was === undefined ? 'that version is not kept any more' : null),
     }
     return { body: JSON.stringify(said), refused: null }
   }

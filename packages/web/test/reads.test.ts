@@ -6,6 +6,7 @@ import {
   NO_DOCUMENT_FILE_READS,
   NO_DOCUMENT_GALLERY_READS,
   NO_DOCUMENT_READS,
+  NO_DOCUMENT_VERSION_READS,
   NO_FILE_READS,
   NO_HUNK_READS,
   NO_SETTINGS_READS,
@@ -223,6 +224,14 @@ describe('a read of the documents agents wrote', () => {
         asked.push({ kind: 'captions', task, name, from })
         return JSON.stringify({ captions: name })
       },
+      versions: async (task, name, from) => {
+        asked.push({ kind: 'versions', task, name, from })
+        return JSON.stringify({ versions: name })
+      },
+      version: async (task, name, version, from, file) => {
+        asked.push({ kind: 'version', task, name, version, from, file })
+        return JSON.stringify({ version })
+      },
     }
     return { documents, asked }
   }
@@ -318,6 +327,30 @@ describe('a read of the documents agents wrote', () => {
       expect(await read(one, none)).toEqual({ body: null, refused: NO_DOCUMENT_FILE_READS })
   })
 
+  it('reads the versions of one and what one was, or says it reads none', async () => {
+    const { documents, asked } = documentsOf()
+    const read = (one: PlaceReadAsk, half = documents) =>
+      readHere(one, undefined, signal, MOST, half)
+    const all = doc('document versions', 'shop/plan', 'name=plan.md&from=40')
+    const one = doc('document version', 'shop/plan', 'name=plan.md&version=2-17-ab&from=3&file=1.2')
+    expect((await read(all)).refused).toBeNull()
+    expect((await read(one)).refused).toBeNull()
+    expect(asked).toEqual([
+      { kind: 'versions', task: 'shop/plan', name: 'plan.md', from: 40 },
+      {
+        kind: 'version',
+        task: 'shop/plan',
+        name: 'plan.md',
+        version: '2-17-ab',
+        from: 3,
+        file: '1.2',
+      },
+    ])
+    const none: WebDocumentReads = { list: documents.list, piece: documents.piece }
+    for (const ask of [all, one])
+      expect(await read(ask, none)).toEqual({ body: null, refused: NO_DOCUMENT_VERSION_READS })
+  })
+
   it('refuses a query its route would not take, and a name that climbs out of its folder', async () => {
     const { documents, asked } = documentsOf()
     const refused = { body: null, refused: 'that read was not one this machine answers' }
@@ -338,6 +371,11 @@ describe('a read of the documents agents wrote', () => {
       doc('document small', 'shop/plan', 'name=a.png&file=1'),
       doc('document captions', 'shop/plan', 'name=a.mp4&file=1'),
       doc('document file', 'shop/plan', 'name=..%2Fa.mp4'),
+      // A version is named by its own read alone, always, and never as a path.
+      doc('document piece', 'shop/plan', 'name=plan.md&version=2-17-ab'),
+      doc('document versions', 'shop/plan', 'name=plan.md&version=2-17-ab'),
+      doc('document version', 'shop/plan', 'name=plan.md'),
+      doc('document version', 'shop/plan', 'name=plan.md&version=..%2Fplan.md'),
       doc('document file', 'shop/plan', 'name=a.mp4&from=-1'),
     ])
       expect(await readHere(one, undefined, signal, MOST, documents)).toEqual(refused)

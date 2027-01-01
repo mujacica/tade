@@ -67,6 +67,17 @@ export interface WebDocumentReads {
   file?(task: string, name: string, from: number, file: string): Promise<string>
   /** The captions beside a film from `from` on (`document captions`). */
   captions?(task: string, name: string, from: number): Promise<string>
+  /** The versions kept of one from `from` on, newest first, in at most `most` (`document versions`). */
+  versions?(task: string, name: string, from: number, most: number): Promise<string>
+  /** One version's words, a piece as `piece` reads the document's own (`document version`). */
+  version?(
+    task: string,
+    name: string,
+    version: string,
+    from: number,
+    file: string,
+    most: number,
+  ): Promise<string>
 }
 
 /**
@@ -304,6 +315,8 @@ const TASK = /^[a-z0-9][a-z0-9-]*\/[a-z0-9][a-z0-9._-]*$/
 const CHECKOUT = /^[a-z0-9][a-z0-9-]*(?:\/[a-z0-9][a-z0-9._-]*)?$/
 /** A whole number in a query, as `/api/documents` and the `todos` read take one. */
 const WHOLE = /^\d{1,12}$/
+/** A version's id, as `keepVersion` makes one: which, when and a hash. */
+const VERSION = /^\d+-\d+-[0-9a-f]+$/
 
 /** Why the documents are not read here, in a page's words: this Tade reads none. */
 export const NO_DOCUMENT_READS = 'this Tade does not read documents'
@@ -313,6 +326,9 @@ export const NO_DOCUMENT_GALLERY_READS = 'this Tade draws no small preview of a 
 
 /** Why a film or a PDF is not sent: this Tade reads none of their bytes for a device. */
 export const NO_DOCUMENT_FILE_READS = 'this Tade sends no film or PDF'
+
+/** Why no version is read: this Tade reads none of them for a device. */
+export const NO_DOCUMENT_VERSION_READS = 'this Tade reads no versions of a document'
 
 /** Why the to-do list is not read here: this Tade reads none, or keeps one journal for several people. */
 export const NO_TODO_READS = 'this Tade does not read its to-do list to a device'
@@ -487,7 +503,9 @@ export async function readHere(
     ask.name === 'document tile' ||
     ask.name === 'document small' ||
     ask.name === 'document file' ||
-    ask.name === 'document captions'
+    ask.name === 'document captions' ||
+    ask.name === 'document versions' ||
+    ask.name === 'document version'
   )
     return readDocuments(ask, query, documents, most)
   if (ask.name === 'work') {
@@ -620,6 +638,7 @@ async function readDocuments(
   }
   const name = query.get('name') ?? ''
   const file = query.get('file') ?? ''
+  const version = query.get('version')
   const named = name.split('/')
   if (
     !TASK.test(ask.task) ||
@@ -630,8 +649,12 @@ async function readDocuments(
     !named.every((part) => part !== '' && part !== '.' && part !== '..') ||
     file.length > 64 ||
     ((ask.name === 'document tile' || ask.name === 'document small') && query.has('from')) ||
-    (ask.name !== 'document piece' && ask.name !== 'document file' && query.has('file')) ||
-    [...given].some((key) => key !== 'name' && key !== 'from' && key !== 'file')
+    (!['document piece', 'document file', 'document version'].includes(ask.name) &&
+      query.has('file')) ||
+    // Only the read of a version names one, and it always does.
+    (ask.name === 'document version') !== (version !== null) ||
+    (version !== null && !VERSION.test(version)) ||
+    [...given].some((key) => !['name', 'from', 'file', 'version'].includes(key))
   )
     return malformed
   if (!documents) return { body: null, refused: NO_DOCUMENT_READS }
@@ -652,6 +675,15 @@ async function readDocuments(
     return bytes(body) <= most
       ? { body, refused: null }
       : { body: null, refused: 'that part is too long to carry to a device' }
+  }
+  if (ask.name === 'document versions' || ask.name === 'document version') {
+    const body =
+      ask.name === 'document versions'
+        ? await documents.versions?.(ask.task, name, Number(from), most)
+        : await documents.version?.(ask.task, name, version ?? '', Number(from), file, most)
+    return body === undefined
+      ? { body: null, refused: NO_DOCUMENT_VERSION_READS }
+      : { body, refused: null }
   }
   return {
     body: await documents.piece(ask.task, name, Number(from), file, most, loose),

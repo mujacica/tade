@@ -1161,7 +1161,9 @@ first.** What breaks quietly:
   words to a device that did not say it. `documentFiles` is two reads and no field: `document file`
   (a film's or a PDF's own bytes from anywhere, `DOCUMENT_FILE_PIECE` at a time, of the writing
   `file` names) and `document captions`; anything with words is never sent as its bytes, which are
-  not cleaned. `todoWork` is `todoParts` again with three fields at once
+  not cleaned. `documentVersions` is two reads and no field too: `document versions` (the versions
+  kept of one, a page at a time) and `document version` (one's words, in `document piece`'s own
+  answer, `version` always named), so `document piece` never takes a `version`. `todoWork` is `todoParts` again with three fields at once
   (`work`, `followUps`, `until`), asked as `work=1`, and a lone row too big for its frame loses its
   follow-ups' words, then its work's, then half of each (`fitTodosSaid`).
 - **A stream's epoch changes only when its history is lost** (`bumpEpoch`), never at a start: it is

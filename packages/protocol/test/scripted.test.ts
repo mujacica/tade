@@ -539,6 +539,28 @@ serverConformance('scripted', async () => {
       server.backend.documents.set('demo/plan\ntour.mp4', { said, words: '', film })
       return { task: 'demo/plan', name: 'tour.mp4' }
     },
+    versioned: async ([was, now]) => {
+      const said = {
+        task: 'demo/plan',
+        name: 'twice.md',
+        title: null,
+        at: '2026-12-27T06:00:00.000Z',
+        state: 'written' as const,
+        bytes: now.length,
+        waiting: false,
+        decided: null,
+        asked: null,
+        summary: null,
+        rev: 'f1.u',
+      }
+      const version = (n: number, text: string) => ({
+        said: { id: `${n}-a`, n, at: said.at, bytes: text.length, said: 'A or B?' },
+        words: text,
+      })
+      const versions = [version(2, now), version(1, was)]
+      server.backend.documents.set('demo/plan\ntwice.md', { said, words: now, versions })
+      return { task: 'demo/plan', name: 'twice.md' }
+    },
     // More than one page of to-do rows, read from `here` a frame at a time.
     todoing: async () => {
       const all = TODOS_READ_PAGE + 3

@@ -396,6 +396,10 @@ export const NO_DOCUMENT_GALLERY =
 export const NO_DOCUMENT_FILES =
   'that Tade is older than this device and sends no film or PDF: update it'
 
+/** Why no version of a document is read: the server's welcome does not say `documentVersions`. */
+export const NO_DOCUMENT_VERSIONS =
+  'that Tade is older than this device and keeps no version of a document: update it'
+
 /** Why no file beside the documents is listed: the server's welcome does not say `looseDocuments`. */
 export const NO_LOOSE_DOCUMENTS =
   'that Tade is older than this device and lists only the documents its agents handed over: update it'
@@ -974,14 +978,18 @@ export class LinkClient {
     // `place.ts`'s `DOCUMENT_READS`, said again: this file imports nothing of zod's.
     const gallery = own && (ask.name === 'document tile' || ask.name === 'document small')
     const files = own && (ask.name === 'document file' || ask.name === 'document captions')
+    const versions = own && (ask.name === 'document versions' || ask.name === 'document version')
     const documents =
-      own && (ask.name === 'documents' || ask.name === 'document piece' || gallery || files)
+      own &&
+      (ask.name === 'documents' || ask.name === 'document piece' || gallery || files || versions)
     if (welcome !== null && documents && welcome.caps.documents !== true)
       throw new Error(welcome.why.documents ?? NO_DOCUMENTS_HERE)
     if (welcome !== null && gallery && welcome.caps.documentGallery !== true)
       throw new Error(welcome.why.documentGallery ?? NO_DOCUMENT_GALLERY)
     if (welcome !== null && files && welcome.caps.documentFiles !== true)
       throw new Error(welcome.why.documentFiles ?? NO_DOCUMENT_FILES)
+    if (welcome !== null && versions && welcome.caps.documentVersions !== true)
+      throw new Error(welcome.why.documentVersions ?? NO_DOCUMENT_VERSIONS)
     // `place.ts`'s `TODOS_READS`, said again.
     const todos = own && ask.name === 'todos'
     if (welcome !== null && todos && welcome.caps.todos !== true)
@@ -1419,6 +1427,8 @@ export class LinkClient {
           documentGallery: true,
           // And a film's and a PDF's own bytes, a part at a time (`documentFiles`).
           documentFiles: true,
+          // And the versions kept of a document, and what each was (`documentVersions`).
+          documentVersions: true,
           // And the machine's to-do list, a page at a time (`todos`).
           todos: true,
           // And the places, the plan limits and today's spend on a glance.

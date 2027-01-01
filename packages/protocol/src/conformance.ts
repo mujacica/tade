@@ -30,6 +30,7 @@ import {
   DocumentSmallSaid,
   DocumentsSaid,
   DocumentTileSaid,
+  DocumentVersionsSaid,
 } from './documents.ts'
 import {
   ACT_PATH,
@@ -266,6 +267,11 @@ export interface ServerUnderTest {
    * the server sends none.
    */
   filmed?(film: { bytes: Uint8Array; captions: string }): Promise<{ task: string; name: string }>
+  /**
+   * Make the server's own Tade hold a document handed over twice, its words then these, the older
+   * first. Absent where the server reads no versions.
+   */
+  versioned?(words: [string, string]): Promise<{ task: string; name: string }>
   /**
    * Make the server's own Tade hold more than one page of to-do rows: how many
    * there are. Absent on a server whose own list is not read (a Tade Server's
@@ -3486,6 +3492,56 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
         why: null,
       })
       const climbed = await read(newer.raw, 'f4', 'document file', task, 'name=../a.mp4')
+      expect(climbed.body).toBeNull()
+      expect(newer.raw.closed).toBeNull()
+    })
+
+    it('reads the versions of a document, and what each was, only to a device whose hello says documentVersions', async () => {
+      const device = await linkDevice(server)
+      const token = await sessionOf(server, device)
+      const read = async (raw: Raw, id: string, name: ReadName, task: string, query: string) => {
+        raw.send({ t: 'read', id, place: 'here', ask: { name, task, n: null, query } })
+        return raw.next('readed', (frame) => frame.id === id)
+      }
+      const older = await socket(token, { documentGallery: true, documentFiles: true })
+      for (const [id, name] of [
+        ['l0', 'document versions'],
+        ['v0', 'document version'],
+      ] as const) {
+        const refused = await read(older.raw, id, name, 'demo/plan', 'name=plan.md')
+        expect(refused.body).toBeNull()
+        expect(refused.refused).toBeTruthy()
+      }
+      expect(older.raw.closed).toBeNull()
+      const newer = await socket(token, { documentVersions: true })
+      if (!server.versioned || newer.welcome.caps.documentVersions !== true) {
+        if (newer.welcome.caps.documentVersions !== true)
+          expect(newer.welcome.why.documentVersions).toBeTruthy()
+        return
+      }
+      const { task, name } = await server.versioned(['# One\n', '# Two\n'])
+      const listed = DocumentVersionsSaid.parse(
+        JSON.parse(
+          (await read(newer.raw, 'l1', 'document versions', task, `name=${name}`)).body ?? '{}',
+        ),
+      )
+      expect(listed.versions.map((one) => one.n)).toEqual([2, 1])
+      expect(listed).toMatchObject({ all: 2, now: true, from: 0, next: null, why: null })
+      const was = async (id: string, version: string) =>
+        DocumentPieceSaid.parse(
+          JSON.parse(
+            (await read(newer.raw, id, 'document version', task, `name=${name}&version=${version}`))
+              .body ?? '{}',
+          ),
+        )
+      const words = []
+      for (const one of listed.versions) words.push((await was(`v${one.n}`, one.id)).words)
+      expect(words).toEqual(['# Two\n', '# One\n'])
+      // One that is not kept says so, and is never the document as it is now.
+      const gone = await was('v9', '9-0000000000001-000000000000')
+      expect(gone.words).toBe('')
+      expect(gone.why).toBeTruthy()
+      const climbed = await read(newer.raw, 'l2', 'document versions', task, 'name=../plan.md')
       expect(climbed.body).toBeNull()
       expect(newer.raw.closed).toBeNull()
     })

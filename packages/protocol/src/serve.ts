@@ -18,6 +18,7 @@ import {
   NO_CREATED_AT,
   NO_DOCUMENT_FILES,
   NO_DOCUMENT_GALLERY,
+  NO_DOCUMENT_VERSIONS,
   NO_DOCUMENTS_HERE,
   NO_FIGURES,
   NO_FINISH_SAID,
@@ -142,6 +143,7 @@ import {
   DOCUMENT_FILE_READS,
   DOCUMENT_GALLERY_READS,
   DOCUMENT_READS,
+  DOCUMENT_VERSION_READS,
   FILE_READS,
   GROUP_READS,
   HUNK_READS,
@@ -228,6 +230,8 @@ const NO_TODOS_DEVICE = 'this device did not say it reads the to-do list (todos)
 const NO_DOCUMENT_GALLERY_DEVICE =
   'this device did not say it draws the documents as a gallery (documentGallery)'
 const NO_DOCUMENT_FILES_DEVICE = 'this device did not say it opens a film or a PDF (documentFiles)'
+const NO_DOCUMENT_VERSIONS_DEVICE =
+  'this device did not say it reads the versions of a document (documentVersions)'
 
 /** A device as the server knows it. */
 
@@ -426,6 +430,8 @@ export interface BackendCapabilities {
   documentGallery?: boolean
   /** Whether it answers a film's and a PDF's own bytes, and a film's captions (`DOCUMENT_FILE_READS`). */
   documentFiles?: boolean
+  /** Whether it answers the versions kept of a document, and what each was (`DOCUMENT_VERSION_READS`). */
+  documentVersions?: boolean
   /** Whether it answers its own place's to-do list (`TODOS_READS`) to a device whose hello says `todos`. */
   todos?: boolean
   /** Whether it answers a `read` naming its own place of one task's newest commits (`COMMIT_READS`). */
@@ -1718,6 +1724,7 @@ export class LinkServer {
           looseDocuments: frame.caps.looseDocuments === true,
           documentGallery: frame.caps.documentGallery === true,
           documentFiles: frame.caps.documentFiles === true,
+          documentVersions: frame.caps.documentVersions === true,
           todos: frame.caps.todos === true,
           vitals: frame.caps.vitals === true,
           places: frame.caps.places === true,
@@ -1849,6 +1856,8 @@ class Peer {
   private readsDocumentGallery = false
   /** Whether its device opens a film or a PDF (`documentFiles`), by the two reads no other is answered. */
   private readsDocumentFiles = false
+  /** Whether its device reads the versions of a document (`documentVersions`), which no other is answered. */
+  private readsDocumentVersions = false
   /** Whether its device reads the machine's to-do list (`todos`), which no other is sent. */
   private readsTodos = false
   /** Older clients read an agent's vitals on a strict `glanced` frame's task as malformed (`vitals`). */
@@ -2025,6 +2034,7 @@ class Peer {
       looseDocuments?: boolean
       documentGallery?: boolean
       documentFiles?: boolean
+      documentVersions?: boolean
       todos?: boolean
       vitals?: boolean
       places?: boolean
@@ -2083,6 +2093,7 @@ class Peer {
     this.readsLooseDocuments = offers.looseDocuments === true
     this.readsDocumentGallery = offers.documentGallery === true
     this.readsDocumentFiles = offers.documentFiles === true
+    this.readsDocumentVersions = offers.documentVersions === true
     this.readsTodos = offers.todos === true
     this.readsVitals = offers.vitals === true
     this.readsPlaces = offers.places === true
@@ -2192,6 +2203,7 @@ class Peer {
         looseDocuments: this.listsLooseDocuments,
         documentGallery: this.drawsDocumentGallery,
         documentFiles: this.sendsDocumentFiles,
+        documentVersions: this.keepsDocumentVersions,
         todos: this.saysTodos,
         commits: this.readsOwnCommits,
         hunks: this.readsOwnHunks,
@@ -2251,6 +2263,12 @@ class Peer {
           ? {}
           : {
               documentFiles: caps.why.documentFiles ?? caps.why.documents ?? NO_DOCUMENT_FILES,
+            }),
+        ...(this.keepsDocumentVersions
+          ? {}
+          : {
+              documentVersions:
+                caps.why.documentVersions ?? caps.why.documents ?? NO_DOCUMENT_VERSIONS,
             }),
         ...(this.saysTodos
           ? {}
@@ -2612,6 +2630,11 @@ class Peer {
   /** Whether it sends a film's and a PDF's own bytes (`documentFiles`), before a hello is counted. */
   private get sendsDocumentFiles(): boolean {
     return this.readsOwnDocuments && this.backend.capabilities.documentFiles === true
+  }
+
+  /** Whether it reads the versions of a document (`documentVersions`), before a hello is counted. */
+  private get keepsDocumentVersions(): boolean {
+    return this.readsOwnDocuments && this.backend.capabilities.documentVersions === true
   }
 
   /** Whether its own to-do list can be read (`todos`), before its device's hello is counted. */
@@ -3555,6 +3578,19 @@ class Peer {
               refused: this.sendsDocumentFiles
                 ? NO_DOCUMENT_FILES_DEVICE
                 : (caps(this.backend).documentFiles ?? NO_DOCUMENT_FILES),
+            })
+          // What one was before only to a device that reads versions (`documentVersions`).
+          if (
+            DOCUMENT_VERSION_READS.includes(frame.ask.name) &&
+            !(this.readsDocumentVersions && this.keepsDocumentVersions)
+          )
+            return this.out({
+              t: 'readed',
+              id: frame.id,
+              body: null,
+              refused: this.keepsDocumentVersions
+                ? NO_DOCUMENT_VERSIONS_DEVICE
+                : (caps(this.backend).documentVersions ?? NO_DOCUMENT_VERSIONS),
             })
           // The files beside them only for a device that reads their mark (`looseDocuments`), and
           // the pictures only for one that draws the gallery (`documentGallery`).

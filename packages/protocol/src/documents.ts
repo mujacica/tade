@@ -214,3 +214,39 @@ export const DocumentCaptionsSaid = z.strictObject({
   why: z.string().max(300).nullable(),
 })
 export type DocumentCaptionsSaid = z.infer<typeof DocumentCaptionsSaid>
+
+/** The most versions one `document versions` read lists. */
+export const DOCUMENT_VERSIONS_PAGE = 40
+
+/** One version of a document: what it was when it was handed over, and what was said of it then. */
+export const DocumentVersionSaid = z.strictObject({
+  /** What a `document version` read of it is asked with. */
+  id: z.string().min(1).max(120),
+  /** Which one it is, the first handed over being 1; the oldest may be gone. */
+  n: z.int().positive(),
+  at: z.iso.datetime(),
+  bytes: z.int().nonnegative(),
+  /** AUTHORED by its agent: what it asked or said as it handed this one over. */
+  said: z.string().max(DOCUMENT_WORDS).nullable(),
+})
+export type DocumentVersionSaid = z.infer<typeof DocumentVersionSaid>
+
+/**
+ * A `document versions` read's answer (`documentVersions`): one page of the versions kept of one
+ * document, newest first. One nobody handed over has none, which is an answer with no `why`. What
+ * each was is read with `document version`, whose answer is a piece as `document piece`'s is
+ * (`DocumentPieceSaid`): two read whole are what a device compares.
+ */
+export const DocumentVersionsSaid = z.strictObject({
+  versions: z.array(DocumentVersionSaid).max(DOCUMENT_VERSIONS_PAGE),
+  /** How many there are. */
+  all: z.int().nonnegative(),
+  /** The newest is the document as it is now: nothing was written since. */
+  now: z.boolean(),
+  /** Whether an open document is read again by itself when it is written (`documents.refresh`). */
+  refresh: z.boolean(),
+  from: z.int().nonnegative(),
+  next: z.int().nonnegative().nullable(),
+  why: z.string().max(300).nullable(),
+})
+export type DocumentVersionsSaid = z.infer<typeof DocumentVersionsSaid>
