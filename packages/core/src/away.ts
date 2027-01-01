@@ -184,7 +184,7 @@ export const ACTING_IS_NOT_YOU =
   'choose whether a check runs here or is left to CI, ' +
   'change what queued work is told or waits for, rename the branch of an agent that has a folder of its own, ' +
   'turn an ' +
-  'extension or a tool server you have on or off, begin a tool server’s browser sign-in, write down a tool server of your own, off until it is turned on, run an extension’s own action, ' +
+  'extension or a tool server you have on or off, begin a tool server’s browser sign-in, write down a tool server of your own, off until it is turned on, remove one of your own that is off with the credentials Tade kept for it (the owner’s own device alone), run an extension’s own action, ' +
   'update what Tade runs, reload Tade itself (the owner’s own device alone, never a paired guest), change any setting, edit a file in a project’s tree and save it, and pick up work that came from ' +
   'outside, which approves it. Turning one on happens only after the page has shown all of it. ' +
   'It can open a terminal on this machine, type in it and close it, and type into an agent’s own screen: ' +

@@ -326,18 +326,21 @@ describe('the window, and its extensions', () => {
         screenOf(terminal.written).some((row) => row.includes('Remove Unsampled?')),
       )
       const rows = screenOf(terminal.written)
-      const explanation = rows.join('\n')
-      // The panel wraps beside the live window, so read its fragments on the
-      // rows they are drawn on rather than joining unrelated sidebar text.
-      expect(rows.some((row) => row.includes('the whole mcp.servers.unsampled entry in'))).toBe(
-        true,
+      // Its own columns alone, its lines joined: where they wrap follows how long the home's path
+      // is, which is another length on every machine.
+      const top = rows.findIndex((row) => row.includes('Remove Unsampled?'))
+      const from = (rows[top] ?? '').lastIndexOf(
+        '╭',
+        (rows[top] ?? '').indexOf('Remove Unsampled?'),
       )
-      expect(rows.some((row) => row.includes(configPath))).toBe(true)
-      expect(rows.some((row) => row.includes('pasted key at extensions.mcp-unsampled.key'))).toBe(
-        true,
-      )
-      expect(rows.some((row) => row.includes('no environment variable, which is'))).toBe(true)
-      expect(rows.some((row) => row.includes('never deleted.'))).toBe(true)
+      const to = (rows[top] ?? '').indexOf('╮', from)
+      const explanation = rows
+        .slice(top + 1)
+        .map((row) => row.slice(from + 1, to).trim())
+        .join(' ')
+      expect(explanation).toContain(`the whole mcp.servers.unsampled entry in ${configPath}`)
+      expect(explanation).toContain('the pasted key at extensions.mcp-unsampled.key')
+      expect(explanation).toContain('no environment variable, which is never deleted')
       expect(explanation).not.toContain('pasted-secret')
 
       // Keep is a real press, not a different route around the confirmation.

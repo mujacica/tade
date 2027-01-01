@@ -491,11 +491,9 @@ describe('a harness that is not installed, on the Accounts page', () => {
     }
   })
 
-  it('says plainly why there is nothing to run where this machine cannot', async () => {
+  it('gives its makers’ own installer where this machine has no npm', async () => {
     const [mine] = await claude({ platform: 'linux', managers: ['dnf'] })
-    expect(mine?.install).toEqual({
-      cannot: 'it installs with npm, and this machine has not got it',
-    })
+    expect(mine?.install).toEqual({ command: 'curl -fsSL https://claude.ai/install.sh | bash' })
   })
 
   it('says it once, on the harness’s own row, and never where the program is here', async () => {

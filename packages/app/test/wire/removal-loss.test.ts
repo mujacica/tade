@@ -35,6 +35,7 @@ function closing(repo: Repo, worktree: string, name: string) {
     worktreeOf: () => worktree,
     baseOf: () => 'main',
     events: [],
+    queueFacts: () => ({ events: [] }),
     hide: () => {},
     removed: () => {},
     unhide: () => {},

@@ -154,6 +154,8 @@ const ALLOWED: Record<string, number> = {
   'packages/app/src/projects.ts': 5,
   'packages/app/src/screen.ts': 4,
   'packages/app/src/wire/agents.ts': 2,
+  // `letIn`'s queue: each ask waits for the one before, whose error its own caller has.
+  'packages/app/src/wire/away-link.ts': 1,
   'packages/app/src/wire/awake.ts': 1,
   'packages/app/src/wire/context.ts': 1,
   'packages/app/src/wire/earlier.ts': 1,
@@ -208,6 +210,9 @@ const ALLOWED: Record<string, number> = {
   'packages/cli/src/commands/lanes.ts': 1,
   'packages/cli/src/commands/mcp.ts': 1,
   'packages/cli/src/commands/proposals.ts': 1,
+  // `heldHere`: which version the other Tade is, null where its journal cannot say. That it has the
+  // home, and its pid, are told all the same.
+  'packages/cli/src/commands/serve.ts': 1,
   // `ownUnit`: a cgroup that cannot be read is no unit, so no restart is
   // offered, and the bar says nobody would start it again. Off Linux there is
   // no /proc to read at all, and that is the ordinary answer, not a failure.
@@ -218,6 +223,9 @@ const ALLOWED: Record<string, number> = {
   'packages/cli/src/commands/update.ts': 1,
   // Moved out of `commands/app.ts` with the orchestrator's start, the same seven.
   'packages/cli/src/orchestrating.ts': 7,
+  // A stream that is closed is not the app's pipe, which is the refusal said; and a line that is no
+  // JSON is refused in words to the app that sent it.
+  'packages/cli/src/parent.ts': 2,
   'packages/cli/src/telemetry.ts': 3,
   'packages/cli/src/version.ts': 1,
   'packages/cli/src/with-workbench.ts': 1,

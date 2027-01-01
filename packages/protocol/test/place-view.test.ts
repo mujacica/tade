@@ -124,6 +124,7 @@ describe('a read of a place, by name', () => {
       'document captions',
       'document versions',
       'document version',
+      'document files',
       'todos',
       'commits',
       'hunks',
