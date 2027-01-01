@@ -37,6 +37,7 @@
     "changelog": "node scripts/release/changelog.ts",
     "stage": "node scripts/release/stage.ts",
     "bundle": "node scripts/release/bundle.ts",
+    "windows-release": "node scripts/release/git-source.ts",
     "sign": "node scripts/release/sign.ts",
     "release": "node scripts/release/release.ts",
     "cloud-test": "node scripts/cloud-test/main.ts"

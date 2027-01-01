@@ -30,7 +30,8 @@ import { ROOT } from './repo.ts'
 /**
  * Git for Windows, in the one form of it plain `tar` opens; the portable one is
  * 7-Zip's. Moving it is this, then `scripts/licences/git-for-windows.txt`, which
- * names the version and source of every package in `etc/package-versions.txt`.
+ * names the version and source of every package in `etc/package-versions.txt`
+ * but `NOT_KEPT`, then `git-source.ts --pin`.
  */
 export const GIT_VERSION = '2.56.1.2'
 const GIT: Archive = {
@@ -68,15 +69,17 @@ export const LEFT_OUT: readonly string[] = [
   'ucrt64/lib/tk*',
   'ucrt64/lib/reg*',
   'ucrt64/lib/thread*',
+  'ucrt64/bin/sqlite3_analyzer.sh',
   'ucrt64/libexec/git-core/git-citool*',
   'ucrt64/libexec/git-core/git-gui*',
   'ucrt64/share/git-gui',
   'usr/bin/mintty.exe',
   'usr/share/mintty',
+  'usr/bin/mintheme',
   'usr/share/applications',
   'usr/share/icons',
   'etc/minttyrc',
-  // vim, tig and Subversion.
+  // vim, but for its `xxd`; tig and Subversion.
   'usr/bin/vim*',
   'usr/bin/vi',
   'usr/bin/view.exe',
@@ -106,6 +109,24 @@ export const LEFT_OUT: readonly string[] = [
   'ucrt64/share/doc',
   'usr/share/gtk-doc',
   'ucrt64/share/zoneinfo',
+]
+
+/** The packages in `etc/package-versions.txt` that `LEFT_OUT` leaves no program of, or that never had one here. */
+export const NOT_KEPT: readonly string[] = [
+  'apr',
+  'apr-util',
+  'libdb',
+  'liblz4',
+  'mingw-w64-ucrt-x86_64-antiword',
+  'mingw-w64-ucrt-x86_64-docx2txt-rs',
+  'mingw-w64-ucrt-x86_64-odt2txt',
+  'mingw-w64-ucrt-x86_64-tcl',
+  'mingw-w64-ucrt-x86_64-tk',
+  'mingw-w64-ucrt-x86_64-tzdata',
+  'mingw-w64-ucrt-x86_64-xpdf-tools',
+  'mintty',
+  'subversion',
+  'tig',
 ]
 
 /** What a pattern of `LEFT_OUT` names in `dir`, from `dir`. */

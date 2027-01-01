@@ -25,7 +25,9 @@ import { launcher, windowsParts } from './windows.ts'
 //
 //   pnpm run bundle --platform darwin-arm64
 //   pnpm run bundle --platform darwin-x64
-//   pnpm run bundle --platform win32-x64     with Git and ripgrep (`windows.ts`)
+//   pnpm run bundle --platform win32-x64 --without-source
+//                                            with Git and ripgrep (`windows.ts`), to try: a release
+//                                            has Git's source beside it (`git-source.ts`)
 //
 //   <out>/bin/node      Node, as its makers publish it; `node.exe` on Windows
 //   <out>/bin/tade      the one command: `bin/tade serve --parent`; `tade.cmd` on Windows
@@ -347,8 +349,13 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const out = given('--out')
   const version = given('--version')
   const helper = given('--helper')
+  const platform = given('--platform') ?? `${process.platform}-${process.arch}`
+  if (PLATFORMS[platform]?.os === 'win32' && !args.includes('--without-source'))
+    throw new Error(
+      'a Windows release has the source of its Git beside it: `pnpm run windows-release` makes both. `--without-source` makes the folder alone, to try and never to give to anybody',
+    )
   const made = await bundle({
-    platform: given('--platform') ?? `${process.platform}-${process.arch}`,
+    platform,
     ...(out === undefined ? {} : { out }),
     ...(version === undefined ? {} : { version }),
     ...(helper === undefined ? {} : { helper: resolve(helper) }),

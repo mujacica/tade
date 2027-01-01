@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { Bundle } from '../scripts/release/bundle.ts'
+import { packagesIn, unmatched } from '../scripts/release/git-source.ts'
 import { tmp } from './fixtures/mkrepo.ts'
 
 // Tade in one folder on Windows, run: each program in it, with Windows' own on the PATH and nothing
@@ -46,6 +47,12 @@ describe.skipIf(folder === '')('the folder, with nothing else installed', () => 
     const own = args.map((one) => (one.startsWith('-') ? one : join(folder, one)))
     expect(ran(command, [...own, '--version'])).toContain(tade)
     expect(ran(command, ['--version'])).toBe(`v${node}`)
+  })
+
+  it('has the Git whose packages are listed, and so whose source a release has', () => {
+    const packages = packagesIn(readFileSync(join(folder, 'licenses/git-for-windows.txt'), 'utf8'))
+    const versions = readFileSync(join(folder, 'git/etc/package-versions.txt'), 'utf8')
+    expect(unmatched(packages, versions)).toEqual([])
   })
 
   it('loads the native modules Tade has', () => {

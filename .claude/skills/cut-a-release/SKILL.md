@@ -17,6 +17,8 @@ release does not add one: the types come off at publish and the repository still
 | `scripts/release/release.ts` | the command: `parse`, `refusals`, `smoke`, and the four writes |
 | `scripts/release/bundle.ts` | Tade in one folder, for the Mac app: `bundle`, `PLATFORMS`, `NODE_VERSION`, `UNUSED`, `lockFor`, and `Bundle` (`bundle.json`) |
 | `scripts/release/sign.ts` | that folder, or an app with it inside, signed and notarised: `sign`, `missing`, `signArgs` |
+| `scripts/release/git-source.ts` | a Windows release: that folder and the source of the Git in it, both or neither: `windowsRelease`, `lacking`, `unmatched`, `WITHOUT`; its checksums in `git-source.sha256` |
+| `test/git-source.test.ts` | the list, the checksums and every refusal of it |
 | `test/bundle.test.ts` | what is in the folder, its licences, and how it is signed |
 | `scripts/install-hooks.mjs` | `prepare`, and the one install script that does **not** ship |
 | `packages/cli/src/bin.ts` | the door: `nodeTooOld` before anything is imported, then `nativeTrouble` |
@@ -367,7 +369,8 @@ comes back, `git show f85e4f1` is the whole of it.
 
 ```sh
 pnpm run bundle --platform darwin-arm64   # dist/bundle/darwin-arm64; darwin-x64 the same way
-pnpm run bundle --platform win32-x64      # with Git and ripgrep; --helper <tade-windows.exe>
+pnpm run windows-release --helper <tade-windows.exe>   # Windows: dist/windows-release, source and all
+pnpm run bundle --platform win32-x64 --without-source  # its folder alone, to try; never given out
 pnpm run sign --missing                   # what this Mac has not got to sign for a download
 pnpm run sign Tade.app --notarise         # every binary, the app, then Apple
 ```
@@ -389,9 +392,30 @@ output (`packages/cli/src/parent.ts`, which also says why only that app can be l
   less `LEFT_OUT`, ripgrep, and `tade-windows.exe`, which only GitHub builds (the `tade-windows`
   artifact of the windows workflow, from the commit you are making the folder of). All come last on
   the PATH, so the person's own are used first.
-- **Moving Git** is its pin, then `scripts/licences/git-for-windows.txt`: a licence and a source
-  address for every package in `etc/package-versions.txt`. **Read the terms of a new DLL before it
-  ships**: `msalruntime.dll` is left out because Microsoft's let nobody pass it on.
+- **A Windows release has Git's source beside it**, which its licences ask for and the folder's own
+  `git-for-windows.txt` promises. `pnpm run windows-release` is the only way to make one:
+  `Tade/` for the app to carry, and `upload/`, **every file of which the release uploads beside the
+  app**. It fails, and leaves neither, where an archive is missing or is not the one pinned, where the
+  list is not the Git's, or where the file is 2 GiB, GitHub's limit for one. It is about 0.9 GB, and
+  every package is in it, whatever its licence, so nobody has to judge which ones ask.
+- **Moving Git**, in this order:
+  1. `GIT_VERSION` and its checksum in `windows.ts`. Make the folder with `--without-source`: it stops
+     at a `LEFT_OUT` that names nothing any more.
+  2. `scripts/licences/git-for-windows.txt`: the version, the `git-source-….tar` it names, and a
+     version, licence and source address for every package in `git/etc/package-versions.txt` but
+     `NOT_KEPT`. MSYS2's are at `repo.msys2.org/{msys,mingw}/sources/`, Git for Windows' own in the
+     releases of `git-for-windows/pacman-repo`. A package is `NOT_KEPT` only where no file of it
+     but its licence is left: vim is listed for `xxd.exe` alone. **Read the terms of a new DLL before it
+     ships**: `msalruntime.dll` is left out because Microsoft's let nobody pass it on.
+  3. `pnpm run windows-release --pin` downloads each archive that has no checksum, looks in it for the
+     build script, every source that script names and the package's own version, and writes
+     `git-source.sha256`. Read its diff: only what moved may change.
+  4. `WITHOUT` takes the built program out of the credential manager's archive, because that DLL is in
+     it. Look for another like it in whatever is new.
+  5. `pnpm notices`, then `pnpm run windows-release`.
+- **An address that stopped answering** stops the release. The archive is in the last release's
+  `git-source-….tar`: put it in `dist/archives`, where its checksum is asked all the same.
+  Not so the credential manager's, which is in there without its built program: keep a copy of that.
 - **The windows workflow makes the folder and runs it** (`test/windows-folder.test.ts` and
   `serve-agent.test.ts`, with `TADE_FOLDER`) in an environment with nothing installed. It keeps no
   copy: the folder may only be handed out with Git's source beside it.
