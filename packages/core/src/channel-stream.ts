@@ -127,6 +127,21 @@ export interface TalkIn {
 export const mainOf = (talk: TalkIn | null | undefined): string | null =>
   talk?.seq === null ? talk.who : null
 
+/**
+ * The line an orchestrator at work on a thread in its main conversation is said on, and when that
+ * was: the person's newest, else the thread's first, else its last. 0 where it has none.
+ */
+export function mainLine(thread: Pick<Thread, 'lines' | 'root' | 'last'>): {
+  line: number
+  at: number
+} {
+  const line =
+    thread.lines.findLast((one) => one.by === 'you' || one.by === 'device') ??
+    thread.root ??
+    thread.lines.at(-1)
+  return { line: line?.seq ?? 0, at: line?.at ?? thread.last }
+}
+
 /** What an orchestrator does for one it is on: the line `seq`, or the thread itself where that is null. */
 export const talkDoing = (
   talk: TalkIn | null | undefined,

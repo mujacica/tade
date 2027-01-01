@@ -2,6 +2,7 @@ import {
   type Askable,
   asksWaiting,
   channelStream,
+  mainLine,
   mainOf,
   newestSaid,
   type ReactionState,
@@ -267,18 +268,15 @@ export function asksOut(
   if (main === null || waiting.length >= ASKS_MOST) return waiting
   if (thread.asks.some((one) => one.to === main && one.failed === undefined)) return waiting
   // On it in its main conversation: said as one who is asked, on the person's newest line.
-  const line =
-    thread.lines.findLast((one) => one.by === 'you' || one.by === 'device') ??
-    thread.root ??
-    thread.lines.at(-1)
+  const on = mainLine(thread)
   const name = nameOf(main, input.more)
   return [
     ...waiting,
     {
-      line: line?.seq ?? 0,
+      line: on.line,
       to: main,
       name,
-      at: isoOf(line?.at ?? thread.last),
+      at: isoOf(on.at),
       ...askSaysOut({ to: main }, name, 0, input, talkDoing(talk, main, null)),
     },
   ]

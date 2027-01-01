@@ -441,7 +441,11 @@ const ALLOWED: Record<string, number> = {
   // `held`: a line that is not JSON is skipped, as a journal's bad line is —
   // a ticket lost to it is refused like a run-out one, and a new link mints another.
   'packages/web/src/connect-tickets.ts': 1,
+  // Whether a document's scripts run, asked and not answered: then none do, and the page says so.
+  'packages/web/src/assets/next/docs-pane.js': 1,
   'packages/web/src/devices.ts': 2,
+  // Code that does not parse is not run, which is what null says to whoever asked.
+  'packages/web/src/document-run.ts': 1,
   'packages/web/src/endpoint.ts': 1,
   'packages/web/src/factory.ts': 1,
   'packages/web/src/files.ts': 2,

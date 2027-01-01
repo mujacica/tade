@@ -2056,7 +2056,7 @@ describe('whose a channel is', () => {
       said: 'Northwind › # northwind',
       box: '',
     })
-    expect(answersIn(null, OWNED.channels[2], owners)?.box).toContain('its orchestrator is gone')
+    expect(answersIn(null, OWNED.channels[2], owners)?.box).toContain('Nobody answers here')
   })
 
   it('names the company on what its orchestrator said, and marks the open thread with it', async () => {
