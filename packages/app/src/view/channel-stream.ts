@@ -1,6 +1,6 @@
-import { isNewTo } from '@tade/core'
 import {
   type Askable,
+  isNewTo,
   mentionsIn,
   NEW_AGENT,
   printable,
