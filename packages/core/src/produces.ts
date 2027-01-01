@@ -515,6 +515,8 @@ function fresh(task: string, path: string, at: string): Document {
 export interface Compactable {
   document: Document
   because: string
+  /** The copies kept of it at each handoff, which go with it; absent where none were counted. */
+  versions?: { count: number; bytes: number }
 }
 
 /**
@@ -726,8 +728,17 @@ export function compactedSays(taken: readonly Compactable[], done: boolean): str
     done
       ? `Deleted ${taken.length} document${taken.length === 1 ? '' : 's'}, each written down in the journal:`
       : `A cleanup would delete ${taken.length} document${taken.length === 1 ? '' : 's'} — nothing has been deleted yet:`,
-    ...taken.map(({ document, because }) => `  ${document.task} ${document.path} — ${because}`),
+    ...taken.map(
+      ({ document, because, versions }) =>
+        `  ${document.task} ${document.path}${versionsSaid(versions)} — ${because}`,
+    ),
   ].join('\n')
+}
+
+/** The versions that go with one, as a clause, or nothing where there are none. */
+function versionsSaid(versions: Compactable['versions']): string {
+  if (versions === undefined || versions.count === 0) return ''
+  return ` and ${versions.count} kept version${versions.count === 1 ? '' : 's'} of it${documentSize(versions.bytes)}`
 }
 
 /** What was written down about one, as the answer to having written it. */

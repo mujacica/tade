@@ -15,7 +15,7 @@ import {
   waitingDocuments,
 } from '@tade/core'
 import { serverHomeSays } from '@tade/status/server-home'
-import { cleanupDocuments, deleteDocument, documentOf } from '@tade/workbench'
+import { cleanupDocuments, deleteDocument, documentOf, withVersions } from '@tade/workbench'
 import { readJournal } from '@tade/workbench/events'
 import type { Command } from 'commander'
 import { Exit, type Io } from '../io.ts'
@@ -154,10 +154,13 @@ export function registerDocuments(program: Command, io: Io, setExit: (n: number)
       // cleanup (`settleDocuments`): what is said is everything that goes,
       // whichever of the two took it.
       const types = [...new Set([...DOCUMENT_EVENTS, ...GATE_READS])]
-      const taken = documentsToCompact(
-        afterGates(await readJournal(tadeHome(), { types }), Date.now()).events,
-        Date.now(),
-        keepDays * 86_400_000,
+      const taken = await withVersions(
+        tadeHome(),
+        documentsToCompact(
+          afterGates(await readJournal(tadeHome(), { types }), Date.now()).events,
+          Date.now(),
+          keepDays * 86_400_000,
+        ),
       )
       if (!opts.apply) {
         io.out(compactedSays(taken, false))

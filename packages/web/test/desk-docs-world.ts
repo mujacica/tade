@@ -1,5 +1,5 @@
 import { Readable } from 'node:stream'
-import type { DocumentIn, DocumentRow, WebDocuments } from '../src/documents.ts'
+import type { DocumentIn, DocumentRow, DocumentVersionRow, WebDocuments } from '../src/documents.ts'
 import {
   DOCUMENT_TILE,
   documentKind,
@@ -8,6 +8,7 @@ import {
   noDocuments,
   noPicture,
   noTile,
+  noVersions,
 } from '../src/documents.ts'
 import type { SnapshotInput } from '../src/input.ts'
 import { deskInput } from './desk-world.ts'
@@ -151,6 +152,10 @@ ${LONG}`,
 /** What a test says a document of its own holds. */
 export const WORDS_MORE = new Map<string, string>()
 
+/** What a test says each version of one held, newest first, and whether the newest is the file now. */
+export const VERSIONS = new Map<string, { words: string; row: DocumentVersionRow }[]>()
+export const KEPT = { now: true, refresh: true }
+
 /** What a test says a film of its own is. */
 export const FILMS = new Map<string, Buffer>()
 
@@ -186,13 +191,20 @@ export function documentsWorld(most = 1_200): WebDocuments & { written: Map<stri
         from,
       }
     },
-    piece: async ({ task, name, from, file }) => {
+    versions: async ({ name }) => ({
+      ...noVersions(null),
+      ...KEPT,
+      versions: (VERSIONS.get(name) ?? []).map((each) => each.row),
+    }),
+    piece: async ({ task, name, from, file, version }) => {
       const one = at({ task, name })
       if (one === undefined) return noDocument('none')
       if (one.state !== 'written') return noDocument(one.state, row(one))
       const is = `f${one.at}`
       if (file !== '' && file !== is) return noDocument('moved', row(one))
-      const words = WORDS[name] ?? WORDS_MORE.get(name) ?? ''
+      const kept = VERSIONS.get(name)?.find((each) => each.row.id === version)
+      if (version && kept === undefined) return noDocument('no version', row(one))
+      const words = kept?.words ?? WORDS_MORE.get(name) ?? WORDS[name] ?? ''
       const cut = words.lastIndexOf('\n\n', from + most)
       const end = from + most >= words.length || cut <= from ? words.length : cut + 2
       return {
@@ -231,7 +243,10 @@ export function documentsWorld(most = 1_200): WebDocuments & { written: Map<stri
       }
     },
     captions: async ({ name }) => WORDS_MORE.get(name.replace(/\.mp4$/, '.vtt')) ?? null,
-    html: async ({ name }) => ({ html: WORDS[name] ?? WORDS_MORE.get(name) ?? '', why: null }),
+    html: async ({ name, version }) => {
+      const kept = VERSIONS.get(name)?.find((each) => each.row.id === version)
+      return { html: kept?.words ?? WORDS[name] ?? WORDS_MORE.get(name) ?? '', why: null }
+    },
     picture: async ({ src }) =>
       src === 'search-box.png' ? { type: 'image/png', data: PNG, why: null } : noPicture('gone'),
   }

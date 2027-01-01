@@ -45,8 +45,10 @@ import {
   DECIDED,
   docsInput,
   documentsWorld,
+  KEPT,
   row,
   UNDECIDED,
+  VERSIONS,
   WORDS,
   WORDS_MORE,
 } from './desk-docs-world.ts'
@@ -62,13 +64,24 @@ const was = ['document', 'addEventListener'].map(
   (name) => [name, Reflect.get(globalThis, name)] as const,
 )
 let doc: StillDocument
+/** What closes each pane a test opened: an open one asks on, every so often. */
+const closes: (() => void)[] = []
+/** What the page does with a message from a frame. */
+let heard: ((event: unknown) => void)[] = []
 beforeEach(() => {
   doc = new StillDocument()
   Object.defineProperty(globalThis, 'document', { value: doc, configurable: true, writable: true })
-  Reflect.set(globalThis, 'addEventListener', () => {})
+  heard = []
+  Reflect.set(globalThis, 'addEventListener', (type: string, on: (event: unknown) => void) => {
+    if (type === 'message') heard.push(on)
+  })
 })
 afterEach(() => {
+  for (const close of closes.splice(0)) close()
   noTade()
+  VERSIONS.clear()
+  WORDS_MORE.clear()
+  Object.assign(KEPT, { now: true, refresh: true })
   for (const [name, value] of was)
     Object.defineProperty(globalThis, name, { value, configurable: true, writable: true })
 })
@@ -113,6 +126,7 @@ function machine(world = documentsWorld()) {
           '/api/document/read': 'piece',
           '/api/document/picture': 'picture',
           '/api/document/tile': 'tile',
+          '/api/document/versions': 'versions',
         }
         const kind = kinds[url.pathname]
         const wanted = kind === undefined ? null : documentsWanted(kind, url.searchParams)
@@ -124,6 +138,7 @@ function machine(world = documentsWorld()) {
       revOf: () => 7,
       sentence: () => 'It said no',
       paint: () => {},
+      announce: () => {},
       back: () => {},
       filter: () => {},
       openFilter: () => {},
@@ -305,6 +320,7 @@ async function paneWith(
   Object.assign(here.ctx, { go })
   const rows = everyRow(here.store)
   const pane = docsPaneOf(here.ctx)
+  closes.push(() => pane.update({ row: null, rows: [], place: HOME, now: NOW, alone: true }))
   const node = pane.node as StillElement
   doc.body.append(node)
   const of = docOf(id)
@@ -354,6 +370,7 @@ describe('a document that is open', () => {
     const here = machine()
     const rows = everyRow(here.store)
     const pane = docsLater(here.ctx)
+    closes.push(() => pane.update({ row: null, rows: [], place: HOME, now: NOW, alone: true }))
     const node = pane.node as StillElement
     doc.body.append(node)
     const at = (row: unknown) => ({ row, rows, place: HOME, now: NOW, alone: true })
@@ -401,7 +418,7 @@ describe('a document that is open', () => {
     sheet.className = 'agent-pane-sheet'
     doc.head.append(sheet)
     await vi.waitUntil(() => one.node.querySelector('.dcom-pick') !== null)
-    const more = one.node.querySelectorAll('.acts button, .acts a')
+    const more = one.node.querySelectorAll('.acts button, .acts a').filter((each) => !each.hidden)
     expect(more.map((each) => each.getAttribute('aria-label'))).toEqual([
       'More about this document',
     ])
@@ -524,7 +541,8 @@ describe('a document that is open', () => {
     expect(none.text()).not.toContain('there is no such document')
   })
 
-  it('written again since is read again before it is decided', async () => {
+  it('written again since is read again before it is decided, where it is not by itself', async () => {
+    KEPT.refresh = false
     const one = await paneWith(PLAN)
     const at = new Date(NOW).toISOString()
     await one.open({ doc: { ...row(UNDECIDED[0] ?? aDocument()), at, rev: 'd9.u' } })
@@ -533,6 +551,106 @@ describe('a document that is open', () => {
     one.world.written.set('atlas-docs/search-plan plan.md', aDocument({ at: NOW }))
     await one.press('Read the new one')
     expect(one.button('Go ahead')).toBeDefined()
+  })
+
+  /** The plan as it is once its agent wrote it again. */
+  const again = (one: { world: { written: Map<string, unknown> } }, words: string) => {
+    WORDS_MORE.set('plan.md', words)
+    one.world.written.set('atlas-docs/search-plan plan.md', aDocument({ at: NOW }))
+  }
+  const newer = {
+    doc: { ...row(UNDECIDED[0] ?? aDocument()), at: new Date(NOW).toISOString(), rev: 'd9.u' },
+  }
+
+  it('written again while it is read is drawn as it is now, by itself and where you were', async () => {
+    const one = await paneWith(PLAN)
+    await vi.waitUntil(() =>
+      one.asked.some((each) => each.path.startsWith('/api/document/versions')),
+    )
+    await settled()
+    const scroll = one.node.querySelector('.scroll') as StillElement
+    scroll.scrollTop = 300
+    again(one, '# A new plan\n\nBuilt every hour.\n')
+    await one.open(newer)
+    expect(one.text()).toContain('Built every hour.')
+    expect(one.text()).not.toContain('How the site is searched')
+    expect(scroll.scrollTop).toBe(300)
+    expect((one.node.querySelector('.doc-again') as StillElement).hidden).toBe(true)
+  })
+
+  it('written again is never drawn under an answer being written, and is once that is gone', async () => {
+    const one = await paneWith(PLAN)
+    await vi.waitUntil(() =>
+      one.asked.some((each) => each.path.startsWith('/api/document/versions')),
+    )
+    await settled()
+    await one.note('Every hour, becau')
+    again(one, '# A new plan\n\nBuilt every hour.\n')
+    await one.open(newer)
+    expect(one.text()).toContain('How the site is searched')
+    expect((one.node.querySelector('.doc-again') as StillElement).hidden).toBe(false)
+    await one.note('')
+    await one.open(newer)
+    expect(one.text()).toContain('Built every hour.')
+  })
+
+  describe('with older versions of it', () => {
+    const menu = () => doc.querySelectorAll('.agent-actions[open] .action-row')
+    const withVersions = async () => {
+      VERSIONS.set(
+        'plan.md',
+        [
+          { n: 2, words: '# Plan\n\nIt takes 20 s.\n' },
+          { n: 1, words: '# Plan\n\nIt takes 40 s.\n' },
+        ].map(({ n, words }) => ({
+          words,
+          row: {
+            id: `${n}-1-a`,
+            n,
+            at: new Date(NOW - 9e6 / n).toISOString(),
+            bytes: 30,
+            said: null,
+          },
+        })),
+      )
+      WORDS_MORE.set('plan.md', '# Plan\n\nIt takes 20 s.\n')
+      const sheet = doc.createElement('link')
+      sheet.className = 'agent-pane-sheet'
+      doc.head.append(sheet)
+      const one = await paneWith(PLAN)
+      const pick = () => one.node.querySelector('.doc-vers') as StillElement
+      await vi.waitUntil(() => pick() !== null && !pick().hidden)
+      const choose = async (words: string) => {
+        click(pick())
+        await settled()
+        click(menu().find((each) => each.textContent.startsWith(words)))
+        await settled()
+      }
+      return { ...one, pick, choose }
+    }
+
+    it('reads one in its place, with nothing to decide about it, and comes back', async () => {
+      const one = await withVersions()
+      expect(one.pick().textContent).toBe('Version 2')
+      await one.choose('Version 1')
+      expect(one.text()).toContain('It takes 40 s.')
+      expect(one.text()).toContain('Version 1, handed over')
+      expect((one.node.querySelector('.doc-decide') as StillElement).hidden).toBe(true)
+      await one.press('Read the newest')
+      expect(one.text()).toContain('It takes 20 s.')
+      expect((one.node.querySelector('.doc-decide') as StillElement).hidden).toBe(false)
+    })
+
+    it('says what changed between two, to the word', async () => {
+      const one = await withVersions()
+      await one.choose('What changed')
+      await vi.waitUntil(() => one.node.querySelector('.doc-changes ins') !== null)
+      const said = (mark: string) =>
+        one.node.querySelectorAll(`.doc-changes ${mark} mark`).map((each) => each.textContent)
+      expect([said('del'), said('ins')]).toEqual([['40'], ['20']])
+      await one.press('Read the newest')
+      expect((one.node.querySelector('.doc-changes') as StillElement).hidden).toBe(true)
+    })
   })
 
   it('is closed with one press', async () => {
@@ -563,12 +681,13 @@ describe('a document drawn as what it is', () => {
     return world
   }
 
-  it('is the page itself where it is .html, in a frame that may do nothing', async () => {
+  it('is the page itself where it is .html, in a frame that runs nothing of its own', async () => {
     const one = await paneWith(HTML, {}, () => {}, having('mock.html', '<h1>x</h1>'))
     const frame = one.node.querySelector('iframe')
-    expect(frame?.getAttribute('sandbox')).toBe('')
+    // Only the script that says what is selected in it, which its answer's policy names.
+    expect(frame?.getAttribute('sandbox')).toBe('allow-scripts')
     expect(frame?.getAttribute('src')).toBe(
-      '/api/document/page?task=atlas-docs%2Fsearch-plan&name=mock.html',
+      '/api/document/page?task=atlas-docs%2Fsearch-plan&name=mock.html&notes=1',
     )
     expect(one.node.querySelectorAll('.ui-md')).toHaveLength(0)
     expect(one.text()).toContain('Scripts and links out are off')
@@ -891,12 +1010,12 @@ describe('comments on its passages, sent to the task that wrote it', () => {
     task: { id: TASK, rev: 't9', can, cannot },
   })
   /** The pane with the document open, its agent among the rows, and a selection to make. */
-  async function opened(own: object | null = agent()) {
-    const one = await paneWith(PLAN)
+  async function opened(own: object | null = agent(), id = PLAN, world = documentsWorld()) {
+    const one = await paneWith(id, {}, () => {}, world)
     const rows = own === null ? one.rows : [...one.rows, own]
-    const live = one.rows.find((each) => each.id === PLAN)
-    const of = docOf(PLAN)
-    const row = { key: PLAN, id: PLAN, project: 'atlas-docs', doc: null, ...live, of, live: true }
+    const live = one.rows.find((each) => each.id === id)
+    const of = docOf(id)
+    const row = { key: id, id, project: 'atlas-docs', doc: null, ...live, of, live: true }
     one.pane.update({ row, rows, place: HOME, now: NOW, alone: true })
     await settled()
     // The module is read when the document is first opened; drawn again once it is.
@@ -934,6 +1053,33 @@ describe('comments on its passages, sent to the task that wrote it', () => {
   }
   afterEach(() => {
     Reflect.deleteProperty(globalThis, 'getSelection')
+  })
+
+  it('are on a page too, by what its own frame says is selected in it', async () => {
+    const world = documentsWorld()
+    WORDS_MORE.set('mock.html', '<p>Built every hour</p>')
+    world.written.set(`${TASK} mock.html`, aDocument({ name: 'mock.html' }))
+    const one = await opened(agent(), 'doc:atlas-docs/search-plan:mock.html', world)
+    const inside = { postMessage: () => {} }
+    Reflect.set(one.node.querySelector('iframe') as StillElement, 'contentWindow', inside)
+    const says = (source: unknown, is: string) => {
+      for (const on of heard) on({ source, data: { tade: 'passage', is } })
+    }
+    // Another window saying the same is nobody's selection.
+    says({}, 'Built every hour')
+    expect(one.pick().hidden).toBe(true)
+    says(inside, 'Built every hour')
+    expect(one.pick().hidden).toBe(false)
+    click(one.pick().querySelector('button'))
+    const input = one.box().querySelector('textarea') as StillElement
+    input.value = 'Too often'
+    one.box().querySelector('form')?.dispatchEvent(new StillEvent('submit'))
+    await settled()
+    await one.press('Send all to search-plan')
+    expect(one.posts()[0]?.body).toMatchObject({
+      name: 'mock.html',
+      passages: [{ passage: 'Built every hour', words: 'Too often' }],
+    })
   })
 
   it('are drafts on their passages, with nothing sent, until Send all sends them as one', async () => {

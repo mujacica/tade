@@ -19,6 +19,7 @@ import {
   documentsWorld,
   FILMS,
   UNDECIDED,
+  VERSIONS,
   WORDS,
   WORDS_MORE,
 } from '../test/desk-docs-world.ts'
@@ -114,6 +115,7 @@ async function serve(home: string) {
       file: (wanted) => documents.file(wanted),
       ranged: (wanted) => documents.ranged(wanted),
       captions: (wanted) => documents.captions(wanted),
+      versions: (wanted) => documents.versions(wanted),
     },
     readingFor: (reach: Reach) => {
       const made = held.get(reach.device) ?? projector(deleting(docsInput({ reach })), NOW)
@@ -149,6 +151,79 @@ function world(): void {
   record = deskWork({ question: true })
   asked.length = 0
   refuse = null
+  VERSIONS.clear()
+}
+
+/** Whose agent is there to be told what is written about it. */
+const TOLD = 'harbor-web/checkout-form'
+const PAGE = `doc:${TOLD}:search.html`
+/** A page that would run all it can, and has words enough to scroll. */
+const HTML = `<!doctype html><html><head><meta http-equiv="refresh" content="1;url=about:blank#left"><style>
+body { font: 17px/1.6 system-ui, sans-serif; max-width: 42rem; margin: 2rem auto; padding: 0 1.25rem }
+h1 { font-size: 2rem } section { min-height: 24rem }</style></head><body onload="document.title='ran'">
+<h1>How search works</h1><p id="first">The index is built every hour, by a job of its own.</p>
+<p><img src="x" onerror="document.body.dataset.ran='yes'" alt=""></p>
+<script>document.body.dataset.ran = 'yes'</script>
+${['What is indexed', 'What is left out', 'How long it takes', 'What it costs'].map((one) => `<section><h2>${one}</h2><p>Every page of the site, and nothing that is not public.</p></section>`).join('')}
+</body></html>`
+
+/** Two older versions of the plan, and the one that is read, the same as the newest. */
+function handed(): void {
+  const now = WORDS['plan.md'] ?? ''
+  const lines = now.split('\n')
+  const long = lines.findIndex((one) => /^[A-Z].{60}/.test(one))
+  const was = lines
+    .map((one, n) =>
+      n === long ? one.replace(/\b(the|a) /, 'one ').replace(/\.$/, ', twice.') : one,
+    )
+    .filter((_, n) => n !== long + 2)
+  const all = [now, was.join('\n'), lines.slice(0, 12).join('\n')]
+  const said = ['', 'Is an hour soon enough?', 'Is this the right question?']
+  VERSIONS.set(
+    'plan.md',
+    all.map((words, n) => ({
+      words,
+      row: {
+        id: `${3 - n}-1-a`,
+        n: 3 - n,
+        at: new Date(NOW - (12 + n * 95) * 60_000).toISOString(),
+        bytes: words.length,
+        said: said[n] === '' ? null : { words: said[n] ?? '', more: false },
+      },
+    })) as never,
+  )
+}
+
+function paged(): void {
+  WORDS_MORE.set('search.html', HTML)
+  documents.written.set(
+    `${TOLD} search.html`,
+    aDocument({ task: TOLD, name: 'search.html', title: 'How search works' }),
+  )
+}
+
+async function picksVersion(page: Page, words: string): Promise<void> {
+  await page.waitForSelector('.doc-vers:not([hidden])', { state: 'attached', timeout: 5_000 })
+  await press(page, '.doc-vers', '')
+  await page.waitForSelector('.agent-actions[open] .action-row')
+  if (words !== '') await press(page, '.agent-actions[open] .action-row', words)
+  await page.waitForTimeout(500)
+}
+
+/** Words selected in the page's own frame, as a person drags over them. */
+async function selectsIn(page: Page): Promise<void> {
+  const box = (await page.evaluate(`(() => {
+    const at = document.querySelector('.doc-pages iframe').getBoundingClientRect()
+    return { x: at.x, y: at.y, width: at.width }
+  })()`)) as { x: number; y: number; width: number }
+  const y = box.y + 118
+  const at = box.x + Math.max(60, (box.width - 672) / 2 + 60)
+  await page.mouse.move(at, y)
+  await page.mouse.down({ clickCount: 1 })
+  await page.mouse.up({ clickCount: 1 })
+  await page.mouse.down({ clickCount: 2 })
+  await page.mouse.up({ clickCount: 2 })
+  await page.waitForTimeout(500)
 }
 
 const MANY = {
@@ -202,8 +277,35 @@ const LOOKS: { name: string; path: string; before?(): void; does?(page: Page): P
     name: 'doc-menu',
     path: `?t=${PLAN}`,
     does: async (page) => {
-      await page.click('.doc-pane .acts .btn')
+      await page.click('.doc-pane .acts .btn[aria-label="More about this document"]')
       await page.waitForSelector('.agent-actions[open] .action-row')
+    },
+  },
+  {
+    name: 'doc-versions',
+    path: `?t=${PLAN}`,
+    before: handed,
+    does: (page) => picksVersion(page, ''),
+  },
+  {
+    name: 'doc-version',
+    path: `?t=${PLAN}`,
+    before: handed,
+    does: (page) => picksVersion(page, 'Version 2'),
+  },
+  {
+    name: 'doc-changes',
+    path: `?t=${PLAN}`,
+    before: handed,
+    does: (page) => picksVersion(page, 'What changed'),
+  },
+  {
+    name: 'doc-page-comment',
+    path: `?t=${PAGE}`,
+    before: paged,
+    does: async (page) => {
+      await selectsIn(page)
+      await press(page, '.dcom-pick button', '')
     },
   },
   {
@@ -386,6 +488,15 @@ async function toFoot(page: Page): Promise<void> {
   }
 }
 
+/** What a page said that it should not have: what a document tried and was refused is as it should be. */
+const heard = (noise: string[]) =>
+  noise.filter(
+    (one) =>
+      !/status of 4|^Blocked script execution|(script-src 'nonce-|img-src data:).*has been blocked/s.test(
+        one,
+      ),
+  )
+
 async function opened(made: Engine, size: Size, dark: boolean, state: object) {
   const context = await contextOf(made, size, dark, state)
   const page = await context.newPage()
@@ -436,7 +547,7 @@ async function looked(
     }
   }
   // What was refused is a 409, and a page's script is kept from running: the browser says both itself.
-  const loud = noise.filter((one) => !/status of 4|^Blocked script execution/.test(one))
+  const loud = heard(noise)
   note(
     'quiet',
     `${size.name} ${dark ? 'dark' : 'light'}`,
@@ -466,10 +577,12 @@ async function used(made: Engine, origin: string, state: object): Promise<void> 
   note('opened', 'used', await has(page, '.doc-pane h2', 'plan.md'), page.url())
   await toFoot(page)
   const whole = WORDS['plan.md'] ?? ''
-  const parts = Number(await page.evaluate(`document.querySelectorAll('.doc-pages h4').length`))
+  const parts = Number(
+    await page.evaluate(`document.querySelectorAll('.doc-pane .doc-pages h4').length`),
+  )
   note('whole', 'used', parts === (whole.match(/^## /gm) ?? []).length, `${parts} parts drawn`)
   const part = await page.evaluate(
-    `parseFloat(getComputedStyle(document.querySelector('.doc-pages h4')).fontSize)`,
+    `parseFloat(getComputedStyle(document.querySelector('.doc-pane .doc-pages h4')).fontSize)`,
   )
   note('headed', 'used', part === 26, `a part's heading ${part} px, over words of 17`)
   const wide = await page.evaluate(`document.querySelector('.doc-picture img')?.naturalWidth`)
@@ -494,9 +607,9 @@ async function used(made: Engine, origin: string, state: object): Promise<void> 
   // Written again while it is open: said, and read again on a press.
   await go(page, origin, `?t=${PLAN}`)
   documents.written.set('atlas-docs/search-plan plan.md', aDocument({ at: NOW }))
+  // Somebody is writing an answer: it is said, and nothing moves under them.
   await page.fill('.doc-decide textarea', 'x')
-  await press(page, '.doc-decide button', 'Close, nothing to do')
-  await page.waitForTimeout(500)
+  await page.waitForTimeout(6_500)
   note(
     'again',
     'used',
@@ -506,6 +619,54 @@ async function used(made: Engine, origin: string, state: object): Promise<void> 
   await press(page, '.doc-again button', 'Read the new one')
   await page.waitForTimeout(400)
   note('again', 'used', !(await has(page, '.doc-again', 'written again')), 'and it is read again')
+  // By itself, where nobody is writing.
+  world()
+  await go(page, origin, `?t=${PLAN}`)
+  await page.waitForTimeout(500)
+  WORDS_MORE.set('plan.md', '# A new plan\n\nBuilt every hour.\n')
+  documents.written.set('atlas-docs/search-plan plan.md', aDocument({ at: NOW }))
+  await page.waitForTimeout(6_500)
+  note(
+    'by itself',
+    'used',
+    await has(page, '.doc-pages', 'Built every hour.'),
+    'written again, the new one is drawn with no press',
+  )
+  WORDS_MORE.delete('plan.md')
+  // A page: what it wrote never runs, what is selected in it is a passage, and it stays where it was.
+  world()
+  paged()
+  await go(page, origin, `?t=${PAGE}`)
+  await page.waitForTimeout(1_500)
+  const inside = () => page.frames().find((one) => one.url().includes('/api/document/page'))
+  const ran = await inside()?.evaluate(
+    `document.body.dataset.ran ?? (document.title === 'ran' ? 'yes' : 'no')`,
+  )
+  note('runs nothing', 'used', ran === 'no', `its own scripts ran: ${ran}`)
+  const reached = await inside()?.evaluate(
+    `(() => { try { return String(parent.document.title) } catch { return 'refused' } })()`,
+  )
+  note('kept apart', 'used', reached === 'refused', `the page around it: ${reached}`)
+  await selectsIn(page)
+  note('passage', 'used', await has(page, '.dcom-pick button', ''), 'selected in it, it is offered')
+  await inside()?.evaluate(`getSelection().removeAllRanges()`)
+  await inside()?.evaluate(`scrollTo(0, 400)`)
+  await page.waitForTimeout(500)
+  WORDS_MORE.set('search.html', HTML.replace('every hour', 'every day'))
+  documents.written.set(
+    `${TOLD} search.html`,
+    aDocument({ task: TOLD, name: 'search.html', at: NOW }),
+  )
+  await page.waitForTimeout(7_500)
+  const now = (await inside()?.evaluate(
+    `({ y: scrollY, words: document.querySelector('#first').textContent })`,
+  )) as { y: number; words: string } | undefined
+  note(
+    'page by itself',
+    'used',
+    now?.y === 400 && now.words.includes('every day'),
+    JSON.stringify(now ?? null),
+  )
   // The queue's own press.
   await go(page, origin, '?v=project&j=atlas-docs')
   await openRow(page, 'atlas-docs/search-build')
@@ -557,7 +718,7 @@ async function used(made: Engine, origin: string, state: object): Promise<void> 
     asked.length === 1 && gone.verb === 'discard' && gone.why === 'The indexing plan replaced it.',
     JSON.stringify(gone),
   )
-  note('quiet', 'used', noise.length === 0, noise.join('; ') || 'nothing thrown')
+  note('quiet', 'used', heard(noise).length === 0, heard(noise).join('; ') || 'nothing thrown')
   await context.close()
 }
 

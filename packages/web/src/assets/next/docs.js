@@ -24,6 +24,7 @@ export function docPath(kind, asked) {
     file: '/api/document/file',
     film: '/api/document/film',
     captions: '/api/document/captions',
+    versions: '/api/document/versions',
   }[kind]
   return `${path}?${new URLSearchParams(asked)}`
 }
@@ -132,8 +133,12 @@ const fresh = () => ({
   bytes: 0,
   why: null,
   reading: false,
+  /** Only how it stands is being asked, or the new one is being read behind this: nothing to say. */
+  quiet: false,
   failed: false,
   moved: false,
+  /** The new one was asked for since the last look: not again before the next. */
+  waits: false,
 })
 
 /**
@@ -147,17 +152,23 @@ export function readerOf(ctx, changed) {
   /** Counts up with each document opened, so nothing of one is drawn for another. */
   let turn = 0
 
-  async function read(from, ask) {
+  const askOf = (from, file) => ({ ...of, from: String(from), file })
+
+  async function read(from, ask, quiet = false) {
     const mine = turn
     held.reading = true
-    held.failed = false
-    const asked = { task: of.task, name: of.name, from: String(from), file: held.file }
-    const answer = await askInTime(ctx.ask, docPath('piece', asked))
+    held.quiet = quiet
+    // Asked only how it stands, no answer changes nothing: it is asked again.
+    if (!quiet) held.failed = false
+    const answer = await askInTime(ctx.ask, docPath('piece', askOf(from, held.file)))
     if (mine !== turn) return
     held.reading = false
     const body = answer.status === 200 ? answer.body : null
-    if (body === null) held.failed = true
-    else ask(body)
+    held.quiet = false
+    if (body !== null) {
+      held.failed = false
+      ask(body)
+    } else if (!quiet) held.failed = true
     changed()
   }
 
@@ -166,14 +177,44 @@ export function readerOf(ctx, changed) {
       again()
       return
     }
-    held.row = body.row ?? held.row
-    held.why = body.why
-    held.next = body.why === null ? body.next : null
+    fill(held, body)
+  }
+
+  function fill(into, body) {
+    into.row = body.row ?? into.row
+    into.why = body.why
+    into.next = body.why === null ? body.next : null
+    if (body.file !== '') into.file = body.file
     if (body.why !== null) return
-    held.file = body.file
-    held.bytes = body.bytes
-    if (body.from === 0) held.house = body.house ?? null
-    if (body.words !== '') held.pieces.push({ key: String(body.from), words: body.words })
+    into.bytes = body.bytes
+    if (body.from === 0) into.house = body.house ?? null
+    if (body.words !== '') into.pieces.push({ key: String(body.from), words: body.words })
+  }
+
+  /** The new one in place of this, once as much of it is read: nothing goes blank or moves meanwhile. */
+  async function renew() {
+    if (of === null || held.reading) return
+    turn += 1
+    const mine = turn
+    const was = held
+    const made = fresh()
+    was.reading = was.quiet = true
+    do {
+      const answer = await askInTime(ctx.ask, docPath('piece', askOf(made.next, made.file)))
+      if (mine !== turn) return
+      const body = answer.status === 200 ? answer.body : null
+      if (body === null || body.why === 'moved') {
+        // Still being written, or nobody answered: this one stays, and it is asked again.
+        was.reading = was.quiet = false
+        was.moved = was.waits = true
+        return changed()
+      }
+      fill(made, body)
+    } while (made.next !== null && made.pieces.length < was.pieces.length)
+    // Once a look and no more, whatever its row says meanwhile.
+    made.waits = true
+    held = made
+    changed()
   }
 
   function again() {
@@ -186,7 +227,7 @@ export function readerOf(ctx, changed) {
     held: () => held,
     /** Open one, where it is not the one open already. */
     open(one) {
-      const same = of !== null && one.task === of.task && one.name === of.name
+      const same = ['task', 'name', 'version'].every((key) => one[key] === of?.[key])
       if (same) return
       of = one
       again()
@@ -207,10 +248,12 @@ export function readerOf(ctx, changed) {
       else this.look()
     },
     again,
-    /** Ask how it stands now, with none of its words: what is being read stays. */
-    look() {
+    renew,
+    /** Ask how it stands now, with none of its words: what is being read stays. `quiet`: nobody pressed for it. */
+    look(quiet = false) {
       if (of === null || held.reading) return
-      void read(held.bytes, (body) => {
+      held.waits = false
+      const stands = (body) => {
         if (body.why === 'moved') {
           held.moved = true
           return
@@ -220,7 +263,8 @@ export function readerOf(ctx, changed) {
           held.why = body.why
           held.next = null
         }
-      })
+      }
+      void read(held.bytes, stands, quiet)
     },
   }
 }

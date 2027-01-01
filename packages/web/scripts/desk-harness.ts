@@ -69,6 +69,7 @@ export interface Page {
   waitForURL(url: string | ((url: URL) => boolean), opts?: object): Promise<unknown>
   waitForTimeout(ms: number): Promise<void>
   evaluate(body: string): Promise<unknown>
+  frames(): { url(): string; evaluate(body: string): Promise<unknown> }[]
   fill(selector: string, value: string): Promise<void>
   selectOption(selector: string, value: string): Promise<unknown>
   click(selector: string): Promise<void>
@@ -86,8 +87,8 @@ export interface Page {
   keyboard: { press(key: string): Promise<void>; type(text: string): Promise<void> }
   mouse: {
     move(x: number, y: number, opts?: object): Promise<void>
-    down(): Promise<void>
-    up(): Promise<void>
+    down(opts?: object): Promise<void>
+    up(opts?: object): Promise<void>
     wheel(x: number, y: number): Promise<void>
     click(x: number, y: number): Promise<void>
   }

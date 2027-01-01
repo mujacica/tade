@@ -62,6 +62,7 @@ const documents: WebDocuments = {
   file: async () => null,
   ranged: async () => null,
   captions: async () => null,
+  versions: async () => ({ versions: [], now: false, refresh: true, why: null }),
 }
 
 const asked: string[] = []

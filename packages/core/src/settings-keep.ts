@@ -55,6 +55,39 @@ export function keepGroup(config: Config): SettingGroup {
         keywords: ['documents', 'research', 'analysis', 'cleanup', 'clean up', 'keep'],
       },
       {
+        path: 'documents.versions',
+        title: 'Keep versions of documents',
+        means:
+          'on: a copy is kept each time an agent hands a document over, to read again and to see what changed; they are deleted with the document. Off: no new copy is made, and the ones there stay',
+        value: String(config.documents.versions),
+        fallback: 'true',
+        type: { kind: 'flag' } as const,
+        live: true,
+        keywords: ['documents', 'versions', 'history', 'copies', 'changes', 'compare', 'older'],
+      },
+      {
+        path: 'documents.keep_versions',
+        title: 'Versions kept of one document',
+        means:
+          'how many of a document’s versions are kept, the newest; 0 keeps every one. What is over it goes the next time that document is handed over',
+        value: String(config.documents.keep_versions),
+        fallback: '0',
+        type: { kind: 'number', unit: 'versions, 0 for no limit', from: 0 } as const,
+        live: true,
+        keywords: ['documents', 'versions', 'history', 'limit', 'keep'],
+      },
+      {
+        path: 'documents.refresh',
+        title: 'Update an open document by itself',
+        means:
+          'on: a document you are reading in the away view is read again once it is written again, unless you are writing about it. Off: it says so, and you press to read the new one',
+        value: String(config.documents.refresh),
+        fallback: 'true',
+        type: { kind: 'flag' } as const,
+        live: true,
+        keywords: ['documents', 'live', 'refresh', 'reload', 'update'],
+      },
+      {
         path: 'transcripts.keep_days',
         saidAs: [
           "keep a server's transcripts",

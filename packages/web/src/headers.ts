@@ -85,13 +85,42 @@ export const FRAMED_CSP = `${FRAMED_RULES}; frame-ancestors 'self'; sandbox`
  * on the browser's error (`frame-src`). One to a part of the same page still goes there. Not what
  * keeps the page in: that is the policy.
  */
-export const framedHtml = (html: string): string =>
-  html.replace(/<(a|area)(?=\s)(?![^>]*\shref\s*=\s*["']?#)/gi, '<$1 target="_blank"')
+export const framedHtml = (html: string, nonce = ''): string => {
+  const kept = html.replace(/<(a|area)(?=\s)(?![^>]*\shref\s*=\s*["']?#)/gi, '<$1 target="_blank"')
+  if (nonce === '') return kept
+  // A frame that may run our script may also follow a `<meta>` refresh, which one that runs none may
+  // not. Each is made a `<link>` that links nothing: what else a page says in one is nothing here.
+  const still = kept.replace(/<meta(?=[\s/>])/gi, '<link')
+  // After its doctype: before it, a page is laid out as one that has none.
+  const at = /^\uFEFF?\s*(?:<!--[\s\S]*?-->\s*)*<!doctype[^>]*>/i.exec(still)?.[0].length ?? 0
+  return `${still.slice(0, at)}<script nonce="${nonce}">${NOTES_SCRIPT}</script>${still.slice(at)}`
+}
 
-/** The headers of a document drawn in the Desk's own frame. */
-export const framedHeaders = (): Record<string, string> => ({
+/**
+ * What a framed document says to the Desk so its passages can be commented on (`doc-comments.js`):
+ * the words selected in it, and how far down it is, which it is put back to where it is drawn again.
+ * The Desk cannot look: the frame is an origin of its own. It is told nothing but where to scroll.
+ */
+const NOTES_SCRIPT = `(() => {
+const say = (tade, is) => parent.postMessage({ tade, is }, '*')
+let due = 0
+document.addEventListener('selectionchange', () => say('passage', String(getSelection())))
+addEventListener('scroll', () => { due ||= setTimeout(() => { due = 0; say('at', scrollY) }, 200) }, { passive: true })
+addEventListener('message', (e) => { if (e.source === parent && e.data?.tade === 'to') scrollTo(0, e.data.is) })
+addEventListener('load', () => say('ready', 0))
+})()`
+
+/**
+ * The headers of a document drawn in the Desk's own frame. With a `nonce`, one made for this answer
+ * alone, the script that carries it runs and nothing the document wrote does: a tag without it and
+ * a handler in an attribute are refused as before.
+ */
+export const framedHeaders = (nonce = ''): Record<string, string> => ({
   ...headersFor('api', 'text/html; charset=utf-8'),
-  'content-security-policy': FRAMED_CSP,
+  'content-security-policy':
+    nonce === ''
+      ? FRAMED_CSP
+      : `${FRAMED_RULES}; script-src 'nonce-${nonce}'; frame-ancestors 'self'; sandbox allow-scripts`,
   'x-frame-options': 'SAMEORIGIN',
 })
 

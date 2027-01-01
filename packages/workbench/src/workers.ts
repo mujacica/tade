@@ -43,13 +43,13 @@ import {
 } from '@tade/harnesses-core'
 import { type AgentTurns, agentTurns, noReporter, type Reporter, scrub } from '@tade/telemetry'
 import { checksQueueWait, externalProblem } from './bump-detectors.ts'
+import { handedOver, type VersionsKept } from './document-versions.ts'
 import { type Doing, Doings, type TurnEnd } from './doing.ts'
 import { finishedAlready } from './done-once.ts'
 import type { EventStore } from './events.ts'
 import { adapterParts } from './harnesses.ts'
 import { HeldMoves, heldMoveError } from './held-moves.ts'
 import { PERSON_ANSWERED, personAnswered, plainWords, sameWords } from './person-answered.ts'
-import { producedDetail } from './tasks.ts'
 import type { ThreadTurns } from './thread-asks.ts'
 
 // Runs agents and decides what they may do. Every tool call arrives here held;
@@ -191,6 +191,8 @@ export interface WorkerSupervisorOptions {
   /** Every harness's adapter, by id, for agents on another one. */
   adapters?: Readonly<Record<string, WorkerAdapter>>
   log: EventStore
+  /** What is kept of a document at each handoff (`document-versions.ts`); every version unless said. */
+  versions?: () => VersionsKept
   approvals: ApprovalSettings
   /** An agent said what its work is called. */
   onTitle?: (task: TaskId, title: string, named: boolean) => void
@@ -337,6 +339,7 @@ export class WorkerSupervisor {
   /** By harness, and by `harness@account` for an account other than a harness's own. */
   private readonly adapters: Record<string, WorkerAdapter>
   private readonly log: EventStore
+  private readonly versions: WorkerSupervisorOptions['versions']
   private approvals: ApprovalSettings
   private readonly onTitle: WorkerSupervisorOptions['onTitle']
   private readonly onExtensionCall: WorkerSupervisorOptions['onExtensionCall']
@@ -476,6 +479,7 @@ export class WorkerSupervisor {
     this.adapter = opts.adapter
     this.adapters = { [opts.adapter.id]: opts.adapter, ...opts.adapters }
     this.log = opts.log
+    this.versions = opts.versions
     this.approvals = opts.approvals
     this.onTitle = opts.onTitle
     this.onExtensionCall = opts.onExtensionCall
@@ -1336,7 +1340,7 @@ export class WorkerSupervisor {
           })
           return
         }
-        const made = await producedDetail(this.home, task)
+        const made = await handedOver({ home: this.home, log: this.log }, task, this.versions?.())
         const detail = { by: 'agent', summary: signal.summary, ...made }
         await this.log.append({ type: 'task_done', task, run, detail })
         return

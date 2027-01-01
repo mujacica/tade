@@ -13,6 +13,7 @@ export const WHYS = {
   early: 'Tade has not read them yet',
   off: 'this Tade does not read documents',
   none: 'there is no such document',
+  'no version': 'that version is not kept any more',
   deleted: 'its file was deleted',
   missing: 'its file was never written',
   gone: 'its file is gone',

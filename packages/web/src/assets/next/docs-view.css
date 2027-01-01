@@ -325,3 +325,81 @@
 .doc-none p {
   margin: 0;
 }
+
+/* An older version, and what changed between two (`doc-versions.js`). */
+.doc-vers {
+  flex-direction: row-reverse;
+  white-space: nowrap;
+}
+.doc-vbar,
+.doc-two {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s3);
+}
+.doc-vbar {
+  padding: var(--s2) var(--s3);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--card);
+}
+.doc-two {
+  flex-wrap: nowrap;
+  min-width: 0;
+  max-width: 100%;
+}
+.doc-two > span {
+  flex: none;
+}
+.doc-two > select {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.doc-vbar > p {
+  flex: 1 1 240px;
+  margin: 0;
+}
+.doc-changes {
+  font-size: var(--fs3);
+  line-height: 1.55;
+}
+.doc-line {
+  display: block;
+  margin: 0;
+  min-height: 1.55em;
+  padding: 1px var(--s3);
+  border-left: 3px solid transparent;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+.doc-line.is-new {
+  border-color: var(--add);
+  background: color-mix(in srgb, var(--add) 10%, transparent);
+}
+.doc-line.is-gone {
+  border-color: var(--del);
+  background: color-mix(in srgb, var(--del) 9%, transparent);
+}
+.doc-line mark {
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--add) 30%, transparent);
+  color: inherit;
+}
+.doc-line.is-gone mark {
+  background: color-mix(in srgb, var(--del) 28%, transparent);
+  text-decoration: line-through;
+}
+.doc-same {
+  justify-content: flex-start;
+  width: 100%;
+  padding-left: calc(var(--s3) + 3px);
+  color: var(--dim);
+}
+.doc.is-compared > .doc-foot {
+  display: none;
+}
+.doc-pane.is-page .doc:has(> .doc-vbar:not([hidden])) {
+  grid-template-rows: auto auto minmax(0, 1fr);
+}

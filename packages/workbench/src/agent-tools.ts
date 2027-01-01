@@ -2,6 +2,7 @@ import { type EventInput, isThreadAgent, perCompany } from '@tade/core'
 import { ASK, askedByAgent } from './asked.ts'
 import type { BoxedAgents } from './boxed.ts'
 import { readExecutiveSummary } from './document-summary.ts'
+import { handedOver, type VersionsKept } from './document-versions.ts'
 import { LEFTOVERS, reportLeftovers } from './leftovers.ts'
 import { answeredByAgent, PERSON_ANSWERED } from './person-answered.ts'
 import { READ_FOR_BOX, READ_FOR_BOX_TOOL, readForBox } from './read-for-box.ts'
@@ -71,7 +72,7 @@ export async function answerAgentTool(
   deps: ReadyDeps & {
     extensions?: { call(call: ExtensionCall & { project: string }): Promise<string> } | undefined
     /** The workbench, once it is made: whose journal a leftover's list is read from and written to. */
-    tasks?: () => Pick<Workbench, 'log'>
+    tasks?: () => Pick<Workbench, 'log' | 'config'>
     /** Where the threads' words are and their journal lines, for a thread agent's search (`search-threads.ts`). */
     threads?: () => Pick<Workbench, 'config' | 'events' | 'home'>
     /** What agents were asked in threads (`thread-asks.ts`): where a reply to one is filed. */
@@ -83,7 +84,8 @@ export async function answerAgentTool(
   },
   call: ExtensionCall,
 ): Promise<string> {
-  if (call.tool === DOCUMENT_READY) return documentReady(deps, call)
+  if (call.tool === DOCUMENT_READY)
+    return documentReady(deps, call, deps.tasks?.().config.documents)
   // Lent only to an agent in a box, which cannot see Tade's home (`read-for-box.ts`).
   if (call.tool === READ_FOR_BOX) return readForBox(deps.home, call)
   // And its task's own document, which its box cannot write (`write-for-box.ts`).
@@ -139,7 +141,11 @@ export interface ReadyCall {
  * document or it lacks the opening summary. The Inbox can offer the decision
  * as soon as this line lands, before the orchestrator has read the file.
  */
-export async function documentReady(deps: ReadyDeps, call: ReadyCall): Promise<string> {
+export async function documentReady(
+  deps: ReadyDeps,
+  call: ReadyCall,
+  kept?: VersionsKept,
+): Promise<string> {
   const asked = typeof call.input.ask === 'string' ? call.input.ask.trim() : ''
   // Waiting is what it is for, so only a plain no carries on.
   const waits = call.input.wait !== false
@@ -159,6 +165,8 @@ export async function documentReady(deps: ReadyDeps, call: ReadyCall): Promise<s
     throw new Error(`${checked.problems.join('; ')}. Then call tade_document_ready again.`)
   }
   const documentSummary = checked.summary
+  // As it is handed over, so it can be read again and compared once it is written over.
+  const { version } = await handedOver(deps, call.task, kept)
   // Its `# title`, read with the summary: what a phone's Inbox card names it by.
   const documentTitle = checked.title
   await deps.log.append({
@@ -175,6 +183,7 @@ export async function documentReady(deps: ReadyDeps, call: ReadyCall): Promise<s
       ...(made.bytes === undefined ? {} : { bytes: made.bytes }),
       ...(asked ? { asked } : {}),
       waits,
+      ...(version === undefined ? {} : { version }),
     },
   })
   return waits

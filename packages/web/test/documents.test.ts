@@ -9,6 +9,7 @@ import {
   documentsWanted,
   noDocument,
   noDocuments,
+  noVersions,
   pictureType,
   pieceEnd,
   rangeOf,
@@ -199,6 +200,7 @@ function windowOf(asked: unknown[]): WebDocuments {
         failed: (err) => asked.push(String(err)),
       }
     },
+    versions: async () => noVersions(null),
     captions: async ({ name }) => (name === 'a.mp4' ? 'WEBVTT\n' : null),
   }
 }
@@ -385,6 +387,35 @@ describe('the routes', () => {
     expect(CSP).toContain("frame-ancestors 'none'")
     expect(CSP).toContain("frame-src 'self'")
     expect((await ask(one, '/api/document/page', { headers: { cookie } })).status).toBe(400)
+  })
+
+  it('runs one script of ours in it where its passages are commented on, and still none of its own', async () => {
+    const one = await start({}, { documents: windowOf([]) })
+    const { cookie } = await pair(one)
+    const path = '/api/document/page?task=app/plan&name=plan.html&notes=1'
+    const got = await ask(one, path, { headers: { cookie } })
+    const rules = String(got.headers['content-security-policy']).split('; ')
+    const nonce = /^script-src 'nonce-([\w-]+)'$/.exec(
+      rules.find((r) => r.startsWith('script')) ?? '',
+    )
+    expect(nonce?.[1]).toBeTruthy()
+    // Nothing else is let back: still no origin of the Desk's, no form, and nothing loaded.
+    expect(rules).toContain('sandbox allow-scripts')
+    expect(rules).toContain("default-src 'none'")
+    expect(got.text.split(`nonce="${nonce?.[1]}"`)).toHaveLength(2)
+    expect(got.text).toContain('<script>steal()</script>')
+    const again = await ask(one, path, { headers: { cookie } })
+    expect(again.headers['content-security-policy']).not.toBe(
+      got.headers['content-security-policy'],
+    )
+  })
+
+  it('keeps a page that may run our script from leaving by a meta tag, and its doctype first', () => {
+    const html = '<!doctype html><META http-equiv=refresh content="0;url=https://a.example">x'
+    const made = framedHtml(html, 'n')
+    expect(made.startsWith('<!doctype html><script nonce="n">')).toBe(true)
+    expect(made).not.toMatch(/<meta/i)
+    expect(framedHtml(html)).toBe(html)
   })
 
   it('make a link out of a framed page ask for a window it is refused, and leave one inside it alone', () => {

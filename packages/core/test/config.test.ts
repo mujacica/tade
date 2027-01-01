@@ -744,12 +744,18 @@ projects:
 describe('how long decided documents are kept', () => {
   it('keeps them thirty days unless told otherwise', () => {
     const r = parseConfig('')
-    expect(r.ok && r.config.documents).toEqual({ keep_days: 30 })
+    expect(r.ok && r.config.documents).toEqual({
+      keep_days: 30,
+      versions: true,
+      // Every one of them: a limit is somebody's to set.
+      keep_versions: 0,
+      refresh: true,
+    })
   })
 
   it('takes a number of days, and refuses none at all', () => {
     const r = parseConfig('documents:\n  keep_days: 7\n')
-    expect(r.ok && r.config.documents).toEqual({ keep_days: 7 })
+    expect(r.ok && r.config.documents.keep_days).toBe(7)
     const bad = parseConfig('documents:\n  keep_days: 0\n')
     expect(bad.ok).toBe(false)
     expect(!bad.ok && bad.issues[0]?.path).toBe('documents.keep_days')

@@ -95,6 +95,7 @@ describe('a document handed over by its agent', () => {
           documentTitle: 'The plan',
           asked: 'A or B?',
           waits: true,
+          version: expect.stringMatching(/^1-\d{13}-[0-9a-f]{12}$/),
         },
       }),
     ])

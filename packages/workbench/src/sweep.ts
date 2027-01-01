@@ -1,6 +1,6 @@
 import { createReadStream, createWriteStream } from 'node:fs'
 import { lstat, readdir, readFile, rm, utimes } from 'node:fs/promises'
-import { isAbsolute, join, relative, resolve } from 'node:path'
+import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { createGzip } from 'node:zlib'
 import { holderAt } from '@tade/checks-core'
@@ -40,6 +40,7 @@ import {
 import { USED_STAMP } from '@tade/core/shared-builds'
 import { ifMissing, type ScratchSession, type WorkerAdapter } from '@tade/harnesses-core'
 import { git, probeGit, resolveBase } from '@tade/status'
+import { VERSIONS_FOLDER, versionsOf } from './document-versions.ts'
 import type { LaneRecord } from './registry.ts'
 import { taskGone } from './run-files.ts'
 import { mountsIn, remove, sizeOf } from './scratch.ts'
@@ -327,7 +328,17 @@ class Pass {
     for (const { task } of documentFoldersToPrune(events, this.now, keep)) {
       if (this.ask.signal.aborted) return
       const folder = taskDocumentsDir(this.deps.home, task)
-      const files = await filesIn(folder)
+      // Its versions are no picture beside it: they stay while it does, and go once it is gone.
+      const files = (await filesIn(folder)).filter(
+        (one) => !one.path.startsWith(join(VERSIONS_FOLDER, sep)),
+      )
+      for (const one of produced) {
+        if (one.task !== task || (one.state !== 'gone' && one.state !== 'deleted')) continue
+        for (const copy of await versionsOf(this.deps.home, task, one.path)) {
+          if (this.ask.apply) await rm(copy.path, { force: true })
+          this.took('documents', copy.path, copy.bytes)
+        }
+      }
       // What a task named as its document is never a picture to prune, whatever it is.
       const theirs = new Set(
         produced.filter((one) => one.task === task).map((one) => relative(folder, one.path)),

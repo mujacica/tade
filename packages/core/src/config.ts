@@ -1180,7 +1180,17 @@ export const ConfigSchema = z
      * the journal (`documentsToCompact`). One nobody decided about is kept
      * however old it gets: only a person deletes that.
      */
-    documents: z.strictObject({ keep_days: z.int().positive().default(30) }).prefault({}),
+    documents: z
+      .strictObject({
+        keep_days: z.int().positive().default(30),
+        /** Keep a copy of a document each time it is handed over (`document-versions.ts`). */
+        versions: z.boolean().default(true),
+        /** How many copies of one are kept, the newest; 0 is every one. */
+        keep_versions: z.int().nonnegative().default(0),
+        /** A document open in the away view is read again by itself once it is written again. */
+        refresh: z.boolean().default(true),
+      })
+      .prefault({}),
     /**
      * Shares: a task's document or change handed to somebody outside by a link
      * (`shares.ts`). On, read and comment, a week: the person asked for it to

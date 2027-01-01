@@ -463,6 +463,14 @@ export const ROUTES: readonly Route[] = [
     needs: 'read',
     mutates: false,
   },
+  // The copies kept of one at each handoff: which there are. Each is read by the routes above.
+  {
+    method: 'GET',
+    path: '/api/document/versions',
+    name: 'document versions',
+    needs: 'read',
+    mutates: false,
+  },
   // **A file opened from a path the person's own device was shown** (`opened.ts`):
   // the one route that takes a path, answered only where paths are shown at all
   // (`pathsShown`) and only for a file the window finds, links followed, inside

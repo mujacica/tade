@@ -143,6 +143,7 @@ export const DOCUMENT_WHYS = {
   'too big': 'the picture is too big to send',
   'too long': 'it is too long to draw as a page',
   unread: 'it could not be read',
+  'no version': 'that version is not kept any more',
   busy: 'too much is being read at once',
 } as const
 export type DocumentWhy = keyof typeof DOCUMENT_WHYS
@@ -281,6 +282,45 @@ export interface DocumentHtml {
   why: DocumentWhy | string | null
 }
 
+/** One copy of a document, kept when it was handed over (`document-versions.ts`). */
+export interface DocumentVersionRow {
+  /** What a read of it is asked with. */
+  id: string
+  /** Which one it is, the first being 1; the oldest may be gone. */
+  n: number
+  at: string
+  bytes: number
+  /** AUTHORED by its agent: what it asked or said as it handed this one over. */
+  said: Said | null
+}
+
+export const versionRow = (
+  one: { id: string; n: number; at: number; bytes: number; said: string },
+  budget: Pick<Budget, 'text'>,
+): DocumentVersionRow => ({
+  id: one.id,
+  n: one.n,
+  at: new Date(one.at).toISOString(),
+  bytes: one.bytes,
+  said: said(one.said, budget),
+})
+
+/** The versions of one, newest first. */
+export interface DocumentVersions {
+  versions: DocumentVersionRow[]
+  /** The newest is the file as it is now: nothing was written since. */
+  now: boolean
+  /** An open document is read again by itself (`documents.refresh`). */
+  refresh: boolean
+  why: DocumentWhy | string | null
+}
+
+export const noVersions = (why: DocumentVersions['why']): DocumentVersions => ({
+  versions: [],
+  now: false,
+  refresh: true,
+  why,
+})
 export const noDocuments = (why: DocumentsPage['why']): DocumentsPage => ({
   documents: [],
   all: 0,
@@ -313,7 +353,14 @@ const Name = z
 const named = (part: string): boolean => part !== '' && part !== '.' && part !== '..'
 const Whole = z.string().regex(/^\d{1,12}$/)
 
-export const DocumentAsked = z.strictObject({ task: ID, name: Name })
+/** One of its versions, by its id; empty is the document as it is now. */
+const Version = z
+  .string()
+  .max(64)
+  .regex(/^(\d[\da-f-]*)?$/)
+  .optional()
+
+export const DocumentAsked = z.strictObject({ task: ID, name: Name, version: Version })
 export type DocumentAsked = z.infer<typeof DocumentAsked>
 
 /** Whose: a scope's id, `p:` and one project's name, or nothing for every one. */
@@ -332,11 +379,18 @@ const PieceWanted = z.strictObject({
   name: Name,
   from: Whole.default('0'),
   file: z.string().max(64).default(''),
+  version: Version,
+  words: z.literal('1').optional(),
 })
-const PictureWanted = z.strictObject({ task: ID, name: Name, src: z.string().min(1).max(500) })
+const PictureWanted = z.strictObject({
+  task: ID,
+  name: Name,
+  src: z.string().min(1).max(500),
+  version: Version,
+})
 
 export type DocumentsKind =
-  'list' | 'piece' | 'picture' | 'html' | 'tile' | 'file' | 'film' | 'captions'
+  'list' | 'piece' | 'picture' | 'html' | 'tile' | 'file' | 'film' | 'captions' | 'versions'
 export interface DocumentsWanted {
   list: { from: number; of: string; by?: 'waiting' | 'date'; only?: DocumentOnly; q?: string }
   /**
@@ -344,13 +398,23 @@ export interface DocumentsWanted {
    * `DOCUMENT_PIECE`: what a read that must fit a frame asks (`tade/1`'s
    * `document piece`). A request never sets it: its query is parsed without it.
    */
-  piece: { task: string; name: string; from: number; file: string; most?: number }
-  picture: { task: string; name: string; src: string }
-  html: { task: string; name: string }
+  piece: {
+    task: string
+    name: string
+    from: number
+    file: string
+    most?: number
+    version?: string | undefined
+    /** An `.html` one's words with its tags out, whole: what two versions of it are compared by. */
+    words?: '1' | undefined
+  }
+  picture: { task: string; name: string; src: string; version?: string | undefined }
+  html: { task: string; name: string; version?: string | undefined; notes?: string }
   tile: { task: string; name: string }
-  file: { task: string; name: string }
-  film: { task: string; name: string }
+  file: { task: string; name: string; version?: string | undefined }
+  film: { task: string; name: string; version?: string | undefined }
   captions: { task: string; name: string }
+  versions: { task: string; name: string }
 }
 
 /** What a request's query asks for, or null where it asks for nothing there is. */
@@ -363,11 +427,12 @@ export function documentsWanted<K extends DocumentsKind>(
     list: ListWanted,
     piece: PieceWanted,
     picture: PictureWanted,
-    html: DocumentAsked,
+    html: DocumentAsked.extend({ notes: z.literal('1').optional() }),
     tile: DocumentAsked,
     file: DocumentAsked,
     film: DocumentAsked,
     captions: DocumentAsked,
+    versions: DocumentAsked,
   }[kind].safeParse(given)
   if (!read.success) return null
   const { from, ...rest } = read.data as { from?: string }
@@ -387,6 +452,7 @@ export interface WebDocuments {
   ranged(wanted: DocumentsWanted['film']): Promise<DocumentFilm | null>
   /** The captions in the file beside a film, as WebVTT (`captionsOf`); null where there is none. */
   captions(wanted: DocumentsWanted['captions']): Promise<string | null>
+  versions(wanted: DocumentsWanted['versions']): Promise<DocumentVersions>
 }
 
 /**

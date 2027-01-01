@@ -104,6 +104,14 @@ export function docComments(ctx, parts) {
       shown()
     }, 600)
   })
+  // In an `.html` document the selection is its frame's, which says it (`headers.ts`'s `NOTES_SCRIPT`).
+  globalThis.addEventListener('message', (event) => {
+    const frame = pages.querySelector('iframe')?.contentWindow
+    if (!frame || event.source !== frame || event.data?.tade !== 'passage') return
+    clearTimeout(letGo)
+    picked = passageOf(event.data.is)
+    shown()
+  })
   const shown = () => {
     picks.hidden = at === null || picked === ''
   }
@@ -149,6 +157,7 @@ export function docComments(ctx, parts) {
     boxes.keep(writing, input.value)
     dialog.close()
     globalThis.getSelection?.()?.removeAllRanges()
+    picked = ''
     draw()
   })
 
@@ -181,6 +190,8 @@ export function docComments(ctx, parts) {
   pane.querySelector('header')?.after(made)
 
   return {
+    /** A passage is picked, a comment is open, or some are kept and not sent. */
+    isWriting: () => at !== null && (picked !== '' || dialog.open || bar.names().size > 0),
     /** What Share does with the one open, or null where it cannot be shared. */
     share: () => (shared === null ? null : () => void share(ctx, shared, made)),
     update(row, view, doc) {

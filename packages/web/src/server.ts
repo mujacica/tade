@@ -34,6 +34,7 @@ import {
   noDocuments,
   noPicture,
   noTile,
+  noVersions,
   rangeOf,
 } from './documents.ts'
 import { chatHere } from './earlier.ts'
@@ -758,6 +759,8 @@ export function webServer(opts: ServerOptions): WebServer {
         return documentFilm(req, res)
       case 'document captions':
         return documentCaptions(req, res)
+      case 'document versions':
+        return documents('versions', req, res)
       case 'open roots':
         return json(res, opened() === null ? { roots: [] } : (opened()?.roots() ?? { roots: [] }))
       case 'open piece': {
@@ -1444,6 +1447,10 @@ export function webServer(opts: ServerOptions): WebServer {
         const wanted = documentsWanted('tile', query)
         return wanted === null ? null : (half?.tile(wanted) ?? noTile('off'))
       },
+      versions: async () => {
+        const wanted = documentsWanted('versions', query)
+        return wanted === null ? null : (half?.versions(wanted) ?? noVersions('off'))
+      },
     }
     const got = await read[kind]()
     return got === null ? answer(res, refuse('malformed')) : json(res, got)
@@ -1455,8 +1462,12 @@ export function webServer(opts: ServerOptions): WebServer {
     if (wanted === null) return answer(res, refuse('malformed'))
     const got = (await opts.documents?.html(wanted)) ?? { html: '', why: 'off' as const }
     const why = got.why === null ? null : (DOCUMENT_WHYS[got.why as DocumentWhy] ?? 'unread')
-    res.writeHead(200, framedHeaders())
-    res.end(why === null ? framedHtml(got.html) : `<p>There is nothing to show here: ${why}.</p>`)
+    // Where its passages are commented on, one script of ours is in it, and no other runs.
+    const nonce = wanted.notes === '1' && why === null ? randomUUID() : ''
+    res.writeHead(200, framedHeaders(nonce))
+    res.end(
+      why === null ? framedHtml(got.html, nonce) : `<p>There is nothing to show here: ${why}.</p>`,
+    )
   }
 
   /** A picture that is a document, made small: the gallery's. */

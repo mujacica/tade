@@ -25,6 +25,7 @@ import {
   theirWords,
   type Wait,
 } from '@tade/core'
+import { dropVersions, versionsFolder, withVersions } from './document-versions.ts'
 import { oneAtATime } from './one-at-a-time.ts'
 import { producedDetail, readTaskFile } from './tasks.ts'
 
@@ -410,13 +411,17 @@ export async function deleteDocument(deps: DocumentHome, req: DeleteRequest): Pr
   if (!folder)
     throw new Error(`${path} is not in ${req.task}'s documents folder, so Tade will not delete it`)
   await rm(path, { force: true })
+  // Its versions are it, as it was: none outlives it.
+  const versions = await dropVersions(deps.home, req.task, path)
+  const copies = versionsFolder(deps.home, req.task, path)
+  if (copies !== null) await pruneEmpty(dirname(copies), taskDocumentsDir(deps.home, req.task))
   await pruneEmpty(dirname(path), folder)
   const at = (deps.now?.() ?? new Date()).toISOString()
   const by = req.by ?? 'unknown'
   await deps.log.append({
     type: 'document_deleted',
     task: req.task,
-    detail: { path, by, explained: why },
+    detail: { path, by, explained: why, ...(versions.count > 0 ? { versions } : {}) },
   })
   return { ...found, state: 'deleted', removedAt: at, deleted: { by, why, at } }
 }
@@ -440,7 +445,10 @@ export async function cleanupDocuments(
   const now = (deps.now?.() ?? new Date()).getTime()
   // Work queued off one has not finished while a gate holds it.
   const read = await deps.log.read({ types: [...new Set([...DOCUMENT_EVENTS, ...GATE_READS])] })
-  const taken = documentsToCompact(afterGates(read, now).events, now, req.keepDays * 86_400_000)
+  const taken = await withVersions(
+    deps.home,
+    documentsToCompact(afterGates(read, now).events, now, req.keepDays * 86_400_000),
+  )
   if (!req.apply) return taken
   for (const { document, because } of taken) {
     await deleteDocument(deps, {

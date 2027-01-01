@@ -287,6 +287,7 @@ import {
   recordCiSettled,
 } from './ci-waits.ts'
 import { type KeptWrite, keptIn, recordKept } from './config-kept.ts'
+import { handedOver } from './document-versions.ts'
 import {
   documentsFolder,
   documentsOf,
@@ -423,7 +424,6 @@ import {
   nameTask,
   nameTaskSetup,
   type ParkResult,
-  producedDetail,
   type RemoveResult,
   readTaskFile,
   removeTask,
@@ -1172,6 +1172,7 @@ export class Workbench {
         adapter: fallback,
         adapters,
         log,
+        versions: () => workbench.config.documents,
         approvals: {
           mode: config.approvals.mode,
           autoAllow: config.approvals.auto_allow,
@@ -3285,7 +3286,7 @@ export class Workbench {
         ...(how.rule ? { rule: how.rule } : {}),
         // Whatever finished it, the document it produced goes with the line:
         // an agent saying so itself is only one of five ways a task ends.
-        ...(await producedDetail(this.home, task)),
+        ...(await handedOver(this, task, this.config.documents)),
       },
     })
   }

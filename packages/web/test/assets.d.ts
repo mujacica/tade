@@ -3265,6 +3265,7 @@ declare module '*/assets/next/docs.js' {
     more(): void
     retry(): void
     again(): void
+    renew(): Promise<void>
     look(): void
   }
 }
@@ -3324,7 +3325,18 @@ declare module '*/assets/next/pane-later.js' {
   }
 }
 
+declare module '*/assets/next/doc-diff.js' {
+  type Part = [string, boolean]
+  export const ROUND: number
+  export function changesOf<T>(was: readonly T[], now: readonly T[], most?: number): [string, T][]
+  export function linesOf(
+    was: string,
+    now: string,
+  ): { sign?: string; parts?: Part[]; same?: { sign: string; parts: Part[] }[] }[]
+}
+
 declare module '*/assets/next/docs-pane.js' {
+  export const LOOK_MS: number
   export const NOTE_MOST: number
   export function docsPaneOf(
     ctx: unknown,
@@ -3699,6 +3711,7 @@ declare module '*/assets/next/doc-comments.js' {
     ctx: unknown,
     parts: { pages: unknown; scroll: unknown; node: unknown },
   ): {
+    isWriting(): boolean
     share(): (() => void) | null
     update(row: unknown, view?: unknown, doc?: unknown): void
   }

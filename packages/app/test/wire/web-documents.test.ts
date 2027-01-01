@@ -20,6 +20,7 @@ import {
   DocumentTileSaid,
 } from '@tade/protocol/documents'
 import { DOCUMENT_PICTURE, DOCUMENT_PIECE, DOCUMENT_TILE, type DocumentOnly } from '@tade/web'
+import { keepVersion } from '@tade/workbench'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
 import { documentReads } from '../../src/wire/document-reads.ts'
@@ -129,6 +130,63 @@ describe('which there are', () => {
     expect(documentsHeld(lines)).toBe(held)
     await wrote('b.md', 'b')
     expect(documentsHeld(lines)).toHaveLength(2)
+  })
+})
+
+describe('its versions', () => {
+  const kept = { versions: true, keep_versions: 0 }
+  const hands = async (name: string, text: string | Buffer, asked: string) => {
+    const path = pathOf(name)
+    await mkdir(dirname(path), { recursive: true })
+    await writeFile(path, text)
+    const version = await keepVersion(home, TASK, path, kept)
+    say('document_ready', TASK, { produces: path, bytes: text.length, asked, version })
+    return version ?? ''
+  }
+  const of = (name: string) => ({ task: TASK, name })
+
+  it('are listed newest first with what was asked of each, and each is read, cleaned, as it was', async () => {
+    const first = await hands('a.md', '# One\ns3cret-key-value-1234\n', 'A or B?')
+    await hands('a.md', '# Two\n', 'Now C?')
+    const got = await read().versions(of('a.md'))
+    expect(got).toMatchObject({ now: true, refresh: true, why: null })
+    expect(got.versions.map((one) => [one.n, one.said?.words])).toEqual([
+      [2, 'Now C?'],
+      [1, 'A or B?'],
+    ])
+    const old = await read().piece({ ...of('a.md'), from: 0, file: '', version: first })
+    expect(old.words).toContain('# One')
+    expect(old.words).not.toContain('s3cret')
+    expect((await piece('a.md')).words).toBe('# Two\n')
+    const gone = await read().piece({ ...of('a.md'), from: 0, file: '', version: '9-1-a' })
+    expect(gone).toMatchObject({ words: '', why: 'no version' })
+    await writeFile(pathOf('a.md'), '# Three, not handed over\n')
+    expect((await read().versions(of('a.md'))).now).toBe(false)
+  })
+
+  it('of a page, a picture and a file to save are that version’s own', async () => {
+    const page = await hands('a.html', '<style>p{}</style><p>Was</p>', '')
+    await hands('a.html', '<p>Is</p>', '')
+    expect((await read().html({ ...of('a.html'), version: page })).html).toContain('Was')
+    const words = { ...of('a.html'), from: 0, file: '', version: page, words: '1' as const }
+    expect((await read().piece(words)).words).toBe('Was')
+    const shot = await hands('b.png', PNG, '')
+    await hands('b.png', 'no picture', '')
+    const src = { ...of('b.png'), src: 'b.png' }
+    expect((await read().picture({ ...src, version: shot })).type).toBe('image/png')
+    expect((await read().picture(src)).why).toBe('none')
+    const saved = await read().file({ ...of('b.png'), version: shot })
+    expect(Buffer.concat((await saved?.read.toArray()) ?? [])).toEqual(PNG)
+  })
+
+  it('say whether an open one is read again by itself, as the setting does', async () => {
+    await hands('a.md', 'a', '')
+    config = ConfigSchema.parse({
+      projects: { app: { root: '/app' } },
+      documents: { refresh: false },
+    })
+    expect((await read().versions(of('a.md'))).refresh).toBe(false)
+    expect(await read().versions(of('none.md'))).toMatchObject({ versions: [], why: 'none' })
   })
 })
 

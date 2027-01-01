@@ -5,6 +5,7 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  rmSync,
   statSync,
   utimesSync,
   writeFileSync,
@@ -27,6 +28,7 @@ import {
 import type { ScratchSession, WorkerAdapter } from '@tade/harnesses-core'
 import { afterEach, describe, expect, it } from 'vitest'
 import { mkrepo, runGit, tmp } from '../../../test/fixtures/mkrepo.ts'
+import { keepVersion, versionsOf } from '../src/document-versions.ts'
 import type { LaneRecord } from '../src/registry.ts'
 import { DiskSweeper, type SweepDeps, sweepDisk } from '../src/sweep.ts'
 import { createTask, markSwept, readTaskFile, worktreeBack, worktreesAgain } from '../src/tasks.ts'
@@ -262,6 +264,29 @@ describe('the pictures and films of decided documents', () => {
     expect(readdirSync(folder).sort()).toEqual(['report.md', 'shots'])
     expect(readdirSync(join(folder, 'shots'))).toEqual(['b.png'])
     expect(existsSync(join(undecided, 'film.mp4'))).toBe(true)
+  })
+
+  it('never takes a version of a document that is there, and takes those of one that is gone', async () => {
+    const w = world()
+    const folder = taskDocumentsDir(w.home, 'shop/film')
+    mkdirSync(folder, { recursive: true })
+    const big = 'x'.repeat(PRUNE_FROM_BYTES * 2)
+    const kept = { versions: true, keep_versions: 0 }
+    for (const name of ['here.mp4', 'gone.mp4']) {
+      const path = join(folder, name)
+      writeFileSync(path, big)
+      w.said('run_started', 'shop/film', 60)
+      w.said('task_done', 'shop/film', 59, { produces: path, bytes: 40 })
+      await keepVersion(w.home, 'shop/film', path, kept)
+      w.said('document_triaged', 'shop/film', 45, { path, by: 'person', decided: 'shipped' })
+    }
+    const gone = join(folder, 'gone.mp4')
+    rmSync(gone)
+    w.said('document_gone', 'shop/film', 44, { path: gone })
+    const done = await w.sweep()
+    expect(done.tallies.documents).toMatchObject({ count: 1, bytes: big.length })
+    expect(await versionsOf(w.home, 'shop/film', join(folder, 'here.mp4'))).toHaveLength(1)
+    expect(await versionsOf(w.home, 'shop/film', gone)).toEqual([])
   })
 })
 

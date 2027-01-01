@@ -46,14 +46,17 @@ import {
   noDocuments,
   noPicture,
   noTile,
+  noVersions,
   PDF_NAME,
   PICTURE_NAME,
   type Places,
   pictureType,
   pieceEnd,
   shortenPaths,
+  versionRow,
   type WebDocuments,
 } from '@tade/web'
+import { type DocumentVersion, versionsOf } from '@tade/workbench'
 import { bySaid } from '../away-desk.ts'
 
 // The window's half of the documents a page reads (`@tade/web`'s
@@ -365,12 +368,20 @@ export function documentsFor(held: DocumentsHeld): WebDocuments {
   const unread = (task: string, err: unknown) =>
     held.trouble(task, err instanceof Error ? err : new Error(String(err)))
 
+  /** The file to read of one: its own, or a version's (`document-versions.ts`); null where that is not kept. */
+  const fileOf = async (one: Document, version: string | undefined): Promise<Document | null> => {
+    if (!version) return one
+    const kept = (await versionsOf(held.home, one.task, one.path)).find((v) => v.id === version)
+    return kept === undefined ? null : { ...one, path: kept.path }
+  }
+
   /** A document's file, open to be sent and how long it is; null where it is not one to be read. */
-  const wholeOf = async (task: string, name: string) => {
-    const one = await found(task, name)
-    if (typeof one === 'string' || one.state !== 'written') return null
+  const wholeOf = async (task: string, name: string, version?: string) => {
+    const told = await found(task, name)
+    if (typeof told === 'string' || told.state !== 'written') return null
     try {
-      if (!(await isOwn(held.home, one))) return null
+      const one = await fileOf(told, version)
+      if (one === null || !(await isOwn(held.home, one))) return null
       const handle = await opened(one.path)
       try {
         const stat = await fileIn(handle)
@@ -438,25 +449,39 @@ export function documentsFor(held: DocumentsHeld): WebDocuments {
       }
     },
 
-    async piece({ task, name, from, file, most }) {
+    async piece({ task, name, from, file, most, version, words }) {
       const one = await found(task, name)
       if (typeof one === 'string') return noDocument(one)
       await titled(one)
       const row = rowOf(one)
       if (one.state !== 'written') return noDocument(one.state, row)
       try {
-        if (!(await isOwn(held.home, one))) return noDocument('gone', row)
+        const its = await fileOf(one, version)
+        if (its === null) return noDocument('no version', row)
+        if (!(await isOwn(held.home, its))) return noDocument('gone', row)
+        if (words === '1' && HTML.test(name)) {
+          const read = await readWhole(its.path, DOCUMENT_HTML)
+          if (read === null) return noDocument('too long', row)
+          const all = { before: '', piece: wordsOf(read.toString('utf8')).trim(), after: '' }
+          const said = shortenPaths(cleanPiece(all, held.known()).text, held.places(task))
+          return { ...noDocument(null, row), words: said, bytes: read.length }
+        }
         // With the first words and out of their room, so an answer is no longer than it was. Only
         // for a page: a device's frame is measured by who asks for `most`.
         let house = from === 0 && most === undefined ? await houseFor(task) : null
         const room = DOCUMENT_PIECE - (house === null ? 0 : JSON.stringify(house).length)
-        let got = await pieceOf(one.path, from, file, most ?? room)
+        let got = await pieceOf(its.path, from, file, most ?? room)
         if (got === 'long line' && house !== null) {
           // The words before the look of them.
           house = null
-          got = await pieceOf(one.path, from, file)
+          got = await pieceOf(its.path, from, file)
         }
-        if (typeof got === 'string') return noDocument(got, row)
+        // Which writing it is goes with what has no words too: it is how a page sees it written again.
+        if (typeof got === 'string')
+          return {
+            ...noDocument(got, row),
+            file: got === 'moved' ? '' : writingOf(await lstat(its.path)),
+          }
         const { text } = cleanPiece(got, held.known())
         return {
           ...got.at,
@@ -472,11 +497,19 @@ export function documentsFor(held: DocumentsHeld): WebDocuments {
       }
     },
 
-    async picture({ task, name, src }) {
+    async picture({ task, name, src, version }) {
       const one = await found(task, name)
       if (typeof one === 'string' || one.state !== 'written') return noPicture('none')
       try {
-        const path = await pictureAt(held.home, one, src)
+        // A version of a picture is asked for by its own name; one a version shows is the file there is now.
+        const its = plain(src) === basename(name) ? await fileOf(one, version) : one
+        if (its === null) return noPicture('no version')
+        const path =
+          its === one
+            ? await pictureAt(held.home, one, src)
+            : (await isOwn(held.home, its))
+              ? its.path
+              : null
         if (path === null) return noPicture('none')
         const read = await readWhole(path, DOCUMENT_PICTURE)
         if (read === null) return noPicture('too big')
@@ -490,15 +523,17 @@ export function documentsFor(held: DocumentsHeld): WebDocuments {
       }
     },
 
-    async html({ task, name }) {
+    async html({ task, name, version }) {
       const one = await found(task, name)
       if (typeof one === 'string') return { html: '', why: one }
       if (one.state !== 'written') return { html: '', why: one.state }
       // An `.svg` can carry a script: it is drawn in the same closed frame, never as a picture.
       if (!HTML.test(name) && !/\.svg$/i.test(name)) return { html: '', why: 'none' }
       try {
-        if (!(await isOwn(held.home, one))) return { html: '', why: 'gone' }
-        const read = await readWhole(one.path, DOCUMENT_HTML)
+        const its = await fileOf(one, version)
+        if (its === null) return { html: '', why: 'no version' }
+        if (!(await isOwn(held.home, its))) return { html: '', why: 'gone' }
+        const read = await readWhole(its.path, DOCUMENT_HTML)
         if (read === null) return { html: '', why: 'too long' }
         const { text } = cleanPiece(
           { before: '', piece: read.toString('utf8'), after: '' },
@@ -533,8 +568,8 @@ export function documentsFor(held: DocumentsHeld): WebDocuments {
       }
     },
 
-    async file({ task, name }) {
-      const got = await wholeOf(task, name)
+    async file({ task, name, version }) {
+      const got = await wholeOf(task, name, version)
       if (got === null) return null
       const { handle, size } = got
       // No more than it said it was, where it is written on while it is sent.
@@ -546,9 +581,9 @@ export function documentsFor(held: DocumentsHeld): WebDocuments {
       return { name: name.split('/').at(-1) ?? name, bytes: size, read }
     },
 
-    async ranged({ task, name }) {
+    async ranged({ task, name, version }) {
       if (!FILM_NAME.test(name) && !PDF_NAME.test(name)) return null
-      const got = await wholeOf(task, name)
+      const got = await wholeOf(task, name, version)
       if (got === null) return null
       const { handle, size, file } = got
       return {
@@ -557,6 +592,36 @@ export function documentsFor(held: DocumentsHeld): WebDocuments {
         read: (from, to) => handle.createReadStream({ start: from, end: to, autoClose: true }),
         close: () => handle.close(),
         failed: (err) => unread(task, err),
+      }
+    },
+
+    async versions({ task, name }) {
+      const one = await found(task, name)
+      if (typeof one === 'string') return noVersions(one)
+      if (one.state !== 'written') return noVersions(one.state)
+      const { refresh } = held.config().documents
+      try {
+        const all = await versionsOf(held.home, task, one.path)
+        const is = await lstat(one.path)
+        const same = (kept: DocumentVersion | undefined) =>
+          // A copy's own time is set from the file's, to about a millisecond.
+          kept?.bytes === is.size && Math.abs(kept.written - is.mtimeMs) < 2
+        const said = saidOf(held.events() ?? [], task)
+        return {
+          versions: all.map(({ id, n, at, bytes }) =>
+            versionRow(
+              { id, n, at, bytes, said: cleanText(said.get(id) ?? '', held.known()).text },
+              BUDGET,
+            ),
+          ),
+          now: same(all[0]),
+          refresh,
+          why: null,
+        }
+      } catch (err) {
+        if (isGone(err)) return noVersions('gone')
+        unread(task, err)
+        return { ...noVersions('unread'), refresh }
       }
     },
 
@@ -578,6 +643,18 @@ export function documentsFor(held: DocumentsHeld): WebDocuments {
       return null
     },
   }
+}
+
+/** What its agent asked, or said, as it handed each version over: by the line that names its copy. */
+function saidOf(events: readonly TadeEvent[], task: string): Map<string, string> {
+  const out = new Map<string, string>()
+  for (const { task: whose, type, detail } of events) {
+    if (whose !== task || (type !== 'document_ready' && type !== 'task_done')) continue
+    const words = detail.asked || detail.summary
+    if (typeof detail.version === 'string' && typeof words === 'string')
+      out.set(detail.version, words)
+  }
+  return out
 }
 
 /** How many files are read for their titles at once. */

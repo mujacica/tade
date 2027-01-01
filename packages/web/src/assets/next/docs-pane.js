@@ -35,6 +35,10 @@ export const GO_WORD = 'Go ahead'
 
 /** What is drawn by its type rather than as words (`doc-preview.js`). */
 const BY_TYPE = ['picture', 'pdf', 'table', 'film']
+/** What is never drawn again by itself: a film would stop, and a PDF would lose its page. */
+const HELD = ['film', 'pdf']
+/** How often an open document is asked whether it was written again. */
+export const LOOK_MS = 5_000
 /** How near its end the next piece is read. */
 const NEAR = 1_600
 /** How many bytes of one are read without being scrolled to: past it, a phone holds what was reached. */
@@ -73,7 +77,8 @@ export function docsPaneOf(
   })
   more.setAttribute('aria-haspopup', 'menu')
   more.setAttribute('aria-expanded', 'false')
-  into(acts, more)
+  const older = el('span', { class: 'slot-btn' })
+  into(acts, older, more)
   into(head, back, title, sub, acts)
   const scroll = el('div', {
     class: 'scroll',
@@ -119,7 +124,40 @@ export function docsPaneOf(
         unnoted = `comments could not be read here (${err?.message ?? err})`
       })
     // A file nobody handed over is only read: no comments on it, and no share.
-    void notes.then((one) => one?.update(row, view, doc()?.loose ? null : row && doc()))
+    // Nor on an older version: what is told its agent is about the one there is now.
+    const on = doc()?.loose || vers?.at() ? null : row && doc()
+    void notes.then((one) => one?.update(row, view, on))
+  }
+  // Its older versions and what changed between two, read when one is first opened (`doc-versions.js`).
+  let vers = null
+  void import('./doc-versions.js')
+    .then((one) => {
+      vers = one.docVersions(ctx, {
+        slot: older,
+        page: page.node,
+        col,
+        /** Another version is to be read, or the one there is now. */
+        turned: () => {
+          if (row === null) return
+          scroll.scrollTop = 0
+          closed()
+          pages.replaceChildren()
+          reader.open(ofNow())
+          draw()
+        },
+        draw: () => draws(),
+      })
+      draws()
+    })
+    .catch((err) => {
+      unnoted = `its versions could not be read here (${err?.message ?? err})`
+    })
+  /** Drawn again once something came, where there is still one to draw. */
+  const draws = () => row !== null && reader.held().why !== 'none' && draw()
+  /** What is read: the document, or the version of it that was picked. */
+  const ofNow = () => {
+    const version = vers?.at()
+    return version ? { ...row.of, version } : row.of
   }
   const reader = readerOf(ctx, () => {
     if (row === null) return
@@ -138,6 +176,37 @@ export function docsPaneOf(
     if (scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < NEAR) reader.more()
   }
 
+  // Written again while it is open, it is drawn as it is now by itself — but never under somebody
+  // who is writing about it, or has comments on it they have not sent. Then it says so.
+  let looking = null
+  function looks() {
+    clearTimeout(looking)
+    looking = setTimeout(() => {
+      if (row === null) return
+      if (!globalThis.document.hidden && !vers?.at()) reader.look(true)
+      looks()
+    }, LOOK_MS)
+  }
+  const renewing = () =>
+    vers?.refresh() === true &&
+    !reader.held().waits &&
+    !HELD.includes(drawnAs(row.of.name)) &&
+    !decide.isWriting() &&
+    !said?.isWriting()
+  function renews() {
+    if (written() && !reader.held().reading && renewing()) void reader.renew()
+  }
+
+  // How far down an `.html` one is, as its frame says it: put back there where it is drawn again.
+  let frameAt = 0
+  globalThis.addEventListener('message', (event) => {
+    const frame = pages.querySelector('iframe')?.contentWindow
+    if (!frame || event.source !== frame) return
+    if (event.data?.tade === 'at') frameAt = Number(event.data.is) || 0
+    if (event.data?.tade === 'ready' && frameAt > 0)
+      frame.postMessage({ tade: 'to', is: frameAt }, '*')
+  })
+
   /** What is known of it: as it was read, else as its row says it. */
   const doc = () => reader.held().row ?? row?.doc ?? null
 
@@ -148,8 +217,10 @@ export function docsPaneOf(
    * nothing from anywhere (`headers.ts`'s `FRAMED_CSP`): made again where it was written again.
    */
   function pageIn(held) {
-    const { task, name } = row.of
-    const is = held.row?.state === 'written' ? [{ key: `${task} ${name} ${held.row.at}` }] : []
+    const { name } = row.of
+    const notes = doc()?.loose || vers?.at() ? {} : { notes: '1' }
+    const src = docPath('page', { ...ofNow(), ...notes })
+    const is = held.row?.state === 'written' ? [{ key: `${src} ${held.file}` }] : []
     keyed(
       pages,
       is,
@@ -157,7 +228,8 @@ export function docsPaneOf(
       () =>
         el('iframe', {
           class: 'doc-page',
-          attrs: { sandbox: '', title: name, src: docPath('page', { task, name }) },
+          // Ours runs in it, and nothing it wrote does: by its answer's policy (`framedHeaders`).
+          attrs: { sandbox: notes.notes ? 'allow-scripts' : '', title: name, src },
         }),
       () => {},
     )
@@ -167,8 +239,8 @@ export function docsPaneOf(
   /** One drawn by its type: whether it is, once how it stands is known. */
   function previewed(held, as) {
     if (held.row?.state !== 'written' || held.failed) return false
-    const { task, name } = row.of
-    const key = `${task} ${name} ${held.row.at}`
+    const of = ofNow()
+    const key = `${docPath('piece', of)} ${held.file}`
     if (shown?.key !== key) {
       shown?.close()
       const { bytes } = held.row
@@ -178,7 +250,7 @@ export function docsPaneOf(
         key,
         ...previewOf(ctx, {
           as,
-          of: { task, name },
+          of,
           bytes,
           scroll,
           more,
@@ -188,7 +260,7 @@ export function docsPaneOf(
       pages.replaceChildren(shown.node)
     }
     shown.update(held)
-    again.hidden = !written()
+    again.hidden = !written() || renewing()
     // A table is words, and may be none: the reader's own line says why.
     foot.hidden = as !== 'table' || held.why === null
     textIn(
@@ -210,7 +282,7 @@ export function docsPaneOf(
     }
     if (BY_TYPE.includes(as) && previewed(held, as)) return
     if (as === 'page' && pageIn(held)) {
-      again.hidden = !written()
+      again.hidden = !written() || renewing()
       foot.hidden = true
       return
     }
@@ -231,7 +303,7 @@ export function docsPaneOf(
     )
     if (as === 'markdown') page.house(held.house)
     if (drew) page.draw()
-    again.hidden = !written()
+    again.hidden = !written() || renewing()
     // What is not words has no preview here: its type, and the file itself.
     if (held.why === 'not text') {
       pages.replaceChildren(noPreview(row.of, held.row?.bytes ?? null))
@@ -239,12 +311,13 @@ export function docsPaneOf(
       return
     }
     const past = as === 'plain' && held.next !== null && held.pieces.length > 0
-    onward.hidden = !past || held.reading
+    const reading = held.reading && !held.quiet
+    onward.hidden = !past || reading
     const why = held.failed
       ? 'The machine did not answer.'
       : held.why !== null
         ? `There is nothing to read here: ${whySaid(held.why)}.`
-        : held.reading
+        : reading
           ? 'Loading…'
           : held.next === null && held.pieces.length === 0
             ? 'It is empty.'
@@ -260,6 +333,7 @@ export function docsPaneOf(
   /** Whether it is another writing of it now than the one drawn here. */
   function written() {
     const held = reader.held()
+    if (vers?.at()) return false
     if (held.moved) return true
     const live = row.live ? row.doc : null
     return live !== null && held.row !== null && Date.parse(live.at) > Date.parse(held.row.at)
@@ -273,9 +347,9 @@ export function docsPaneOf(
     const line = el('span', { class: 'quiet', text: `Picture: ${words}` })
     into(box, line)
     said.replaceWith(box)
-    const of = { task: row.of.task, name: row.of.name }
+    const of = ofNow()
     const load = async () => {
-      const path = docPath('picture', { task: of.task, name: of.name, src })
+      const path = docPath('picture', { ...of, src })
       const answer = await ctx.ask('GET', path)
       const got = answer.status === 200 ? answer.body : null
       if (got === null || got.why !== null) {
@@ -443,7 +517,7 @@ export function docsPaneOf(
 
     function update() {
       const is = doc()
-      box.hidden = row === null || is === null || is.loose === true
+      box.hidden = row === null || is === null || is.loose === true || !!vers?.at()
       if (box.hidden) return
       const decided = is.decided
       const host = hostOf()
@@ -534,6 +608,8 @@ export function docsPaneOf(
     return {
       node: box,
       update,
+      /** An answer is begun, or on its way. */
+      isWriting: () => sending || input.value !== '',
       type: () => {
         opens(true)
         if (!field.hidden) input.focus()
@@ -602,7 +678,7 @@ export function docsPaneOf(
                 {
                   label: 'Download',
                   glyph: 'download',
-                  href: docPath('file', row.of),
+                  href: docPath('file', ofNow()),
                   save: row.of.name.split('/').at(-1),
                 },
               ]),
@@ -621,6 +697,7 @@ export function docsPaneOf(
   function draw() {
     const is = doc()
     textIn(title, is?.title?.words ?? row.of.name)
+    vers?.update(row.of, reader.held(), view.now)
     const from = view.place.view === 'docs' ? view.place.at : ''
     // Asked for as it is drawn, so what is newer and older is there when the menu opens.
     listed(from)
@@ -638,6 +715,7 @@ export function docsPaneOf(
     meta.hidden = meta.textContent === ''
     decide.update()
     noted()
+    renews()
     // With its own words in, whether there is room for the next.
     near()
   }
@@ -654,6 +732,8 @@ export function docsPaneOf(
       if (row === null) {
         notes?.then((one) => one?.update(null))
         if (was !== null) reader.close()
+        clearTimeout(looking)
+        vers?.update(null)
         closed()
         drawn = null
         return
@@ -663,7 +743,10 @@ export function docsPaneOf(
         closed()
         pages.replaceChildren()
         decide.reset()
+        frameAt = 0
+        vers?.update(row.of, null, view.now)
         reader.open(row.of)
+        looks()
       }
       // Decided elsewhere, or written again: it is asked how it stands now.
       const is = `${row.key}|${row.live}|${row.doc?.rev ?? ''}`

@@ -238,8 +238,9 @@ export const EventType = z.enum([
   /**
    * An agent handed over the document its task produces before finishing:
    * `produces` (the path), `bytes`, `missing`, `asked` — the one thing it needs
-   * the person to decide, in its words — and `waits`, whether it has stopped
-   * until they do.
+   * the person to decide, in its words — `waits`, whether it has stopped
+   * until they do, and `version`, the copy kept of it as it was handed over
+   * (`document-versions.ts`), which a `task_done` with a document has too.
    *
    * Its own line rather than a `task_done`, because the commonest reason a plan
    * or an analysis goes back to somebody is a question, and an agent that asked
@@ -293,7 +294,8 @@ export const EventType = z.enum([
   /**
    * A document a task produced was deleted: `path`, whose call it was (`by` —
    * a person, the orchestrator on somebody's say-so, or `cleanup`) and
-   * `explained`, in their words. Written after the file went, and the only
+   * `explained`, in their words, with `versions`, how many kept copies of it
+   * went too and their `bytes`. Written after the file went, and the only
    * answer there will ever be to "what happened to it". `explained` and never
    * `why`, for the reason `document_triaged` says `decided`: `why` is on
    * telemetry's allow-list, and a sentence about somebody's work stays here.
