@@ -1,6 +1,7 @@
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { forOrchestrator, type TadeEvent } from '@tade/core'
+import { rename } from '@tade/core/rename'
 import type { Telling } from '@tade/core/telling'
 import { inTime } from '@tade/web'
 import {
