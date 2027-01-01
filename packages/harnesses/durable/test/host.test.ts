@@ -1,12 +1,13 @@
 import { spawn } from 'node:child_process'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
-import type { Socket } from 'node:net'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { createServer, type Socket } from 'node:net'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { afterEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
 import { HostToLane, hostPaths, LaneToHost, openingId, wireLine } from '../src/host-wire.ts'
 import { dial, endOnHost, HOST_PATH, reachHost, tellHost } from '../src/lane-view.ts'
+import { readLaunch } from '../src/launch.ts'
 
 // The agent host as a process: one per home, found by its socket, started by whichever lane gets
 // there first, and ended by Tade rather than by a lane going away. Real processes and real
@@ -459,6 +460,63 @@ describe('the adapter letting go of an agent whose lane had not reached the host
     const later = new DurableAdapter({ runDir, socketDir: tmp('tade-hs-') })
     await later.stop(run)
     await until(async () => (await later.held())?.length === 0)
+  })
+
+  it('keeps an opening no host took, and says it on the model it was for at the next start', async () => {
+    const { DurableAdapter } = await import('../src/adapter.ts')
+    const runDir = tmp('tade-host-untold-')
+    const dir = join(runDir, 'durable')
+    mkdirSync(dir, { recursive: true })
+    const paths = hostPaths(dir)
+    // No host can come up: one started finds the lock held by a process that is running, this one.
+    writeFileSync(paths.lock, String(process.pid))
+    const run = { run: 'tade/late/agent', task: 'tade/late', cwd: tmp('tade-host-cwd-') }
+    const model = { provider: 'local', id: 'm' }
+    const window = async (said: object) => {
+      const adapter = new DurableAdapter({
+        runDir,
+        socketDir: tmp('tade-hs-'),
+        handOver: true,
+        handMs: 0,
+      })
+      const spec = { ...run, ...said } as never
+      await adapter.supervise(spec)
+      const { args, opening } = adapter.launchSpec(spec)
+      return { adapter, opening, launch: readLaunch(args[1] as string) }
+    }
+    const first = await window({ prompt: 'do the task', model, thinking: 'low' })
+    await first.adapter.detach()
+
+    // Opened again with nothing to say, as a window brings its agents back.
+    const second = await window({ prompt: '' })
+    expect(await second.adapter.hasConversation(run.task, run.cwd)).toBe(true)
+    expect(second.opening).toEqual(first.opening)
+    expect(second.launch).toMatchObject({
+      model: { provider: 'local', modelId: 'm' },
+      modelGiven: true,
+      thinking: 'low',
+    })
+
+    // A host there this time: it is handed the words, and they are kept no longer.
+    let heard = ''
+    const host = createServer((socket) => {
+      socket.setEncoding('utf8')
+      socket.on('data', (chunk: string) => {
+        heard += chunk
+      })
+    })
+    await new Promise<void>((resolve) => host.listen(paths.socket, resolve))
+    try {
+      await second.adapter.detach()
+      await until(() => heard.includes('\n'))
+      expect(wireLine(LaneToHost, heard.trim())).toMatchObject({ opening: first.opening?.[0] })
+      const third = await window({ prompt: '' })
+      expect(third.opening).toBeUndefined()
+      expect(await third.adapter.hasConversation(run.task, run.cwd)).toBe(false)
+      await third.adapter.detach()
+    } finally {
+      await new Promise((resolve) => host.close(resolve))
+    }
   })
 
   it('hands a box’s agent nowhere: off unless asked for', async () => {

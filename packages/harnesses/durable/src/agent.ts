@@ -386,8 +386,18 @@ export class Agent {
       .catch((err: Error) => this.trouble('could not stop the turn', err))
   }
 
-  /** An opening instruction: said once, whatever opens it again. */
+  /**
+   * An opening instruction from a lane that opens it again: said once, whatever opens it. Never
+   * before it has opened: a closing window says the same `open` its lane just did, and words
+   * submitted before their model's provider had loaded ended `no_model` and, being said once,
+   * were never asked again. One that could not open says so itself (`open`).
+   */
   async opening(words: string): Promise<boolean> {
+    await Promise.allSettled([this.starting])
+    return this.ending ? false : this.sayOpening(words)
+  }
+
+  private async sayOpening(words: string): Promise<boolean> {
     if (!this.root || !words.trim()) return false
     this.routeEpoch++
     await this.root.submit({ type: 'input', content: words, requestId: openingId(words) }, context)
@@ -1119,7 +1129,7 @@ export class Agent {
     if (this.ending) return
     // Whatever the host before this one left unfinished goes on.
     harness.resume()
-    const busy = await this.opening(opening)
+    const busy = await this.sayOpening(opening)
     if (this.ending) return
     // What Tade or a person said while it opened goes now, after its opening, in order.
     this.inbox.open(root)

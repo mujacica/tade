@@ -39,10 +39,15 @@ export function recordPath(runDir: string, task: string): string {
   return join(runDir, DURABLE, `${conversationKey(task)}.jsonl`)
 }
 
-/** Every file of a task's conversation: the store with SQLite's own beside it, and an old copy. */
+/** A first instruction no host has taken yet (`Untold`): gone once one has. */
+export function untoldPath(runDir: string, task: string): string {
+  return join(runDir, DURABLE, `${conversationKey(task)}.untold.json`)
+}
+
+/** Every file of a task's conversation: the store and SQLite's own, an old copy, words not told. */
 export function conversationFiles(runDir: string, task: string): string[] {
   const store = storePath(runDir, task)
-  return [store, `${store}-wal`, `${store}-shm`, recordPath(runDir, task)]
+  return [store, `${store}-wal`, `${store}-shm`, recordPath(runDir, task), untoldPath(runDir, task)]
 }
 
 /** Where a removed task's conversation is kept, compressed. */

@@ -76,6 +76,19 @@ export const DurableLaunch = z.object({
 })
 export type DurableLaunch = z.infer<typeof DurableLaunch>
 
+/**
+ * A first instruction no agent host took before Tade closed (`DurableAdapter.detach`), and what its
+ * agent was to run on: kept until a host has it. Never its environment, which is written nowhere.
+ */
+export const Untold = DurableLaunch.pick({
+  model: true,
+  modelGiven: true,
+  strictRoute: true,
+  family: true,
+  thinking: true,
+}).extend({ opening: z.string().min(1) })
+export type Untold = z.infer<typeof Untold>
+
 /** A launch file, read and checked; throws in words a person can act on. */
 export function readLaunch(path: string): DurableLaunch {
   let raw: unknown

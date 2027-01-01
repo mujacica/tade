@@ -1,6 +1,6 @@
 import { type ChildProcess, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, join } from 'node:path'
@@ -84,7 +84,7 @@ import { ClaudeSignIn } from './claude-sign-in.ts'
 import { profileName } from './folder-block.ts'
 import { hostPaths, type LaneToHost } from './host-wire.ts'
 import { endOnHost, gaveUpSaid, heldOnHost, reachHost } from './lane-view.ts'
-import { DurableLaunch } from './launch.ts'
+import { DurableLaunch, Untold } from './launch.ts'
 import { keptLimits, limitsIn, newer } from './limits.ts'
 import {
   CLAUDE_CODE,
@@ -109,6 +109,7 @@ import {
   readableStore,
   setConversationAside,
   storePath,
+  untoldPath,
 } from './record.ts'
 import { askStartCredential } from './start-credential.ts'
 import {
@@ -165,6 +166,8 @@ export interface DurableAdapterOptions {
   onWarning?: (message: string) => void
   /** How long a steer waits for its lane to say it has the words (`RECEIVED_MS`). */
   receivedMs?: number
+  /** How long a closing window waits for a host to take its agents (`HAND_MS`). */
+  handMs?: number
   /**
    * Whether letting go (`detach`) hands the host the agents whose lanes had not reached it: on
    * for a window's agents, whose lanes end with it. Never for a box's, which would run on the
@@ -420,7 +423,9 @@ export class DurableAdapter implements WorkerAdapter {
   // (`store-history.ts`): the conversation is kept once, where it is.
 
   async hasConversation(task: string, _cwd: string): Promise<boolean> {
-    return conversationInStore(this.storeOf(task))
+    // Words no host took are its conversation to come back to: without them a reopen is refused,
+    // the journal saying it was told and no store holding it.
+    return this.untold(task) !== null || conversationInStore(this.storeOf(task))
   }
 
   async spent(task: string, _cwd: string): Promise<HarnessSpend> {
@@ -901,7 +906,11 @@ export class DurableAdapter implements WorkerAdapter {
    * so it is safe to write down and launch again — and launched again, it comes back to the store.
    */
   launchSpec(spec: WorkerSpec): LaunchSpec {
-    const chosen = this.chosen(spec.model, spec.thinking)
+    // What it was started with and no host took: said now, on the model it was to run on.
+    const untold = this.untold(spec.task)
+    const kept = spec.model === undefined ? untold : null
+    const fresh = this.chosen(spec.model, spec.thinking)
+    const chosen = kept ? { ...kept, thinking: spec.thinking ?? kept.thinking } : fresh
     const said: DurableLaunch = {
       store: storePath(this.opts.runDir, spec.task),
       limits: this.limitsFile(),
@@ -911,8 +920,8 @@ export class DurableAdapter implements WorkerAdapter {
       ...this.folderTold(),
       account: this.opts.account?.name ?? null,
       model: chosen.model,
-      modelGiven: spec.model !== undefined,
-      strictRoute: spec.strictRoute,
+      modelGiven: kept?.modelGiven ?? spec.model !== undefined,
+      strictRoute: spec.strictRoute ?? kept?.strictRoute,
       family: chosen.family,
       // A fallback the harness was not handed is no fallback: the route's wish
       // is read only where the capability was declared (`workbench.ts`).
@@ -937,7 +946,7 @@ export class DurableAdapter implements WorkerAdapter {
           spec.images,
           this.filesDir(spec.run),
         )
-      : ''
+      : (untold?.opening ?? '')
     // What its lane will say to the host, kept until its agent says anything (`detach`).
     const entry = this.opts.handOver ? this.runs.get(spec.run) : undefined
     if (entry && !entry.child) {
@@ -1497,8 +1506,9 @@ export class DurableAdapter implements WorkerAdapter {
     const opens = runs.flatMap((entry) => (entry.opens ? [entry.opens] : []))
     if (opens.length === 0) return
     const paths = hostPaths(join(this.opts.runDir, DURABLE))
-    const socket = await reachHost(paths, { within: HAND_MS })
+    const socket = await reachHost(paths, { within: this.opts.handMs ?? HAND_MS })
     if (!socket) {
+      for (const entry of runs) this.keepUntold(entry)
       this.opts.onWarning(
         `${opens.length} agent(s) had not reached the agent host when Tade let go of them, and no host answered in time: they start again when their lanes are opened (its log: ${paths.log})`,
       )
@@ -1507,6 +1517,55 @@ export class DurableAdapter implements WorkerAdapter {
     const lines = opens.map((one) => `${JSON.stringify(one)}\n`).join('')
     await new Promise<void>((resolve) => socket.end(lines, () => resolve()))
     socket.destroy()
+    for (const entry of runs) if (entry.opens) this.forgetUntold(entry.handle.task)
+  }
+
+  /** A first instruction no host took, kept for the next start of its task (`launchSpec`). */
+  private keepUntold(entry: Run): void {
+    if (!entry.opens?.opening) return
+    try {
+      const { model, modelGiven, strictRoute, family, thinking } = DurableLaunch.parse(
+        JSON.parse(readFileSync(entry.opens.launch, 'utf8')),
+      )
+      const said: Untold = {
+        opening: entry.opens.opening,
+        model,
+        modelGiven,
+        strictRoute,
+        family,
+        thinking,
+      }
+      const path = untoldPath(this.opts.runDir, entry.handle.task)
+      writeFileSync(path, `${JSON.stringify(said, null, 2)}\n`, { mode: 0o600 })
+    } catch (err) {
+      this.opts.onWarning(
+        `${entry.handle.task} was not told its first instruction, and it could not be kept: ${(err as Error).message}`,
+      )
+    }
+  }
+
+  /** What `keepUntold` kept for a task; null where there is none, or it cannot be read, said. */
+  private untold(task: string): Untold | null {
+    try {
+      return Untold.parse(JSON.parse(readFileSync(untoldPath(this.opts.runDir, task), 'utf8')))
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT')
+        this.opts.onWarning(
+          `could not read the first instruction ${task} was not told: ${(err as Error).message}`,
+        )
+      return null
+    }
+  }
+
+  /** A host has it. One left behind is said once all the same (`openingId`). */
+  private forgetUntold(task: string): void {
+    try {
+      rmSync(untoldPath(this.opts.runDir, task), { force: true })
+    } catch (err) {
+      this.opts.onWarning(
+        `could not take away the first instruction ${task} has been told: ${(err as Error).message}`,
+      )
+    }
   }
 
   /** End a headless run: told to close its store, then its group ended, its pipes let go of. */
@@ -1540,6 +1599,7 @@ export class DurableAdapter implements WorkerAdapter {
   private dispatch(run: RunId, signal: WorkerSignal): void {
     const entry = this.runs.get(run)
     // Its agent said something, so the host has it: nothing for `detach` to hand over.
+    if (entry?.opens) this.forgetUntold(entry.handle.task)
     if (entry) entry.opens = null
     if (entry && !entry.child && !entry.hears && signal.type !== 'received') {
       // A lane started before lanes said `received` is talking, so it is connected: what waited

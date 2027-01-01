@@ -101,3 +101,75 @@ it('carries on a run a reopen left failed for want of its model, without anybody
     await model.close()
   }
 })
+
+it('asks the model its opening where a second lane says it while the first is still opening it', async () => {
+  // `tade run start` closing: its lane and the window letting go of it both say `open` to the host
+  // (`DurableAdapter.detach`). The second came between the conversation being open and its model's
+  // provider being loaded, so the opening ended `no_model`, and was never said again.
+  const model = await startFakeModel({ finalText: 'on it' })
+  const cwd = tmp('tade-told-twice-')
+  const pi = join(cwd, 'pi')
+  mkdirSync(pi, { recursive: true })
+  vi.stubEnv('PI_CODING_AGENT_DIR', pi)
+  vi.stubEnv('PI_OFFLINE', '1')
+  writeFileSync(
+    join(pi, 'models.json'),
+    JSON.stringify({
+      providers: {
+        local: {
+          baseUrl: model.url,
+          api: 'openai-completions',
+          apiKey: 'local',
+          models: [{ id: 'm', contextWindow: 32_768 }],
+        },
+      },
+    }),
+  )
+  const adapter = new DurableAdapter({ home: cwd, runDir: join(cwd, 'runs') })
+  const spec = adapter.launchSpec({
+    run: 'shop/refund/agent',
+    task: 'shop/refund',
+    cwd,
+    prompt: 'do the task',
+    model: { provider: 'local', id: 'm' },
+  })
+  const agent = new Agent({
+    launch: readLaunch(spec.args[1] as string),
+    cwd,
+    env: { HOME: cwd, PATH: process.env.PATH ?? '' },
+    calls: join(cwd, 'calls'),
+    lettingGo: () => false,
+    log: () => {},
+    onEnded: () => {},
+  })
+  // The second `open`, at the moment that lost it: the conversation there, its provider not yet.
+  const inside = agent as unknown as {
+    root: { submit(...args: unknown[]): unknown }
+    reach(model: unknown): Promise<void>
+  }
+  const reach = inside.reach.bind(agent)
+  let again: Promise<boolean> | null = null
+  let tooEarly = 0
+  inside.reach = async (ref) => {
+    if (!again) {
+      // Submitting is the first thing saying it does, so this is known at once, on any machine.
+      const submit = vi.spyOn(inside.root, 'submit')
+      again = agent.opening('do the task')
+      tooEarly = submit.mock.calls.length
+      submit.mockRestore()
+    }
+    await reach(ref)
+  }
+  try {
+    await agent.open('do the task')
+    await again
+    expect(tooEarly).toBe(0)
+    await until(() => model.requests.length > 0)
+    await until(() => !agent.working)
+    // Said once, whoever said it.
+    expect(model.requests).toHaveLength(1)
+  } finally {
+    await agent.close()
+    await model.close()
+  }
+})
