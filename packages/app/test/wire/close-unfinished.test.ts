@@ -22,7 +22,12 @@ import { hiding } from './hiding.ts'
 
 const TASK = 'app/refunds'
 
-function windowWith(task: Partial<TaskSnapshot>, workspace: 'checkout' | 'worktree' = 'checkout') {
+function windowWith(
+  task: Partial<TaskSnapshot>,
+  workspace: 'checkout' | 'worktree' = 'checkout',
+  /** Whether a gate holds its finish until it has looked (`Live.holdsFinish`). */
+  held = false,
+) {
   let state: AppState = withTasks(initialState(), [
     { task: TASK, state: 'review', branch: 'tade/refunds', lane: null, ...task },
   ])
@@ -59,6 +64,7 @@ function windowWith(task: Partial<TaskSnapshot>, workspace: 'checkout' | 'worktr
       changes: () => [],
       events: [],
       queueFacts: () => ({ finished: new Map() }),
+      holdsFinish: (one: string) => held && one === TASK,
       refresh: async () => {},
     },
   )
@@ -160,6 +166,25 @@ describe('the × beside an agent', () => {
       ['confirm-remove']?.(answered.panel as ConfirmRemovePanel, answered.choice)
     expect(asked).toEqual([`done ${TASK} by you`])
     expect(state().panel).toBeNull()
+    expect(state().notice).toBe(`${TASK} is finished`)
+  })
+
+  it('says it counts once it is checked where a gate holds it, from the question and the menu', async () => {
+    const said = `${TASK} is marked finished, and counts once it is checked`
+    const { agents, asked, asking, state } = windowWith(STOPPED, 'checkout', true)
+    await agents.closeAgent(TASK)
+    const answered = panelClick(asking(), 'finish')
+    await agents
+      .submits()
+      ['confirm-remove']?.(answered.panel as ConfirmRemovePanel, answered.choice)
+    expect(asked).toEqual([`done ${TASK} by you`])
+    expect(state().panel).toBeNull()
+    expect(state().notice).toBe(said)
+
+    const menu = windowWith(STOPPED, 'checkout', true)
+    await menu.agents.fromTaskMenu(TASK, 'mark-done')
+    expect(menu.asked).toEqual([`done ${TASK} by you`])
+    expect(menu.state().notice).toBe(said)
   })
 
   it('removes it anyway when that is the answer', async () => {
