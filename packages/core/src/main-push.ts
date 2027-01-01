@@ -23,17 +23,19 @@
  * The rule, in `sh`: what git hands a pre-push hook on stdin, and the remote's
  * name as `$1`. Git puts the hook's arguments after the last word, so that is
  * the function's name. CI pushes what it is told to, and a clone with no local
- * main has nothing to put the work on first.
+ * main has nothing to put the work on first. What is left on stdin is read all the same: whoever
+ * is still writing it would find the pipe broken, and a push that may go would fail.
  */
 export const MAIN_PUSH_HOOK = String.raw`tade_main_push() {
-  case "$CI" in '' | 0 | false) ;; *) return 0 ;; esac
-  here=$(git rev-parse --verify --quiet refs/heads/main) || return 0
+  case "$CI" in '' | 0 | false) ;; *) cat >/dev/null; return 0 ;; esac
+  here=$(git rev-parse --verify --quiet refs/heads/main) || { cat >/dev/null; return 0; }
   while read -r from sha to was; do
     [ "$to" = refs/heads/main ] || continue
     [ "$sha" = "$here" ] && continue
     echo "pre-push: refused: only local main is pushed to main, and $sha is not what main is here ($here)." >&2
     echo "Put the work on local main first: in the checkout that has main, git merge --ff-only <commit>, or git cherry-pick <commit> where main has moved on." >&2
     echo "Then push main: git push $1 main" >&2
+    cat >/dev/null
     return 1
   done
 }

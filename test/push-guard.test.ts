@@ -2,8 +2,8 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import { chmodSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { describe, expect, it } from 'vitest'
-import { carrying, outgoing, pushedOf, verdict } from '../scripts/push-guard.ts'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { carrying, mainVerdict, outgoing, pushedOf, verdict } from '../scripts/push-guard.ts'
 import { gitEnv, runGit, tmp } from './fixtures/mkrepo.ts'
 
 // A push carrying this machine's host name is refused before it leaves
@@ -14,6 +14,10 @@ import { gitEnv, runGit, tmp } from './fixtures/mkrepo.ts'
 const HOST = 'SERIAL7Q2X.laptop.example'
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const ZERO = '0'.repeat(40)
+
+afterEach(() => {
+  vi.unstubAllEnvs()
+})
 
 /** A repository with one clean commit, pushed to a bare remote called origin. */
 function pushedRepo(): { dir: string; remote: string; base: string } {
@@ -143,6 +147,19 @@ describe('the pre-push guard', () => {
     runGit(dir, 'branch', '-q', '-D', 'main')
     expect(push(side, 'HEAD:main').status).toBe(0)
     expect(there('main')).toBe(last)
+  })
+
+  it('reads all it is handed, more than a pipe holds, whatever it answers', () => {
+    const { dir } = pushedRepo()
+    const one = (ref: string) => `${ref} ${'1'.repeat(40)} ${ref} ${ZERO}\n`
+    const many = one('refs/heads/side').repeat(20_000)
+    vi.stubEnv('CI', 'true')
+    expect(mainVerdict(dir, 'origin', many)).toBeNull()
+    vi.stubEnv('CI', '')
+    expect(mainVerdict(dir, 'origin', one('refs/heads/main') + many)).toContain('refused')
+    runGit(dir, 'switch', '-q', '--detach')
+    runGit(dir, 'branch', '-q', '-D', 'main')
+    expect(mainVerdict(dir, 'origin', many)).toBeNull()
   })
 
   it('stops a real git push through the committed hook, with the name read from hostname', () => {
