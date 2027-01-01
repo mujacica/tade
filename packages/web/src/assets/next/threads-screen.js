@@ -26,9 +26,10 @@ import {
   automationRows,
   cardRow,
   chipOf,
+  clockOf,
   dayOf,
   factsOf,
-  foldBefore,
+  firstNew,
   headOf,
   inTurn,
   jobOf,
@@ -60,19 +61,20 @@ import {
   emptyOf,
   endOf,
   faceOf,
-  foldLong,
   giveChannel,
   hrefIn,
   makingForm,
   markIn,
+  milestoneIn,
   nameTone,
   ownerLine,
   pieceIn,
+  reactionIn,
   rowFill,
   rowNode,
   slackRead,
 } from './threads-parts.js'
-import { timeShown } from './times.js'
+import { exactSaid, timeShown } from './times.js'
 
 /** How often what is open is read again while it is on the screen. */
 const AGAIN_MS = 4_000
@@ -306,9 +308,6 @@ export function threadsScreen(ctx, shell) {
   })
   main.build(mainBox.node, end.newer, lines)
 
-  /** The long messages opened in the thread on the screen, by line, until it is left (`foldLong`). */
-  const opened = new Set()
-
   /** What was read, the path it was read by, when, and why there is nothing. */
   const fresh = () => ({ body: null, path: '', at: 0, why: '', reading: false })
   const held = { places: fresh(), threads: fresh(), thread: fresh() }
@@ -331,8 +330,6 @@ export function threadsScreen(ctx, shell) {
   const seen = new Set()
   /** The first new message of the open thread, under its New rule until the thread is left. */
   let newFrom = null
-  /** Where the open thread is folded (`foldBefore`), settled as it opens, and whether it was opened out. */
-  let folded = { of: null, before: null, open: false }
 
   const channelAt = (key = shownOpen) =>
     held.places.body?.channels?.find((one) => one.key === key) ?? null
@@ -785,21 +782,12 @@ export function threadsScreen(ctx, shell) {
         at: one.at,
         clock: '',
         exact: '',
-        words: [{ line: one.at, kind: 'said', says: one.says, files: [], names: [] }],
+        words: [{ kind: 'said', says: one.says, files: [], names: [] }],
         sending: true,
       })
     // The first unread as the thread opened, its rule kept there until the thread is left.
-    if (thread && newFrom?.thread !== thread.key) {
-      const first = thread.unread > 0 ? Math.max(0, said.length - thread.unread) : 0
-      newFrom = { thread: thread.key, key: first > 0 ? said[first]?.key : null }
-    }
-    if (thread && folded.of !== thread.key) {
-      const first = said.findIndex((one) => one.key === newFrom?.key)
-      const asks = (card) => cardRow(card, ctx.rows()) !== null
-      folded = { of: thread.key, before: foldBefore(said, first, asks), open: false }
-    }
-    const middle = (one, n) => n > 0 && folded.before !== null && one.at < folded.before
-    const folds = said.filter(middle).length
+    if (thread && newFrom?.thread !== thread.key)
+      newFrom = { thread: thread.key, key: firstNew(said, thread.unread) }
     const out = []
     // Today goes without saying at a thread's top; begun before it, its first day has its heading.
     let last = dayOf(now, now)
@@ -812,8 +800,6 @@ export function threadsScreen(ctx, shell) {
         last = dayOf(one.at, now)
         continue
       }
-      if (n === 1 && folds > 0) out.push({ key: 'fold', folds })
-      if (!folded.open && middle(one, n)) continue
       const day = dayOf(one.at, now)
       const fresh = one.key === newFrom?.key
       if (day !== last) out.push({ key: `day:${day}`, day, fresh })
@@ -821,30 +807,15 @@ export function threadsScreen(ctx, shell) {
       last = day
       out.push(one)
     }
-    // While its own agent works: a row under the last message, in its state word.
-    if (inTurn(thread))
-      out.push({ key: 'ask:doing', ask: { failed: false, said: typingOf(thread) } })
-    out.push(...asksOf(answer).map((ask) => ({ key: `ask:${ask.line}`, ask })))
+    const asks = asksOf(answer)
+    // Its own agent at work on what nobody is said to wait for: a row in its state word.
+    if (inTurn(thread) && !asks.some((ask) => ask.own && !ask.failed))
+      out.push({ key: 'ask:doing', ask: { failed: false, why: '', said: typingOf(thread) } })
+    out.push(...asks.map((ask) => ({ key: `ask:${ask.line}`, ask })))
     return { out, keys: said.map((one) => one.key) }
   }
 
-  /** What stands for a long thread's middle: pressed, every message of it, and again, folded. */
-  const foldRow = () =>
-    into(
-      el('li', { class: 'th-day th-fold-row' }),
-      button('', {
-        kind: 'quiet th-fold',
-        does: () => {
-          folded.open = !folded.open
-          // It stays where the reader pressed rather than going to the newest line.
-          end.leave()
-          ctx.paint()
-        },
-      }),
-    )
-
   function lineRow(one) {
-    if (one.folds !== undefined) return foldRow()
     if (one.day !== undefined) return dayRow()
     if (one.replies)
       return into(
@@ -860,6 +831,7 @@ export function threadsScreen(ctx, shell) {
       return into(
         el('li', { class: 'th-ask' }),
         into(el('span', { class: 'th-st' }), markOf('off'), el('span')),
+        el('span', { class: 'quiet' }),
         button('Try again', {
           does: async () => {
             const thread = held.thread.body?.thread
@@ -868,15 +840,35 @@ export function threadsScreen(ctx, shell) {
           },
         }),
       )
-    if (one.job !== undefined)
+    if (one.job !== undefined) {
+      const by = { by: 'agent', author: jobOf(one.job, 0).name }
+      // Its clock moves every second, which nobody wants read out: its milestones are lines.
       return into(
-        el('li', { class: 'th-job-row' }),
+        el('li', { class: 'th-job-row', attrs: { 'aria-live': 'off' } }),
+        faceOf(by),
         into(
-          el('a', { class: 'th-job' }),
-          into(el('span'), markOf('off'), el('b'), el('span', { class: 'th-st' })),
-          el('span', { class: 'quiet' }),
+          el('div'),
+          into(
+            el('p'),
+            el('b', { class: nameTone(by), text: by.author }),
+            el('em', { class: 'th-tag', text: tagOf(by) }),
+            timeShown(
+              el('time', { class: 'quiet' }),
+              one.at,
+              clockOf(one.at),
+              exactSaid(one.at, Date.now()),
+            ),
+          ),
+          into(
+            el('a', { class: 'th-job' }),
+            into(el('span'), markOf('off'), el('b')),
+            into(el('span'), el('span', { class: 'th-st' }), el('span', { class: 'quiet' })),
+            el('span', { class: 'th-steps' }),
+            el('span', { class: 'quiet' }),
+          ),
         ),
       )
+    }
     const who = into(el('p'), el('b', { class: nameTone(one), text: one.author }))
     // Its clock, with its whole moment a hover, a focus or a held touch away (`timeShown`).
     const when = one.root ? whenSaid(one.at, Date.now()) : one.clock
@@ -895,48 +887,56 @@ export function threadsScreen(ctx, shell) {
   }
 
   function lineFill(item, one, now) {
-    if (one.folds !== undefined) {
-      const fold_ = item.firstChild
-      fold_.setAttribute('aria-expanded', String(folded.open))
-      const said = folded.open ? `Fold ${one.folds} messages` : `Show ${one.folds} more messages`
-      return void textIn(fold_.querySelector('.btn-words'), said)
-    }
     if (one.day !== undefined) return dayFill(item, one)
     if (one.replies) return drawReplies(item)
     if (one.ask !== undefined) {
-      const [words, again] = item.children
+      const [words, why, again] = item.children
       groupIn(words.firstChild, one.ask.failed ? 'fail' : 'work')
       words.firstChild.setAttribute('aria-hidden', 'true')
       textIn(words.lastChild, one.ask.said)
+      textIn(why, one.ask.why)
       classOn(item, 'is-failed', one.ask.failed)
       again.hidden = !one.ask.failed
       return
     }
     if (one.job !== undefined) {
       const job = jobOf(one.job, now)
-      const card = item.firstChild
-      const [mark, name, state] = card.firstChild.children
-      groupIn(mark, job.group)
-      textIn(name, job.name)
-      textIn(state, [job.said, job.doing].filter(Boolean).join(' · '))
-      state.dataset.tone = job.tone
-      textIn(card.lastChild, `${job.about} · Open agent`)
+      const card = item.lastChild.lastChild
+      const [named, goes, steps, about] = card.children
+      card.dataset.tone = goes.firstChild.dataset.tone = job.tone
+      groupIn(named.firstChild, job.group)
+      named.firstChild.setAttribute('aria-hidden', 'true')
+      textIn(named.lastChild, job.title)
+      textIn(goes.firstChild, job.said)
+      textIn(goes.lastChild, [job.worked, job.steps].filter(Boolean).join(' · '))
+      keyed(
+        steps,
+        job.list.map((step, n) => ({ ...step, n })),
+        (step) => step.n,
+        () => into(el('span'), markOf('off'), el('span')),
+        (row, step) => {
+          groupIn(row.firstChild, { doing: 'work', done: 'done' }[step.state] ?? 'queue')
+          textIn(row.lastChild, step.text)
+        },
+      )
+      textIn(about, `${job.about} · Open agent ›`)
       return hrefIn(card, pathOf({ ...HOME, task: one.job.task, machine: ctx.place().machine }))
     }
     // Each of its words a block of its own: an agent's or Tade's as markdown, its paragraphs and
-    // lists with their gaps; the person's as typed; long ones folded, all of it a press away.
+    // lists with their gaps; the person's as typed. Every one is whole, however long.
     keyed(
       item.children[1].children[1],
       one.words.map((w, n) => ({ ...w, n })),
       (w) => w.n,
       () => el('div', { class: 'th-w' }),
       (box, w) => {
-        const markdown = w.kind === 'said' && one.by !== 'you'
-        const went = w.kind === 'notice' ? wentOf(one.by, w.says) : ''
-        const body = pieceIn(box, { ...w, markdown, quiet: w.kind === 'notice' && went === '' })
+        const markdown = (w.kind === 'said' || w.milestone === 'finished') && one.by !== 'you'
+        // A milestone has its own mark, which says how it went.
+        const went = w.kind === 'notice' && !w.milestone ? wentOf(one.by, w.says) : ''
+        const quiet = w.kind === 'notice' && went === '' && !w.milestone
+        milestoneIn(box, pieceIn(box, { ...w, markdown, quiet }), w)
+        reactionIn(box, w.mark)
         box.dataset.went = went
-        // Opened or folded, the reader stays where they pressed (`foldRow`).
-        foldLong(box, body, w, opened, end.leave)
       },
     )
     if (one.card !== undefined) drawCard(item, one.card)
@@ -973,10 +973,7 @@ export function threadsScreen(ctx, shell) {
     const can = pressesOf(thread, channels)
     more.hidden = thread === null
     stop.hidden = !can.stop && standing(taskRow(thread), 'stop', ctx.session()).kind !== 'yes'
-    if (lines.dataset.of !== place.at) {
-      end.reset()
-      opened.clear()
-    }
+    if (lines.dataset.of !== place.at) end.reset()
     lines.dataset.of = place.at
     const { out, keys } = linesOf(answer, thread, now)
     keyed(
@@ -1153,7 +1150,6 @@ export function threadsScreen(ctx, shell) {
     const channel = chan.node.hidden ? null : drawChannel(place, open, now)
     const thread = main.node.hidden ? null : drawThread(place, now)
     if (thread === null) newFrom = null
-    if (place.at === '') opened.clear()
 
     // The presses that depend on what is beside what.
     toChan.hidden = one || !chan.node.hidden

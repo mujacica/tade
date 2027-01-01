@@ -5,6 +5,7 @@
 import { keyOf } from '../controls.js'
 import { wordsIn } from '../conversation.js'
 import { classOn, el, into, keyed, placeholderOn, textIn } from '../dom.js'
+import { icon } from '../icons.js'
 import { deliver } from './acts.js'
 import { boxClipOf } from './box-clip.js'
 import { fitWords } from './composer.js'
@@ -12,7 +13,7 @@ import { askInTime } from './in-time.js'
 import { button, markIn as stateIn, markOf as stateOf } from './make.js'
 import { micOf } from './mic.js'
 import { filesIn } from './talk-row.js'
-import { enterSends, isLong, mentionsIn, namedIn, ownerNamed, quotedAfter } from './threads.js'
+import { enterSends, mentionsIn, namedIn, ownerNamed, quotedAfter } from './threads.js'
 import { triggerOn } from './trigger.js'
 
 // The rows the Threads place lists threads by, and the mark of whose one is. Read with the
@@ -399,6 +400,53 @@ function endsOf(body) {
   return out.map((one) => ({ ...one, bottom: Math.ceil(one.bottom) + 1 }))
 }
 
+/** How what a message asked goes (`ReactionState`, core), each a line icon and its word. */
+const REACTIONS = {
+  seen: ['Seen', 'eye'],
+  working: ['Working', ''],
+  needs_you: ['Needs you', 'alert'],
+  done: ['Done', 'check'],
+  failed: ['Failed', 'close'],
+  declined: ['Declined', 'no'],
+}
+
+/** The one mark under a message that asked, changed in place; none where nothing says one. Nobody presses it. */
+export function reactionIn(box, mark) {
+  const had = childOf(box, 'th-react')
+  const [word, drawn] = REACTIONS[mark] ?? []
+  if (had?.dataset.mark === mark) return
+  had?.remove()
+  if (word === undefined) return
+  const chip = into(
+    el('span', { class: 'th-react' }),
+    // Working is the agent rows' own turning mark, and its word is beside it.
+    drawn === '' ? stateOf('work') : icon(drawn),
+    el('b', { text: word }),
+  )
+  chip.firstChild.setAttribute('aria-hidden', 'true')
+  chip.dataset.mark = mark
+  into(box, chip)
+}
+
+/** A milestone of work made in a thread: the mark before its words; `asks` is its card. */
+const MILESTONES = {
+  review: 'review',
+  'checks-passed': 'pass',
+  'checks-failed': 'fail',
+  finished: 'done',
+  failed: 'fail',
+  stopped: 'off',
+}
+export function milestoneIn(box, body, { milestone, says, url }) {
+  const group = MILESTONES[milestone]
+  classOn(box, 'is-mile', group !== undefined)
+  if (group !== undefined && childOf(box, 'mk') === null) box.prepend(stateOf(group))
+  // Where it is read, a web address alone: its words are the way there.
+  if (!/^https?:\/\//.test(url ?? '') || body.firstChild?.tagName === 'A') return
+  const attrs = { href: url, target: '_blank', rel: 'noopener noreferrer' }
+  body.replaceChildren(el('a', { text: says, attrs }))
+}
+
 /** What each message was measured as: its words, its width and its height whole. */
 const measured = new WeakMap()
 /** How each message is cut again, by its node: drawn before it is on the page, it has no height yet. */
@@ -408,20 +456,20 @@ let laid = null
 /**
  * A message cut to its first `ems` where it is taller than that by more than a few lines, ending at
  * a whole line; answers whether it was. Measured where its words, its width or its height whole
- * changed and never for the keyboard's coming, so nothing folds again under a reader.
+ * changed and never for the keyboard's coming. A channel's alone: a thread has every word.
  */
-export function cutIn(body, says, ems, whole = false) {
+export function cutIn(body, says, ems) {
   if (!cuts.has(body) && typeof globalThis.ResizeObserver === 'function') {
     laid ??= new globalThis.ResizeObserver((all) => {
       for (const { target } of all) cuts.get(target)()
     })
     laid.observe(body)
   }
-  cuts.set(body, () => cutIn(body, says, ems, whole))
+  cuts.set(body, () => cutIn(body, says, ems))
   // Too few words to be taller, at any width: nothing is measured.
   const short = (says?.length ?? 0) < 200 && (says ?? '').split('\n').length < ems / 2
   let cut = false
-  if (!whole && !short) {
+  if (!short) {
     const tall = body.scrollHeight || 0
     const key = `${body.clientWidth}:${tall}`
     const had = measured.get(body)
@@ -439,45 +487,8 @@ export function cutIn(body, says, ems, whole = false) {
   return cut
 }
 
-/** How much of a very long message is shown at first, in its own letters' heights. */
-const FOLD_EMS = 22
-
-/**
- * A very long message folded to its first screenful with Show more, which opens all of it — never
- * cut: every word is in the page (`THREAD_LINE_WORDS`). One no taller than the fold here is whole,
- * with no press. **What is open is in `opened`, by its `line`, never on its node**: a node is drawn
- * again, moved and measured again, and only a press or leaving the thread folds it. `moved` hears
- * a press.
- */
-export function foldLong(box, body, { says, line }, opened, moved) {
-  let more = childOf(box, 'th-more')
-  if (!isLong(says)) {
-    more?.remove()
-    cutIn(body, says, FOLD_EMS, true)
-    return
-  }
-  if (more === null) {
-    more = button('Show more', { kind: 'quiet th-more', does: () => more.tadeTurn() })
-    into(box, more)
-  }
-  const fold = () => {
-    const open = opened.has(line)
-    textIn(more.firstChild, open ? 'Show less' : 'Show more')
-    more.hidden = !cutIn(body, says, FOLD_EMS, open) && !open
-    cuts.set(body, fold)
-  }
-  more.tadeTurn = () => {
-    const at = more.getBoundingClientRect().top
-    const open = !opened.delete(line)
-    if (open) opened.add(line)
-    fold()
-    moved()
-    // Opened, it goes on under what was read. Folded, the press and all under it stay where they are.
-    const list = box.closest('.th-lines')
-    if (!open && list) list.scrollTop += more.getBoundingClientRect().top - at
-  }
-  fold()
-}
+/** How long the way back to the newest stays once the list is still. */
+const REST_MS = 2_000
 
 /** A list kept at its newest until somebody scrolls up, then a press at its foot back to it, which says what came since; `grows`, what is in it. */
 export function endOf(node, ...grows) {
@@ -503,6 +514,13 @@ export function endOf(node, ...grows) {
   }
   let came = 0
   let top = 0
+  let rest
+  /** It stands over words, so it goes once the list is still, unless it says what came. */
+  const stirred = () => {
+    classOn(newer, 'is-rest', false)
+    clearTimeout(rest)
+    rest = setTimeout(() => classOn(newer, 'is-rest', true), REST_MS)
+  }
   node.addEventListener('scroll', () => {
     const foot = node.scrollHeight - node.scrollTop - node.clientHeight < 40
     // Only going up leaves it: what is under it grew, or its box did, and nobody moved.
@@ -511,6 +529,7 @@ export function endOf(node, ...grows) {
     top = node.scrollTop
     if (at) came = 0
     shows(came)
+    stirred()
   })
   // Its sheet, a font, a picture or the box under it changes how tall it is after it was drawn.
   if (typeof globalThis.ResizeObserver === 'function') {
@@ -523,10 +542,6 @@ export function endOf(node, ...grows) {
     newer,
     /** Whether its newest is what is on the screen. */
     at: () => at,
-    /** Somebody is reading further up: what is drawn next moves nothing under them. */
-    leave() {
-      at = false
-    },
     /** Another one's list: at its newest again. */
     reset() {
       at = true

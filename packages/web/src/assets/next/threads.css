@@ -265,9 +265,11 @@ a.th-group-hd.on {
   text-decoration: none;
   position: relative;
 }
-.th-row:hover {
-  background: var(--hover);
-  color: var(--ink);
+@media (hover: hover) {
+  .th-row:hover {
+    background: var(--hover);
+    color: var(--ink);
+  }
 }
 .th-row.on {
   background: var(--sel);
@@ -527,6 +529,11 @@ a.th-group-hd.on {
   color: var(--dim);
   font-size: var(--fs1);
 }
+/* Few messages stand on the box, as many do: the room is over them. */
+:is(.th-stream, .th-grid .th-lines)::before {
+  content: "";
+  flex: 1 0 0;
+}
 .th-grid .th-roots {
   flex: none;
   padding: var(--s2) 0 var(--s3);
@@ -545,8 +552,11 @@ a.th-group-hd.on {
 .th-root + .th-root {
   margin-top: var(--s1);
 }
-.th-root:hover {
-  background: var(--hover);
+/* Under a mouse alone: a tap leaves `:hover` behind, and the message stood lit as if chosen. */
+@media (hover: hover) {
+  .th-root:hover {
+    background: var(--hover);
+  }
 }
 .th-root.on {
   background: var(--sel);
@@ -606,14 +616,21 @@ a.th-group-hd.on {
   text-decoration: none;
   white-space: nowrap;
 }
-.th-root:hover .th-root-foot:not(.is-bare),
 .th-root-foot:focus-visible {
   border-color: var(--line);
   background: var(--card);
 }
-.th-root:hover .th-root-foot:not(.is-bare)::after {
-  content: "View thread ›";
-  color: var(--faint);
+@media (hover: hover) {
+  .th-root:hover .th-root-foot:not(.is-bare) {
+    border-color: var(--line);
+    background: var(--card);
+  }
+}
+@media (hover: hover) {
+  .th-root:hover .th-root-foot:not(.is-bare)::after {
+    content: "View thread ›";
+    color: var(--faint);
+  }
 }
 .th-root-foot[hidden] {
   display: none;
@@ -793,8 +810,10 @@ a.th-group-hd.on {
 .th-lines > li + li:not(.th-day, .th-replies) {
   margin-top: var(--s1);
 }
-.th-lines > li:not(.th-day, .th-ask, .th-job-row, .th-replies, .is-root):hover {
-  background: var(--hover);
+@media (hover: hover) {
+  .th-lines > li:not(.th-day, .th-ask, .th-replies, .is-root):hover {
+    background: var(--hover);
+  }
 }
 /* A day is a heading over what was said on it, on a rule of its own, as Slack's; NEW stands at the
    rule's other end and colours it, kept until what is open is left. */
@@ -868,23 +887,6 @@ a.th-group-hd.on {
 .th-replies > .btn {
   margin-left: auto;
 }
-.th-lines > .th-fold-row {
-  align-items: center;
-  margin-block: var(--s1);
-  padding: 0;
-  border: 0;
-}
-.th-day.th-fold-row::before,
-.th-day.th-fold-row::after {
-  content: "";
-  flex: 1;
-  border-top: 1px solid var(--line);
-}
-/* A long thread's middle, folded to one press between its first message and its newest. */
-.th-lines > .th-fold-row .btn {
-  color: var(--dim);
-  font-size: var(--fs1);
-}
 /* What waits for an answer: who is thinking, or that nobody could, with Try again. */
 .th-lines > li.th-ask {
   display: flex;
@@ -893,6 +895,17 @@ a.th-group-hd.on {
   padding-left: var(--th-in);
   color: var(--st-work);
   font-size: var(--fs1);
+}
+/* Why nobody could, in a row of its own where there is no room beside. */
+.th-ask.is-failed {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+.th-ask > .quiet {
+  color: var(--dim);
+}
+.th-ask > .quiet:empty {
+  display: none;
 }
 .th-ask .btn {
   padding: 0 var(--s3);
@@ -904,38 +917,75 @@ a.th-group-hd.on {
 .th-lines > .th-ask.is-failed {
   color: var(--st-fail);
 }
-/* Work made here: one card, however much its agent does, opening that agent. */
-.th-lines > li.th-job-row {
-  display: block;
-  padding-left: var(--th-in);
-}
+/* Work made here: the agent's one message, its card changed in place, opening that agent. */
 .th-job {
-  display: block;
+  display: grid;
+  gap: 2px;
   max-width: 560px;
+  margin-top: var(--s1);
   padding: var(--s2) var(--s3);
   border: 1px solid var(--line);
-  border-left: 3px solid var(--st-work);
+  border-left: 3px solid var(--line2);
   border-radius: var(--r2);
   background: var(--card);
-  box-shadow: 0 1px 2px var(--shade);
   color: var(--ink);
   text-decoration: none;
 }
-.th-job:hover {
-  background: var(--hover);
+.th-job[data-tone="need"] {
+  border-left-color: var(--st-need);
 }
-.th-job > span {
-  display: block;
+.th-job[data-tone="work"] {
+  border-left-color: var(--st-work);
 }
-.th-job > span:first-child > * {
-  margin-right: var(--s1);
+.th-job[data-tone="bad"] {
+  border-left-color: var(--st-fail);
+}
+.th-job[data-tone="done"] {
+  border-left-color: var(--st-done);
+}
+@media (hover: hover) {
+  .th-job:hover {
+    background: var(--hover);
+  }
+}
+.th-job > span:first-child,
+.th-steps > span {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--s2);
 }
 .th-job .mk {
-  display: inline-block;
+  align-self: start;
+  line-height: inherit;
   width: auto;
 }
-.th-job > .quiet {
+.th-job b {
+  font-weight: 650;
+}
+/* What it does now, and after it how long it has worked and how far it is. */
+.th-job > span:nth-child(2) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--s2);
+}
+.th-job .quiet {
   font-size: var(--fs1);
+}
+.th-job > span:nth-child(2) > .quiet {
+  align-self: center;
+  font-variant-numeric: tabular-nums;
+}
+.th-steps {
+  display: grid;
+  gap: 2px;
+  margin-block: var(--s1);
+  font-size: var(--fs1);
+}
+.th-steps .mk {
+  font-size: inherit;
+}
+.th-job span:empty {
+  display: none;
 }
 .th-av {
   display: grid;
@@ -1056,8 +1106,8 @@ a.th-group-hd.on {
 .th-says .is-more {
   mask-image: linear-gradient(to left, transparent, var(--ink) 48px);
 }
-/* Very long: its first screenful, ending at a whole line (`cutIn`), its last two going faint;
-   Show more, under the words it goes on from, opens every word of it. */
+/* A channel's long message ends at a whole line (`cutIn`), its last two going faint: all of it is
+   in the thread it opens. */
 .th-says.is-folded {
   max-height: var(--cut, 22em);
   overflow: hidden;
@@ -1066,16 +1116,57 @@ a.th-group-hd.on {
     color-mix(in srgb, var(--ink) 25%, transparent)
   );
 }
-.btn.th-more {
-  justify-content: flex-start;
-  min-height: 28px;
-  padding: 0;
-  color: var(--st-here);
-  font-size: var(--fs2);
-  font-weight: 600;
+/* How what it asked goes: a line icon and its word, one at a time, and nothing to press. */
+.th-react {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+  width: fit-content;
+  min-height: 24px;
+  margin-top: var(--s1);
+  padding: 0 var(--s2);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--card);
+  color: var(--dim);
+  font-size: var(--fs1);
 }
-.th-more[hidden] {
-  display: none;
+.th-react > b {
+  font-weight: 500;
+}
+.th-react > .ic {
+  width: 14px;
+  height: 14px;
+}
+.th-react > .mk {
+  width: auto;
+}
+.th-react[data-mark="needs_you"] {
+  color: var(--st-need);
+}
+.th-react[data-mark="done"] > .ic {
+  color: var(--st-done);
+}
+.th-react[data-mark="failed"] {
+  color: var(--st-fail);
+}
+/* What the work made here came to: its mark, then its words. */
+.th-w.is-mile {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0 var(--s2);
+}
+.th-w.is-mile > .mk {
+  align-self: start;
+  line-height: inherit;
+  width: auto;
+}
+.th-w.is-mile > .th-says > a {
+  color: var(--st-here);
+  text-decoration: none;
+}
+.th-w.is-mile > .th-says > a:hover {
+  text-decoration: underline;
 }
 .th-files {
   justify-content: flex-start;
@@ -1117,6 +1208,12 @@ a.th-group-hd.on {
   border-radius: var(--r);
   background: var(--card);
   box-shadow: 0 2px 8px var(--shade);
+}
+/* It stands over the words, as Slack's does: gone once the list is still, so nothing read is under
+   it, unless it says what came. */
+.th-newer.is-rest:not(:hover, :focus-visible, :has(.btn-words:not(:empty))) {
+  opacity: 0;
+  pointer-events: none;
 }
 .th-newer > .ic {
   transform: rotate(180deg);
@@ -1206,11 +1303,6 @@ a.th-group-hd.on {
     height: auto;
     min-height: 44px;
     margin: calc(0px - var(--s2)) 0 calc(0px - var(--s2)) calc(-1px - var(--s1));
-  }
-  .btn.th-more {
-    min-height: 44px;
-    margin: calc(0px - var(--s2)) 0;
-    font-size: var(--fs3);
   }
   .th-side input {
     min-height: 44px;

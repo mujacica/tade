@@ -1923,11 +1923,23 @@ declare module '*/assets/next/threads.js' {
   ): number[]
   export function typedAs(id: string, name: string): string[]
   export function ownRuns(thread: Said | null | undefined): boolean
-  export function asksOf(view: Said | null): { line: number; failed: boolean; said: string }[]
+  export function asksOf(
+    view: Said | null,
+  ): { line: number; own: boolean; failed: boolean; why: string; said: string }[]
   export function jobOf(
     job: Said,
     now: number,
-  ): { name: string; group: string; said: string; tone: string; doing: string; about: string }
+  ): {
+    name: string
+    title: string
+    group: string
+    tone: string
+    said: string
+    worked: string
+    steps: string
+    list: { text: string; state: string }[]
+    about: string
+  }
   export function spanned(
     snippet: string,
     span: { from: number; length: number } | null | undefined,
@@ -1938,16 +1950,7 @@ declare module '*/assets/next/threads.js' {
     places: Said | null,
   ): { said: string; told: boolean; pending: boolean } | null
   export function clockOf(at: string): string
-  export const LONG_CHARS: number
-  export const LONG_LINES: number
-  export function isLong(says: unknown): boolean
-  export const FOLD_OVER: number
-  export const FOLD_KEEPS: number
-  export function foldBefore(
-    messages: readonly { at: string; card?: any }[],
-    firstNew: number,
-    asks: (card: any) => boolean,
-  ): string | null
+  export function firstNew(messages: readonly Message[], unread: number): string | null
   export function inTurn(thread: unknown): boolean
   export function whenSaid(at: string, now: number): string
   export function tagOf(one: { by: string; author: string }): string
@@ -1977,7 +1980,7 @@ declare module '*/assets/next/threads.js' {
 declare module '*/assets/next/channel-stream.js' {
   type Said = Record<string, any>
   export function happening(
-    state: { is: string; who: string | null } | null | undefined,
+    state: { is: string; who: string | null; says?: string } | null | undefined,
   ): { said: string; tone: string; group: string } | null
   export function rootOf(
     root: Said,

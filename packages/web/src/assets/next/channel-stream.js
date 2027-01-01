@@ -26,6 +26,7 @@ import {
   hrefIn,
   nameTone,
   pieceIn,
+  reactionIn,
 } from './threads-parts.js'
 import { exactSaid, timeShown } from './times.js'
 
@@ -33,17 +34,18 @@ import { exactSaid, timeShown } from './times.js'
 const AGAIN_MS = 4_000
 const EARLIER_MS = 20_000
 
-/** What is happening in a thread, in the words under its message, and the tone of them. */
+/** What is happening in a thread, under its message: the machine's words where it says them, and their tone. */
 export function happening(state) {
+  const of = (said, tone, group) => ({ said: state.says ?? said, tone, group })
   switch (state?.is) {
     case 'asks':
-      return { said: 'asks you', tone: 'need', group: 'need' }
+      return of('Needs you', 'need', 'need')
     case 'failed':
-      return { said: `${state.who ?? 'Tade'} could not answer`, tone: 'bad', group: 'fail' }
+      return of(`${state.who ?? 'Tade'} could not answer`, 'bad', 'fail')
     case 'thinking':
-      return { said: `${state.who ?? 'Tade'} is thinking`, tone: 'work', group: 'work' }
+      return of(`${state.who ?? 'Tade'} is thinking…`, 'work', 'work')
     case 'working':
-      return { said: `${state.who ?? 'an agent'} working`, tone: 'work', group: 'work' }
+      return of(`${state.who ?? 'An agent'} is working`, 'work', 'work')
     default:
       return null
   }
@@ -71,11 +73,14 @@ export function rootOf(root, now, owners = null) {
     ],
     faces: root.faces.map((one) => facedBy(one, owners)),
     replies,
+    // Nobody has answered: known, and never said of a count that is not.
+    bare: root.replies === 0 && state === null,
     // What happens there now says more than when it last did: one of them, never both.
     last: replies !== '' && state === null && root.replied ? whenSaid(root.replied, now) : '',
     state,
     went: wentOf(root.by, root.says),
     loud: root.unread && !root.muted,
+    reaction: root.mark,
     mark: [root.pinned ? 'pinned' : '', root.muted ? 'muted' : ''].filter(Boolean).join(' · '),
   }
 }
@@ -202,14 +207,14 @@ export function channelStream(ctx, on) {
     box.dataset.went = one.went
     // Its first lines, ending at a whole one: all of it is in the thread the message opens.
     cutIn(pieceIn(box, one), one.says, 9)
+    reactionIn(box, one.reaction)
     classOn(item, 'on', one.key === at)
     classOn(item, 'is-loud', one.loud)
     classOn(item, 'is-sending', one.sending === true)
     const [faces, replies, last, state, dot] = foot.children
     foot.hidden = one.sending === true
     // With nothing under it yet it is still the way in, said where it is pointed at or stepped to.
-    const bare = one.replies === '' && one.state === null
-    classOn(foot, 'is-bare', bare)
+    classOn(foot, 'is-bare', one.bare)
     hrefIn(foot, on.href(one.key))
     keyed(
       faces,
@@ -218,7 +223,8 @@ export function channelStream(ctx, on) {
       (each) => faceOf(each, true),
       () => {},
     )
-    textIn(replies, bare ? 'Reply in thread' : one.replies)
+    const open = one.replies === '' && one.state === null ? 'View thread' : one.replies
+    textIn(replies, one.bare ? 'Reply in thread' : open)
     textIn(last, one.last)
     // With the agent rows' own mark, turning while somebody is at it.
     state.hidden = one.state === null

@@ -140,6 +140,9 @@ const CALLED = {
   parked: { said: '◇ parked', tone: 'idle', group: 'parked' },
   gone: { said: 'gone', tone: 'idle', group: 'off' },
   unknown: { said: 'cannot tell', tone: 'idle', group: 'off' },
+  // Of work made in a thread alone (`THREAD_LIVE_STATES`).
+  queued: { said: 'waiting to start', tone: 'idle', group: 'queue' },
+  declined: { said: 'declined', tone: 'idle', group: 'off' },
 }
 
 /**
@@ -416,29 +419,27 @@ export function newRoot(roots) {
   return first
 }
 
-/**
- * Whether a message is long enough to fold behind Show more: past this many characters or lines
- * it opens on its first screenful. Folded, never cut — every word is in the page.
- */
-export const LONG_CHARS = 1_800
-export const LONG_LINES = 24
-export const isLong = (says) =>
-  typeof says === 'string' && (says.length > LONG_CHARS || says.split('\n').length > LONG_LINES)
-
-/** A thread of more messages than this opens with its middle folded: its first, then its newest few. */
-export const FOLD_OVER = 12
-export const FOLD_KEEPS = 5
+/** The milestones that make a thread unread (`NEWS`, core). */
+const NEWS = ['asks', 'finished', 'failed']
 
 /**
- * When the first message after the fold was said, or null where the thread is not long enough.
- * What is unread (`firstNew`, or -1) and a question still open (`asks`) are never folded away.
+ * The first unread message of a thread, by its key: `unread` counted back over what makes one
+ * unread (`countsUnread`, core) and never over work's own card, a passed check or one's own words.
+ * Null with nothing unread; its very first message is never new.
  */
-export function foldBefore(messages, firstNew, asks) {
-  if (messages.length <= FOLD_OVER) return null
-  const open = messages.findIndex((one, n) => n > 0 && one.card !== undefined && asks(one.card))
-  const ends = [messages.length - FOLD_KEEPS, firstNew, open].filter((one) => one >= 0)
-  const to = Math.min(...ends)
-  return to > 2 ? messages[to].at : null
+export function firstNew(messages, unread) {
+  let left = unread
+  for (let n = messages.length - 1; n > 0 && left > 0; n--) {
+    const { by, words, key } = messages[n]
+    if (by === 'you') continue
+    left -= words.filter(
+      (one) =>
+        NEWS.includes(one.milestone) ||
+        (one.kind === 'said' && (by === 'agent' || by === 'orchestrator')),
+    ).length
+    if (left <= 0) return key
+  }
+  return null
 }
 
 /**
@@ -476,9 +477,9 @@ export function messagesOf(view, owners = null, now = Date.now()) {
         id.includes('/') ? agentName(id) : (owners?.get(id)?.name ?? id.replace(/^@/, '')),
       ),
     )
-    // `line`: which one it is, whatever is read before it or said with it (`foldLong`).
-    const of = `${line.seq}:${line.at}`
-    const words = { line: of, kind: line.kind, says, files: line.files ?? [], names }
+    const words = { kind: line.kind, says, files: line.files ?? [], names }
+    // How what it asked goes, which milestone of the work made here it is, and where that is read.
+    for (const more of ['mark', 'milestone', 'url']) if (line[more]) words[more] = line[more]
     if (
       before?.author === author &&
       !line.card &&
@@ -620,54 +621,59 @@ export function quotedAfter(quoted, before, after, pasted) {
 
 /**
  * What waits for an answer in a thread, as rows at its foot: who is thinking, what is ahead of it,
- * or that nobody could answer. Its own agent at work says so itself, in its own words.
+ * or that nobody could answer and why — in the machine's own words (`askSays`, core). Of its own
+ * agent an older one says nothing but that it thinks: then its state says more (`typingOf`).
  */
 export function asksOf(view) {
   const thread = view?.thread
   const working = thread?.state === 'working'
+  const own = (one) => one.to.startsWith('here/') || one.to === thread?.task
   return (view?.asks ?? [])
-    .filter((one) => one.failed !== undefined || !(working && one.to.startsWith('here/')))
+    .filter((one) => one.failed !== undefined || one.says || !(working && own(one)))
     .map((one) => ({
       line: one.line,
+      own: own(one),
       failed: one.failed !== undefined,
+      why: one.failed ?? '',
       said:
-        one.failed !== undefined
+        one.says ??
+        (one.failed !== undefined
           ? `${one.name} could not answer`
           : one.ahead > 0
             ? `${one.name} is on something else · ${one.ahead} ahead`
-            : `${one.name} is thinking`,
+            : `${one.name} is thinking…`),
     }))
 }
 
-/** Work made in a thread, as its card says it: its name, how it stands, then what it is and runs on. */
-export function jobOf(job, now) {
-  const { said, tone, group } = CALLED[job.state] ?? CALLED.unknown
-  const name = agentName(job.task)
-  const going = job.state === 'working' || job.state === 'needs-you'
-  const about = [
-    job.task.slice(0, job.task.indexOf('/')),
-    job.title === name ? '' : job.title,
-    `started ${clockOf(job.at)}`,
-    job.model ?? '',
-    // How long it has been at it, and only while it is: a finished one's is on its own page.
-    going ? spanShort(now - Date.parse(job.at)) : '',
-  ]
-  return {
-    name,
-    group,
-    said: said.replace(/^\W+ /, ''),
-    tone,
-    doing: job.doing ?? '',
-    about: about.filter(Boolean).join(' · '),
-  }
+/** How long a piece of work has worked: what is done of it, and the turn under way up to `now`. */
+function workedSaid(worked, now) {
+  if (!worked) return ''
+  const turn = worked.since ? Math.max(0, now - Date.parse(worked.since)) : 0
+  const span = spanSaid(worked.ms + turn)
+  return span === '' ? '' : `${worked.atLeast ? '≥ ' : ''}${span}`
 }
 
-/** A span in one unit, `12m`: '' where there is none to say. */
-function spanShort(ms) {
-  if (!(ms >= 60_000)) return ''
-  const minutes = Math.floor(ms / 60_000)
-  if (minutes < 60) return `${minutes}m`
-  return minutes < 2880 ? `${Math.floor(minutes / 60)}h` : `${Math.floor(minutes / 1440)}d`
+/**
+ * Work made in a thread, as its one live message says it: the agent at it, what it is, what it does
+ * now, for how long and its steps — changed in place. Every word of how it goes is the machine's
+ * (`live`); one that does not say is drawn from the state its card always had.
+ */
+export function jobOf(job, now) {
+  const { live } = job
+  const { said, tone, group } = CALLED[live?.is ?? job.state] ?? CALLED.unknown
+  const plain = said.replace(/^\W+ /, '')
+  const { done, of, list = [] } = live?.steps ?? {}
+  return {
+    name: agentName(job.task),
+    title: job.title || agentName(job.task),
+    group,
+    tone,
+    said: live?.says ?? job.doing ?? plain.charAt(0).toUpperCase() + plain.slice(1),
+    worked: workedSaid(live?.worked, now),
+    steps: of > 0 ? `${done} of ${of} steps` : '',
+    list,
+    about: [job.task.slice(0, job.task.indexOf('/')), job.model].filter(Boolean).join(' · '),
+  }
 }
 
 /** A thread's presses past Pin and Mute: channels Link… may add, its task to open, and Stop. */

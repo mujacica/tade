@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { StillDocument, type StillElement, StillEvent } from '../scripts/still-dom.ts'
 import { readThreadSay } from '../src/asked.ts'
@@ -14,9 +15,8 @@ import {
   chipOf,
   dayOf,
   factsOf,
-  foldBefore,
+  firstNew,
   headOf,
-  isLong,
   jobOf,
   knowsOf,
   mentionsIn,
@@ -185,7 +185,7 @@ describe('a channel’s message', () => {
       // What happens there now stands where the time of the last one would.
       last: '',
       loud: true,
-      state: { said: 'login working', tone: 'work', group: 'work' },
+      state: { said: 'login is working', tone: 'work', group: 'work' },
     })
     expect(one.faces.map((face: Thread) => [face.author, face.by])).toEqual([
       ['Tade', 'orchestrator'],
@@ -200,9 +200,9 @@ describe('a channel’s message', () => {
     expect(rootOf(root({ muted: true }), NOW).loud).toBe(false)
     const says = (is: string) => rootOf(root({ state: { is, who: 'Tade' } }), NOW).state.said
     expect(['asks', 'failed', 'thinking'].map(says)).toEqual([
-      'asks you',
+      'Needs you',
       'Tade could not answer',
-      'Tade is thinking',
+      'Tade is thinking…',
     ])
   })
 
@@ -531,12 +531,10 @@ describe('a thread’s conversation', () => {
     expect(card).toMatchObject({
       name: 'login',
       group: 'work',
-      said: 'working',
-      doing: 'Running the tests',
+      title: 'Safari login cookie',
+      said: 'Running the tests',
     })
-    expect(card.about).toMatch(/^tade · Safari login cookie · started \d\d:\d\d · Opus 5\.5 · 20m$/)
-    // Finished, how long it has been is on its own page.
-    expect(jobOf({ ...job, state: 'done' }, NOW).about).toMatch(/started \d\d:\d\d$/)
+    expect(card.about).toBe('tade · Opus 5.5')
   })
 
   it('says at its foot what waits: who is thinking, what is ahead of it, who could not answer', () => {
@@ -548,10 +546,10 @@ describe('a thread’s conversation', () => {
     ]
     const said = (state: string) => asksOf({ thread: thread('topic:x', { state }), asks })
     expect(said('open').map((one) => [one.said, one.failed])).toEqual([
-      ['Tade is thinking', false],
+      ['Tade is thinking…', false],
       ['Tade is on something else · 2 ahead', false],
       ['ci could not answer', true],
-      ['Agent is thinking', false],
+      ['Agent is thinking…', false],
     ])
     // Its own agent at work says so itself.
     expect(said('working').map((one) => one.line)).toEqual([7, 8, 9])
@@ -904,9 +902,9 @@ function machine() {
     answers,
     shell,
     screen,
-    at: (next: Partial<typeof place>) => {
+    at: (next: Partial<typeof place>, now = NOW) => {
       place = { ...HOME, view: 'threads', ...next }
-      screen.update({ place, now: NOW, rows: [card] })
+      screen.update({ place, now, rows: [card] })
     },
     place: () => place,
   }
@@ -1020,7 +1018,7 @@ describe('the screen', () => {
     expect(texts(node.querySelectorAll('.th-root .th-at'))).toEqual(['@ci'])
     const foot = node.querySelectorAll('.th-root-foot')[1]
     expect(foot?.querySelector('b')?.textContent).toBe('2 replies')
-    expect(foot?.querySelector('.th-st')?.lastChild?.textContent).toBe('asks you')
+    expect(foot?.querySelector('.th-st')?.lastChild?.textContent).toBe('Needs you')
     expect(foot?.querySelector('.th-dot')?.hidden).toBe(false)
     expect(node.querySelector('.th-earlier')?.textContent).toBe('Earlier messages · 4')
     const gets = m.asked.filter((one) => one.method === 'GET').map((one) => one.path)
@@ -1220,22 +1218,13 @@ describe('the screen', () => {
       expect(items[0]?.querySelector('.th-says')?.classList.contains('ui-md')).toBe(false)
     })
 
-    it('keeps every word of a long answer, folded behind Show more that opens all of it', async () => {
+    it('shows every word of a long answer as it opens, with nothing to press for it', async () => {
       const long = `${'A sentence of the answer. '.repeat(400)}His main account is 611159.`
-      expect(isLong(long)).toBe(true)
       const m = viewing([{ seq: 0, at: ago(2), by: 'agent', kind: 'said', says: long }])
       await settle(m, { of: 'channel:general', at: APNS.key })
-      const node = m.shell.node
-      const body = node.querySelector('.th-lines .th-says')
-      expect(body?.textContent).toContain('His main account is 611159.')
-      expect(body?.textContent).not.toContain('…')
-      expect(body?.classList.contains('is-folded')).toBe(true)
-      const more = node.querySelector('.th-lines .th-more')
-      expect(more?.textContent).toBe('Show more')
-      more?.dispatchEvent(new StillEvent('click'))
-      expect(body?.classList.contains('is-folded')).toBe(false)
-      expect(more?.textContent).toBe('Show less')
-      expect(isLong('a short reply')).toBe(false)
+      const lines = m.shell.node.querySelector('.th-main .th-lines')
+      expect(lines?.querySelector('.th-says')?.textContent).toContain('account is 611159.')
+      expect(lines?.querySelector('.is-folded, .th-more')).toBeNull()
     })
 
     it('ends a fold at a whole line, and never at one that promises what is not there', () => {
@@ -1250,46 +1239,6 @@ describe('the screen', () => {
       // Nothing before it to end at, and nothing that fits at all.
       expect(cutAt([head(20), line(300)], 200)).toBe(20)
       expect(cutAt([line(300)], 200)).toBe(200)
-    })
-
-    it('keeps an opened message open through what is read and said next, until Show less or another thread', async () => {
-      const long = 'A sentence of the answer. '.repeat(400)
-      const first = { seq: 1, at: ago(20), by: 'you', kind: 'said', says: 'how is it?' }
-      const report = { seq: 0, at: ago(9), by: 'agent', kind: 'said', says: long }
-      const m = viewing([first, report])
-      const at = { of: 'channel:general', at: APNS.key }
-      await settle(m, at)
-      const node = m.shell.node
-      const more = () => node.querySelector('.th-lines .th-more')
-      const folded = () => node.querySelector('.th-lines .is-folded') !== null
-      const press = () => more()?.dispatchEvent(new StillEvent('click'))
-      const drawn = more()
-      press()
-      // Read again, nothing new: the same node, still open.
-      await settle(m, at)
-      expect(more()).toBe(drawn)
-      expect([folded(), more()?.textContent]).toEqual([false, 'Show less'])
-      // Something said next; then what was before it gone from what the machine still keeps, and
-      // something of the agent's own just before it, which makes them one message.
-      const before = { ...report, at: ago(10), says: 'Measured.' }
-      const next = { seq: 3, at: ago(0), by: 'you', kind: 'said', says: 'thanks' }
-      for (const lines of [
-        [first, report, next],
-        [report, next],
-        [before, report, next],
-      ]) {
-        m.answers.thread = { ...(m.answers.thread as object), lines }
-        await settle(m, at, 6)
-        expect([folded(), more()?.textContent]).toEqual([false, 'Show less'])
-      }
-      press()
-      await settle(m, at)
-      expect([folded(), more()?.textContent]).toEqual([true, 'Show more'])
-      // Left open, it is folded where the thread is opened again.
-      press()
-      await settle(m, { of: 'channel:general', at: '' })
-      await settle(m, at)
-      expect([folded(), more()?.textContent]).toEqual([true, 'Show more'])
     })
   })
 
@@ -1350,45 +1299,223 @@ describe('the screen', () => {
     expect(acts().map((one) => one.body.change)).toEqual(['seen', 'pin'])
   })
 
-  it('folds the middle of a long thread behind one press, and folds it again', async () => {
+  it('draws every message of a long thread, none of them behind a press', async () => {
     const m = machine()
-    const said = (n: number) => ({
+    const lines = Array.from({ length: 30 }, (_, n) => ({
       seq: n,
       at: ago(400 - n * 10),
       by: n % 2 ? 'agent' : 'you',
       kind: 'said',
       says: `message ${n}`,
-    })
-    const lines = Array.from({ length: 20 }, (_, n) => said(n))
+    }))
     const quiet = { ...APNS, unread: 0 }
     m.answers.thread = { thread: quiet, lines, left: 0, agentWords: 'read', why: null }
-    const at = { of: 'channel:general', at: APNS.key }
-    await settle(m, at)
-    const shown = () => texts(m.shell.node.querySelectorAll('.th-lines .th-says'))
-    const fold = () => m.shell.node.querySelector('.th-fold')
-    expect(shown()).toEqual(['message 0', ...[15, 16, 17, 18, 19].map((n) => `message ${n}`)])
-    expect(fold()?.textContent).toBe('Show 14 more messages')
-    fold()?.click()
-    m.at(at)
-    expect(shown()).toHaveLength(20)
-    expect(fold()?.textContent).toBe('Fold 14 messages')
-    // What is said next is drawn under it, and the fold stays where it was.
-    m.answers.thread = { thread: quiet, lines: [...lines, said(20)], left: 0, why: null }
-    fold()?.click()
-    m.at(at)
-    expect(shown()).toHaveLength(6)
+    await settle(m, { of: 'channel:general', at: APNS.key })
+    expect(texts(m.shell.node.querySelectorAll('.th-main .th-lines .th-says'))).toEqual(
+      lines.map((one) => one.says),
+    )
   })
 
-  it('never folds away what is unread or a question still open', () => {
-    const all = Array.from({ length: 20 }, (_, n) => ({ at: ago(400 - n * 10), n }))
-    const open = (over: number) => all.map((one) => (one.n === over ? { ...one, card: {} } : one))
-    expect(foldBefore(all, -1, () => true)).toBe(all[15]?.at)
-    expect(foldBefore(all, 9, () => true)).toBe(all[9]?.at)
-    expect(foldBefore(open(6), 9, () => true)).toBe(all[6]?.at)
-    expect(foldBefore(open(6), 9, () => false)).toBe(all[9]?.at)
-    // Nothing worth folding: a short thread, or one with all of it unread.
-    expect(foldBefore(all.slice(0, 12), -1, () => true)).toBeNull()
-    expect(foldBefore(all, 1, () => true)).toBeNull()
+  it('counts NEW back over what makes a thread unread, and over nothing else', () => {
+    const line = (seq: number, by: string, over: Record<string, unknown> = {}) => ({
+      seq,
+      at: ago(100 - seq * 10),
+      by,
+      kind: 'said',
+      says: `line ${seq}`,
+      ...over,
+    })
+    const of = (...lines: unknown[]) => messagesOf({ thread: thread('topic:x'), lines }, null, NOW)
+    const said = of(
+      line(1, 'you'),
+      line(2, 'orchestrator'),
+      line(3, 'agent', { kind: 'notice', milestone: 'finished' }),
+      line(4, 'you'),
+      line(5, 'tade', { kind: 'notice', milestone: 'checks-passed' }),
+    )
+    // A passed check and one's own words are passed over: one unread is the finish.
+    expect(firstNew(said, 1)).toBe(said[2]?.key)
+    expect(firstNew(said, 2)).toBe(said[1]?.key)
+    expect(firstNew(said, 0)).toBeNull()
+    expect(firstNew(said, 9)).toBeNull()
+  })
+
+  describe('work made in a thread, and what was asked there', () => {
+    const at = { of: 'channel:general', at: APNS.key }
+    const shown = async (more: Record<string, unknown>) => {
+      const m = machine()
+      const quiet = { ...APNS, unread: 0, waiting: 0, state: 'open' }
+      m.answers.thread = {
+        thread: quiet,
+        lines: [],
+        left: 0,
+        agentWords: 'read',
+        why: null,
+        ...more,
+      }
+      await settle(m, at)
+      const main = m.shell.node.querySelector('.th-main') as StillElement
+      return { m, main }
+    }
+    /** Once what it read is old enough to be read again. */
+    let past = NOW
+    const reads = async (m: ReturnType<typeof machine>) => {
+      past += 60_000
+      for (let n = 0; n < 3; n += 1) {
+        m.at(at, past)
+        await settled()
+      }
+    }
+    const asked = (over: Record<string, unknown> = {}) => ({
+      seq: 1,
+      at: ago(9),
+      by: 'you',
+      kind: 'said',
+      says: 'fix the login',
+      ...over,
+    })
+
+    it('is one live message changed in place: what it does, for how long, its steps, the way to it', async () => {
+      const job = {
+        task: 'tade/login',
+        title: 'Login on Safari',
+        state: 'working',
+        at: ago(8),
+        live: {
+          is: 'working',
+          says: 'Running the tests',
+          worked: { ms: 60_000, since: new Date(NOW - 65_000).toISOString(), atLeast: false },
+          steps: {
+            done: 1,
+            of: 2,
+            list: [
+              { text: 'Find it', state: 'done' },
+              { text: 'Fix it', state: 'doing' },
+            ],
+          },
+          ended: null,
+        },
+      }
+      const made = { seq: 2, at: ago(8), by: 'tade', kind: 'notice', says: 'made', job: job.task }
+      const { m, main } = await shown({ lines: [asked(), made], jobs: [job] })
+      const card = main.querySelector('.th-job') as StillElement
+      expect(card.getAttribute('href')).toContain('login')
+      expect(card.querySelector('.mk')?.className).toBe('mk mk-work')
+      expect(card.textContent).toContain('Login on Safari')
+      expect(card.textContent).toContain('Running the tests2m 5s · 1 of 2 steps')
+      expect(
+        [...(card.querySelector('.th-steps')?.children ?? [])].map(
+          (one) => one.lastChild?.textContent,
+        ),
+      ).toEqual(['Find it', 'Fix it'])
+      const live = { ...job.live, is: 'done', says: 'Finished', steps: null, ended: ago(0) }
+      m.answers.thread = {
+        ...(m.answers.thread as object),
+        jobs: [{ ...job, state: 'done', live }],
+      }
+      await reads(m)
+      // The same node, and still one of them.
+      expect(main.querySelectorAll('.th-job')).toHaveLength(1)
+      expect(main.querySelector('.th-job')).toBe(card)
+      expect(card.querySelector('.mk')?.className).toBe('mk mk-done')
+      expect(card.textContent).toContain('Finished')
+      expect(card.textContent).not.toContain('steps')
+    })
+
+    it('says each state in the machine’s words, and no span or steps nobody knows', () => {
+      const of = (is: string, says: string) =>
+        jobOf(
+          {
+            task: 'tade/x',
+            title: 'X',
+            state: 'unknown',
+            at: ago(1),
+            live: { is, says, worked: null, steps: null, ended: null },
+          },
+          NOW,
+        )
+      const states = ['queued', 'needs-you', 'failed', 'stopped', 'declined']
+      expect(states.map((is) => of(is, is).group)).toEqual(['queue', 'need', 'fail', 'off', 'off'])
+      expect(of('queued', 'Waiting to start')).toMatchObject({
+        said: 'Waiting to start',
+        worked: '',
+        steps: '',
+      })
+    })
+
+    it('marks what was asked with one mark and its word, changed as it goes and gone with it', async () => {
+      const { m, main } = await shown({ lines: [asked({ mark: 'seen' })] })
+      const marks = () => texts(main.querySelectorAll('.th-react > b'))
+      expect(marks()).toEqual(['Seen'])
+      for (const [mark, word] of [
+        ['working', 'Working'],
+        ['needs_you', 'Needs you'],
+        ['done', 'Done'],
+        ['failed', 'Failed'],
+        ['declined', 'Declined'],
+        ['one of tomorrow', null],
+      ]) {
+        m.answers.thread = { ...(m.answers.thread as object), lines: [asked({ mark })] }
+        await reads(m)
+        expect(marks()).toEqual(word === null ? [] : [word])
+      }
+      expect(main.querySelector('button.th-react')).toBeNull()
+    })
+
+    it('draws a milestone with its own mark, its words the way to where it is read, a web address only', async () => {
+      const mile = (seq: number, milestone: string, says: string, url?: string) => ({
+        seq,
+        at: ago(8 - seq),
+        by: seq % 2 ? 'agent' : 'tade',
+        kind: 'notice',
+        says,
+        milestone,
+        ...(url ? { url } : {}),
+      })
+      const { main } = await shown({
+        lines: [
+          asked(),
+          mile(3, 'review', 'opened #71', 'https://github.com/tade/tade/pull/71'),
+          mile(4, 'checks-failed', 'CI failed', 'javascript:alert(1)'),
+          mile(5, 'finished', 'It is **fixed**.'),
+        ],
+      })
+      const rows = [...main.querySelectorAll('.is-mile')]
+      expect(rows.map((one) => one.querySelector('.mk')?.className)).toEqual([
+        'mk mk-review',
+        'mk mk-fail',
+        'mk mk-done',
+      ])
+      expect(rows[0]?.querySelector('a')?.getAttribute('href')).toBe(
+        'https://github.com/tade/tade/pull/71',
+      )
+      expect(rows[0]?.querySelector('a')?.getAttribute('rel')).toBe('noopener noreferrer')
+      expect(rows[1]?.querySelector('a')).toBeNull()
+      expect(rows[2]?.querySelector('strong')?.textContent).toBe('fixed')
+    })
+
+    it('says at the foot who is thinking in the machine’s words, and why nobody could', async () => {
+      const { main } = await shown({
+        lines: [asked()],
+        asks: [
+          { line: 1, to: '@tade', name: 'Tade', at: ago(1), says: 'Tade is thinking…' },
+          {
+            line: 2,
+            to: 'tade/ci',
+            name: 'ci',
+            at: ago(1),
+            failed: 'it was stopped',
+            says: 'ci could not answer',
+          },
+        ],
+      })
+      const rows = [...main.querySelectorAll('.th-ask')]
+      expect(rows[0]?.textContent).toContain('Tade is thinking…')
+      expect(rows[0]?.querySelector('button')?.hidden).toBe(true)
+      expect(rows[1]?.textContent).toContain('ci could not answer')
+      expect(rows[1]?.textContent).toContain('it was stopped')
+      expect(rows[1]?.querySelector('button')?.hidden).toBe(false)
+    })
   })
 
   it('draws its agent at work while it is in a turn, and nothing between turns', async () => {
@@ -2084,5 +2211,30 @@ describe('a channel and a thread as Slack reads', () => {
     expect(words()).toBe('1 new')
     press.dispatchEvent(new StillEvent('click'))
     expect(press.hidden).toBe(true)
+  })
+
+  it('takes the way back off the words once the list is still, and brings it again with a scroll', () => {
+    vi.useFakeTimers()
+    try {
+      const list = new StillDocument().createElement('ol')
+      const press = endOf(list as never).newer as unknown as StillElement
+      const rests = () => press.classList.contains('is-rest')
+      list.dispatchEvent(new StillEvent('scroll'))
+      expect(rests()).toBe(false)
+      vi.runAllTimers()
+      expect(rests()).toBe(true)
+      list.dispatchEvent(new StillEvent('scroll'))
+      expect(rests()).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('lights a message only under a pointer that hovers: a tap leaves it as it was', () => {
+    const css = readFileSync(new URL('../src/assets/next/threads.css', import.meta.url), 'utf8')
+    const hovers = /@media \(hover: hover\) \{\n(?: .*\n|\n)*\}\n/g
+    const lit = /\.th-(?:root|row|job|lines > li)\b[^{}]*:hover/
+    expect([...css.matchAll(hovers)].filter(([block]) => lit.test(block)).length).toBeGreaterThan(0)
+    expect(css.replace(hovers, '')).not.toMatch(lit)
   })
 })
