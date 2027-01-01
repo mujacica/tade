@@ -158,6 +158,10 @@ export interface SimulatorRun {
   most?: number
   /** One time in the status bar, for shots compared with another run's. */
   steady?: boolean
+  /** Told when its build begins. */
+  building?: () => void
+  /** Told the pictures taken so far and how many it will take in all, as each is; none and 0 as it begins. */
+  taken?: (files: string[], of: number) => void
 }
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
@@ -174,6 +178,7 @@ export async function shootSimulator(
   const wait = run.wait ?? sleep
   await mkdir(run.out, { recursive: true })
   if (run.app.build) {
+    run.building?.()
     const built = await exec('/bin/sh', ['-c', run.app.build], {
       cwd: run.root,
       timeoutMs: 15 * 60_000,
@@ -186,6 +191,7 @@ export async function shootSimulator(
       }
     }
   }
+  run.taken?.([], 0)
   const app = isAbsolute(expandHome(run.app.app))
     ? expandHome(run.app.app)
     : join(run.root, run.app.app)
@@ -264,6 +270,7 @@ export async function shootSimulator(
           continue
         }
         files.push(file)
+        run.taken?.([...files], SIM_SIZES.length * places.length)
         loads.push({ file, look: place, loads: [] })
       }
     } finally {

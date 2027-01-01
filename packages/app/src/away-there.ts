@@ -356,6 +356,7 @@ function foldPlace(held: ServerHeld, now: number): AwayHeld {
         ...(said?.waitsOn === undefined
           ? {}
           : { waitsOn: said.waitsOn.map((one) => ({ task: one.task, why: one.why ?? '' })) }),
+        ...(said?.gate === undefined ? {} : { gate: said.gate }),
         cannot: [
           ...(rev === null ? AGENT_VERBS.map((verb) => ({ verb, why: NOT_SAID })) : []),
           ...['model', 'thinking', 'account', 'branch'].map((verb) => ({ verb, why: NOT_SENT })),

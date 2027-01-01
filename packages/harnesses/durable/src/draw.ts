@@ -26,6 +26,7 @@ import {
   tableSaid,
   under,
 } from '@tade/core/pure'
+import { type LookEntry, lookLines, lookMoves } from './look-lines.ts'
 import { markdownLines } from './markdown.ts'
 import type { Drawn, RecordLine, Said } from './said.ts'
 
@@ -128,6 +129,8 @@ export type Entry =
     }
   | { kind: 'note'; text: string }
   | { kind: 'problem'; text: string }
+  /** A gate's look at the work (`look-lines.ts`), drawn in place while it goes on. */
+  | LookEntry
 
 /** What the banner says of the lane: the rest it reads off the status line's own figures. */
 export interface Banner {
@@ -1218,6 +1221,8 @@ export function entryLines(
       )
       return [line, ...why.map(paint.bad)]
     }
+    case 'look':
+      return lookLines(entry, width, paint, now, expanded, spinner(now))
     case 'note':
       return wrapped(entry.text, width, '· ', 2).map((line, i) =>
         i === 0 ? `${paint.hint('·')} ${paint.hint(line.slice(2))}` : paint.hint(line),
@@ -1301,7 +1306,7 @@ function moving(entry: Entry, last: boolean, working: boolean): boolean {
     // The last run of a turn under way may take another call.
     return entry.calls.some((call) => call.state === 'running') || (last && working)
   }
-  return false
+  return lookMoves(entry)
 }
 
 export interface Frame {
@@ -1640,7 +1645,9 @@ export function animating(screen: Screen): boolean {
     screen.entries
       .slice(screen.printed)
       .some(
-        (entry) => entry.kind === 'tools' && entry.calls.some((call) => call.state === 'running'),
+        (entry) =>
+          lookMoves(entry) ||
+          (entry.kind === 'tools' && entry.calls.some((call) => call.state === 'running')),
       )
   )
 }

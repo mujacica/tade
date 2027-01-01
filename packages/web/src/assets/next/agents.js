@@ -16,7 +16,7 @@ import {
 } from './agent-lifecycle.js'
 import { menuTrigger, rowActions } from './agent-row-actions.js'
 import { rowMark, sorted } from './folds.js'
-import { button, markIn, markOf } from './make.js'
+import { button, markIn, markOf, saysIn } from './make.js'
 import { sheetRead } from './pane-later.js'
 import { HOME, pathOf, planPlace } from './place.js'
 import {
@@ -663,7 +663,7 @@ export function agentsSideOf(ctx, pane) {
         textIn(tokens, one.tokens)
         const [size, words, runtime] = what.children
         textIn(size, one.size)
-        textIn(words, one.what)
+        saysIn(words, one.what, one.row.task?.gate)
         textIn(runtime, one.runtime)
         link.className = `ag is-${one.group}${one.on ? ' on' : ''}`
         if (one.on) link.setAttribute('aria-current', 'true')

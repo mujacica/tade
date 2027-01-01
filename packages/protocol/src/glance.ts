@@ -213,6 +213,10 @@ export type GlanceAsker = z.infer<typeof GlanceAsker>
 export const GlanceOrigin = GlanceAsker.extend({ name: z.string().max(300) })
 export type GlanceOrigin = z.infer<typeof GlanceOrigin>
 
+/** The most of one line a gate's row says, and how many it offers to fit by (`GlanceTask.gate`). */
+export const GLANCE_GATE_WORDS = 80
+export const GLANCE_GATE_MOST = 3
+
 /** One task, finished ones too (`mark: 'done'`): what the projection says of it, and the revision an act on it echoes. */
 export const GlanceTask = z.strictObject({
   task: z.string().min(3).max(300),
@@ -307,6 +311,12 @@ export const GlanceTask = z.strictObject({
    * it waited on nothing, or the frame had no room, and from any other device.
    */
   waitsOn: z.array(GlanceWait).max(GLANCE_WAITS_MOST).optional(),
+  /**
+   * What its row says while a gate holds it, longest first (`done-gate · taking pictures`, then
+   * `taking pictures`): draw the first that fits whole, so none is cut, in place of
+   * `figures.doing`. Only to a hello that says `gateLooks`; absent where no gate holds it.
+   */
+  gate: z.array(z.string().min(1).max(GLANCE_GATE_WORDS)).min(1).max(GLANCE_GATE_MOST).optional(),
 })
 export type GlanceTask = z.infer<typeof GlanceTask>
 
@@ -1127,6 +1137,8 @@ export interface GlanceReads {
   createdAt?: boolean
   /** What each started task had waited on (`GlanceTask.waitsOn`). */
   taskWaits?: boolean
+  /** What each row says while a gate holds it (`GlanceTask.gate`). */
+  gateLooks?: boolean
   /** The whole Inbox (`Glance.waiting`). */
   inbox?: boolean
   /** The document a waiting row that is not one is about (`GlanceWaiting.about`, by `handedOver`). */
@@ -1191,6 +1203,7 @@ export function glanceFor(glance: Glance, reads: GlanceReads): Glance {
       origin,
       createdAt,
       waitsOn,
+      gate,
       ...kept
     } = one
     return {
@@ -1205,6 +1218,7 @@ export function glanceFor(glance: Glance, reads: GlanceReads): Glance {
       ...(reads.origin === true && origin !== undefined ? { origin } : {}),
       ...(reads.createdAt === true && createdAt !== undefined ? { createdAt } : {}),
       ...(reads.taskWaits === true && waitsOn !== undefined ? { waitsOn } : {}),
+      ...(reads.gateLooks === true && gate !== undefined ? { gate } : {}),
     } as T
   }
   const queued = (one: GlanceQueued): GlanceQueued => {
@@ -1326,7 +1340,7 @@ export function fitGlance(glance: Glance, most: number): Glance {
   // What was said when a task finished, then who started each, when each was made, and what each
   // had waited on, off the last half of the rows still carrying it, before anything else: with none left, a glance is cut
   // exactly as it was before any row carried one.
-  for (const field of ['finishSaid', 'origin', 'createdAt', 'waitsOn'] as const) {
+  for (const field of ['finishSaid', 'origin', 'createdAt', 'waitsOn', 'gate'] as const) {
     const less = <T extends GlanceTask | GlanceElsewhere>(one: T): T => {
       const { [field]: _off, ...rest } = one
       return rest as T

@@ -10,6 +10,7 @@ import { agentHead, agentHeadAgain, agentHeadTrouble } from './agent-head-later.
 import { PASSES, WHY } from './agent-held.js'
 import { agentItems, cannotSaid, eventsOf, textSaid, todoSaid } from './agent-items.js'
 import { agentRows, holds } from './agent-row.js'
+import { looksOf, withLooks } from './gate-look.js'
 import { button, markIn, markOf } from './make.js'
 import { vlistOf } from './vlist.js'
 
@@ -48,6 +49,8 @@ export function agentWork(ctx, on) {
   let view = null
   let showing = false
   let feed = null
+  /** What gates looked at of its work (`gate-look.js`). */
+  let looks = null
   /** Counts up, so nothing of one agent is drawn for another. */
   let opened = 0
   /** Feeds of helpers' own work, and the ones open on the page. */
@@ -94,6 +97,9 @@ export function agentWork(ctx, on) {
     rest: (text) => void feed.rest(text),
     picture: (n, at) => pictureAt(n, at),
     helper: (id) => helperOf(id),
+    get looks() {
+      return looks
+    },
     opens(id, is) {
       if (!id || open.has(id) === is) return
       if (is) open.add(id)
@@ -107,6 +113,20 @@ export function agentWork(ctx, on) {
     const record = feed.held.record()
     if (!record || untold()) return null
     return `${workPath(row.id)}/picture/${n}-${at}?record=${encodeURIComponent(record)}`
+  }
+
+  function looksFor() {
+    const mine = opened
+    return looksOf({
+      ask: ctx.ask,
+      path: `/api/agent/${row.id.split('/').map(encodeURIComponent).join('/')}/looks`,
+      place: ctx.place?.()?.machine ?? 'here',
+      // A page that hands each ask on itself has no address a picture can be drawn from.
+      pictures: ctx.streams !== false,
+      changed: () => {
+        if (mine === opened) soon()
+      },
+    })
   }
 
   function feedFor(thread) {
@@ -139,6 +159,7 @@ export function agentWork(ctx, on) {
     const is = looked()
     feed?.look(is)
     for (const [id, one] of helpers) one.look(is && open.has(id))
+    if (is) void looks?.look(row.task?.gate !== undefined)
   }
 
   document.addEventListener('visibilitychange', lookNow)
@@ -171,7 +192,9 @@ export function agentWork(ctx, on) {
   }
   setInterval(() => void look(), LOOK_MS)
   setInterval(() => {
-    if (row !== null && feed !== null && looked() && row.group === 'work') soon()
+    if (row === null || feed === null || !looked()) return
+    void looks.look(row.task?.gate !== undefined)
+    if (row.group === 'work' || looks.going()) soon()
   }, 1_000)
 
   /** Read what is before or after, where the reader is near the end of what is here. */
@@ -284,6 +307,7 @@ export function agentWork(ctx, on) {
       }),
       of: row.key,
     }
+    made.items = withLooks(made.items, events, looks.all(), { start, more: held.more() })
     ends = feed.read() && feed.why() === null && !held.more() && !told ? made.ends : undefined
     const base = `${opened}.${feed.era()}${told ? 'p' : ''}`
     for (const item of made.items) item.key = `${base}${item.key}`
@@ -295,7 +319,11 @@ export function agentWork(ctx, on) {
       ...topOf(told, events),
       ...shown,
     ]
-    doing = !held.more() && row.group === 'work' ? doingNow(head, events) : null
+    // A gate that holds it is working, not the agent: the look above says so.
+    doing =
+      !held.more() && row.group === 'work' && row.task?.gate === undefined
+        ? doingNow(head, events)
+        : null
     if (doing !== null) out.push({ key: 'doing', kind: 'doing', ...doing })
     // What came since the reader went up is said on the press that goes there.
     const end = events.at(-1)?.n ?? -1
@@ -374,6 +402,7 @@ export function agentWork(ctx, on) {
         items.update([])
         items.toFoot()
         feed = row === null ? null : feedFor(null)
+        looks = row === null ? null : looksFor()
       }
       lookNow()
       if (row !== null) draw()

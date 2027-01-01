@@ -14,7 +14,7 @@ import { leaving } from './agent-lifecycle.js'
 import { menuTrigger } from './agent-row-actions.js'
 import { projectTabsOf } from './agents.js'
 import { rowMark } from './folds.js'
-import { button, markIn, markOf } from './make.js'
+import { button, markIn, markOf, saysIn } from './make.js'
 import { HOME, pathOf } from './place.js'
 import { rowsOfTalk, tadesOf } from './talks.js'
 import { countsSaid, doingOf, figuresOf, headMarks, LEAVES, lineSaid, teamIn } from './team.js'
@@ -392,7 +392,7 @@ export function teamOn(ctx, node, talk, slot = null, pane = null) {
     textIn(title, row.name)
     textIn(project, row.project)
     textIn(tokens, figures.tokens)
-    textIn(words, lineSaid(row))
+    saysIn(words, lineSaid(row), row.task?.gate)
     textIn(time, figures.runtime)
     const klass = `ag team-row is-${look}`
     if (link.className !== klass) link.className = klass

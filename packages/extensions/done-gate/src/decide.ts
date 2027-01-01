@@ -23,6 +23,7 @@ import {
   startsFor,
   writeLine,
 } from './record.ts'
+import { decided } from './steps.ts'
 import { noteFor, overruledCheck, type Point, pointsOf, wanting, wantingLines } from './verdict.ts'
 
 // Who settles a red verdict, and settling it.
@@ -279,6 +280,10 @@ async function settle(
   const by = ctx.caller.kind
   await writeLine(ctx.home, { kind: 'settled', at: ctx.now(), ...one, by })
   const { task, to: _to, ...said } = one
+  // Shown on the look itself too; what settles it is the line above.
+  await decided(ctx.home, task, one.run, one.how).catch((err: unknown) =>
+    ctx.progress(`its look could not say so: ${String(err)}`),
+  )
   await ctx.tade?.gate?.(task, { kind: 'settled', ...said, by })
 }
 

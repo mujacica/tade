@@ -3,6 +3,7 @@ import {
   conflictsOn,
   devServerPorts,
   type Finished,
+  gateSaid,
   markOf,
   modelIn,
   type PlanStanding,
@@ -113,6 +114,8 @@ export interface TaskExtra {
   doing?: DoingIn | null
   /** What was said when it finished, cleaned as a command is; null where nothing was. */
   finishSaid?: string | null
+  /** What its row says while a gate holds it, longest first (`Live.gateWords`). */
+  gate?: readonly string[]
   /** What the window says over and under its agent's lane (`AgentVitalsIn`); absent where not read. */
   vitals?: AgentVitalsIn
 }
@@ -477,6 +480,8 @@ export function taskIn(
     ...(extra.queue === '' && task.start && task.start.after.length > 0
       ? { waitsOn: task.start.after.map((one) => ({ task: one.task, why: one.why ?? '' })) }
       : {}),
+    // Only where the gate is what its reason says, as the window's row draws it (`snapshotsFrom`).
+    ...(extra.gate && gateSaid(task.reason) ? { gate: extra.gate } : {}),
     done: task.done ?? null,
     produces: task.produces === undefined ? null : { name: task.produces, written: extra.produced },
     harness: extra.ran.harness,

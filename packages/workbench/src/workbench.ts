@@ -71,6 +71,7 @@ import {
   linkRows,
   linksInUse,
   loadConfig,
+  looksFile,
   machineLabel,
   madeInReflog,
   modelDetail,
@@ -4088,6 +4089,10 @@ export class Workbench {
       ...(this.plainFor(req.task) && !isChatTask(req.task)
         ? { recordCommits: { home: this.home } }
         : {}),
+      // What a gate makes of a task's work is drawn in its lane; a conversation has none.
+      ...(isChatTask(req.task) || isThreadAgent(req.task)
+        ? {}
+        : { looks: looksFile(this.home, req.task) }),
       lane,
     }
     // Listen before launching: the channel has to exist for the agent's very

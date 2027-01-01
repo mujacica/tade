@@ -420,6 +420,8 @@ export class ServerBackend implements LinkBackend {
       // A share is kept by the laptop that made it, and a server's links open at its own address.
       documentShares: false,
       linkAddress: false,
+      // What a gate is doing on a task, read by the person's own Tade in a project they may read.
+      gateLooks: true,
       devices: this.opts.devicesOf !== undefined,
       // A share is kept by the laptop that made it, and a server opens no project from a device.
       roots: false,

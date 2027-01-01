@@ -323,6 +323,7 @@ describe('the real folder', () => {
       'next/findable.js',
       // The foot's usage card, read the first time it is opened (`frame.js`'s `planOf`).
       'next/foot-card.js',
+      'next/gate-look.js',
       'next/groups-page.js',
       // What came of a press handed to Tade: the panes that say it are all read later.
       'next/hand-line.js',

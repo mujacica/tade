@@ -108,6 +108,7 @@ import {
   type WebDocuments,
   type WebEarlier,
   type WebFinding,
+  type WebGateLooks,
   type WebHooks,
   type WebPreviews,
   type WebReading,
@@ -147,6 +148,7 @@ import { BASE64_READS, documentReads, downloadPart } from './document-reads.ts'
 import { hooksFor } from './doorbell.ts'
 import { fileReads } from './file-reads.ts'
 import { FoundKept } from './found-loud.ts'
+import { gateLooksHalf } from './gate-looks.ts'
 import { groupReads } from './group-reads.ts'
 import { hereOf } from './here.ts'
 import { hunkReads } from './hunk-reads.ts'
@@ -847,6 +849,19 @@ export class Away implements Subject {
     })
   }
 
+  /** What a gate is doing on a task: what the page's routes and `tade/1`'s two reads both ask. */
+  private gateLooks(): WebGateLooks {
+    return gateLooksHalf({
+      home: this.wire.opts.home,
+      here: (task) => this.wire.live?.factsOf(task) != null,
+      known: () => this.known(),
+      trouble: (task, err) =>
+        this.wire.note(
+          new Error(`the away view could not read the checks of ${task}: ${err.message}`),
+        ),
+    })
+  }
+
   /** One background job opened, cleaned: what the page's route and `tade/1`'s `job` both answer with. */
   private async jobRead(
     { id, ...ask }: { id: string; from?: number; before?: number },
@@ -878,6 +893,7 @@ export class Away implements Subject {
       documentDownloads: true,
       // A Tade Server's own links go to its own address, which its device already has.
       linkAddress: here && this.deps.link !== undefined,
+      gateLooks: true,
     }
   }
 
@@ -938,6 +954,8 @@ export class Away implements Subject {
       ...(opened === null || this.deps.link === undefined ? {} : { link: this.deps.link }),
       roots: () => opened?.roots() ?? null,
       comments: (task, name) => documentComments(this.wire.opts.client, task, name, sharing),
+      gateLooks: this.gateLooks(),
+      small: (picture) => thumbOf(picture, (err) => this.thumbTrouble(err)),
       ...(opened === null || this.deps.jobOpened === undefined
         ? {}
         : { job: (ask, most) => this.jobRead(ask, most) }),
@@ -1257,6 +1275,7 @@ export class Away implements Subject {
               return typeof read === 'string' ? read : null
             },
           }),
+      gateLooks: this.gateLooks(),
       // Everything asked for here, for the to-do list: never on a server, whose users share a journal.
       ...(this.wire.opts.client.scope !== null
         ? {}

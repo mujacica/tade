@@ -79,6 +79,8 @@ export interface AgentPane {
   state: TaskState
   /** Why it is in that state, as status says it. */
   reason?: string
+  /** What its row says while a gate holds it, longest first (`gateRow`): the first that fits whole is drawn. */
+  gate?: readonly string[]
   sizeChange?: string
   /** Something is waiting on a human here. */
   waiting: boolean
@@ -726,6 +728,7 @@ export interface TaskSnapshot {
   task: string
   state: TaskState
   reason?: string
+  gate?: readonly string[]
   sizeChange?: string
   title?: string | null
   /** What was asked for, verbatim, as its task file has it. */
@@ -767,6 +770,7 @@ export function withTasks(state: AppState, tasks: TaskSnapshot[]): AppState {
     lane: task.lane ?? null,
     state: task.state,
     ...(task.reason ? { reason: task.reason } : {}),
+    ...(task.gate ? { gate: task.gate } : {}),
     ...(task.sizeChange ? { sizeChange: task.sizeChange } : {}),
     waiting: (task.waiting ?? false) && !(task.task in answered),
     approval: task.task in answered ? null : (task.approval ?? null),

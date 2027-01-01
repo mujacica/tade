@@ -67,6 +67,8 @@ export const DurableLaunch = z.object({
     .object({ home: z.string().min(1), task: z.string().min(1) })
     .nullable()
     .default(null),
+  /** Where a gate's looks at its work are kept (`WorkerSpec.looks`), for its lane to draw; null for none. */
+  looks: z.string().nullable().default(null),
   /** The size its conversation is summarised at, in tokens (`compaction.ts`); null leaves it to Pi Durable. */
   compactAt: z.number().int().positive().nullable().default(null),
   /** Tade's name is taken out of what Tade writes in its requests (`WorkerExtras.plain`, `plain.ts`). */

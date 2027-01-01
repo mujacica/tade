@@ -280,7 +280,10 @@ export function mcpInstall(runner: string): string {
   return `npm install --prefix ${runner} @playwright/mcp@${PLAYWRIGHT_MCP_AT}`
 }
 
-/** What `claude -p --output-format json` printed, read. */
+/**
+ * What `claude -p` printed, read: its result, which `--output-format json` prints
+ * alone and `stream-json` as the last of its lines.
+ */
 export function claudeSaid(stdout: string): {
   result: string
   usd: number | null
@@ -289,7 +292,7 @@ export function claudeSaid(stdout: string): {
 } | null {
   let read: Record<string, unknown>
   try {
-    read = JSON.parse(stdout.slice(Math.max(0, stdout.indexOf('{')))) as Record<string, unknown>
+    read = JSON.parse(resultIn(stdout)) as Record<string, unknown>
   } catch (err) {
     if (err instanceof SyntaxError) return null
     throw err
@@ -306,11 +309,27 @@ export function claudeSaid(stdout: string): {
   return { result, usd, turns, error }
 }
 
+/** The result as it was printed: the last line that is one, or everything from the first brace. */
+function resultIn(stdout: string): string {
+  const line = stdout.split('\n').findLast((one) => one.startsWith('{"type":"result"'))
+  return line ?? stdout.slice(Math.max(0, stdout.indexOf('{')))
+}
+
+/** The most the checker may print: each picture it opens is printed back, a megabyte or more. */
+const PRINTED_MOST = 128 * 1024 * 1024
+
 /** Run the checker on one task's evidence. Never throws: a run that could not check says why. */
 export async function check(
   ctx: Asks & Pick<ExtensionContext, 'exec'>,
   input: CheckInput,
-  opts: { runner: string; budgetUsd: number | undefined; project: string; model: string },
+  opts: {
+    runner: string
+    budgetUsd: number | undefined
+    project: string
+    model: string
+    /** Told what it prints as it comes (`checkerHeard`). */
+    heard?: (piece: string) => void
+  },
 ): Promise<Checked> {
   const bin = mcpBin(opts.runner)
   if (!existsSync(bin)) {
@@ -343,7 +362,10 @@ export async function check(
       '--mcp-config',
       config,
       '--output-format',
-      'json',
+      'stream-json',
+      // `stream-json` is refused without it, and the answer beginning is a partial message.
+      '--verbose',
+      '--include-partial-messages',
       '--no-session-persistence',
       ...(opts.budgetUsd === undefined ? [] : ['--max-budget-usd', String(opts.budgetUsd)]),
       '--model',
@@ -358,11 +380,12 @@ export async function check(
     {
       cwd: input.folder,
       timeoutMs: 10 * 60_000,
-      maxBuffer: 4 * 1024 * 1024,
+      maxBuffer: PRINTED_MOST,
       env: runsIn(ctx, opts.project),
+      ...(opts.heard ? { onOutput: opts.heard } : {}),
     },
   )
-  await writeFile(join(input.folder, 'checker.json'), ran.stdout, { mode: 0o600 })
+  await writeFile(join(input.folder, 'checker.json'), resultIn(ran.stdout), { mode: 0o600 })
   const said = claudeSaid(ran.stdout)
   if (said === null) {
     return {

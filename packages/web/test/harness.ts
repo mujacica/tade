@@ -259,6 +259,7 @@ export async function start(
       | 'awayThere'
       | 'answers'
       | 'job'
+      | 'gateLooks'
       | 'earlier'
       | 'finding'
       | 'said'

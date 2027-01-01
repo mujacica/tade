@@ -14,6 +14,7 @@ import { limitOf } from './plan.ts'
 import { type Decider, type Finished, LOST_MS, readRecord, writeLine } from './record.ts'
 import { PLAYWRIGHT_AT, previewOf, runnerDir, type Shots, shoot } from './shots.ts'
 import { SIM_SIZES_SAID, shootSimulator, simulatorOf } from './simulator.ts'
+import { begins, checkerHeard, endOf } from './steps.ts'
 import { checkOf, noteFor, type Point, wanting } from './verdict.ts'
 
 // One run of the gate on one finished task, start to end: the ask out of the
@@ -107,18 +108,29 @@ export async function runGate(
   let sizes: string | null = null
   let frozen: { origin: string | null; why: string | null; unread: readonly string[] } | null = null
   const late = new AbortController()
+  const steps = begins(ctx.home, gate.task, gate.run, ctx.now)
+  // Files as they are written; the ones it is handed once they are chosen.
+  const taken = (files: string[], of?: number) =>
+    steps.say({
+      step: 'pictures',
+      shots: files,
+      ...(files.length > 0 ? { count: files.length, ...(of ? { of } : {}) } : {}),
+    })
   const looking = async (): Promise<Point[]> => {
     await mkdir(folder, { recursive: true })
     const ask = askOf(gate.task, await journalLines(ctx.home))
     words = askWords(ask)
     if (words.trim() === '') throw new Error(`the journal holds no words ${gate.task} was asked in`)
+    steps.say({ asked: words })
     const app = simulatorOf(ctx.settings, gate.project)
     if (app === null) {
+      steps.say({ step: 'pictures' })
       shots = await shoot(ctx, {
         project: gate.project,
         root: gate.root,
         out: join(folder, 'shots'),
         changed: gate.uiFiles,
+        taken,
       })
     } else if (typeof app === 'string') shots = { shots: [], why: app }
     else {
@@ -138,6 +150,8 @@ export async function runGate(
           out: join(folder, 'shots'),
           app,
           tade: server?.origin ?? null,
+          building: () => steps.say({ step: 'building' }),
+          taken,
           ...(server ? { askedAt: () => server.backend.askedAt } : {}),
         })
         if (server && server.troubles.length > 0) {
@@ -151,6 +165,8 @@ export async function runGate(
         : `against no copy of this machine’s Tade (${frozen.why}), so it shows what the app draws with nothing to read`
       shots = { ...shots, picked: `${shots.picked ? `${shots.picked} ` : ''}Shot ${against}.` }
     }
+    const files = shots.shots.map((one) => one.file)
+    steps.say({ step: 'design', shots: files })
     const held = await houseStyleOf(ctx.home, gate.project)
     detected = await detect(ctx, gate.root, gate.uiFiles, { house: held.own ? held.style : null })
     // Given up on already: it spends nothing.
@@ -158,6 +174,7 @@ export async function runGate(
     const as = await runsAs(ctx, gate.project, await readRecord(ctx.home))
     if ('why' in as) throw new Error(as.why)
     ranAs = as
+    steps.say({ step: 'reading' })
     const checked: Checked = await check(
       ctx,
       {
@@ -178,6 +195,10 @@ export async function runGate(
         budgetUsd: limitOf(ctx.settings.budget_usd),
         project: gate.project,
         model: as.ask,
+        heard: checkerHeard(files, {
+          read: (count) => steps.say({ step: 'reading', count, of: files.length }),
+          verdict: () => steps.say({ step: 'verdict' }),
+        }),
       },
     )
     usd = checked.usd
@@ -236,6 +257,16 @@ export async function runGate(
     ...(gate.decides && said.state === 'failed' ? { decides: gate.decides } : {}),
   }
   await writeLine(ctx.home, finished)
+  await steps.end(endOf(finished, points))
+  const unshown = steps.trouble()
+  if (unshown)
+    await writeLine(ctx.home, {
+      kind: 'skipped',
+      at: ctx.now(),
+      task: gate.task,
+      why: unshown,
+      final: true,
+    })
   // On the task itself, after the record: what holds it, and what its thread says.
   await gate
     .judged?.({

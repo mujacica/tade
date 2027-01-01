@@ -29,7 +29,7 @@ import { queuedLater } from './queued-later.js'
 import { dockSendOn, historyOf, saidKeysOf, sendsNow } from './said-keys.js'
 import { triggerOn } from './trigger.js'
 import { boxesOf, boxName } from './unsent.js'
-import { agoSaid, STEER_MOST } from './words.js'
+import { agoSaid, capital, STEER_MOST } from './words.js'
 
 /**
  * Too low for more than one line over the work (`agent.css`): a phone on its side
@@ -863,6 +863,8 @@ function askedSaid(row) {
     const { tool } = row.task.approval
     return tool === 'Bash' ? 'Run this command?' : `Allow ${toolNamed(tool)}?`
   }
+  // What a gate found, whole: its row says only who decides.
+  if (row.task?.gate !== undefined) return capital(row.task.reason ?? '')
   return row.what
 }
 

@@ -183,6 +183,15 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* A gate's words: its name and its step on one line, or the step alone where both do not fit.
+   Lines stack upwards from the top one shown, so what wraps is the one that is seen. */
+.ag-w.ag-gate {
+  display: flex;
+  flex-flow: row wrap-reverse;
+  align-content: flex-end;
+  height: 1lh;
+  white-space: pre;
+}
 .ag-r {
   flex: none;
   margin-left: auto;

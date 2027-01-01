@@ -203,6 +203,7 @@ export const AWAY_MODULES = new Set([
   'next/agent-find.js',
   'next/agent-head.js',
   'next/agent-head-later.js',
+  'next/gate-look.js',
   'next/agent-held.js',
   'next/agent-items.js',
   'next/agent-row.js',

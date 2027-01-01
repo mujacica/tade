@@ -381,6 +381,7 @@ const NOT_HELD: Readonly<Record<(typeof PAGE_CAPS)[number], string>> = {
   documentShares: 'this machine keeps no share links',
   documentDownloads: 'this machine sends its documents whole on its Away page',
   linkAddress: 'this machine does not say where its links go: copy its own address',
+  gateLooks: 'this machine shows its checks of finished work only on its own screens',
 }
 const NOT_USAGE = 'this machine shows what its agents used on its Away page'
 

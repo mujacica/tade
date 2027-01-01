@@ -87,6 +87,8 @@ export interface WorkerSpec {
    * them may say so. Absent where a trailer does.
    */
   recordCommits?: { home: string }
+  /** The file a gate's looks at this work are kept in (`looksFile`), for its lane to show. Absent where none looks. */
+  looks?: string
   /** The size, in tokens, its conversation is summarised at; the harness's own limit when absent. */
   compactAt?: number
   /**

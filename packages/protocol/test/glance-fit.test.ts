@@ -642,3 +642,17 @@ describe('the document a waiting row is about, on a glance', () => {
     expect(GlanceSchema.parse(newer)).toEqual(newer)
   })
 })
+
+describe('what a gate is doing with a task, on a glance', () => {
+  const gate = ['done-gate · taking pictures', 'taking pictures']
+  const whole: Glance = { ...glance(0, 0), tasks: [{ ...task(0), gate }, task(1)] }
+  const reads = { asks: false, documents: false, vitals: true }
+
+  it('goes only to a device whose hello says gateLooks, and is absent where no gate holds it', () => {
+    for (const one of glanceFor(whole, reads).tasks) expect(one).not.toHaveProperty('gate')
+    const newer = glanceFor(whole, { ...reads, gateLooks: true })
+    expect(newer.tasks[0]?.gate).toEqual(gate)
+    expect(newer.tasks[1]).not.toHaveProperty('gate')
+    expect(GlanceSchema.parse(newer)).toEqual(newer)
+  })
+})

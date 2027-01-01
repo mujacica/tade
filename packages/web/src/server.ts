@@ -47,6 +47,15 @@ import { usePathRoots, withShown } from './fields.ts'
 import { filesFor } from './files.ts'
 import { findHere, placeHere } from './finding.ts'
 import {
+  gateLooksHere,
+  gateLookWanted,
+  gatePicture,
+  gatePictureWanted,
+  gatePieceIn,
+  LOOK_PICTURE_MOST,
+  noGateLooks,
+} from './gate-looks.ts'
+import {
   type Asking,
   allowed,
   type Guarding,
@@ -206,7 +215,7 @@ function savedAs(name: string, bytes: number): Record<string, string> {
 }
 
 /** The routes of an agent's work that another place answers itself (`PlaceSource.read`). */
-const WORK_ROUTES = new Set(['agent work', 'agent work text', 'agent work find'])
+const WORK_ROUTES = new Set(['agent work', 'agent work text', 'agent work find', 'agent looks'])
 
 export function webServer(opts: ServerOptions): WebServer {
   const now = opts.now ?? (() => Date.now())
@@ -773,6 +782,24 @@ export function webServer(opts: ServerOptions): WebServer {
         const picture = await sentPictureHere(task, wanted, opts.sentPicture, goneSignal(res))
         return pictured(res, await smallIf(req, picture))
       }
+      case 'agent looks': {
+        const at = gateLookWanted(queryOf(req.url ?? '/'))
+        if (at === undefined) return answer(res, refuse('malformed'))
+        return json(res, await gateLooksHere(taskIn(found.params), at, opts.gateLooks))
+      }
+      case 'agent look picture': {
+        const query = queryOf(req.url ?? '/')
+        const wanted = gatePictureWanted(found.params.at ?? '', query)
+        const place = placeAsked(req.url ?? '/')
+        if (wanted === null || place === null) return answer(res, refuse('no_such'))
+        const task = taskIn(found.params)
+        if (place !== HERE) {
+          const size = query.get('thumb') === '1' ? 'thumb' : 'whole'
+          return pictured(res, await lookPictureThere(place, task, wanted, size))
+        }
+        const picture = (await opts.gateLooks?.picture(task, wanted.at, wanted.file)) ?? null
+        return pictured(res, await smallIf(req, gatePicture(picture)))
+      }
       case 'agent work stream':
         return workStream(req, res, device, taskIn(found.params))
       case 'documents':
@@ -1180,13 +1207,21 @@ export function webServer(opts: ServerOptions): WebServer {
         ? 'work text'
         : found.route.name === 'agent work find'
           ? 'work find'
-          : 'work'
+          : found.route.name === 'agent looks'
+            ? 'gate looks'
+            : 'work'
     const n = name === 'work text' ? Number(found.params.n ?? '') : null
     // Where the place answers why in words — an older server sends none — it
     // is `off`, asked again only now and then; where nothing came, `unread`.
     const none = (why: 'unread' | 'off' = 'unread') =>
       JSON.stringify(
-        name === 'work find' ? noFound(why) : name === 'work text' ? noPiece(why) : noWork(why),
+        name === 'work find'
+          ? noFound(why)
+          : name === 'work text'
+            ? noPiece(why)
+            : name === 'gate looks'
+              ? { ...noGateLooks(), why }
+              : noWork(why),
       )
     const read = opts.places?.read?.bind(opts.places)
     if (read === undefined || (n !== null && !Number.isSafeInteger(n))) return none()
@@ -1203,6 +1238,44 @@ export function webServer(opts: ServerOptions): WebServer {
       const said = `${place} could not be asked for ${task}'s work: ${error instanceof Error ? error.message : String(error)}`
       tell({ type: 'warning', detail: { message: said } })
       return JSON.stringify({ ...JSON.parse(none()), said })
+    }
+  }
+
+  /** One of a look's pictures at another place, a piece a read, or null where it sends none. */
+  async function lookPictureThere(
+    place: string,
+    task: string,
+    wanted: { at: number; file: string },
+    size: 'thumb' | 'whole',
+  ): Promise<SaidPicture | null> {
+    const read = opts.places?.read?.bind(opts.places)
+    if (read === undefined) return null
+    const pieces: Buffer[] = []
+    for (let from = 0; ; ) {
+      const query = new URLSearchParams({
+        at: String(wanted.at),
+        file: wanted.file,
+        size,
+        from: String(from),
+      })
+      try {
+        const readed = await read(
+          place,
+          { name: 'gate picture', task, n: null, query: query.toString() },
+          { how: 'remote', device: '' },
+        )
+        const said = readed.kind === 'read' ? gatePieceIn(readed.body) : null
+        if (said === null || said.data.length === 0) return null
+        pieces.push(said.data)
+        from += said.data.length
+        if (said.bytes > LOOK_PICTURE_MOST || from > said.bytes) return null
+        if (from === said.bytes)
+          return gatePicture({ type: said.type, bytes: Buffer.concat(pieces) } as SaidPicture)
+      } catch (error) {
+        const said = `${place} could not be asked for a picture of ${task}: ${error instanceof Error ? error.message : String(error)}`
+        tell({ type: 'warning', detail: { message: said } })
+        return null
+      }
     }
   }
 

@@ -317,6 +317,8 @@ export const TaskRowSchema = z.strictObject({
   conflicts: z.array(ConflictOutSchema).max(CONFLICTS_MOST).optional(),
   /** What it waited on before it started, and why (`TaskIn.waitsOn`); a queued one's are its queue row's. */
   waitsOn: z.array(z.strictObject({ task: z.string(), why: SaidSchema.nullable() })).optional(),
+  /** What its row says while a gate holds it, longest first: the first that fits whole is drawn. */
+  gate: z.array(z.string().max(80)).max(3).optional(),
   done: z.enum(DONE_RULES).nullable(),
   produces: z.strictObject({ name: z.string(), written: z.boolean() }).nullable(),
   harness: z.string().nullable(),

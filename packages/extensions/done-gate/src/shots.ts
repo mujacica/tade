@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { mkdir, readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { scriptShell } from '@tade/core'
+import { isShotName, scriptShell } from '@tade/core'
 import type { ExtensionContext } from '@tade/extensions-core'
 import { loadsIn, MOST, picked, screensSaid, sizeOf, TADE_SCREENS } from './screens.ts'
 
@@ -136,6 +136,32 @@ export function chosen(files: readonly string[], most = MOST): Shot[] {
   return picked(files, { most }).shots
 }
 
+/** How often the pictures so far are counted while a project shoots itself. */
+const COUNT_MS = 1_000
+
+/** Say the pictures in a folder each time there are more, until the function handed back is called. */
+function watched(out: string, taken: (files: string[]) => void): () => void {
+  let seen = 0
+  let over = false
+  const timer = setInterval(() => {
+    readdir(out).then(
+      (files) => {
+        const pictures = files.filter(isShotName).sort()
+        if (over || pictures.length <= seen) return
+        seen = pictures.length
+        taken(pictures)
+      },
+      // Not there yet, or gone: the whole read after the program ends says which.
+      () => {},
+    )
+  }, COUNT_MS)
+  timer.unref?.()
+  return () => {
+    over = true
+    clearInterval(timer)
+  }
+}
+
 /** Shoot the task's work into `out`. Never throws: no shots is said, with why. */
 export async function shoot(
   ctx: Pick<ExtensionContext, 'home' | 'settings' | 'exec'>,
@@ -150,6 +176,8 @@ export async function shoot(
     /** Put over what the command is run with. */
     env?: Readonly<Record<string, string>>
     signal?: AbortSignal
+    /** Told the pictures there are, each time there are more: files it has written, and never how many are to come. */
+    taken?: (files: string[]) => void
   },
 ): Promise<Shots> {
   const line = shootCommand(ctx.settings, opts.project, opts.root)
@@ -165,16 +193,20 @@ export async function shoot(
     return { shots: [], why: `the pinned Playwright is not at ${runner}: ${runnerInstall(runner)}` }
   }
   await mkdir(opts.out, { recursive: true })
-  const ran = await ctx.exec(scriptShell(), ['-c', line], {
-    cwd: opts.root,
-    timeoutMs: 6 * 60_000,
-    env: {
-      DONE_GATE_SHOTS: opts.out,
-      TADE_PLAYWRIGHT: playwright,
-      TADE_AXE: join(runner, 'node_modules', 'axe-core'),
-      ...opts.env,
-    },
-  })
+  const { taken } = opts
+  const watch = taken ? watched(opts.out, taken) : null
+  const ran = await ctx
+    .exec(scriptShell(), ['-c', line], {
+      cwd: opts.root,
+      timeoutMs: 6 * 60_000,
+      env: {
+        DONE_GATE_SHOTS: opts.out,
+        TADE_PLAYWRIGHT: playwright,
+        TADE_AXE: join(runner, 'node_modules', 'axe-core'),
+        ...opts.env,
+      },
+    })
+    .finally(() => watch?.())
   const files = await readdir(opts.out).catch((err: unknown) => {
     if ((err as NodeJS.ErrnoException).code === 'ENOENT') return [] as string[]
     throw err

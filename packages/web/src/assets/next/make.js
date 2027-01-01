@@ -609,3 +609,22 @@ export function foldable(klass, most = 420) {
 /** A phone or a Duo, as the root last said (`aside.js`'s `pocket`): its boxes have no model press in them. */
 export const onPocket = () =>
   globalThis.document?.documentElement?.classList?.contains('pocket') === true
+
+/**
+ * What a row says: its words, or a gate's, longest first. Of a gate's the name goes
+ * whole where both do not fit (`.ag-gate`), so neither is ever cut.
+ */
+export function saysIn(node, said, gate) {
+  const [whole, step] = gate ?? []
+  if (whole !== said || step === undefined || !whole.endsWith(step)) {
+    node.classList.remove('ag-gate')
+    textIn(node, said)
+    return
+  }
+  if (!node.classList.contains('ag-gate')) {
+    node.classList.add('ag-gate')
+    node.replaceChildren(el('span'), el('span'))
+  }
+  textIn(node.firstChild, whole.slice(0, -step.length))
+  textIn(node.lastChild, step)
+}

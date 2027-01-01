@@ -16,6 +16,7 @@ import { HostToLane, hostPaths, wireLine } from './host-wire.ts'
 import { picturesFolder } from './lane-pictures.ts'
 import { reachHost, tellHost } from './lane-view.ts'
 import { readLaunch } from './launch.ts'
+import { followLooks } from './look-lines.ts'
 import type { Drawn, RecordLine, Said } from './said.ts'
 import { LaneTerminal } from './terminal.ts'
 import { listed, namedTools } from './tools.ts'
@@ -186,5 +187,11 @@ term.listen({
     if (socket) tellHost(socket, { type: 'stop' })
   },
 })
+
+// A gate's looks at this agent's work, drawn where each began.
+if (launch.looks) {
+  const folder = dirname(launch.looks).replace(homedir(), '~')
+  followLooks(launch.looks, (looks) => term.looked(looks, folder))
+}
 
 void connected()

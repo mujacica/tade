@@ -195,6 +195,8 @@ export function secondRow(
  */
 export function doing(pane: AgentPane): string {
   const reason = printable(pane.reason ?? '')
+  // Held by a gate: where it is with it, before whatever the state would say.
+  if (pane.gate?.[0]) return printable(pane.gate[0])
   switch (markOf(pane)) {
     case 'working':
       // Being checked by a gate is its own word, never "working" on top of it.
@@ -438,10 +440,15 @@ export function taskRow(
     if (figure) r.text(figure, skin.hint, target).space()
     if (buttons) r.icon('×', close, 'danger').icon('≡', menu).space()
   })
-  const said = task.sizeChange ? `${task.sizeChange} · ${doing(task)}` : doing(task)
+  const whole = task.sizeChange ? `${task.sizeChange} · ${doing(task)}` : doing(task)
   // What it is doing keeps its first `DOING_FIRST` columns; the figures get the rest.
-  const figureRoom = Math.max(0, width - TAB_EDGES - 3 - Math.min(widthOf(said), DOING_FIRST) - 2)
+  const figureRoom = Math.max(0, width - TAB_EDGES - 3 - Math.min(widthOf(whole), DOING_FIRST) - 2)
   const runtime = secondFigure(spent, now, figureRoom)
+  // A gate's words are the longest that fit whole beside the figures, never a piece of them.
+  const left = width - TAB_EDGES - 3 - (runtime === '' ? 0 : widthOf(runtime) + 2)
+  const said = task.gate
+    ? printable(task.gate.find((one) => widthOf(one) <= left) ?? task.gate.at(-1) ?? whole)
+    : whole
   return {
     rows: [
       tabbed(width, skin, band, inner.build(), target),

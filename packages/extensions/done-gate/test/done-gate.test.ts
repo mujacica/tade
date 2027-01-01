@@ -9,7 +9,7 @@ import {
 } from 'node:fs'
 import { join } from 'node:path'
 import { readRuns, rollup } from '@tade/checks-core'
-import { ConfigSchema, parseConfig, routingOf, type TadeEvent } from '@tade/core'
+import { ConfigSchema, parseConfig, readLooks, routingOf, type TadeEvent } from '@tade/core'
 import { globRegExp, patternsOf, UI_PATTERNS, uiFiles } from '@tade/extension-impeccable'
 import { COPY, COPY_AT } from '@tade/extension-jev'
 import { ExtensionHost, type ExtensionWorkbench, type GateSaid } from '@tade/extensions-core'
@@ -70,7 +70,7 @@ import {
 
 // The done-gate. Real git in a real repository, a real journal file, a real
 // check record; what stands in is Claude Code (a script on PATH that prints
-// what `claude -p --output-format json` prints) and the judge (a table) —
+// what `claude -p --output-format stream-json` ends with) and the judge (a table) —
 // a test that ran Claude would be a test of somebody's plan.
 
 afterEach(() => forgetJournals())
@@ -125,7 +125,7 @@ function fakeClaude(
   const answers = join(bin, 'answer.json')
   writeFileSync(answers, said)
   const script = join(bin, 'claude')
-  // The prompt is the last argument; what it prints is what `claude -p --output-format json` does.
+  // The prompt is the last argument; what it prints is the last line of what `claude -p` does.
   writeFileSync(
     script,
     `#!/bin/sh\nfor last; do :; done\nprintf '%s' "$last" > '${asked}'\nprintf '%s\\n' "$CLAUDE_CONFIG_DIR $*" | head -n 1 >> '${asked}.how'\ncat '${answers}'\n`,
@@ -168,6 +168,10 @@ extensionConformance(() => doneGateExtension, {
 })
 
 describe('on and off', () => {
+  it('puts nothing on the strip at the foot of the window', () => {
+    expect(doneGateExtension.status).toBeUndefined()
+  })
+
   it('is on unless somebody turned it off, like Tade’s other extensions', async () => {
     const host = (settings: Record<string, unknown> | undefined, env = {}) =>
       ExtensionHost.load({
@@ -1104,6 +1108,15 @@ describe('a run, from a finished task to the check row and the Inbox', () => {
     expect(tade.questions[0]).toMatchObject({ about: `blocked:${w.task}` })
     await host.look('done-gate.finished', look)
     expect(tade.questions).toHaveLength(1)
+    // Shown in the agent itself: what was asked, and each point, where the run began.
+    const looks = await readLooks(w.home, w.task)
+    expect(looks).toHaveLength(1)
+    expect(looks[0]).toMatchObject({
+      run: run?.run,
+      asked: expect.stringContaining('Plans page is out of order'),
+      ended: { how: 'found', says: '1 done, 1 looks wrong', decides: 'person' },
+    })
+    expect(looks[0]?.ended?.points).toHaveLength(2)
     // It ran once; a finished task is not looked at again.
     expect((await readRecord(w.home)).filter((one) => one.kind === 'started')).toHaveLength(1)
     // Overruled point by point with a person's sentence: a second row that is

@@ -1,7 +1,17 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { expandHome, GATE_PENDING_MS, located, namesFile, type TadeEvent } from '@tade/core'
+import {
+  expandHome,
+  finishedByThem,
+  GATE_PENDING_MS,
+  located,
+  looking,
+  lookNow,
+  namesFile,
+  readLooks,
+  type TadeEvent,
+} from '@tade/core'
 import { patternsOf, uiFiles } from '@tade/extension-impeccable'
 import {
   agentProject,
@@ -48,6 +58,7 @@ import {
 import { screenshots } from './review-shots.ts'
 import { runnerDir, wholeInstall } from './shots.ts'
 import { simulatorOf } from './simulator.ts'
+import { decided, letsGo, waits } from './steps.ts'
 import { overruledCheck, pointsOf } from './verdict.ts'
 
 // The done-gate: when an agent says it has finished work that changed a UI,
@@ -100,6 +111,10 @@ function doneAt(events: readonly TadeEvent[], task: string): number {
   return last ? Date.parse(last.ts) || 0 : 0
 }
 
+/** Whether the person marked a task finished since `at`, which ends what a look holds. */
+const theirs = (events: readonly TadeEvent[], task: string, at: number): boolean =>
+  events.some((event) => event.task === task && finishedByThem(event) && Date.parse(event.ts) >= at)
+
 /** The finished tasks of a project, newest last, as the journal says: `task_done` lines. */
 export function finishedIn(events: readonly TadeEvent[], project: string, since: number): string[] {
   const out: string[] = []
@@ -147,6 +162,7 @@ async function look(
     const run = lastFinished(record, task)
     if (run?.state !== 'failed') continue
     if (settledRun(record, run.run)) continue
+    if (theirs(events, task, run.at)) await decided(ctx.home, task, run.run, 'finished')
     const verdict = await readVerdict(run.folder)
     const points = pointsOf(verdict) ?? []
     if (overruledCheck(points, overrulesOf(record, run.run)) !== null) continue
@@ -168,12 +184,17 @@ async function look(
   const since = Date.parse(ctx.turnedOn) || 0
   const letGo = async (task: string, why: string, kept = why) => {
     await writeLine(ctx.home, { kind: 'skipped', at: now, task, why: kept, final: true })
+    await letsGo(ctx.home, task, why, ctx.now())
     await looked(ctx, task, why)
   }
   let held: string | null = null
   let waiting = false
   for (const task of finishedIn(events, project.name, since)) {
-    if (going.has(task)) continue
+    if (going.has(task)) {
+      const began = record.findLast((line) => line.kind === 'started' && line.task === task)
+      if (began && theirs(events, task, began.at)) await decided(ctx.home, task, null, 'finished')
+      continue
+    }
     const finishedAt = doneAt(events, task)
     if (standingOf(record, task, now, finishedAt) === 'done') continue
     // Read again: a run may have ended since this look began, and is not run twice. One that
@@ -240,6 +261,7 @@ async function look(
           why: `${why}, and waits its turn behind another look`,
           until: now + TURN_MS,
         })
+        await waits(ctx.home, task, now)
       }
       continue
     }
@@ -543,8 +565,19 @@ export const doneGateExtension: TadeExtension = {
             line.kind === 'finished' &&
             (task ? line.task === task : !project || line.task.startsWith(`${project}/`)),
         )
+        // The looks going on now, each with its step, as its own agent shows it.
+        const now: string[] = []
+        for (const one of going.keys()) {
+          if (task ? one !== task : project && !one.startsWith(`${project}/`)) continue
+          const look = (await readLooks(ctx.home, one)).at(-1)
+          now.push(`- **${one}**: ${look && looking(look) ? lookNow(look, ctx.now()) : 'checking'}`)
+        }
+        const under = now.length > 0 ? `Going now (${now.length}):\n${now.join('\n')}\n\n` : ''
         if (runs.length === 0) {
-          return { text: 'The done-gate has finished no run here yet.', said: 'No done-gate runs.' }
+          return {
+            text: `${under}The done-gate has finished no run here yet.`,
+            said: now.length > 0 ? `${now.length} done-gate going.` : 'No done-gate runs.',
+          }
         }
         const lines = runs.slice(-20).map((run) => {
           const over = overrulesOf(record, run.run)
@@ -553,7 +586,11 @@ export const doneGateExtension: TadeExtension = {
           const where = existsSync(run.folder) ? run.folder : `${run.folder} (gone with its task)`
           return `- **${run.task}** (${run.run}): ${run.state} — ${run.summary}${run.usd === null ? '' : ` · ~$${run.usd.toFixed(3)} at list, on the plan`}${over.length > 0 ? ` · ${over.length} overruled` : ''}${settled ? ` · ${settled.how}${settled.to && settled.to !== run.task ? ` to ${settled.to}` : ''}${settled.decided ? ` by the ${settled.decided}` : ''}` : run.state === 'failed' ? ` · the ${whoseRun(record, run)}’s to decide` : ''}\n  ${where}`
         })
-        return { text: lines.join('\n'), said: `${runs.length} done-gate runs.`, data: runs }
+        return {
+          text: `${under}${lines.join('\n')}`,
+          said: `${runs.length} done-gate runs.`,
+          data: runs,
+        }
       },
     },
     ...decisionTools,
@@ -584,15 +621,8 @@ export const doneGateExtension: TadeExtension = {
   // The screenshots of a review whose change is a UI's, before and after.
   describe: async (ctx, request) =>
     watchesProject(ctx.settings, request.project) ? screenshots(ctx, request) : null,
-  // How many runs are going, from its record. A record that cannot be read
-  // throws: the window leaves the item out this time, as it does for any.
-  status: async (ctx) => {
-    const record = await readRecord(ctx.home)
-    const going =
-      record.filter((line) => line.kind === 'started').length -
-      record.filter((line) => line.kind === 'finished').length
-    return going > 0 ? { text: `done-gate ${going}`, tone: 'quiet' } : null
-  },
+  // No `status`: a count on the strip said how many looks were going, never which or
+  // how far. Each is in the agent it looks at (`steps.ts`); `done_gate_status` lists them all.
   orchestrator: (ctx) =>
     `The done-gate takes a second look at finished UI work, on the person’s Claude plan: done_gate_status says what it found about a task and where the shots are. While it checks a task, and while its verdict is red, that task does not count as finished, so nothing waiting on it starts. ${decidesTold(ctx.settings)}`,
   agents: () =>

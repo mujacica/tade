@@ -2678,6 +2678,36 @@ declare module '*/assets/next/agent-items.js' {
   export function eventsOf(turns: readonly any[]): any[]
 }
 
+declare module '*/assets/next/gate-look.js' {
+  export function lookPlace(
+    events: readonly object[],
+    at: number,
+    held: { start: boolean; more: boolean },
+  ): number | null
+  export function withLooks(
+    items: any[],
+    events: readonly object[],
+    looks: readonly object[],
+    held: { start: boolean; more: boolean },
+  ): any[]
+  export function looksOf(on: {
+    ask(method: string, path: string): Promise<{ status: number; body: any }>
+    path: string
+    place: string
+    pictures: boolean
+    changed(): void
+  }): {
+    all(): any[]
+    going(): boolean
+    look(held: boolean, now?: number): Promise<void>
+    opened(at: number): any
+    open(at: number): void
+    picture(at: number, file: string): string | null
+  }
+  export function lookRow(): any
+  export function lookIn(node: any, item: { look: any }, view: any): void
+}
+
 declare module '*/assets/next/agent-head-later.js' {
   export function agentHead(ready?: () => void): any
   export function agentHeadRead(): Promise<any>
@@ -3726,6 +3756,7 @@ declare module '*/assets/next/times.js' {
 
 declare module '*/assets/next/make.js' {
   export function onPocket(): boolean
+  export function saysIn(node: any, said: string, gate?: readonly string[]): void
   export const MARK_GLYPHS: Record<string, string>
   export const KEEP_IT: string
   export const SHEET_SWIPE: number

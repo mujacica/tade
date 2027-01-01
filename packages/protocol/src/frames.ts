@@ -907,6 +907,13 @@ export const CAPABILITIES = [
    */
   'linkAddress',
   /**
+   * What a gate is doing on a finished task, step by step, and what each of its looks came to
+   * (`gate looks` and `gate picture` reads, `gate-looks.ts`), and what the task's row says while a
+   * gate holds it (`GlanceTask.gate`). Said by a server's welcome where it reads them, and by the
+   * hello of a device that does: an older one gets no `gate` on any task, and is asked neither read.
+   */
+  'gateLooks',
+  /**
    * A nudge that what a glance would say has moved (`changed`), so a device glances again then
    * rather than every few seconds. Sent only to a device whose hello says it, at most once a
    * second; a device still glances on its own now and then, since a nudge may be missed.

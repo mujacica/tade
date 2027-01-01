@@ -237,6 +237,9 @@ function taskRow(task: TaskIn, budget: Budget): TaskRow {
           })),
         }
       : {}),
+    ...(task.gate && task.gate.length > 0
+      ? { gate: task.gate.slice(0, 3).map((one) => one.slice(0, 80)) }
+      : {}),
     done: task.done,
     produces: task.produces,
     harness: SOME(task.harness),

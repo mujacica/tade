@@ -935,6 +935,7 @@ export class DurableAdapter implements WorkerAdapter {
       modules: [],
       compactAt: spec.compactAt ?? null,
       recordCommits: spec.recordCommits ? { home: spec.recordCommits.home, task: spec.task } : null,
+      looks: spec.looks ?? null,
       plain: spec.extras?.plain === true,
       withoutOwnTools: false,
     }
@@ -1037,6 +1038,7 @@ export class DurableAdapter implements WorkerAdapter {
       modules: [...(spec.extras?.extensions ?? [])],
       compactAt: spec.compactAt ?? null,
       recordCommits: null,
+      looks: null,
       plain: spec.extras?.plain === true,
       withoutOwnTools: spec.ownTools === false,
       ...(spec.orchestrator ? { orchestrator: spec.orchestrator } : {}),

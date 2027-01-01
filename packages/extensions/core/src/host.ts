@@ -1994,6 +1994,7 @@ async function run(
     timeoutMs?: number
     maxBuffer?: number
     env?: Readonly<Record<string, string | undefined>>
+    onOutput?: (text: string) => void
   } = {},
 ): Promise<ExecResult> {
   const ran = await runProgram(command, args, {
@@ -2001,6 +2002,7 @@ async function run(
     timeoutMs: options.timeoutMs ?? 120_000,
     ...(options.maxBuffer ? { maxBuffer: options.maxBuffer } : {}),
     ...(options.env ? { env: { ...process.env, ...options.env } } : {}),
+    ...(options.onOutput ? { onOutput: options.onOutput } : {}),
   })
   return { code: ran.code, stdout: ran.stdout, stderr: ran.stderr }
 }

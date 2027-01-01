@@ -103,6 +103,7 @@ export const BASE64_READS: ReadonlySet<string> = new Set([
   'document small',
   'document file',
   'document download',
+  'gate picture',
 ])
 
 /** One part of a document's file from `from` on, as base64, or why there is none, in words. */

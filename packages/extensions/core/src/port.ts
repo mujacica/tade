@@ -968,6 +968,8 @@ export interface ExtensionContext {
        * line, which anybody on the machine can read. Undefined takes one away.
        */
       env?: Readonly<Record<string, string | undefined>>
+      /** Told each piece of its output as it comes, either stream: what a long program is doing now. */
+      onOutput?: (text: string) => void
     },
   ): Promise<ExecResult>
   /** Tade's home. */

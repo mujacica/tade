@@ -305,6 +305,8 @@ export interface PlaceReadAsk {
     | 'roots'
     | 'comments'
     | 'job'
+    | 'gate looks'
+    | 'gate picture'
     | 'document share'
     | 'document download'
     | 'link address'

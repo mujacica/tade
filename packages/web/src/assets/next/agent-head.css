@@ -840,3 +840,100 @@
     font-size: var(--field);
   }
 }
+
+/* A gate's look at its finished work (`gate-look.js`): one message after the turn, a line once over. */
+.look {
+  border-left: 2px solid var(--line2);
+  padding-left: var(--s2);
+}
+.look.is-going {
+  border-left-color: var(--st-work);
+}
+.look.is-found {
+  border-left-color: var(--st-fail);
+}
+.look-press {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: var(--s2);
+  align-items: start;
+  width: 100%;
+  min-height: 32px;
+  padding: var(--s1);
+  border: 0;
+  border-radius: var(--r);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.look-press .ic-chevron {
+  width: 16px;
+  height: 16px;
+  margin-top: 0.2em;
+  color: var(--dim);
+}
+.look-press[aria-expanded="false"] .ic-chevron {
+  transform: rotate(-90deg);
+}
+.look-words {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--s2);
+  overflow-wrap: anywhere;
+}
+.look-step {
+  color: var(--st-work);
+  font-variant-numeric: tabular-nums;
+}
+.look-holds {
+  flex-basis: 100%;
+  color: var(--dim);
+  font-size: var(--fs2);
+}
+.look-body {
+  padding: var(--s1) var(--s1) var(--s2) var(--s4);
+}
+.look-body h4 {
+  margin: var(--s2) 0 var(--s1);
+  color: var(--dim);
+  font-size: var(--fs2);
+  font-weight: 600;
+}
+.look-body p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.look-asked {
+  white-space: pre-wrap;
+}
+.look-points {
+  display: grid;
+  gap: var(--s2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.look-points li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--s2);
+}
+.look-evidence {
+  color: var(--dim);
+}
+.look-see {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+}
+.look [hidden] {
+  display: none;
+}
+@media (pointer: coarse) {
+  .look-press,
+  .look-see {
+    min-height: 44px;
+  }
+}

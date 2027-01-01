@@ -55,6 +55,7 @@ import {
   toolOf,
   turnOf,
 } from './frames.ts'
+import { GateLooksSaid, GatePictureSaid } from './gate-looks.ts'
 import { GroupSaid } from './groups.ts'
 import { HUNK_BYTES_MOST, HUNK_LINES_MOST, HunksSaid } from './hunks.ts'
 import { makeDeviceKey, signWith } from './keys.ts'
@@ -2063,6 +2064,25 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
         expect(none.refused).toBeTruthy()
         for (const query of ['', 'id=../x', 'id=j-000000&from=1&before=2', 'id=j-000000&path=/etc'])
           expect((await read('job', 'here', query)).body, query).toBeNull()
+      }
+      if (welcome.caps.gateLooks === true) {
+        // A task no gate looked at says no looks; a project that is nobody's here may be refused in words.
+        const none = await read('gate looks', 'nowhere/nothing', '')
+        if (none.body === null) expect(none.refused).toBeTruthy()
+        else expect(GateLooksSaid.parse(JSON.parse(none.body))).toEqual({ looks: [], open: null })
+        for (const query of ['at=x', 'path=/etc', 'at=1&at=2'])
+          expect((await read('gate looks', 'nowhere/nothing', query)).body, query).toBeNull()
+        // A picture is one name of one look: none by it is `gone`, and a path is no name.
+        const gone = await read('gate picture', 'nowhere/nothing', 'at=1&file=a.png')
+        if (gone.body === null) expect(gone.refused).toBeTruthy()
+        else
+          expect(GatePictureSaid.parse(JSON.parse(gone.body))).toMatchObject({
+            type: null,
+            data: '',
+            why: 'gone',
+          })
+        for (const query of ['', 'at=1&file=../a.png', 'at=1&file=/etc/a.png'])
+          expect((await read('gate picture', 'nowhere/nothing', query)).body, query).toBeNull()
       }
       expect(raw.closed).toBeNull()
     })

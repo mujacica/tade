@@ -301,10 +301,12 @@ export function readOfPath(method, path) {
   const parts = route.split('/')
   // '', 'api', 'agent', project, task, 'work', …
   if (parts.length < 6 || parts[0] !== '' || parts[1] !== 'api' || parts[2] !== 'agent') return null
-  if (parts[5] !== 'work') return null
+  if (parts[5] !== 'work' && parts[5] !== 'looks') return null
   if (parts[3] === '' || parts[4] === '') return null
   const task = taskOfParts(parts[3], parts[4])
   if (task === null) return null
+  if (parts[5] === 'looks')
+    return parts.length === 6 ? { name: 'gate looks', task, n: null, query } : null
   const rest = parts.slice(6)
   if (rest.length === 0) return { name: 'work', task, n: null, query }
   if (rest.length === 1 && rest[0] === 'find') return { name: 'work find', task, n: null, query }

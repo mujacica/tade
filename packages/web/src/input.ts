@@ -283,6 +283,8 @@ export interface TaskIn {
    * (`QueueIn.waitsOn`). `why` is AUTHORED.
    */
   waitsOn?: readonly { task: string; why: string }[]
+  /** Metadata: what its row says while a gate holds it, longest first (`gateRow`); absent for none. */
+  gate?: readonly string[]
   /** Metadata. Null where the task file says nothing. */
   done: DoneRule | null
   /** Metadata: the document's name, and whether it has been written. */

@@ -545,6 +545,8 @@ export interface BackendCapabilities {
   documentDownloads?: boolean
   /** Whether it says where a copied link goes (`link address`). */
   linkAddress?: boolean
+  /** Whether it says what a gate is doing on a task (`gate looks`, `gate picture`, `GlanceTask.gate`). */
+  gateLooks?: boolean
   /**
    * Whether it nudges a device when what a glance says has moved (`changed`): it calls the
    * function `LinkServer.changed` hands its embedder, and the server sends `changed` frames.
@@ -1776,6 +1778,7 @@ export class LinkServer {
           origin: frame.caps.origin === true,
           createdAt: frame.caps.createdAt === true,
           taskWaits: frame.caps.taskWaits === true,
+          gateLooks: frame.caps.gateLooks === true,
           inThread: frame.caps.inThread === true,
           todoParts: frame.caps.todoParts === true,
           todoWork: frame.caps.todoWork === true,
@@ -1915,6 +1918,8 @@ class Peer {
   private readsOrigin = false
   private readsCreatedAt = false
   private readsTaskWaits = false
+  /** Older clients read a row's gate words on a strict `glanced` frame, and a `gate looks` read, as malformed (`gateLooks`). */
+  private readsGateLooks = false
   /** Older clients read `Message.inThread` as malformed (`inThread`). */
   private readsInThread = false
   /** Older clients read `TodoSaid.part` as malformed, and an older Tade refuses to be asked it (`todoParts`). */
@@ -2090,6 +2095,7 @@ class Peer {
       origin?: boolean
       createdAt?: boolean
       taskWaits?: boolean
+      gateLooks?: boolean
       inThread?: boolean
       todoParts?: boolean
       todoWork?: boolean
@@ -2149,6 +2155,7 @@ class Peer {
     this.readsOrigin = offers.origin === true
     this.readsCreatedAt = offers.createdAt === true
     this.readsTaskWaits = offers.taskWaits === true
+    this.readsGateLooks = offers.gateLooks === true
     this.readsInThread = offers.inThread === true
     this.readsTodoParts = offers.todoParts === true
     this.readsTodoWork = offers.todoWork === true
@@ -2973,6 +2980,9 @@ class Peer {
     return new Promise<Readed>((resolve, reject) => {
       if (this.ended || this.ws.readyState !== this.ws.OPEN)
         return reject(new NotRelayed('that Tade is not linked right now'))
+      // A name its hello does not know would end its link: refused here, in words.
+      if (!this.readsGateLooks && isPageRead(ask.name) && PAGE_READS[ask.name] === 'gateLooks')
+        return reject(new NotRelayed(NO_PAGE_HERE.gateLooks))
       const id = `d${++this.relayed}`
       const timer = setTimeout(() => {
         this.reading.delete(id)
@@ -3404,6 +3414,7 @@ class Peer {
           origin: this.readsOrigin && this.saysOnGlance('origin'),
           createdAt: this.readsCreatedAt && this.saysOnGlance('createdAt'),
           taskWaits: this.readsTaskWaits && this.saysOnGlance('taskWaits'),
+          gateLooks: this.readsGateLooks && this.readsPage('gateLooks'),
           inbox: this.readsInbox && this.saysOnGlance('inbox'),
           about: this.readsHandedOver && this.listsHandedOver,
         })

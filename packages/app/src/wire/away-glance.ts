@@ -232,6 +232,7 @@ function taskOf(
     // When it was made, as the page's team panel orders the agents of one tier by it.
     ...(Number.isFinite(Date.parse(task.createdAt)) ? { createdAt: task.createdAt } : {}),
     ...(task.waitsOn && task.waitsOn.length > 0 ? { waitsOn: waitsOf(task.waitsOn) } : {}),
+    ...(task.gate && task.gate.length > 0 ? { gate: task.gate } : {}),
     // The machine answering: what its own tile on the rail is called, and what an act here carries.
     machine: 'here',
     ...(looked === null ? {} : { checkRows: checkRowsOf(looked) }),
@@ -313,7 +314,9 @@ export function figuresOf(task: TaskRow, queued: QueueRow | null = null): Glance
       : [spend.usdExact, spend.usdEstimated, spend.usdListed].filter((n) => n > 0).length
   const mark =
     spend === null ? '' : kinds > 1 || spend.usdEstimated > 0 ? '~' : spend.usdListed > 0 ? '≈' : ''
-  const doing = agentDoing(task, queued)
+  // A gate's own words are `GlanceTask.gate`'s, for a device that says it reads them.
+  const { gate: _gate, ...ungated } = task
+  const doing = agentDoing(ungated, queued)
   return {
     tokens: spend === null || spend.tokens <= 0 ? null : spend.tokens,
     usd: spend === null || spend.usd <= 0 ? null : { n: spend.usd, mark },

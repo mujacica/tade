@@ -3,6 +3,7 @@ import {
   conflictsOn,
   devServerPorts,
   type Finished,
+  gateSaid,
   type KnownTask,
   printable,
   type Workspace,
@@ -75,6 +76,8 @@ export function snapshotsFrom(
   queued: ReadonlyMap<string, QueuedView> = new Map(),
   /** Agents working that cannot reach Tade, in their rows' words (`Workbench.unheard`). */
   unheard: ReadonlyMap<string, string> = new Map(),
+  /** What a gate holds and where it is with it, in its row's words (`gateRow`). */
+  gated: ReadonlyMap<string, readonly string[]> = new Map(),
 ): TaskSnapshot[] {
   const snapshots: TaskSnapshot[] = []
   for (const project of workspace.projects) {
@@ -109,6 +112,10 @@ export function snapshotsFrom(
         reason:
           unheard.get(task.id) ??
           (task.setup?.how === 'deadline' ? `${task.reason} · ${CUT_SHORT_MARK}` : task.reason),
+        // Only where the gate is what its reason says: `withGates` leaves an agent at work alone.
+        ...(gateSaid(task.reason) && !unheard.has(task.id) && gated.has(task.id)
+          ? { gate: gated.get(task.id) }
+          : {}),
         ...(done ? { finished: { by: done.by, summary: done.summary } } : {}),
         ...(task.done ? { done: task.done } : {}),
         ...(task.by ? { by: task.by } : {}),

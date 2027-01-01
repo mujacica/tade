@@ -94,6 +94,7 @@ async function world(opts: {
     withoutOwnTools: false,
     compactAt: null,
     recordCommits: null,
+    looks: null,
     plain: opts.plain === true,
   } as DurableLaunch
   const gate = new AccountGate({

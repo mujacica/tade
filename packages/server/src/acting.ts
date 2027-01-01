@@ -586,6 +586,8 @@ export class ServerActs {
         TREE_READS.includes(ask.name) ||
         ask.name === 'comments' ||
         ask.name === 'document download' ||
+        ask.name === 'gate looks' ||
+        ask.name === 'gate picture' ||
         (ask.name === 'skills' && ask.task !== 'here')
       ) {
         const project = ask.task.split('/')[0] ?? ''

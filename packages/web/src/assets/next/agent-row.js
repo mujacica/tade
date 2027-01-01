@@ -10,6 +10,7 @@ import { icon } from '../icons.js'
 import { answerShown } from '../tool-said.js'
 import { agentHead } from './agent-head-later.js'
 import { agentItems, HELPERS, helperSaid, textSaid } from './agent-items.js'
+import { lookIn, lookRow } from './gate-look.js'
 import { button, foldable, markIn, markOf } from './make.js'
 import { briefSaid, callSaid, daySaid } from './talk-items.js'
 import { filesIn } from './talk-row.js'
@@ -33,6 +34,7 @@ const KINDS = {
   line: { make: lineOf, fill: lineIn },
   waiting: { make: waitingOf, fill: waitingIn },
   top: { make: topOf, fill: topIn },
+  look: { make: lookRow, fill: lookIn },
   // Made by `agent-head.js`, which an item of these kinds is drawn only once it is read.
   doing: {
     make: () => agentHead().doingRow(),

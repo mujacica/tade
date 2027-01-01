@@ -122,6 +122,7 @@ it('says what waits on the person and how the queue stands, off the projection t
   expect(desk.welcome?.caps.origin).toBe(true)
   expect(desk.welcome?.caps.createdAt).toBe(true)
   expect(desk.welcome?.caps.taskWaits).toBe(true)
+  expect(desk.welcome?.caps.gateLooks).toBe(true)
   expect(desk.welcome?.caps.documentGallery).toBe(true)
   expect(desk.welcome?.caps.documentFiles).toBe(true)
   expect(desk.welcome?.caps.documentVersions).toBe(true)

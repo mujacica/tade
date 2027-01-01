@@ -14,6 +14,7 @@ import type { WebDocuments } from './documents.ts'
 import type { WebEarlier } from './earlier.ts'
 import type { MachineRoots } from './fields.ts'
 import type { WebFinding } from './finding.ts'
+import type { WebGateLooks } from './gate-looks.ts'
 import type { SaidPicture, WebSaidFile, WebSaidPicture } from './handed.ts'
 import type { JobRead } from './job-out.ts'
 import type { LinkedDoor } from './linked-door.ts'
@@ -258,6 +259,8 @@ export interface ServerOptions {
   saidFile?: WebSaidFile
   /** A picture the person sent to an agent, by where it was said (`sent-picture.ts`). Absent, there is none. */
   sentPicture?: WebSentPicture
+  /** What a gate is doing on a task, and its looks' pictures (`gate-looks.ts`). Absent, it says none. */
+  gateLooks?: WebGateLooks
   /**
    * A picture made small for the row under its message, asked for with `?thumb=1` on either
    * picture route (the window's `web-thumbs.ts`). Null where it could not be; absent, the

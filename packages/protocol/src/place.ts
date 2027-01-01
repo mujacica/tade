@@ -506,6 +506,9 @@ export const READS = [
   'document share',
   'document download',
   'link address',
+  // What a gate is doing on a task and what each of its looks came to, and one of its pictures (`gate-looks.ts`).
+  'gate looks',
+  'gate picture',
 ] as const
 export type ReadName = (typeof READS)[number]
 
@@ -530,6 +533,8 @@ export const PAGE_READS = {
   'document share': 'documentShares',
   'document download': 'documentDownloads',
   'link address': 'linkAddress',
+  'gate looks': 'gateLooks',
+  'gate picture': 'gateLooks',
 } as const satisfies Partial<Record<ReadName, string>>
 export type PageRead = keyof typeof PAGE_READS
 export type PageCap = (typeof PAGE_READS)[PageRead]

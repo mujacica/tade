@@ -239,6 +239,7 @@ export function partsFrom(
       marks: new Map(wire.state.panes.map((pane) => [pane.task, markOf(pane)])),
       commandOf: commandsFrom(wire),
       ...(live.stateSince ? { stateSince: (task: string) => live.stateSince?.(task) ?? null } : {}),
+      gateWords: live.gateWords,
       doing: doingsOf(wire),
       vitals: vitalsOf(wire, live),
       titles: titlesOf(wire.opts.config),
@@ -493,6 +494,7 @@ export function beatParts(
         finishSaid: finishOut(queueFacts.finished.get(task.id)?.summary, (said) =>
           live.commandOf ? live.commandOf(said, task.worktree) : '',
         ),
+        ...(live.gateWords?.has(task.id) ? { gate: live.gateWords.get(task.id) } : {}),
         ...(live.vitals
           ? { vitals: live.vitals(task.id, ran.get(task.id) ?? nothingKnown().ran) }
           : {}),
@@ -561,6 +563,8 @@ export interface Held extends DeskRead {
   hiding?: ReadonlySet<string>
   /** What each watch did. */
   watchedOf(schedule: string): Watched
+  /** What each task's row says while a gate holds it, longest first (`Live.gateWords`). */
+  gateWords?: ReadonlyMap<string, readonly string[]>
   /** When a task's agent last began a state, out of the whole journal (`StateSince`). */
   stateSince?(task: string): number | null
   /** What an agent last said it runs on (`Live.vitals`). */
@@ -612,6 +616,8 @@ export interface Beatable {
    * nor what a tool call was about (`doing`).
    */
   commandOf?: (summary: string, work: string) => string
+  /** What each task's row says while a gate holds it, longest first (`Live.gateWords`). */
+  gateWords?: ReadonlyMap<string, readonly string[]>
   /** When each task's agent last began a state, out of the whole journal (`StateSince`). */
   stateSince?: (task: string) => number | null
   /** Each task's agent's newest tool call the window watched, raw (`doingsOf`). */

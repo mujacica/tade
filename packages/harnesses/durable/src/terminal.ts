@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import { matchesKey } from '@earendil-works/pi-tui/dist/keys.js'
 import { StdinBuffer } from '@earendil-works/pi-tui/dist/stdin-buffer.js'
+import type { GateLook } from '@tade/core'
 import { copyText } from '@tade/input/clipboard'
 import {
   animating,
@@ -23,6 +24,7 @@ import {
   picturesPasted,
   withAttached,
 } from './lane-pictures.ts'
+import { withLooks } from './look-lines.ts'
 
 // The terminal a durable agent's lane draws in, whether it holds the agent or views it on the
 // agent host (`lane.ts`, `view.ts`): one place for painting a frame, redrawing while something
@@ -89,6 +91,9 @@ export class LaneTerminal {
   private width = 0
   private rows = 0
   private paused = false
+  /** The looks a gate took at this agent's work, and the folder they are in (`look-lines.ts`). */
+  private looks: readonly GateLook[] = []
+  private looksIn = ''
   /** What is typed: pi's editor, once `listen` has been called. */
   private input: LaneInput | null = null
   /** What this agent was sent, told before there was a line to put it on. */
@@ -119,6 +124,12 @@ export class LaneTerminal {
     const rows = this.tty ? this.out.rows || 24 : Number.MAX_SAFE_INTEGER
     // Laid out at the width the box gives it, past the `❯ ` before each row.
     if (this.input) this.screen = { ...this.screen, typed: this.input.typed(width - 2) }
+    const placed = withLooks(this.screen, this.looks, this.looksIn)
+    this.screen = placed.screen
+    if (placed.again && this.tty) {
+      this.reprint()
+      return
+    }
     const next = frame(this.screen, width, rows, this.paint, Date.now())
     this.screen = { ...this.screen, printed: next.printed, part: next.part }
     if (!this.tty) {
@@ -301,6 +312,13 @@ export class LaneTerminal {
     if (framed && this.input && !this.paused) this.out.write(ASK)
     if (this.screen.framed === framed) return
     this.set({ ...this.screen, framed })
+  }
+
+  /** What a gate's looks at this agent's work are now: each drawn where it stands. */
+  looked(looks: readonly GateLook[], folder: string): void {
+    this.looks = looks
+    this.looksIn = folder
+    this.redraw()
   }
 
   /** Leave the terminal as it was found. */

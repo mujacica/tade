@@ -155,6 +155,8 @@ the agents spent — never graded by the agent that did it, and never remembered
 - **Done-gate**, on unless you turn it off (`tade extensions disable done-gate`). When an agent says
   it has finished work that changed a UI, Claude Code with a browser, on your plan, and Impeccable's
   free detector check it against what you asked, and the task counts as done once they have answered.
+  While it checks, the agent's own conversation says the step it is on and for how long, and then
+  what it found, with the pictures and a verdict on each point a press away.
   A check takes about two minutes and $0.10 of your plan at list price, with no limit unless you set
   one (`per_day`, `per_task`, `budget_usd`, `window_at`). A task waits at most two hours for its turn
   and half an hour for its check; then it counts as done, with why said on it. Without Claude Code or

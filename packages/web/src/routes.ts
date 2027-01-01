@@ -403,6 +403,22 @@ export const ROUTES: readonly Route[] = [
     needs: 'read',
     mutates: false,
   },
+  // What a gate is doing on its finished work, and what each of its looks came to (`gate-looks.ts`):
+  // every look in a few lines, one whole with `?at=`, and a picture by its look and its file name.
+  {
+    method: 'GET',
+    path: '/api/agent/:project/:task/looks',
+    name: 'agent looks',
+    needs: 'read',
+    mutates: false,
+  },
+  {
+    method: 'GET',
+    path: '/api/agent/:project/:task/looks/:at/picture',
+    name: 'agent look picture',
+    needs: 'read',
+    mutates: false,
+  },
   // **The documents this machine's work produced** (`documents.ts`): the list,
   // one read a bounded piece at a time, and a picture one of them shows. Asked
   // by task and name and never by path, cleaned like an agent's work, and they

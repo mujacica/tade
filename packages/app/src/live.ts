@@ -17,6 +17,7 @@ import {
   type Gated,
   type GateStanding,
   gateHolds,
+  gateRow,
   gateStep,
   gatesFrom,
   heldFinished,
@@ -35,6 +36,7 @@ import {
   type Reality,
   RuntimeFold,
   type RuntimeReport,
+  readLooks,
   ruleMet,
   type Spend,
   type SpendReport,
@@ -393,6 +395,25 @@ export class Live {
   private readonly runtime = new RuntimeFold()
   /** When each agent's state began, out of the same whole-journal lines (`StateSince`). */
   private readonly began = new StateSince()
+  /** What each gate holding a task is doing with it, as it was last read: one small file a task held. */
+  private async gateRows(): Promise<ReadonlyMap<string, readonly string[]>> {
+    const now = this.now()
+    const rows = new Map<string, readonly string[]>()
+    for (const [task, one] of this.gates) {
+      if (!gateHolds(one, now)) continue
+      // Only one being checked has a step to say; one that cannot be read has none, and is still checking.
+      const looks =
+        one.kind === 'checking' ? await readLooks(this.opts.tadeHome, task).catch(() => []) : []
+      const row = gateRow(one, looks.at(-1))
+      if (row) rows.set(task, row)
+    }
+    this.gateWords = rows
+    return rows
+  }
+
+  /** What the last look's rows said of each task a gate holds: for Away's rows and a device's. */
+  gateWords: ReadonlyMap<string, readonly string[]> = new Map()
+
   /** Which tasks have finished, from the whole journal: the last 500 events forget. */
   private finished = new Map<string, Finished>()
   /** Where each finished task stands with a gate (`gate.ts`), from the same whole-journal lines. */
@@ -1678,6 +1699,7 @@ export class Live {
         this.held(),
         queued,
         this.opts.client.unheard?.() ?? new Map(),
+        await this.gateRows(),
       )
       const said = JSON.stringify([{ ...workspace, generatedAt: '' }, pending, snapshots])
       const moved = said !== this.answered

@@ -342,6 +342,8 @@ const PAGE_READ_CAPS: Readonly<Record<string, PageCapName>> = {
   'document share': 'documentShares',
   'document download': 'documentDownloads',
   'link address': 'linkAddress',
+  'gate looks': 'gateLooks',
+  'gate picture': 'gateLooks',
 }
 
 /** Why a device is sent no `changed`: its machine does not say when a glance moves. */
@@ -375,6 +377,8 @@ export const NO_PAGE_HERE: Readonly<Record<PageCapName, string>> = {
     'that Tade is older than this device and sends no document whole: update it, or download it on its Away page',
   linkAddress:
     'that Tade is older than this device and does not say where its links go: copy this device’s own address for it',
+  gateLooks:
+    'that Tade is older than this device and does not say what a check of finished work is doing: update it',
 }
 
 /** Why a look says no project's queue or schedules' revision: the server's welcome does not say `queuePresses`. */
@@ -1075,7 +1079,11 @@ export class LinkClient {
     if (welcome !== null && usage && welcome.caps.usage !== true)
       throw new Error(welcome.why.usage ?? NO_USAGE_HERE)
     // `place.ts`'s `PAGE_READS`, each by its own capability, said again.
-    const pageCap = own ? PAGE_READ_CAPS[ask.name] : undefined
+    // A gate's looks are asked of a linked place too, through a server that must know their names.
+    const pageCap =
+      own || ask.name === 'gate looks' || ask.name === 'gate picture'
+        ? PAGE_READ_CAPS[ask.name]
+        : undefined
     const page = pageCap !== undefined
     if (welcome !== null && pageCap !== undefined && welcome.caps[pageCap] !== true)
       throw new Error(welcome.why[pageCap] ?? NO_PAGE_HERE[pageCap])
@@ -1505,6 +1513,9 @@ export class LinkClient {
           createdAt: true,
           // And what each had waited on before it started (`GlanceTask.waitsOn`).
           taskWaits: true,
+          // And what each row says while a gate holds it (`GlanceTask.gate`), and, where this is
+          // another machine's place, that it knows the reads of `gate-looks.ts`.
+          gateLooks: true,
           // And which thread a question was asked in, with the words that began one (`inThread`).
           inThread: true,
           // And which part of the list each to-do is in (`TodoSaid.part`).

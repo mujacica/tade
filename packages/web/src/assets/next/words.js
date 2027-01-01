@@ -46,6 +46,8 @@ export function agentDoing(task, queued, group) {
     if (line.length > ROW_COMMAND) return `Approve: a command of ${line.length} characters`
     return `Approve: ${line}`
   }
+  // What a gate holding it is doing, in the window's words: first, whatever else it is.
+  if (task.gate?.length > 0 && task.question !== true) return task.gate[0]
   const reason = capital(task.reason ?? '')
   if (group === 'need') {
     const lane = laneAsked(task)

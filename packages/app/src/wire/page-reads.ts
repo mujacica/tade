@@ -1,4 +1,11 @@
 import { type Note, noteKey, type Share, scopesOf } from '@tade/core'
+import { ATTACHMENT_PIECE } from '@tade/protocol/attachments'
+import {
+  type GateLooksSaid,
+  gateLooksAsked,
+  gatePictureAsked,
+  gatePictureOf,
+} from '@tade/protocol/gate-looks'
 import {
   ANSWER_READ_WORDS,
   AnswerSaid,
@@ -55,8 +62,10 @@ import type {
   PlainPage,
   PlainWanted,
   SaidPage,
+  SaidPicture,
   SharesAnswer,
   SkillsOut,
+  WebGateLooks,
 } from '@tade/web'
 import type { PlaceReadAsk } from '@tade/web/places'
 import type { WebPageReads } from '@tade/web/reads'
@@ -114,6 +123,11 @@ export interface PageDoors {
     ask: { id: string; from?: number; before?: number },
     most: number,
   ) => Promise<JobRead | null>
+  /** What a gate is doing on a task (`gate-looks.ts`), and one of its pictures made small. */
+  gateLooks?: WebGateLooks
+  small?: (
+    picture: SaidPicture,
+  ) => Promise<(SaidPicture & { width?: number | null; height?: number | null }) | null>
   /** One document's links, and why none can be made (`documentShares`); absent where none are kept. */
   documentShare?: (what: {
     task: string
@@ -227,6 +241,10 @@ export function pageReads(doors: PageDoors): WebPageReads {
           return downloadRead(doors, ask)
         case 'link address':
           return linkRead(doors, ask)
+        case 'gate looks':
+          return gateLooksRead(doors, ask, most)
+        case 'gate picture':
+          return gatePictureRead(doors, ask)
         default:
           return null
       }
@@ -776,4 +794,43 @@ async function jobRead(doors: PageDoors, ask: PlaceReadAsk, most: number): Answe
       words = Math.floor(words / 2)
     }
   }
+}
+
+/**
+ * What a gate is doing on a task, and one look whole where it was asked for. Its words are
+ * halved until it fits a frame, and `cut` says so; a look and its points are never left out.
+ */
+async function gateLooksRead(doors: PageDoors, ask: PlaceReadAsk, most: number): Answer {
+  const asked = gateLooksAsked(ask)
+  if (asked === null) return null
+  if (doors.gateLooks === undefined) return off('its checks of finished work')
+  const said: GateLooksSaid = await doors.gateLooks.read(asked.task, asked.at)
+  const { open } = said
+  if (open === null || framed(said) <= most) return JSON.stringify(said)
+  for (let words = 2_000; ; words = Math.floor(words / 2)) {
+    const less: GateLooksSaid = {
+      ...said,
+      open: {
+        ...open,
+        asked: open.asked.slice(0, words),
+        points: open.points.map((one) => ({ ...one, evidence: one.evidence.slice(0, words) })),
+        cut: true,
+      },
+    }
+    if (framed(less) <= most || words < 50) return JSON.stringify(less)
+  }
+}
+
+/** One of a look's pictures, small or a piece of it, as an `attachment` read answers one. */
+async function gatePictureRead(doors: PageDoors, ask: PlaceReadAsk): Answer {
+  const asked = gatePictureAsked(ask)
+  if (asked === null) return null
+  if (doors.gateLooks === undefined) return off('its checks of finished work')
+  const picture = await doors.gateLooks.picture(asked.task, asked.at, asked.file)
+  if (picture === null) return JSON.stringify(gatePictureOf(asked, null))
+  if (asked.size === 'whole') return JSON.stringify(gatePictureOf(asked, picture))
+  const small = (await doors.small?.(picture)) ?? null
+  // One that could not be made small enough for a frame is `unread`; it still opens whole.
+  const fits = small !== null && small.bytes.length <= ATTACHMENT_PIECE
+  return JSON.stringify(gatePictureOf(asked, fits ? small : null, 'unread'))
 }

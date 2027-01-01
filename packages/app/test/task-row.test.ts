@@ -282,3 +282,23 @@ describe('an agent a gate holds', () => {
     expect(said(IDLE_REASON, 'blocked')).toContain('idle')
   })
 })
+
+describe('an agent a gate is checking', () => {
+  const gate = ['done-gate · taking pictures', 'taking pictures']
+  const on = (width: number, over: object) =>
+    stripTerminalSequences(
+      taskRow(width, COLOUR, NO_POINTER, { ...pane, focused: false, ...over }, undefined, 0).rows[1]
+        ?.text ?? '',
+    )
+
+  it('says the longest of its words that fits whole, and never a piece of them', () => {
+    const reason = 'checking · done-gate: it checks the finished work'
+    expect(on(50, { gate, reason })).toContain('done-gate · taking pictures')
+    for (let width = 22; width <= 50; width++) {
+      const said = on(width, { gate, reason })
+      expect(said, String(width)).toContain('taking pictures')
+      expect(said, String(width)).not.toContain('…')
+    }
+    expect(on(50, {})).not.toContain('done-gate')
+  })
+})
