@@ -160,13 +160,17 @@ describe('what is followed by itself', () => {
 
   it('is what the person wrote in and what Tade began for work they asked for', () => {
     expect(followed([started(1, 'a'), mine(2, 'a')], 'topic:a')).toBe(true)
+    expect(followed([started(1, 'a', { their_words: true })], 'topic:a')).toBe(true)
+    // As the lines of 1 Jan 2027 say it.
     expect(followed([started(1, 'a', { theirs: true })], 'topic:a')).toBe(true)
     expect(followed([started(1, 'a')], 'topic:a')).toBe(false)
   })
 
   it('gives way to what was said by hand', () => {
     const off = line(3, 'thread_unfollowed', { thread: 'topic:a', by: 'you' })
-    expect(followed([started(1, 'a', { theirs: true }), mine(2, 'a'), off], 'topic:a')).toBe(false)
+    expect(followed([started(1, 'a', { their_words: true }), mine(2, 'a'), off], 'topic:a')).toBe(
+      false,
+    )
   })
 
   it('leaves an automation’s alone until the person writes in it, and names which made it', () => {

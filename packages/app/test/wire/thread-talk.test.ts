@@ -667,7 +667,7 @@ describe('tade_thread', () => {
       const window = talking({ forPerson })
       await window.act({ act: 'start', title: 'Fan noise' })
       const started = window.appended.find((one) => one.type === 'thread_started')
-      expect(started?.detail.theirs).toBe(forPerson || undefined)
+      expect(started?.detail.their_words).toBe(forPerson || undefined)
       const thread = window.threads.shown()?.fold.byKey.get(String(started?.detail.thread))
       expect(thread?.followed).toBe(forPerson)
     }

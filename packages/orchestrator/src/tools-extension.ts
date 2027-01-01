@@ -155,7 +155,11 @@ export function orchestratorTools(
     // From the window when there is one: only it knows which agents are between
     // turns, and the CLI would call every one of them working.
     async () => {
-      const seen = await rpc('status/read', {}).catch(() => null)
+      const seen = await rpc('status/read', {}).catch((err: Error) => {
+        // With something kept from it there is no command line to ask instead: why is said.
+        if (scopedHere()) throw err
+        return null
+      })
       return seen === null ? runCli(['status', '--json']) : JSON.stringify(seen, null, 2)
     },
   )
@@ -565,9 +569,7 @@ export function orchestratorTools(
       const filter = String(p.filter).toLowerCase()
       // The command line answers for every project, so one with some kept from it asks the window.
       const status = (
-        process.env.TADE_SCOPED === '1'
-          ? await rpc('status/read', {})
-          : JSON.parse(await runCli(['status', '--json']))
+        scopedHere() ? await rpc('status/read', {}) : JSON.parse(await runCli(['status', '--json']))
       ) as {
         projects: Array<{ tasks: Array<{ id: string; state: string; finished?: object | null }> }>
       }
@@ -942,10 +944,15 @@ async function worktreeOf(task: string): Promise<string | null> {
   // turn, which is never handed a path. Anything else is thrown.
   if (SOCKET) {
     const known = await rpc('task/worktree', { task }).catch((err: Error) => {
-      if (err.message.includes('task/worktree')) return null
+      if (!scopedHere() && err.message.includes('task/worktree')) return null
       throw err
     })
     if (typeof known === 'string' && known !== '') return known
+    // Never "ask again in a moment": only a task still being made is found by asking again.
+    if (scopedHere())
+      throw new Error(
+        `Tade found no folder for ${task}: it is not made yet, it is no task here, or its folder is gone. Start it once tade_task_create has answered; if it has, asking again will not help.`,
+      )
   }
   const status = JSON.parse(await runCli(['status', '--json'])) as {
     projects: Array<{ tasks: Array<{ id: string; worktree: string }> }>
@@ -957,11 +964,18 @@ async function worktreeOf(task: string): Promise<string | null> {
   return null
 }
 
+/** Whether something is kept from this orchestrator, so only the window may answer it. */
+const scopedHere = (): boolean => process.env.TADE_SCOPED === '1'
+
 /** The CLI, with exactly the arguments given: for a command `status`'s flags are not its own. */
 function runTade(args: string[]): Promise<string> {
   // The command line reads every project there is.
-  if (process.env.TADE_SCOPED === '1')
-    return Promise.reject(new Error('Tade could not answer that just now: ask again in a moment'))
+  if (scopedHere())
+    return Promise.reject(
+      new Error(
+        `\`tade ${args[0] ?? ''}\` reads every project, so it is not run for you: only the window can answer this, and it did not`,
+      ),
+    )
   // `spawn`, in a group of its own like all Tade starts: `execFile` drops `detached`.
   const child = spawn(CLI, [...CLI_ARGS, ...args], {
     detached: true,

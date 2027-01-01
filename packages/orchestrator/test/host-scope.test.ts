@@ -325,6 +325,21 @@ describe('the workbench as one of them sees it', () => {
     expect(written).toEqual([{ type: 'warning', detail: { message: 'late', with: 'northwind' } }])
   })
 
+  it('reads that its own task was made on the person’s words, and never what is theirs alone', async () => {
+    const line = (seq: number, type: string, detail: Record<string, unknown>) =>
+      ({ seq, ts: '', type, task: 'ledger/fix', detail }) as unknown as TadeEvent
+    const lines = [
+      line(1, 'task_created', { worktree: '/w/a', their_words: true, with: 'northwind' }),
+      // As it was written on 1 Jan 2027: what hid it is that no agent could be started on it.
+      line(2, 'task_created', { worktree: '/w/b', theirs: true, with: 'northwind' }),
+      line(3, 'folder_reached', { path: '/w/c', theirs: true }),
+    ]
+    const tade = tadeOf({ log: { read: async () => lines } })
+    const seen = async (id: string) => (await scopedTade(tade, id).log.read({})).map((e) => e.seq)
+    expect(await seen('northwind')).toEqual([1, 2])
+    expect(await seen('bluefin')).toEqual([])
+  })
+
   it('reads that its question was answered, though the answer never said whose it was', async () => {
     const line = (seq: number, type: string, detail: Record<string, unknown>) =>
       ({ seq, ts: new Date(seq).toISOString(), type, task: null, detail }) as unknown as TadeEvent
@@ -377,6 +392,18 @@ describe('the workbench as one of them sees it', () => {
     expect(JSON.stringify(own)).not.toContain('Bluefin')
     expect(JSON.stringify(own)).toContain('rounded')
     expect([own.elsewhere, own.warnings]).toEqual([[], []])
+    // A branch of its own task may be called what another's task is, and nothing else may.
+    const branched = (task: object) => ({ projects: [{ name: 'ledger', tasks: [task] }] })
+    const branch = 'tides/a'
+    const its = branched({ id: 'ledger/a', branch, git: { branch } })
+    expect(answered(tadeOf(), 'northwind', 'status/read', its)).toEqual(its)
+    expect(() =>
+      answered(tadeOf(), 'northwind', 'status/read', branched({ id: 'ledger/a', why: branch })),
+    ).toThrow('not yours to hear of')
+    const input = { project: 'ledger' }
+    expect(() => answered(tadeOf(), 'northwind', 'extension/call', { branch }, { input })).toThrow(
+      'not yours to hear of',
+    )
     const tades = statusFor(tadeOf(), TADE, status)
     expect(tades.projects.map((one) => one.name)).toEqual(['notebook'])
     expect(tades.elsewhere).toEqual([{ cwd: '/src/loose' }])

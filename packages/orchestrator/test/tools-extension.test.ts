@@ -30,6 +30,7 @@ afterEach(async () => {
     'TADE_EXTENSIONS',
     'TADE_EXTENSION_TOOLS',
     'TADE_HOME',
+    'TADE_SCOPED',
   ])
     delete process.env[key]
   vi.resetModules()
@@ -190,6 +191,14 @@ describe('where everything stands', () => {
     expect(() => ranWith(cli.argv)).toThrow()
   })
 
+  it('carries why the window would not say to one with something kept from it', async () => {
+    const host = await hostListening(() => ({ error: 'it was held back' }))
+    const cli = fakeCli('{"projects":[]}')
+    const { by } = await tools({ TADE_SOCKET: host.path, TADE_CLI: cli.path, TADE_SCOPED: '1' })
+    await expect(by('tade_status').run({}, 'c1', {})).rejects.toThrow('it was held back')
+    expect(() => ranWith(cli.argv)).toThrow()
+  })
+
   it('falls back to the CLI when there is no window to ask', async () => {
     const cli = fakeCli('{"projects":[{"name":"shop","tasks":[]}]}')
     const { by } = await tools({ TADE_CLI: cli.path })
@@ -285,6 +294,25 @@ describe('a tool that needs to know where a task works', () => {
       'the journal would not read',
     )
     expect(started(host)).toEqual([])
+  })
+
+  it('says what is wrong to one with something kept from it, and never to ask again in a moment', async () => {
+    for (const [said, why] of [
+      [null, 'found no folder for shop/refunds'],
+      [{ error: 'task/worktree: there is no such thing here' }, 'there is no such thing here'],
+    ] as const) {
+      const host = await hostListening((call) =>
+        call.method === 'task/worktree' ? said : { ok: true },
+      )
+      const cli = fakeCli(status)
+      const { by } = await tools({ TADE_SOCKET: host.path, TADE_CLI: cli.path, TADE_SCOPED: '1' })
+      await expect(by('tade_run_start').run({ task: 'shop/refunds' }, 'c1', {})).rejects.toThrow(
+        why,
+      )
+      expect(started(host)).toEqual([])
+      // The command line reads every project there is.
+      expect(() => ranWith(cli.argv)).toThrow()
+    }
   })
 
   it('leaves the model out where nobody named one', async () => {

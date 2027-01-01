@@ -145,7 +145,7 @@ describe('making a plan', () => {
       client.forPerson = null
     }
     const theirs = async (slug: string) =>
-      (await client.events({ types: ['task_created'], task: `app/${slug}` }))[0]?.detail.theirs
+      (await client.events({ types: ['task_created'], task: `app/${slug}` }))[0]?.detail.their_words
     expect(await theirs('on-their-words')).toBe(true)
     expect(await theirs('on-a-timer')).toBeUndefined()
     expect(await theirs('on-news')).toBeUndefined()

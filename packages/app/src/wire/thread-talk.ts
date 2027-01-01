@@ -889,7 +889,7 @@ export class ThreadTalk {
           home,
           title,
           said: title,
-          ...(theirs ? { theirs } : {}),
+          ...(theirs ? { their_words: true } : {}),
         })
         const text = (req.text ?? '').trim()
         if (text !== '') await this.deps.words.reply(thread, text, BY_TADE)

@@ -860,7 +860,7 @@ export interface Thread {
   fresh: readonly ThreadLine[]
   /** How far the person has read it: what `fresh` is counted after. */
   read: ReadMark
-  /** Whether it holds work the person asked Tade for, as the line that made it says (`theirs`). */
+  /** Whether it holds work the person asked Tade for, as the line that made it says (`their_words`). */
   theirs: boolean
   /** The schedule that made it, by id (`automationOf`): a thread a person or Tade made has none. */
   automation?: string
@@ -1369,7 +1369,8 @@ export class ThreadFolder {
     }
     if (line.by === 'you' || line.by === 'device') thread.wrote = true
     if (MAKES.has(event.type)) {
-      if (event.detail.theirs === true) thread.theirs = true
+      // `theirs` on a line from 1 Jan 2027; elsewhere that is the person's alone (`mayRead`).
+      if (event.detail.their_words === true || event.detail.theirs === true) thread.theirs = true
       const maker = text(event.detail.by)
       if (event.type === 'task_created' && thread.kind === 'task' && maker.startsWith('schedule:'))
         thread.automation = maker.slice('schedule:'.length)

@@ -244,6 +244,26 @@ describe('words to an agent of a linked project', () => {
     await steer('Tides did this already.', 'tides/fix')
   })
 
+  it('are free to a thread of the writer’s own, asked by that thread and never by one not started', async () => {
+    const about: string[] = []
+    const own = {
+      ...tade(),
+      freelyTold: async (task: string) => {
+        about.push(task)
+        return task === 'here/n1'
+      },
+    } as unknown as Workbench
+    const say = (method: string, p: Record<string, unknown>, id = 'northwind') =>
+      wordsAllowed(own, method, { prompt: 'Northwind’s ledger drifts.', ...p }, own, id)
+    await say('thread/agent', { thread: 'topic:n1' })
+    await say('threads/act', { act: 'post', thread: 'topic:n1' })
+    expect(about).toEqual(['here/n1', 'here/n1'])
+    await expect(say('thread/agent', { thread: 'topic:b1' })).rejects.toThrow('Not passed on')
+    // One it starts is in a channel of its own; Tade's may have heard of more.
+    await say('threads/act', { act: 'start' })
+    await expect(say('threads/act', { act: 'start' }, TADE)).rejects.toThrow('Not passed on')
+  })
+
   it('are free where the agent may be told anything', async () => {
     free = true
     await steer('Copy what harbour does.', 'ledger/fix')

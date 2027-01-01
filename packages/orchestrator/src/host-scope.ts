@@ -299,6 +299,13 @@ function isHeard(tade: Workbench, id: string, one: string): boolean {
   return mayHearTask(config, id, one, tade.owners)
 }
 
+/**
+ * Where an answer about a task keeps the names of its own branches. One Tade made is
+ * `tade/<slug>`, which reads as a task of a project called `tade`, so they are not looked in:
+ * every `tade_status` a company's orchestrator asked was held back over one (30 Dec 2026).
+ */
+const ITS_REFS: ReadonlySet<string> = new Set(['branch', 'base', 'baseRef'])
+
 /** An answer as an orchestrator is given it, or throws where it points at what it may not hear of. */
 export function answered(
   tade: Workbench,
@@ -329,7 +336,14 @@ export function answered(
           )
           .join('\n')
       : result
-  const whole = typeof said === 'string' ? said : (JSON.stringify(said) ?? '')
+  // An extension's answer may be about anybody's branches; Tade's own are about its tasks' alone.
+  const refs = method === 'extension/call' ? null : ITS_REFS
+  const whole =
+    typeof said === 'string'
+      ? said
+      : (JSON.stringify(said, (key, one) =>
+          typeof one === 'string' && refs?.has(key) ? undefined : one,
+        ) ?? '')
   // An extension's tool about no project answers for the machine: a name alone is too much.
   const input = (p.input ?? {}) as Params
   const strict = method === 'extension/call' && !text(input.project) && !text(input.task)

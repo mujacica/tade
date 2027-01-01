@@ -1,4 +1,13 @@
-import { askedIn, linksInUse, namesKept, perCompany, saysYes, TADE, writtenFor } from '@tade/core'
+import {
+  askedIn,
+  linksInUse,
+  namesKept,
+  perCompany,
+  saysYes,
+  TADE,
+  threadIs,
+  writtenFor,
+} from '@tade/core'
 import type { Workbench } from '@tade/workbench'
 
 // What the orchestrator may write to an agent once projects are linked to
@@ -47,7 +56,16 @@ const fields = (value: unknown): Params =>
 /** A task not made yet, by its project. */
 const newIn = (project: unknown): string => `${text(project)}/new`
 const CHAT = 'chats/1'
+/** A thread's agent where no thread is named: one not started yet, in a channel of the writer's own. */
 const THREAD = 'here/new'
+
+/**
+ * The agent of the thread a call names. By its own id, never `THREAD`: whose it is is read
+ * from its channel, and one nobody started is nobody's, so a company's orchestrator was
+ * refused its own company's names in its own thread.
+ */
+const threadOf = (key: unknown): string =>
+  text(key).startsWith('topic:') ? threadIs(text(key)) : THREAD
 
 /** Every string in a value, however deep. */
 function strings(value: unknown): string[] {
@@ -150,12 +168,12 @@ export const WORDS_CARRIED: Readonly<Record<string, Carries>> = {
   ],
   // Kept with the change, and told to the agent where it is taken up again later.
   'worker/bump': (p) => [{ task: text(p.task), texts: [p.reason] }],
-  'thread/agent': (p) => [{ task: THREAD, texts: [p.prompt] }],
+  'thread/agent': (p) => [{ task: threadOf(p.thread), texts: [p.prompt] }],
   // A helper is a thread's agent, and `what` its thread's title. A command is the orchestrator's own shell.
   'jobs/start': (p) =>
     p.kind === 'helper' ? [{ task: THREAD, texts: [p.prompt], names: [p.what] }] : [],
   // A topic's title is told to the agent in it.
-  'threads/act': (p) => [{ task: THREAD, texts: [p.prompt, p.title] }],
+  'threads/act': (p) => [{ task: threadOf(p.thread), texts: [p.prompt, p.title] }],
   'chat/open': (p) => [{ task: CHAT, texts: [p.prompt] }],
   'lane/write': (p) => {
     const lane = /^(.+)\/agent$/.exec(text(p.lane))
@@ -271,6 +289,8 @@ export async function wordsAllowed(
   for (const { task, texts = [], names = [] } of await carries(p, tade)) {
     const words = [...texts, ...names].map(text).filter(Boolean)
     if (words.length === 0) continue
+    // A company's starts a thread in its own channels alone (`callAllowed`), so its agent is its own.
+    if (task === THREAD && id !== TADE) continue
     if (task !== null && (await tade.freelyTold(task))) continue
     const project = task?.split('/')[0] ?? null
     const kept = [...new Set(words.flatMap((one) => namesKept(whole.config, project, one)))]

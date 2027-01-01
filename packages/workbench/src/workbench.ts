@@ -2786,7 +2786,7 @@ export class Workbench {
         ...(req.effort ? { effort: req.effort } : {}),
         ...(req.by ? { by: req.by } : {}),
         ...(req.asked ? { asked: req.asked } : {}),
-        ...(theirs ? { theirs } : {}),
+        ...(theirs ? { their_words: true } : {}),
         ...(done ? { done } : {}),
         ...(req.produces ? { produces: req.produces } : {}),
         ...(req.kind && req.kind !== 'change' ? { kind: req.kind } : {}),
@@ -3859,10 +3859,14 @@ export class Workbench {
   async freelyTold(task: string, id: string = TADE): Promise<boolean> {
     if (!linksInUse(this.config)) return true
     const lane = this.registry.get(`${task}/agent` as LaneId)
+    const sender = this.senderOf(task)
+    // A company's thread agent that is not running starts on what its channel says, not on what
+    // new agents run as, and no start takes an account but that company's (`notLinked`).
+    if (!lane?.alive && sender.of !== undefined) return sender.of === id
     const carrier = lane?.alive
       ? await this.carrierOf(lane)
       : (await this.agentHarness(task)).account
-    return writesFreely(this.config, id, this.senderOf(task), carrier)
+    return writesFreely(this.config, id, sender, carrier)
   }
 
   /** Who receives what a lane's agent sends: its account, or a provider's own sign-in here. */

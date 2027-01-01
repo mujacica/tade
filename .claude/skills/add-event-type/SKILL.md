@@ -32,6 +32,10 @@ Nothing else will: a type missing from `summary.ts` silently reads as nothing at
   counts, so a chatty agent cannot bloat it.
 - **Say what happened, not what you concluded.** `lane_exited` with a reason a human can act on
   ("the driver could not find it again") beats a boolean nobody can interpret later.
+- **A detail's name means one thing on every type.** `theirs` is the person's alone, and hides a line
+  from every company's orchestrator, an agent and telemetry (`mayRead`); used on `task_created` for
+  "they asked for it", it hid each new task from the orchestrator that made it. Grep the name first.
+  What one may do end to end is held by `cli/test/thread-tools-owned.test.ts`, over a real workbench.
 - Append after the thing happened, never before: an event for something that then failed is worse
   than no event.
 - **Only whoever holds the home appends**, because `seq` is counted in its memory: a terminal

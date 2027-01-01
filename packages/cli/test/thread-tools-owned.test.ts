@@ -1,13 +1,14 @@
 import { writeFileSync } from 'node:fs'
 import { delimiter, join } from 'node:path'
 import { Heart } from '@tade/app/heart'
-import { TADE } from '@tade/core'
-import { ToolHost } from '@tade/orchestrator'
+import { LOCAL, TADE, type TadeEvent } from '@tade/core'
+import { scopedTade, statusFor, ToolHost } from '@tade/orchestrator'
+import { lookHere } from '@tade/status'
 import { Workbench } from '@tade/workbench'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { endDurableHost } from '../../../test/fixtures/durable.ts'
 import { claudeHas, defaultOf, fakeClaude, OPUS_55 } from '../../../test/fixtures/fake-claude.ts'
-import { mkrepo, tmp } from '../../../test/fixtures/mkrepo.ts'
+import { mkrepo, type Repo, tmp } from '../../../test/fixtures/mkrepo.ts'
 
 // `threads/list` and `threads/act` are given the whole workbench (`tool-host.ts`'s
 // `threadMethods(whole.tade, …)`), and whose a thread is is kept apart in the window's
@@ -19,12 +20,14 @@ const { PATH } = process.env
 let home: string
 let client: Workbench
 let heart: Heart
+let ledger: Repo
 const hosts: ToolHost[] = []
 
 beforeEach(async () => {
   const claude = fakeClaude()
   process.env.PATH = `${claude.bin}${delimiter}${PATH}`
   home = tmp('tade-thread-tools-')
+  ledger = mkrepo()
   const at = (name: string) => {
     const dir = tmp(`tade-thread-tools-${name}-`)
     claudeHas(dir, `${name}@example.test`, [defaultOf(OPUS_55), OPUS_55])
@@ -42,8 +45,10 @@ groups:
   northwind: { title: Northwind, company: true, orchestrator: { account: nw-team } }
   bluefin: { title: Bluefin, company: true, orchestrator: { account: bf-team } }
 projects:
-  ledger: { root: ${mkrepo().root}, group: northwind, links: [{ account: nw-team }] }
+  ledger: { root: ${ledger.root}, group: northwind, links: [{ account: nw-team }] }
   tides: { root: ${mkrepo().root}, group: bluefin, links: [{ account: bf-team }] }
+  # Called what Tade's own branches begin with, as Tade's own checkout is.
+  tade: { root: ${mkrepo().root} }
 `,
   )
   client = await Workbench.open({ home, version: '9.9.9', harnessHome: tmp('tade-tt-own-') })
@@ -76,9 +81,23 @@ async function hostOf(id: string): Promise<ToolHost> {
     ...(id === TADE ? {} : { orchestrator: id }),
     path: join(tmp('tade-tt-sock-'), 'tools.sock'),
     threads: heart.threadTools(),
+    status: () => status(id),
   })
   hosts.push(host)
   return host
+}
+
+/** Where everything stands, really looked at, as the window answers it (`orchestrating.ts`). */
+async function status(id: string) {
+  const look = lookHere()
+  try {
+    const at = { home, tadeHome: home, cwd: home, now: Date.now(), pr: false }
+    const answer = await look.collect({ config: client.config, lanes: {}, ...at })
+    if (!answer.known) throw new Error(answer.why)
+    return statusFor(client, id, answer.workspace)
+  } finally {
+    await look.close()
+  }
 }
 
 const listed = async (host: ToolHost) =>
@@ -114,5 +133,55 @@ describe('a company’s orchestrator asking for the threads through its tool hos
         { how: 'local' },
       ),
     ).rejects.toThrow(/no such thing here|may not hear of/)
+  }, 60_000)
+})
+
+// Each half of this was tested, and nobody did the whole: what wrote `task_created` and what
+// kept lines from a company were each right alone, and on 1 Jan 2027 no company's orchestrator
+// could start an agent on a task it had just made. So this is what one does, in its order, over
+// a real workbench, and a fixture's stand-in says nothing of whose anything is.
+describe('a company’s orchestrator doing what the person asked for', () => {
+  const made = async (host: ToolHost, slug: string) => {
+    client.forPerson = () => true
+    try {
+      await host.act('task/create', { project: 'ledger', slug, intent: 'Fix the totals' }, LOCAL)
+    } finally {
+      client.forPerson = null
+    }
+  }
+
+  it('makes a task, finds where it works, and reads back every line of it; another company none', async () => {
+    const northwind = await hostOf('northwind')
+    await made(northwind, 'totals')
+    const where = await northwind.act('task/worktree', { task: 'ledger/totals' }, LOCAL)
+    expect(where, 'tade_run_start has no folder to start in').toEqual(expect.any(String))
+
+    const seqs = (lines: readonly TadeEvent[]) => lines.map((one) => one.seq)
+    const all = await client.log.read({ task: 'ledger/totals' })
+    expect(all.map((one) => one.type)).toContain('task_created')
+    const seen = (id: string) => scopedTade(client, id).log.read({ task: 'ledger/totals' })
+    expect(seqs(await seen('northwind'))).toEqual(seqs(all))
+    expect(await seen('bluefin')).toEqual([])
+  }, 60_000)
+
+  it('is told where everything stands, its branches called as Tade calls them', async () => {
+    ledger.git('checkout', '-q', '-b', 'tade/older')
+    const northwind = await hostOf('northwind')
+    await made(northwind, 'totals')
+    const seen = JSON.stringify(await northwind.act('status/read', {}, LOCAL))
+    expect(seen).toContain('ledger/totals')
+    expect(seen).toContain('tade/older')
+    expect(seen).not.toContain('tides')
+  }, 60_000)
+
+  it('writes its own company’s names to its own thread’s agent, and nothing to another’s', async () => {
+    const northwind = await hostOf('northwind')
+    const ask = (prompt: string) =>
+      northwind.act('thread/agent', { thread: 'topic:n1', prompt, cwd: home }, LOCAL)
+    await ask('Northwind’s ledger drifts: say why.')
+    expect(client.lane('here/n1/agent' as never)?.account).toBe('nw-team')
+    await expect(
+      northwind.act('thread/agent', { thread: 'topic:b1', prompt: 'x' }, LOCAL),
+    ).rejects.toThrow('no such thing here')
   }, 60_000)
 })

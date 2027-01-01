@@ -746,6 +746,13 @@ const ITS_WORDS: ReadonlySet<string> = new Set([
 ])
 
 /**
+ * What makes work. On 1 Jan 2027 `theirs` on these said the person asked for it, which is
+ * `their_words` now: read as the person's alone, it hid a company's new task from the
+ * orchestrator that made it, and no agent could be started on it.
+ */
+const MADE: ReadonlySet<string> = new Set(['task_created', 'thread_started'])
+
+/**
  * Whether an orchestrator may read a journal line. A line about a task, a project or a
  * schedule is its project's (`scheduled` says a schedule's), what was said is whoever it was
  * said to's, and any other is Tade's where it names nothing kept from it. **A line nobody
@@ -763,7 +770,7 @@ export function mayRead(
   if (HOW_IT_RUNS.has(event.type)) return by === (perCompany(config) ? id : null)
   if (hearsAll(config, id) && !perCompany(config)) return true
   // The person's alone: a path another project's folder is at names nobody it could be told by.
-  if (event.detail.theirs === true && !hearsAll(config, id)) return false
+  if (event.detail.theirs === true && !MADE.has(event.type) && !hearsAll(config, id)) return false
   const { project, schedule, thread } = event.detail
   // A channel's line is its owner's as it was written: made, named, given on.
   const places = [event.detail.place, event.detail.into, event.detail.home].filter(
