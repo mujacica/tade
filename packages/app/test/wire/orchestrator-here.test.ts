@@ -1,4 +1,4 @@
-import { type Arm, AWAY_MS } from '@tade/core'
+import { type Arm, AWAY_MS, type TadeEvent } from '@tade/core'
 import { describe, expect, it } from 'vitest'
 import { initialState } from '../../src/model.ts'
 import type { Thinker, Wiring } from '../../src/wire/context.ts'
@@ -14,6 +14,8 @@ const NOBODY = 'Nobody has been at a keyboard of theirs'
 function talking(arm: Arm) {
   let now = 1_000_000
   const told: string[] = []
+  const events: TadeEvent[] = []
+  const written: unknown[] = []
   const thinker: Thinker = {
     ask: async () => '',
     tell: async (text) => {
@@ -27,7 +29,10 @@ function talking(arm: Arm) {
   const wire = {
     opts: {
       config: { surfaces: { web: {} }, orchestrator: {} },
-      client: { recallAll: () => [] },
+      client: {
+        recallAll: () => [],
+        log: { append: async (line: unknown) => void written.push(line) },
+      },
     },
     get state() {
       return state
@@ -36,6 +41,8 @@ function talking(arm: Arm) {
       state = next
     },
     now: () => now,
+    live: { events, queueFacts: () => ({ events: [] }) },
+    note: () => {},
     draw: () => {},
   } as unknown as Wiring
   const deps = {
@@ -49,6 +56,8 @@ function talking(arm: Arm) {
   return {
     one,
     told,
+    events,
+    written,
     arm,
     later: (ms: number) => {
       now += ms
@@ -73,5 +82,27 @@ describe('somebody here, by their own words from a device', () => {
     await t.one.askRemote('an owner device, not their words', t.arm)
     await t.one.tell('A schedule proposed work.')
     expect(t.told.at(-1)).toContain(NOBODY)
+  })
+})
+
+describe('news that waits for the next thing said', () => {
+  it('is left out once what it is about is settled, and written down', async () => {
+    const t = talking({ how: 'local' })
+    const about = [{ kind: 'parked' as const, task: 'app/fix' }]
+    t.one.note('decide app/fix', { about })
+    t.one.note('app/web is behind')
+    t.later(60_000)
+    t.events.push({
+      type: 'proposal_decided',
+      task: 'app/fix',
+      ts: new Date(1_030_000).toISOString(),
+      detail: { decision: 'leave' },
+    } as unknown as TadeEvent)
+    await t.one.tell('the disk is low')
+    expect(t.told.at(-1)).toContain('app/web is behind')
+    expect(t.told.at(-1)).not.toContain('decide app/fix')
+    expect(t.written).toMatchObject([
+      { type: 'orchestrator_untold', detail: { why: 'app/fix was decided: leave' } },
+    ])
   })
 })
