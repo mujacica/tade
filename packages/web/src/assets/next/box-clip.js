@@ -2,7 +2,6 @@
 // picks, shows and hands over pictures and files (`box-files.js`, and its sheet) is read the
 // first time the clip is pressed or files are pasted, never with the box.
 
-import { el } from '../dom.js'
 import { button } from './make.js'
 
 /** `came` says what came of it under the box. The same answers as `box-files.js`'s, read lazily. */
