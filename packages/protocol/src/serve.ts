@@ -1008,6 +1008,16 @@ export interface LinkServerOptions {
   helloMs?: number
   sessionMs?: number
   /**
+   * For a test: whether to drop the socket while a conversation's backlog is opening.
+   * Asked before its first line (`lines` nought) and after each line, never after `caught`.
+   * True closes the socket after the lines already written; the client can then open again.
+   */
+  dropConversation?: (opening: {
+    id: string
+    conversation: ConversationId
+    lines: number
+  }) => boolean
+  /**
    * Until when a device may hold a session where something beside its key
    * decides it — a browser's passkey login, which lasts `passkey_hours` on a
    * Tade Server — or null where its key alone does. No session is minted past
@@ -1764,7 +1774,7 @@ export class LinkServer {
   }
 
   private serve(ws: WebSocket, door: DoorAt): void {
-    const peer = new Peer(ws, this.backend, this.clock, door.said)
+    const peer = new Peer(ws, this.backend, this.clock, door.said, this.opts.dropConversation)
     this.peers.add(peer)
     const helloBy = setTimeout(() => peer.bye('no_session'), this.opts.helloMs ?? HELLO_MS)
     ws.on('close', () => {
@@ -1884,6 +1894,7 @@ class Peer {
   private readonly ws: WebSocket
   private readonly backend: LinkBackend
   private readonly clock: () => number
+  private readonly dropConversation: LinkServerOptions['dropConversation']
   private readonly following = new Map<string, Following>()
   private readonly lanes = new Map<
     number,
@@ -2039,11 +2050,18 @@ class Peer {
   /** What the embedding listener's door decided of the request that opened this socket. */
   private readonly door: unknown
 
-  constructor(ws: WebSocket, backend: LinkBackend, clock: () => number, door?: unknown) {
+  constructor(
+    ws: WebSocket,
+    backend: LinkBackend,
+    clock: () => number,
+    door: unknown,
+    dropConversation: LinkServerOptions['dropConversation'],
+  ) {
     this.ws = ws
     this.backend = backend
     this.clock = clock
     this.door = door
+    this.dropConversation = dropConversation
   }
 
   private get asker(): Asker {
@@ -2065,6 +2083,14 @@ class Peer {
     this.out({ t: 'bye', why })
     this.ws.close(BYE_CODE, why)
     this.end()
+  }
+
+  /** Close after what is already written; the socket's `close` event ends the peer. */
+  private dropSocket(): void {
+    if (this.ended || this.ws.readyState !== this.ws.OPEN) return
+    // A newest-lines backlog can still be inside `follow`: ending the peer here could close
+    // its placeholder before the real follower replaces it. The close event comes afterwards.
+    this.ws.close(BYE_CODE, 'closing')
   }
 
   end(): void {
@@ -4368,6 +4394,17 @@ class Peer {
     }
     // A turn's own line handed over since it was looked for says more than `opened` does.
     let turned = false
+    const conversation = stream.kind === 'conversation' ? stream.conversation : null
+    let lines = 0
+    let opening = conversation !== null && this.dropConversation !== undefined
+    const drop = (): boolean => {
+      if (!opening || conversation === null) return false
+      if (this.dropConversation?.({ id, conversation, lines }) !== true) return false
+      opening = false
+      this.dropSocket()
+      return true
+    }
+    if (drop()) return
     const followed = this.backend.follow(
       this.asker,
       stream,
@@ -4382,9 +4419,16 @@ class Peer {
         }
         if (turnOf(item) !== null) turned = true
         const told = this.toldOf(item)
-        if (told !== null) this.out({ t: 'ev', sub: id, at: { epoch, seq: item.seq }, item: told })
+        if (told !== null) {
+          this.out({ t: 'ev', sub: id, at: { epoch, seq: item.seq }, item: told })
+          if (opening) {
+            lines++
+            drop()
+          }
+        }
       },
-      (seq, opened) =>
+      (seq, opened) => {
+        opening = false
         this.out({
           t: 'caught',
           sub: id,
@@ -4392,7 +4436,8 @@ class Peer {
           ...(opened === undefined
             ? {}
             : { opened: { ...opened, turn: turned ? null : opened.turn } }),
-        }),
+        })
+      },
       // Its cursor was further back than the backlog a stream hands over: what
       // the device holds has a hole, so it is told to forget it, as for an epoch.
       () => this.out({ t: 'resync', sub: id, epoch }),

@@ -7525,6 +7525,61 @@ export function clientConformance(name: string, make: ClientMaker): void {
       expect(resynced).toBe(0)
     })
 
+    /** A newest-lines opening dropped before `caught`, once for each count in `drops`. */
+    const droppedOpening = async (drops: number[], resyncs: number) => {
+      await linked()
+      const own = 'orchestrator:u_1'
+      const stream = `conversation/${own}`
+      server.backend.conversed('u_1', toolLines(own, 1, 50))
+      server.dropConversationAfter(...drops)
+      const seen: Item[] = []
+      const opens: (Opened | undefined)[] = []
+      let resynced = 0
+      client.subscribe(
+        stream,
+        null,
+        {
+          item: (item) => seen.push(item),
+          caught: (_at, opened) => opens.push(opened),
+          resync: () => {
+            resynced++
+            seen.length = 0
+          },
+        },
+        { newest: 10 },
+      )
+      await until(() => opens.length === 1, 'the reopened newest lines')
+      expect(states.filter((one) => one === 'offline')).toHaveLength(drops.length)
+      expect(resynced).toBe(resyncs)
+      expect(opens).toHaveLength(1)
+      expect(briefs(seen)).toEqual(upTo(41, 50))
+      expect(new Set(seen.map((one) => one.seq)).size).toBe(seen.length)
+      const earlier = opens[0]?.earlier
+      expect(earlier).toBe(seen[0]?.seq)
+      // The cursor is right, too: every earlier page joins the newest lines with none lost or repeated.
+      const all = [...seen]
+      const epoch = server.backend.epoch()
+      for (let before = earlier ?? null; before !== null; ) {
+        const page = await client.page(stream, { epoch, seq: before }, 15)
+        all.unshift(...page.items)
+        before = page.earlier
+      }
+      expect(briefs(all)).toEqual(upTo(1, 50))
+      expect(new Set(all.map((one) => one.seq)).size).toBe(all.length)
+    }
+
+    it('reopens a newest-lines conversation dropped before its first line', async () => {
+      await droppedOpening([0], 0)
+    })
+
+    it('forgets the lines of a newest-lines opening dropped before caught', async () => {
+      await droppedOpening([3], 1)
+    })
+
+    it('forgets each partial opening when a socket drops again during reopening', async () => {
+      await droppedOpening([3, 2], 2)
+    })
+
     it('asks an older server nothing new: a conversation comes whole, and a page is refused here', async () => {
       server.backend.capabilities.earlier = false
       await linked()

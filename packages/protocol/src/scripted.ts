@@ -1477,6 +1477,7 @@ function matches(stream: StreamOf, asker: Asker, item: Item): boolean {
 export class ScriptedServer {
   readonly backend = new ScriptedBackend()
   private server: LinkServer | null = null
+  private readonly conversationDrops: number[] = []
   port = 0
 
   get url(): string {
@@ -1488,9 +1489,24 @@ export class ScriptedServer {
     return this.server
   }
 
+  /**
+   * Drop successive conversation openings before `caught`, after each given number of lines.
+   * Nought drops before the first line; several numbers include drops during reopening.
+   */
+  dropConversationAfter(...lines: number[]): void {
+    this.conversationDrops.push(...lines)
+  }
+
   /** Listen on loopback: a new port the first time, the same one after a restart. */
   async start(): Promise<void> {
-    this.server = await LinkServer.open({ backend: this.backend })
+    this.server = await LinkServer.open({
+      backend: this.backend,
+      dropConversation: ({ lines }) => {
+        if (this.conversationDrops[0] !== lines) return false
+        this.conversationDrops.shift()
+        return true
+      },
+    })
     this.port = await this.server.listen(this.port)
   }
 
