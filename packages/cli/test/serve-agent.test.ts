@@ -57,12 +57,16 @@ function serve(env: NodeJS.ProcessEnv): Serving {
   return serving
 }
 
-async function until(what: string, ok: () => boolean | Promise<boolean>): Promise<void> {
+async function until(
+  what: string,
+  ok: () => boolean | Promise<boolean>,
+  last: () => string = () => '',
+): Promise<void> {
   const by = Date.now() + WAIT_MS
   while (!(await ok())) {
     if (Date.now() > by) {
       const said = started.map((one) => `${JSON.stringify(one.lines)}\n${one.err().slice(-4_000)}`)
-      throw new Error(`timed out waiting for ${what}:\n${said.join('\n\n')}`)
+      throw new Error(`timed out waiting for ${what}: ${last()}\n${said.join('\n\n')}`)
     }
     await new Promise((done) => setTimeout(done, 50))
   }
@@ -192,29 +196,33 @@ setInterval(() => { if (fs.existsSync(at + '.go')) { console.log('let go'); proc
   let tries = 0
   let answer = ''
   // Asked of the screen as it is now: what moved since it was drawn is refused, and drawn again.
-  await until('the agent to be stopped', async () => {
-    const screen = (await (
-      await fetch(`${origin}/api/snapshot`, { headers: { cookie } })
-    ).json()) as {
-      rev: number
-      tasks: { id: string; rev: string }[]
-    }
-    const task = screen.tasks.find((one) => one.id === TASK)
-    if (!task) return false
-    const res = await fetch(`${origin}/api/act/stop`, {
-      method: 'POST',
-      headers: { cookie, origin, 'content-type': 'application/json', 'x-tade-csrf': csrf },
-      body: JSON.stringify({
-        task: TASK,
-        was: task.rev,
-        rev: screen.rev,
-        key: `stop-agent-${++tries}`,
-        confirm: true,
-      }),
-    })
-    answer = await res.text()
-    return res.ok
-  })
+  await until(
+    'the agent to be stopped',
+    async () => {
+      const screen = (await (
+        await fetch(`${origin}/api/snapshot`, { headers: { cookie } })
+      ).json()) as {
+        fresh: { rev: number }
+        tasks: { id: string; rev: string }[]
+      }
+      const task = screen.tasks.find((one) => one.id === TASK)
+      if (!task) return false
+      const res = await fetch(`${origin}/api/act/stop`, {
+        method: 'POST',
+        headers: { cookie, origin, 'content-type': 'application/json', 'x-tade-csrf': csrf },
+        body: JSON.stringify({
+          task: TASK,
+          was: task.rev,
+          rev: screen.fresh.rev,
+          key: `stop-agent-${++tries}`,
+          confirm: true,
+        }),
+      })
+      answer = await res.text()
+      return res.ok
+    },
+    () => answer,
+  )
   expect(JSON.parse(answer)).toMatchObject({ did: true })
   await until('its command to end with it', () => !alive(running))
   expect(existsSync(at('second.go'))).toBe(false)
