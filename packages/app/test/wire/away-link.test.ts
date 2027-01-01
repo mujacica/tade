@@ -589,6 +589,13 @@ serverConformance('a laptop’s Away', async () => {
       askedHere.set(one, [{ key: 'asked:conf-q', id: 'conf-q' }])
       await one.refresh()
     },
+    repliesRead: async (device, threads) => {
+      // The door the push beat itself clears through (`WebPush.clearRead`).
+      const { push } = one.away as unknown as {
+        push: { deps: { posts: { clear: (to: string, threads: readonly string[]) => void } } }
+      }
+      push.deps.posts.clear(device, threads)
+    },
     // A reply notice through the same postedOf mapping and link door the beat uses.
     replied: async (device) => {
       const link = (

@@ -645,6 +645,7 @@ describe('the sentences', () => {
       thread: 'pin, mute, follow, move, link or archive one',
       channel: 'make, rename, archive, pin or mute a channel',
       threadagent: 'start a thread’s own agent or stop it',
+      catchup: 'mark what is new in threads read or keep it unread',
       channelmodel: 'choose what new threads in a channel run on',
       accounts: 'add, sign out, rename or remove an account, or choose who agents and tade run as',
       projects: 'link an account to a project or unlink it, or change a group',

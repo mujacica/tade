@@ -776,6 +776,7 @@ function withThreads(acting: WebActing, threads: ThreadActing): WebActing {
         name === 'thread' ||
         name === 'channel' ||
         name === 'threadagent' ||
+        name === 'catchup' ||
         name === 'channelanswers'
       ) {
         const lent = threads[name]

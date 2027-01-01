@@ -643,6 +643,14 @@ export const CAPABILITIES = [
    */
   'threadUpdates',
   /**
+   * What is new across every channel, and catching up on it: `places`' `unreadThreads`; a thread's
+   * and a channel message's `newReplies` and `automation`; on `thread`, `unseen` and the line that
+   * is `firstNew`; the `unread threads` and `catch up` reads; the `catchup` verb; and a `clear`
+   * frame to a device that says `notices` too. Said by a server's welcome where it says
+   * `channelStream`, read by a device whose hello says it; an older device gets none of them.
+   */
+  'catchUp',
+  /**
    * What a tool answered, in one cleaned line (`TOOL_PREVIEW_MOST`): the
    * `preview` on the orchestrator's tool line (`TOOL_TYPE`), as the away page
    * draws it under the call. Said by a server's welcome, read by a device whose
@@ -1402,6 +1410,14 @@ export const ServerFrame = z.discriminatedUnion('t', [
    * whose hello said `notices`, at a machine whose welcome says it.
    */
   z.strictObject({ t: z.literal('notice'), notice: PostedNotice }),
+  /**
+   * The notification this device posted last said only replies in `threads`, and they were read on
+   * another device: take it away. Only to a device whose hello said `notices` and `catchUp`.
+   */
+  z.strictObject({
+    t: z.literal('clear'),
+    threads: z.array(z.string().min(1).max(232)).max(200),
+  }),
   /**
    * What a glance would say has moved since the last one this device was sent or nudged about:
    * glance again. Carries nothing of what moved. Only to a device whose hello said `changed`, at a

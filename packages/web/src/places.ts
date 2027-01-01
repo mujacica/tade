@@ -275,6 +275,8 @@ export interface PlaceReadAsk {
     | 'recent threads'
     | 'channel'
     | 'mentions'
+    | 'unread threads'
+    | 'catch up'
     | 'attachment'
     | 'accounts'
     | 'projects'

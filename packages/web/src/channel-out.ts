@@ -8,6 +8,7 @@ import {
   streamState,
   type ThreadLine,
 } from '@tade/core/pure'
+import { type NewsOut, newsOut } from './catch-up-out.ts'
 import { askSaysOut, type LiveOut, liveOut, markOut, stateSaysOut } from './thread-updates-out.ts'
 import {
   type FileOut,
@@ -37,7 +38,7 @@ export interface WithOut {
   name: string
 }
 
-export interface RootOut {
+export interface RootOut extends NewsOut {
   thread: string
   title: string
   by: ThreadLine['by']
@@ -174,6 +175,7 @@ export function channelOut(
             : { is: state.state, who, ...stateSaysOut(thread, state, who, input) },
         ...(mark === null ? {} : { mark }),
         unread: thread.unread > 0,
+        ...newsOut(thread, input),
         followed: thread.followed,
         muted: thread.muted,
         pinned: thread.pinned,

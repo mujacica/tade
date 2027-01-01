@@ -466,6 +466,8 @@ export const READS = [
   'recent threads',
   'channel',
   'mentions',
+  'unread threads',
+  'catch up',
   'accounts',
   'projects',
   'file',
@@ -571,6 +573,13 @@ export const THREAD_MODEL_READS: readonly ReadName[] = ['thread search', 'recent
  * says it, and refused in words to any other.
  */
 export const CHANNEL_READS: readonly ReadName[] = ['channel', 'mentions']
+
+/**
+ * What is new across every channel, and one thread's card of it (`threads.ts`'s
+ * `UnreadThreadsSaid`, `CatchUpSaid`), `task` `here`: answered by a server whose welcome says
+ * `catchUp` to a device whose hello says it, and refused in words to any other.
+ */
+export const CATCH_UP_READS: readonly ReadName[] = ['unread threads', 'catch up']
 
 /**
  * Settings' card pages (`cards`): the accounts and the projects with their

@@ -58,7 +58,13 @@ import type {
   Readed,
   Viewed,
 } from './place.ts'
-import { CHANNEL_READS, READ_MOST, THREAD_MODEL_READS, THREAD_READS } from './place.ts'
+import {
+  CATCH_UP_READS,
+  CHANNEL_READS,
+  READ_MOST,
+  THREAD_MODEL_READS,
+  THREAD_READS,
+} from './place.ts'
 import type { PushAsk } from './push-tokens.ts'
 import { ScriptedThreads } from './scripted-threads.ts'
 import {
@@ -165,6 +171,7 @@ export class ScriptedBackend implements LinkBackend {
     threadOwners: true,
     channelStream: true,
     threadUpdates: true,
+    catchUp: true,
     toolPreview: true,
     hunks: true,
     settings: true,
@@ -943,7 +950,11 @@ export class ScriptedBackend implements LinkBackend {
     if (ask.name === 'todos') return readTodosOf(this.todos, ask)
     if (ask.name === 'hunks') return readHunksOf(this.diffs, ask)
     if (ask.name === 'attachment') return this.readAttachment(ask)
-    if ([...THREAD_READS, ...THREAD_MODEL_READS, ...CHANNEL_READS].includes(ask.name))
+    if (
+      [...THREAD_READS, ...THREAD_MODEL_READS, ...CHANNEL_READS, ...CATCH_UP_READS].includes(
+        ask.name,
+      )
+    )
       return this.threads.read(ask)
     if (ask.name === 'settings')
       return readSettingsOf(this.settings, ask, this.happenings.get(by) ?? NOTICE_HAPPENINGS)

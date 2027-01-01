@@ -1,6 +1,6 @@
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { type Acted, carryOut } from '../src/acted.ts'
 import {
   type From,
@@ -19,6 +19,7 @@ import { refuse } from '../src/errors.ts'
 import { Receipts } from '../src/receipts.ts'
 import { ACTS, type Route } from '../src/routes.ts'
 import type { Surface } from '../src/surface.ts'
+import type { ThreadActing } from '../src/verbs-threads.ts'
 import { actingStub, homeFor } from './harness.ts'
 
 // One act, end to end, with a real receipt store on disk and a window that
@@ -134,6 +135,46 @@ describe('an act that goes through', () => {
     const answered = await carryOut(ROUTE, BODY, await context(made.acting, {}, 'acted-nothing'))
     expect(answered.did.why).toBe('nothing to do')
     expect(answered.body).toEqual({ did: false, rev: 'p1', said: 'already set aside' })
+  })
+})
+
+describe('an answer to what is new in a thread', () => {
+  const route = ACTS.find((one) => one.verb === 'catchup') as Route
+  const body = {
+    machine: 'here',
+    was: '-',
+    key: 'abcdefgh12345678',
+    rev: 4,
+    change: 'read',
+    thread: 'topic:fan',
+    line: 12,
+  }
+  const takes = () => {
+    const catchup = vi.fn(async () => ({ did: true, rev: 'r1', said: 'Marked as read' }))
+    const acting: WebActing & ThreadActing = { ...actingStub(), catchup }
+    return { acting, catchup }
+  }
+
+  it('is carried out up to the line it names, as the device that gave it', async () => {
+    const { acting, catchup } = takes()
+    const answered = await carryOut(route, body, await context(acting, {}, 'acted-catch-up'))
+    expect(answered.refusal).toBeNull()
+    expect(catchup).toHaveBeenCalledWith(
+      { act: 'read', thread: 'topic:fan', upTo: 12 },
+      expect.objectContaining({ device: '00112233445566aa' }),
+    )
+  })
+
+  it.each([
+    ['read', body],
+    ['keep', { ...body, change: 'keep' }],
+    ['all', { ...body, change: 'all', thread: '', id: 'all-abcdef' }],
+    ['undo', { ...body, change: 'undo', thread: '', line: undefined, id: 'all-abcdef' }],
+  ])('is refused from a device that may only read: %s', async (change, asked) => {
+    const { acting, catchup } = takes()
+    const ctx = await context(acting, { unlocked: false }, `acted-catch-up-${change}`)
+    expect((await carryOut(route, asked, ctx)).refusal?.error).toBe('locked')
+    expect(catchup).not.toHaveBeenCalled()
   })
 })
 

@@ -432,6 +432,10 @@ export class Away implements Subject {
             this.postsTo?.post(device, postedOf(notice)) ??
             this.link?.server.notify(device, postedOf(notice)) ??
             0,
+          clear: (device, threads) => {
+            if (this.postsTo !== null) this.postsTo.clear?.(device, threads)
+            else this.link?.server.clear(device, threads)
+          },
         },
       },
       {
@@ -1684,6 +1688,7 @@ export class Away implements Subject {
   private postsTo: {
     devices: () => readonly string[]
     post: (device: string, notice: PostedNotice) => number
+    clear?: (device: string, threads: readonly string[]) => void
   } | null = null
 
   /**
@@ -1731,6 +1736,7 @@ export class Away implements Subject {
   postsThere(posts: {
     devices: () => readonly string[]
     post: (device: string, notice: PostedNotice) => number
+    clear?: (device: string, threads: readonly string[]) => void
   }): () => void {
     this.postsTo = posts
     return () => {

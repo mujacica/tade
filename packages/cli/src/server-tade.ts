@@ -937,6 +937,10 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
         (server.linked?.devicesOf(user) ?? []).some((one) => one.id === device)
           ? (server.linked?.notify(device, notice) ?? 0)
           : 0,
+      clear: (device, threads) => {
+        if ((server.linked?.devicesOf(user) ?? []).some((one) => one.id === device))
+          server.linked?.clear(device, threads)
+      },
     })
     // And what a project's checkout and notes hold for the agent in front of a
     // window there — CHANGES, FILES, GIT and NOTES — by this Tade's own side's

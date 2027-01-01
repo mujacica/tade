@@ -219,6 +219,7 @@ const BODIES: Readonly<Record<string, Record<string, unknown>>> = {
     thinking: '',
   },
   channelanswers: { ...MACHINE, channel: 'channel:releases', answers: 'agent' },
+  catchup: { ...MACHINE, change: 'read', thread: 'topic:k7f2', line: 12 },
   // Settings' card pages (`verbs-cards.ts`): an account renamed, a link taken away.
   accounts: { ...MACHINE, press: { do: 'rename', account: 'work', name: 'office' } },
   projects: { ...MACHINE, press: { do: 'unlink', project: 'tade', account: 'work' } },
@@ -414,6 +415,7 @@ describe('the verb table', () => {
         // A channel's default model is a setting, as `set` is.
         ['channelmodel', 'projects'],
         ['channelanswers', 'projects'],
+        ['catchup', 'steer'],
         // What accounts run as and which projects they carry are the config's, as `set` is.
         ['accounts', 'projects'],
         ['projects', 'projects'],
@@ -749,6 +751,7 @@ describe('the lifecycle verbs', () => {
       'threadagent',
       'channelmodel',
       'channelanswers',
+      'catchup',
       'accounts',
       'projects',
     ])
@@ -1258,6 +1261,7 @@ describe('the route table', () => {
       '/api/act/threadagent',
       '/api/act/channelmodel',
       '/api/act/channelanswers',
+      '/api/act/catchup',
       '/api/act/accounts',
       '/api/act/projects',
     ])

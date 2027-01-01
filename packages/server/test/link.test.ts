@@ -378,6 +378,11 @@ serverConformance('Tade Server', async () => {
         category: 'asked',
       })
     },
+    repliesRead: async (device, threads) => {
+      const mine = server.linked?.devicesOf('u_1').some((one) => one.id === device) === true
+      if (!mine) throw new Error('not posting')
+      server.linked?.clear(device, threads)
+    },
     // A thread reply, with the key its Reply action answers in (`postsThere`).
     replied: async (device) => {
       const mine = server.linked?.devicesOf('u_1').some((one) => one.id === device) === true
@@ -544,6 +549,17 @@ serverConformance('Tade Server', async () => {
           channel: acted('channel'),
           threadagent: acted('threadagent'),
           channelanswers: acted('channelanswers'),
+          // Taken apart by the verb already: put back as the scripted threads take it.
+          catchup: ({ act: change, ...rest }) => {
+            const { upTo, from, ...who } = rest as { upTo?: number; from?: number }
+            const line = upTo ?? from
+            return acted('catchup')({
+              change,
+              was: '-',
+              ...who,
+              ...(line === undefined ? {} : { line }),
+            })
+          },
         },
         // Once per key, as a Tade's own words in a thread are (`saidInThread`).
         say: async (thread, text, key, _device, to) => {

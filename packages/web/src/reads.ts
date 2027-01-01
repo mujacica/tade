@@ -123,7 +123,7 @@ export interface WebSettingsReads {
   said(device?: string): Promise<string>
 }
 
-/** The threads' reads by name: `tade/1`'s `THREAD_READS`, `THREAD_MODEL_READS` and `CHANNEL_READS`, said again. */
+/** The threads' reads by name: `tade/1`'s `THREAD_READS`, `THREAD_MODEL_READS`, `CHANNEL_READS` and `CATCH_UP_READS`, said again. */
 export const THREAD_READ_NAMES = [
   'places',
   'threads',
@@ -132,6 +132,8 @@ export const THREAD_READ_NAMES = [
   'recent threads',
   'channel',
   'mentions',
+  'unread threads',
+  'catch up',
 ] as const
 export type ThreadReadName = (typeof THREAD_READ_NAMES)[number]
 

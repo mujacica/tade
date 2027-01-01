@@ -1,3 +1,4 @@
+import type { CatchUpAct } from '@tade/core/pure'
 import { z } from 'zod'
 import { type From, NotOffered, type Outcome, type WebActing } from './acting.ts'
 import { FILE_ID, FILES_BOUND } from './asking.ts'
@@ -214,6 +215,29 @@ const ThreadAgentBody = z.strictObject({
   said: z.string().max(8_000).default(''),
 })
 
+/** What is new, answered: each by the line the device was told, never by what has come since. */
+const CatchUpBody = z
+  .strictObject({
+    ...Common,
+    change: z.enum(['read', 'keep', 'all', 'undo']),
+    thread: z.union([z.literal(''), ThreadKey]).default(''),
+    line: z.int().nonnegative().optional(),
+    id: z.string().regex(KEY).optional(),
+  })
+  .refine((body) => ['read', 'keep'].includes(body.change) === (body.thread !== ''))
+  .refine((body) => (body.change === 'undo') === (body.line === undefined))
+  .refine((body) => ['all', 'undo'].includes(body.change) === (body.id !== undefined))
+
+/** The answer as `@tade/core` takes it; null only for a body its refinements already refused. */
+function catchUpActOf(body: z.infer<typeof CatchUpBody>): CatchUpAct | null {
+  const { change, thread, line, id } = body
+  if (change === 'undo') return id === undefined ? null : { act: 'undo', id }
+  if (line === undefined) return null
+  if (change === 'read') return { act: 'read', thread, upTo: line }
+  if (change === 'keep') return { act: 'keep', thread, from: line }
+  return id === undefined ? null : { act: 'all', upTo: line, id }
+}
+
 export type ThreadCall = Omit<z.infer<typeof ThreadBody>, 'machine' | 'key' | 'rev'>
 export type ChannelCall = Omit<z.infer<typeof ChannelBody>, 'machine' | 'key' | 'rev'>
 export type ThreadAgentCall = Omit<z.infer<typeof ThreadAgentBody>, 'machine' | 'key' | 'rev'>
@@ -231,6 +255,7 @@ export interface ThreadActing {
   threadagent?(call: ThreadAgentCall, from: From): Promise<Outcome>
   channelmodel?(call: ChannelModelCall, from: From): Promise<Outcome>
   channelanswers?(call: ChannelAnswersCall, from: From): Promise<Outcome>
+  catchup?(act: CatchUpAct, from: From): Promise<Outcome>
 }
 
 /** Why a machine took no thread verb: it holds no threads a device may change. */
@@ -454,10 +479,40 @@ export const CHANNEL_ANSWERS: Verb = verbOf({
       reach(acting, 'channelanswers')({ was, channel, answers }, from),
 })
 
+const CATCH_UP_SAID = {
+  read: 'marked a thread read',
+  keep: 'kept a thread unread',
+  all: 'marked every thread read',
+  undo: 'took back marking every thread read',
+} as const
+
+/** What is new in the threads, marked read or kept unread: `steer`, as following and muting one are. */
+export const CATCH_UP: Verb = verbOf({
+  name: 'catchup',
+  needs: 'steer',
+  about: 'mark what is new in threads read, or keep it unread',
+  body: CatchUpBody,
+  fields: ({ change, thread, line, id }) => ({
+    change,
+    thread,
+    line: line ?? null,
+    id: id ?? null,
+  }),
+  said: ({ change }) => CATCH_UP_SAID[change],
+  run:
+    (call): Asked['run'] =>
+    async (acting, from) => {
+      const act = catchUpActOf(call)
+      if (act === null) throw new NotOffered(NO_THREAD_ACTS)
+      return reach(acting, 'catchup')(act, from)
+    },
+})
+
 export const THREAD_VERBS: readonly Verb[] = [
   THREAD,
   CHANNEL,
   THREAD_AGENT,
   CHANNEL_MODEL,
   CHANNEL_ANSWERS,
+  CATCH_UP,
 ]

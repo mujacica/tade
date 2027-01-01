@@ -386,6 +386,8 @@ export class ServerBackend implements LinkBackend {
       channelStream: true,
       // And how the work asked for in a thread goes, as that same Tade works it out.
       threadUpdates: true,
+      // And what is new across its channels, and answers to it, by that same Tade.
+      catchUp: true,
       // And what a project's work has come to and usage over a window, its person's own Tade's
       // reads of its own (`readsHere`'s tree and usage halves): reviews, checks, logs and
       // findings in projects the person may read; usage across what that Tade runs.

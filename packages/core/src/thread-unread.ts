@@ -116,6 +116,15 @@ const isFresh = (thread: Pick<Thread, 'fresh'>, line: ThreadLine): boolean =>
 export const newReplies = (thread: Pick<Thread, 'fresh' | 'root'>): number =>
   thread.fresh.filter((one) => one.seq !== thread.root?.seq).length
 
+/** What is new in a thread: its first new line and the newest there is, or null where nothing is. */
+export function unseenIn(
+  thread: Pick<Thread, 'fresh' | 'lines'>,
+): { from: number; upTo: number } | null {
+  const first = thread.fresh[0]
+  if (first === undefined) return null
+  return { from: first.seq, upTo: thread.lines.at(-1)?.seq ?? first.seq }
+}
+
 /** The newest line of any thread: what *Mark all as read* goes up to. 0 where there is none. */
 export function newestLine(fold: Pick<ThreadFold, 'threads'>): number {
   let newest = 0

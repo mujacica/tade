@@ -4,6 +4,10 @@ import type { ReadAsk, Readed } from './place.ts'
 import {
   ARCHIVED_PAGE,
   ASKED_MOST,
+  CATCH_UP_CARD_LINES,
+  CATCH_UP_ORDER_MOST,
+  CatchUpActBody,
+  type CatchUpSaid,
   CHANNEL_CHANGES,
   CHANNEL_PAGE,
   type ChannelSaid,
@@ -28,6 +32,8 @@ import {
   type ThreadsSaid,
   type ThreadViewSaid,
   threadsAsked,
+  UNREAD_THREADS_PAGE,
+  type UnreadThreadsSaid,
 } from './threads.ts'
 
 // The threads a scripted backend holds (`scripted.ts`), in memory: channels
@@ -163,6 +169,8 @@ export class ScriptedThreads {
   /** Every question from now on fails, until it is asked again: what `retry` is for. */
   failing = false
   private minted = 0
+  /** Each *Mark all as read*, by its id: how far each thread had been read before it. */
+  private readonly readAll = new Map<string, Map<string, number>>()
 
   /** A channel a test made, as `place_made` would: its key. */
   channel(name: string): string {
@@ -453,6 +461,7 @@ export class ScriptedThreads {
                 }
               : null,
           unread: one.seen < one.lines.length,
+          ...this.newsOf(one),
           followed: one.followed,
           muted: one.muted,
           pinned: one.pinned,
@@ -502,6 +511,16 @@ export class ScriptedThreads {
         models: [...SCRIPTED_MODELS],
         accounts: ['personal'],
         model: this.modelSaid('', 'default', false),
+        ...(this.unread().length === 0
+          ? {}
+          : {
+              unreadThreads: {
+                ...(this.unread().some((one) => one.followed)
+                  ? { followed: this.unread().filter((one) => one.followed).length }
+                  : {}),
+                unread: this.unread().length,
+              },
+            }),
       }
       return { body: JSON.stringify(said), refused: null }
     }
@@ -560,6 +579,8 @@ export class ScriptedThreads {
       }
       return { body: JSON.stringify(said), refused: null }
     }
+    if (asked.name === 'unread threads') return this.unreadSaid(asked.after)
+    if (asked.name === 'catch up') return this.cardSaid(asked.thread)
     const one = this.threads.get(asked.thread)
     if (one)
       one.active =
@@ -567,8 +588,9 @@ export class ScriptedThreads {
     const said: ThreadViewSaid = one
       ? {
           thread: this.threadSaid(one),
-          lines: one.lines.map((line) => ({
+          lines: one.lines.map((line, i) => ({
             ...line,
+            ...(i === one.seen ? { firstNew: true as const } : {}),
             who: line.from ? nameOf(line.from) : whoOf(line.by),
             ...(line.to?.length
               ? {
@@ -607,6 +629,9 @@ export class ScriptedThreads {
           left: 0,
           agentWords: one.agent ? 'read' : 'none',
           why: null,
+          ...(one.seen < one.lines.length
+            ? { unseen: { from: one.lines[one.seen]?.seq ?? 0, upTo: one.lines.at(-1)?.seq ?? 0 } }
+            : {}),
           ...(one.key.startsWith('topic:') ? { knows: this.knowsOf(one) } : {}),
         }
       : { thread: null, lines: [], left: 0, agentWords: 'none', why: 'there is no such thread' }
@@ -622,11 +647,13 @@ export class ScriptedThreads {
         verb === 'channel' ||
         verb === 'threadagent' ||
         verb === 'channelmodel' ||
-        verb === 'channelanswers'
+        verb === 'channelanswers' ||
+        verb === 'catchup'
         ? 'malformed'
         : null
     const was = str('was')
     const change = str('change')
+    if (verb === 'catchup') return this.caughtUp(body)
     if (verb === 'channelmodel') {
       const one = this.channels.find((each) => each.key === str('channel'))
       if (!one) return { did: false, rev: 'gone', said: 'there is no such channel' }
@@ -827,6 +854,108 @@ export class ScriptedThreads {
       return { did: true, rev: this.threadSaid(one).rev, said: 'stopped' }
     }
     return null
+  }
+
+  /** Threads with something new, followed first, the newest activity first in each. */
+  private unread(): HeldThread[] {
+    const last = (one: HeldThread) => one.lines.at(-1)?.seq ?? 0
+    return [...this.threads.values()]
+      .filter((one) => !one.archived && !one.muted && one.seen < one.lines.length)
+      .filter((one) => this.channels.some((each) => each.key === one.home && !each.muted))
+      .sort((a, b) => Number(b.followed) - Number(a.followed) || last(b) - last(a))
+  }
+
+  private newsOf(one: HeldThread): { newReplies?: number } {
+    const fresh = one.lines.slice(Math.max(one.seen, 1)).length
+    return fresh === 0 ? {} : { newReplies: fresh }
+  }
+
+  private under(one: HeldThread): { key: string; name: string } {
+    const name = this.channels.find((each) => each.key === one.home)?.name ?? ''
+    return { key: one.home, name }
+  }
+
+  private unreadSaid(after: string | null): Readed {
+    const unread = this.unread()
+    const waits = (one: HeldThread) => one.lines.some((line) => line.card)
+    const read = [...this.threads.values()].filter(
+      (one) => one.followed && !one.archived && !one.muted && !unread.includes(one),
+    )
+    const list = [...unread, ...read]
+    const rest = list.slice(list.findIndex((one) => one.key === after) + 1)
+    const said: UnreadThreadsSaid = {
+      threads: rest
+        .slice(0, UNREAD_THREADS_PAGE)
+        .map((one) => ({ thread: this.threadSaid(one), channel: this.under(one) })),
+      left: Math.max(rest.length - UNREAD_THREADS_PAGE, 0),
+      followed: unread.filter((one) => one.followed).length,
+      unread: unread.length,
+      catchUp: [...unread.filter(waits), ...unread.filter((one) => !waits(one))]
+        .slice(0, CATCH_UP_ORDER_MOST)
+        .map((one) => ({
+          thread: one.key,
+          group: waits(one) ? 'asks' : one.followed ? 'followed' : 'rest',
+        })),
+      upTo: this.seq,
+      why: null,
+    }
+    return { body: JSON.stringify(said), refused: null }
+  }
+
+  private cardSaid(key: string): Readed {
+    const one = this.threads.get(key)
+    const fresh = one?.lines.slice(one.seen) ?? []
+    const lines = fresh.slice(0, CATCH_UP_CARD_LINES)
+    const shows = one !== undefined && lines.length > 0
+    const said: CatchUpSaid = {
+      thread: shows ? this.threadSaid(one) : null,
+      channel: shows ? this.under(one) : null,
+      lines: lines.map((line) => ({
+        ...line,
+        who: line.from ? nameOf(line.from) : whoOf(line.by),
+      })),
+      from: lines[0]?.seq ?? null,
+      upTo: lines.at(-1)?.seq ?? null,
+      left: fresh.length - lines.length,
+      why: shows ? null : one ? 'Nothing in it is new.' : 'there is no such thread',
+    }
+    return { body: JSON.stringify(said), refused: null }
+  }
+
+  /** The `catchup` verb: read up to a line, kept unread from one, or every thread, taken back by its id. */
+  private caughtUp(body: unknown): Outcome | 'malformed' {
+    const got = CatchUpActBody.safeParse(body)
+    if (!got.success) return 'malformed'
+    const { change, thread, line = 0, id = '' } = got.data
+    const upTo = (one: HeldThread) => one.lines.filter((each) => each.seq <= line).length
+    if (change === 'all') {
+      const unread = [...this.threads.values()].filter((one) => one.seen < upTo(one))
+      if (unread.length === 0) return { did: false, rev: '-', said: 'Nothing in it was new' }
+      this.readAll.set(id, new Map(unread.map((one) => [one.key, one.seen])))
+      for (const one of unread) one.seen = upTo(one)
+      return { did: true, rev: '-', said: 'Marked all as read' }
+    }
+    if (change === 'undo') {
+      const before = this.readAll.get(id)
+      if (!before) return { did: false, rev: '-', said: 'there is no such mark to take back here' }
+      for (const [key, seen] of before) {
+        const one = this.threads.get(key)
+        if (one) one.seen = Math.min(one.seen, seen)
+      }
+      this.readAll.delete(id)
+      return { did: true, rev: '-', said: 'Undone' }
+    }
+    const one = this.threads.get(thread)
+    if (!one) return { did: false, rev: 'gone', said: 'there is no such thread' }
+    const at = change === 'read' ? upTo(one) : one.lines.filter((each) => each.seq < line).length
+    const did = change === 'read' ? at > one.seen : at < one.seen
+    if (did) one.seen = at
+    const nothing = change === 'read' ? 'Nothing in it was new' : 'Kept unread'
+    return {
+      did,
+      rev: this.threadSaid(one).rev,
+      said: did && change === 'read' ? 'Marked as read' : nothing,
+    }
   }
 
   /** What was said in its threads, archived ones too: titles and lines with every word, newest first. */
@@ -1042,6 +1171,7 @@ export class ScriptedThreads {
       pinned: one.pinned,
       followed: one.followed,
       muted: one.muted,
+      ...this.newsOf(one),
       ...(one.agent
         ? {
             agent: {

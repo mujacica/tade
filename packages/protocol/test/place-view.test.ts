@@ -134,6 +134,8 @@ describe('a read of a place, by name', () => {
       'recent threads',
       'channel',
       'mentions',
+      'unread threads',
+      'catch up',
       // Settings' card pages, each the JSON its away route answers a look with (`cards`).
       'accounts',
       'projects',

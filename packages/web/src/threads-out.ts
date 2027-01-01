@@ -13,6 +13,7 @@ import type {
   Waiting,
 } from '@tade/core/pure'
 import { automationsIn, threadKind } from '@tade/core/pure'
+import { firstNewAt, type NewsOut, newsOut, unreadOut, unseenOut } from './catch-up-out.ts'
 import {
   type AskOut,
   asksOut,
@@ -120,7 +121,7 @@ export interface FileOut {
 }
 export type ThreadStateOut = 'waiting' | 'working' | 'open' | 'older' | 'archived'
 
-export interface ThreadOut {
+export interface ThreadOut extends NewsOut {
   key: string
   kind: Thread['kind']
   home: string | null
@@ -199,6 +200,8 @@ export interface PlacesOut {
   accounts?: string[]
   model?: ThreadModelOut
   owners?: OwnerOut[]
+  /** What is new across every channel; absent where nothing is. */
+  unreadThreads?: { followed?: number; unread: number }
 }
 
 /** One thing a model chip may offer: the protocol's `ModelChoiceSaid`. */
@@ -250,6 +253,7 @@ export interface ThreadLineOut {
   mark?: ReactionState
   milestone?: ThreadMilestone
   url?: string
+  firstNew?: true
 }
 
 export interface ThreadViewOut {
@@ -262,6 +266,7 @@ export interface ThreadViewOut {
   agents?: ThreadCalledOut[]
   asks?: AskOut[]
   jobs?: JobOut[]
+  unseen?: { from: number; upTo: number }
 }
 
 /** How an agent called from a thread stands: the protocol's `THREAD_CALLED`. */
@@ -396,6 +401,8 @@ export interface ThreadsMore {
     ofPlace(place: PlaceView): string
     name(id: string): string
   }
+  /** What the automation that made a thread is called, by its id; null where it is gone. */
+  automationOf?(id: string): { name?: string; project: string } | null
   /** Its own agent's state word, where one runs (`threadDoingOf`); null where none does. */
   doingOf?(thread: Thread): string | null
   /**
@@ -622,6 +629,7 @@ export function threadOut(
     pinned: thread.pinned,
     followed: thread.followed,
     muted: thread.muted,
+    ...newsOut(thread, input),
     ...(agent === undefined ? {} : { agent: agentOut(agent) }),
     ...(thread.chat === true ? { chat: true as const } : {}),
     ...(thread.via === undefined ? {} : { via: thread.via }),
@@ -712,7 +720,16 @@ export function placesOut(input: Pick<ThreadsIn, 'area' | 'clean' | 'more'>): Pl
         },
   )
   const archived = take(area.archived).map((one) => placeOut(one, clean, more))
-  return { default: DEFAULT_CHANNEL, pinned, channels, archived, left, why: null }
+  const news = unreadOut(area)
+  return {
+    default: DEFAULT_CHANNEL,
+    pinned,
+    channels,
+    archived,
+    left,
+    why: null,
+    ...(news === undefined ? {} : { unreadThreads: news }),
+  }
 }
 
 /** A channel the area knows, archived ones too: where a `threads` read and a verb find one. */
@@ -814,6 +831,39 @@ export function cardOf(
   return item === undefined ? null : { waiting: item.key, rev: item.rev }
 }
 
+/** One line of a thread, as its view and a card of Catch up say it. */
+export function threadLineOut(
+  line: ThreadLine,
+  thread: Thread,
+  waiting: readonly Waiting[],
+  input: ThreadsIn,
+): ThreadLineOut {
+  const card = cardOf(line, thread, waiting)
+  return {
+    seq: line.seq,
+    at: isoOf(line.at),
+    by: line.by,
+    kind: line.kind,
+    says: cut(input.clean(wordsOfLine(line, thread.key, input.more)), THREADS_OUT_MOST.line),
+    ...(card === null ? {} : { card }),
+    ...(line.asked ? { asked: line.asked.slice(0, 80) } : {}),
+    ...(line.task ? { task: line.task } : {}),
+    ...(line.waited === undefined ? {} : { waited: line.waited }),
+    ...(input.more === undefined ? {} : lineMoreOut(line, thread, input)),
+    ...lineUpdateOut(thread, line, input),
+    ...(line.owner && input.more?.owners ? { owner: line.owner } : {}),
+    ...(line.files && line.files.length > 0
+      ? {
+          files: line.files.slice(0, 10).map((one) => ({
+            id: one.id,
+            name: cut(input.clean(one.name), 200),
+            picture: one.picture,
+          })),
+        }
+      : {}),
+  }
+}
+
 /**
  * One thread's newest lines, oldest first: its fold's lines and — where it has
  * an agent — that agent's own words interleaved by time (THREADS-FLOW.md §4.5),
@@ -832,42 +882,30 @@ export function threadViewOut(
   // are here they are those replies, so the filed ones are not sent twice beside them.
   const filed = (line: (typeof thread.lines)[number]) =>
     (words ?? []).length > 0 && line.type === 'said_back' && line.by === 'agent' && line.says === ''
-  const said: ThreadLineOut[] = thread.lines
+  const said = thread.lines
     .filter((line) => !filed(line))
-    .map((line) => {
-      const card = cardOf(line, thread, waiting)
-      return {
-        seq: line.seq,
-        at: isoOf(line.at),
-        by: line.by,
-        kind: line.kind,
-        says: cut(input.clean(wordsOfLine(line, thread.key, input.more)), THREADS_OUT_MOST.line),
-        ...(card === null ? {} : { card }),
-        ...(line.asked ? { asked: line.asked.slice(0, 80) } : {}),
-        ...(line.task ? { task: line.task } : {}),
-        ...(line.waited === undefined ? {} : { waited: line.waited }),
-        ...(input.more === undefined ? {} : lineMoreOut(line, thread, input)),
-        ...lineUpdateOut(thread, line, input),
-        ...(line.owner && input.more?.owners ? { owner: line.owner } : {}),
-        ...(line.files && line.files.length > 0
-          ? {
-              files: line.files.slice(0, 10).map((one) => ({
-                id: one.id,
-                name: cut(input.clean(one.name), 200),
-                picture: one.picture,
-              })),
-            }
-          : {}),
-      }
-    })
-  const agent: ThreadLineOut[] = (words ?? []).map((word) => ({
-    seq: 0,
-    at: isoOf(word.at),
-    by: 'agent' as const,
-    kind: 'said' as const,
-    says: cut(input.clean(word.says), THREADS_OUT_MOST.line),
+    .map((line) => ({ line: threadLineOut(line, thread, waiting, input), of: line as unknown }))
+  const agent = (words ?? []).map((word) => ({
+    line: {
+      seq: 0,
+      at: isoOf(word.at),
+      by: 'agent' as const,
+      kind: 'said' as const,
+      says: cut(input.clean(word.says), THREADS_OUT_MOST.line),
+    },
+    of: null,
   }))
-  const all = [...said, ...agent].sort((a, b) => a.at.localeCompare(b.at) || a.seq - b.seq)
+  const order = ({ line: a }: { line: ThreadLineOut }, { line: b }: { line: ThreadLineOut }) =>
+    a.at.localeCompare(b.at) || a.seq - b.seq
+  const sorted = [...said, ...agent].sort(order)
+  const fresh = firstNewAt(
+    thread,
+    sorted.map(({ line, of }) => ({ at: line.at, of })),
+    isoOf,
+  )
+  const all = sorted.map(
+    ({ line }, at): ThreadLineOut => (at === fresh ? { ...line, firstNew: true } : line),
+  )
   const kept = all.slice(-THREADS_OUT_MOST.lines)
   const stateOf = input.more?.calledState
   return {
@@ -876,6 +914,7 @@ export function threadViewOut(
     left: thread.left + all.length - kept.length,
     agentWords: words === null ? 'reading' : words.length > 0 ? 'read' : 'none',
     why: null,
+    ...unseenOut(thread),
     ...(stateOf === undefined ? {} : { agents: calledOut(thread, stateOf) }),
     ...(input.more?.ahead ? { asks: asksOut(thread, input, input.more.ahead) } : {}),
     ...(input.more?.jobOf ? { jobs: jobsOut(thread, input, input.more.jobOf) } : {}),

@@ -74,6 +74,7 @@ const told = (name: string, body: unknown, threadUpdates: boolean) =>
       attachments: true,
       channelStream: true,
       threadUpdates,
+      catchUp: true,
     }),
   )
 

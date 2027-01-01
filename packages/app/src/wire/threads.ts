@@ -47,6 +47,7 @@ import {
   waitingThreads,
 } from '@tade/core'
 import type { SkillSaid } from '@tade/harnesses-core'
+import { NotThere } from '@tade/web'
 import { automationName, everyOf, parseCommand } from '../commands.ts'
 import type { AgentWord, Frame, ThreadsFacts } from '../frame.ts'
 import {
@@ -1012,7 +1013,7 @@ export class Threads implements Subject {
   async catchUp(act: CatchUpAct, by = 'you'): Promise<{ did: boolean; said: string }> {
     const { fold } = await this.ready()
     const writes = catchUpWrites(act, fold, this.places?.seenAll)
-    if (writes.does === 'refuses') throw new Error(writes.why)
+    if (writes.does === 'refuses') throw new NotThere(writes.why)
     if (writes.does === 'writes') await this.told(writes.type, writes.detail, by)
     return { did: writes.does === 'writes', said: writes.said }
   }

@@ -73,6 +73,8 @@ const thread = (over: Partial<Thread> = {}): Thread =>
     asks: [],
     jobs: [],
     wrote: true,
+    fresh: [],
+    read: 0,
     ...over,
   }) as Thread
 

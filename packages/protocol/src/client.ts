@@ -239,6 +239,10 @@ export const NO_CHANNEL_STREAM_HERE =
 export const NO_THREAD_UPDATES_HERE =
   'that Tade is older than this device and does not say how the work in a thread goes: update it'
 
+/** Why nothing says what is new across the channels: the server's welcome does not say `catchUp`. */
+export const NO_CATCH_UP_HERE =
+  'that Tade is older than this device and does not say what is new across its channels: update it'
+
 /** Why a glance says nothing of what a finished task's agent said: the welcome does not say `finishSaid`. */
 export const NO_FINISH_SAID =
   'that Tade is older than this device and does not say what was said when a task finished: update it'
@@ -1453,6 +1457,8 @@ export class LinkClient {
           channelStream: true,
           // And how the work asked for in a thread goes (`threadUpdates`).
           threadUpdates: true,
+          // And what is new across the channels, and catching up on it (`catchUp`).
+          catchUp: true,
           // And the one line of what each of the orchestrator's tools answered (`toolPreview`).
           toolPreview: true,
           // And each schedule's last thread on a look (`sides`).

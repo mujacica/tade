@@ -1,4 +1,4 @@
-import type { LiveIn, ThreadAsk } from '@tade/core'
+import type { CatchUpAct, LiveIn, ThreadAsk } from '@tade/core'
 import {
   type Askable,
   askableFirst,
@@ -15,6 +15,8 @@ import {
 } from '@tade/core'
 import { READ_MOST } from '@tade/protocol/place'
 import {
+  CATCH_UP_CARD_LINES,
+  CatchUpSaid,
   ChannelSaid,
   MentionsSaid,
   PlaceSaid,
@@ -25,8 +27,11 @@ import {
   ThreadsSaid,
   ThreadViewSaid,
   threadsAsked,
+  UNREAD_THREADS_PAGE,
+  UnreadThreadsSaid,
 } from '@tade/protocol/threads'
 import { cleanText, type From, Moved, NotThere, type Outcome } from '@tade/web'
+import { catchUpOut, unreadThreadsOut } from '@tade/web/catch-up-out'
 import { channelOut, type JobIn, mentionsOut } from '@tade/web/channel-out'
 import type { ThreadReadName, WebThreadReads } from '@tade/web/reads'
 import {
@@ -247,6 +252,7 @@ export class ThreadReads implements WebThreadReads {
                 followed: thread.followed,
               }),
             channelNotify: (channel) => m.channelNotify(channel),
+            automationOf: (id) => this.deps.schedules().find((one) => one.id === id) ?? null,
             ...(owners === null
               ? {}
               : {
@@ -332,6 +338,15 @@ export class ThreadReads implements WebThreadReads {
         })
       }, out.who.length)
     }
+    if (asked.name === 'catch up') {
+      const held = first.input.fold.byKey.get(asked.thread)
+      if (held !== undefined) await this.wordsFor([held])
+      const { input } = await this.input()
+      const waiting = this.deps.waiting()
+      const card = (most: number) => catchUpOut(input, asked.thread, waiting, most)
+      // Asked again for fewer where it is too long, so what it reads up to is the last line it shows.
+      return fitted((most) => CatchUpSaid.parse(card(most)), CATCH_UP_CARD_LINES)
+    }
     // The words of a reply the journal keeps only by number, read from its thread's file first.
     if (asked.name !== 'places') await this.wordsFor(first.shown.fold.threads)
     const { input } = asked.name === 'places' ? first : await this.input()
@@ -353,6 +368,11 @@ export class ThreadReads implements WebThreadReads {
         out.roots.length,
       )
     }
+    if (asked.name === 'unread threads')
+      return fitted(
+        (most) => UnreadThreadsSaid.parse(unreadThreadsOut(input, asked.after, most)),
+        UNREAD_THREADS_PAGE,
+      )
     if (asked.name === 'thread search') {
       const m = this.deps.more
       if (m === undefined) return null
@@ -461,6 +481,7 @@ export class ThreadReads implements WebThreadReads {
       thread: (call, from) => this.thread(call, from),
       channel: (call, from) => this.channel(call, from),
       threadagent: (call, from) => this.threadAgent(call, from),
+      catchup: (act, from) => this.catchUp(act, from),
       ...(this.deps.more === undefined
         ? {}
         : {
@@ -472,6 +493,13 @@ export class ThreadReads implements WebThreadReads {
             }),
           }),
     }
+  }
+
+  /** One answer of Catch up: the window's own (`Threads.catchUp`), as `device <id>`. */
+  private async catchUp(act: CatchUpAct, from: From): Promise<Outcome> {
+    const { did, said } = await this.deps.threads.catchUp(act, byOf(from))
+    const thread = act.act === 'read' || act.act === 'keep' ? act.thread : null
+    return { did, rev: thread === null ? '-' : await this.threadRev(thread), said }
   }
 
   /** A channel's default model, written as three settings through the one path (`channelmodel`). */

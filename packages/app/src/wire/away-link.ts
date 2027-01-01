@@ -26,6 +26,7 @@ import { fitPeek, type PeekAsk, PeekNow } from '@tade/protocol/peek'
 import {
   ATTACHMENT_READS,
   CARD_READS,
+  CATCH_UP_READS,
   CHANNEL_READS,
   COMMIT_READS,
   DOCUMENT_READS,
@@ -279,6 +280,8 @@ function capabilitiesOf(deps: AwayLinkDeps): BackendCapabilities {
     // And a channel's messages, who may be asked there and who answers (`channelStream`).
     channelStream:
       deps.read !== undefined && deps.threadSay !== undefined && deps.threadModels === true,
+    // And what is new across its channels, and answers to it (`catchUp`).
+    catchUp: deps.read !== undefined && deps.threadSay !== undefined && deps.threadModels === true,
     // And how the work asked for in a thread goes (`threadUpdates`).
     threadUpdates:
       deps.read !== undefined && deps.threadSay !== undefined && deps.threadModels === true,
@@ -305,6 +308,7 @@ function capabilitiesOf(deps: AwayLinkDeps): BackendCapabilities {
             threadOwners: NOT_THREAD_OWNERS,
             channelStream: NOT_CHANNELS,
             threadUpdates: NOT_CHANNELS,
+            catchUp: NOT_CHANNELS,
           }),
       ...(deps.peek === undefined ? { peeks: NOT_PEEKED } : {}),
       ...Object.fromEntries(
@@ -955,7 +959,8 @@ export class AwayBackend implements LinkBackend {
     const threads =
       THREAD_READS.includes(ask.name) ||
       THREAD_MODEL_READS.includes(ask.name) ||
-      CHANNEL_READS.includes(ask.name)
+      CHANNEL_READS.includes(ask.name) ||
+      CATCH_UP_READS.includes(ask.name)
     const attachment = ATTACHMENT_READS.includes(ask.name)
     const cards = CARD_READS.includes(ask.name) || GROUP_READS.includes(ask.name)
     const files = FILE_READS.includes(ask.name)

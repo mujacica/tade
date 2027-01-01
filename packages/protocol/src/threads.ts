@@ -188,6 +188,15 @@ export const OwnerSaid = z.strictObject({
 })
 export type OwnerSaid = z.infer<typeof OwnerSaid>
 
+/** The automation that made a thread, for its tag and where that leads (`catchUp`). */
+const MadeBySaid = z.strictObject({
+  /** Its schedule's id, as `AutomationSaid.id`. */
+  id: z.string().min(1).max(200),
+  /** What it is called and the project it is in; both absent where it was removed since. */
+  name: z.string().max(200).optional(),
+  project: z.string().max(100).optional(),
+})
+
 /** One thread, as a list draws it. */
 export const ThreadSaid = z.strictObject({
   key: ThreadKey,
@@ -222,6 +231,13 @@ export const ThreadSaid = z.strictObject({
   pinned: z.boolean(),
   followed: z.boolean(),
   muted: z.boolean(),
+  /**
+   * Replies in it the person has not seen, for `N new`; absent where there are none. This and
+   * `automation` only to a device whose hello says `catchUp`.
+   */
+  newReplies: z.int().positive().optional(),
+  /** The automation that made it: absent on a thread a person or Tade made. */
+  automation: MadeBySaid.optional(),
   /** A topic's own agent; absent on a thread that never had one. */
   agent: ThreadAgentSaid.optional(),
   /**
@@ -378,6 +394,17 @@ export const PlacesSaid = z.strictObject({
   left: z.int().nonnegative(),
   /** Why there are none — not read yet — or null where the lists are the answer. */
   why: z.string().max(300).nullable(),
+  /**
+   * What is new across every channel: `followed`, the number the `Threads` row wears, absent
+   * where no followed thread has anything new; `unread`, every thread with something new. Absent
+   * where nothing is new, and to a device whose hello does not say `catchUp`.
+   */
+  unreadThreads: z
+    .strictObject({
+      followed: z.int().positive().optional(),
+      unread: z.int().positive(),
+    })
+    .optional(),
   /**
    * What a model chip may offer, bounded, so a device draws the picker without
    * knowing the config; and every thread's own default. Only to a device whose
@@ -574,6 +601,8 @@ export const ThreadLineSaid = z.strictObject({
     .max(500)
     .regex(/^https?:\/\//)
     .optional(),
+  /** The first line here the person has not seen: NEW is drawn over it. Only to a device whose hello says `catchUp`. */
+  firstNew: z.literal(true).optional(),
 })
 export type ThreadLineSaid = z.infer<typeof ThreadLineSaid>
 
@@ -747,6 +776,13 @@ export const ThreadViewSaid = z.strictObject({
   asks: z.array(ThreadAskSaid).max(THREAD_ASKS_MOST).optional(),
   /** The work made in it, first made first: each drawn at the line whose `job` names it. */
   jobs: z.array(ThreadJobSaid).max(THREAD_JOBS_MOST).optional(),
+  /**
+   * What is new in it: the first new line and the newest there is, which the `catchup` verb's
+   * `keep` and `read` take as `line`. Absent where nothing is. Where no line here is `firstNew`,
+   * the first new one is among those `left`, and everything here is new. Only to a device whose
+   * hello says `catchUp`.
+   */
+  unseen: z.strictObject({ from: z.int().nonnegative(), upTo: z.int().nonnegative() }).optional(),
 })
 export type ThreadViewSaid = z.infer<typeof ThreadViewSaid>
 
@@ -788,8 +824,15 @@ export const RootSaid = z.strictObject({
     .nullable(),
   /** The mark under it, as on its line in the thread (`ThreadLineSaid.mark`). */
   mark: z.enum(THREAD_MARKS).optional(),
-  /** Words in it the person has not seen: a dot, never a number. */
+  /** Words in it the person has not seen: a dot, and `newReplies` its number. */
   unread: z.boolean(),
+  /**
+   * Replies in it the person has not seen, for `N new`; absent where there are none. This and
+   * `automation` only to a device whose hello says `catchUp`.
+   */
+  newReplies: z.int().positive().optional(),
+  /** The automation that made it: absent on a thread a person or Tade made. */
+  automation: MadeBySaid.optional(),
   followed: z.boolean(),
   muted: z.boolean(),
   pinned: z.boolean(),
@@ -838,6 +881,65 @@ export const MentionsSaid = z.strictObject({
 })
 export type MentionsSaid = z.infer<typeof MentionsSaid>
 
+/** The most rows one `unread threads` answer carries; the rest are counted. */
+export const UNREAD_THREADS_PAGE = 60
+
+/** The most threads its order for Catch up names: past them, ask again once those are answered. */
+export const CATCH_UP_ORDER_MOST = 100
+
+/** The most lines one card of Catch up carries; the rest are the next card of the same thread. */
+export const CATCH_UP_CARD_LINES = 60
+
+/** Why a thread is where it is in Catch up (`@tade/core`'s `CatchUpGroup`): it asks the person, they follow it, or neither. */
+export const CATCH_UP_GROUPS = ['asks', 'followed', 'rest'] as const
+
+/** The channel a thread is said under. */
+const UnderSaid = z.strictObject({ key: PlaceKey, name: z.string().max(120) })
+
+/**
+ * An `unread threads` read's answer (`catchUp`): one list across every channel, unread first and
+ * the newest activity at the top, then the followed threads with nothing new; and the order Catch
+ * up goes in. Who answered last and how it begins is `thread.last`, `N new` is `thread.newReplies`.
+ */
+export const UnreadThreadsSaid = z.strictObject({
+  threads: z
+    .array(z.strictObject({ thread: ThreadSaid, channel: UnderSaid }))
+    .max(UNREAD_THREADS_PAGE),
+  /** Rows after these: asked for with `after=` the last one's key. */
+  left: z.int().nonnegative(),
+  /** As `PlacesSaid.unreadThreads`; here nought is said, and never drawn. */
+  followed: z.int().nonnegative(),
+  unread: z.int().nonnegative(),
+  /** Each unread thread in the order Catch up goes: questions first, then followed, then the rest by channel. */
+  catchUp: z
+    .array(z.strictObject({ thread: ThreadKey, group: z.enum(CATCH_UP_GROUPS) }))
+    .max(CATCH_UP_ORDER_MOST),
+  /** The newest line there is: what *Mark all as read* names as `line`, so what comes after stays new. */
+  upTo: z.int().nonnegative(),
+  why: z.string().max(300).nullable(),
+})
+export type UnreadThreadsSaid = z.infer<typeof UnreadThreadsSaid>
+
+/**
+ * A `catch up` read's answer (`catchUp`): one thread's card, with everything new in it in full.
+ * `thread` is null, and `why` says it, where nothing in it is new any more — read on another device —
+ * or there is no such thread: the next card is drawn instead.
+ */
+export const CatchUpSaid = z.strictObject({
+  thread: ThreadSaid.nullable(),
+  channel: UnderSaid.nullable(),
+  /** What is new, oldest first, with the person's own words among it. */
+  lines: z.array(ThreadLineSaid).max(CATCH_UP_CARD_LINES),
+  /** The first new line: what Keep unread, and Undo of a Mark as read, name as `line`. */
+  from: z.int().nonnegative().nullable(),
+  /** The last line this card shows: what Mark as read names as `line`. */
+  upTo: z.int().nonnegative().nullable(),
+  /** New lines past `upTo` that did not fit: still new once this card is read. */
+  left: z.int().nonnegative(),
+  why: z.string().max(300).nullable(),
+})
+export type CatchUpSaid = z.infer<typeof CatchUpSaid>
+
 /** What a threads read names as its task: the machine answering. */
 export const THREADS_READ_TASK = 'here'
 
@@ -847,7 +949,8 @@ export const THREADS_READ_TASK = 'here'
  * optional `q=<words>`; `thread` with `thread=<key>`; `thread search` with
  * `q=<words>` and optional `channel=<key>`; `recent threads` with nothing;
  * `channel` with `channel=<key>` and optional `before=<cursor>`; `mentions`
- * with `channel=<key>` or `thread=<key>`, and optional `q=<words>`.
+ * with `channel=<key>` or `thread=<key>`, and optional `q=<words>`; `unread
+ * threads` with optional `after=<key>`, the last row shown; `catch up` with `thread=<key>`.
  */
 export function threadsAsked(ask: {
   name: string
@@ -862,6 +965,8 @@ export function threadsAsked(ask: {
   | { name: 'recent threads' }
   | { name: 'channel'; channel: string; before: string | null }
   | { name: 'mentions'; channel: string | null; thread: string | null; q: string }
+  | { name: 'unread threads'; after: string | null }
+  | { name: 'catch up'; thread: string }
   | null {
   if (ask.task !== THREADS_READ_TASK || ask.n !== null) return null
   const query = new URLSearchParams(ask.query)
@@ -873,10 +978,16 @@ export function threadsAsked(ask: {
     if (keys.some((key) => key !== 'channel' && key !== 'q')) return null
     return { name: 'threads', channel, q: (query.get('q') ?? '').slice(0, 200) }
   }
-  if (ask.name === 'thread') {
+  if (ask.name === 'unread threads') {
+    const after = query.get('after')
+    if (keys.length > (after === null ? 0 : 1)) return null
+    if (after !== null && !ThreadKey.safeParse(after).success) return null
+    return { name: 'unread threads', after }
+  }
+  if (ask.name === 'thread' || ask.name === 'catch up') {
     const thread = query.get('thread') ?? ''
     if (!ThreadKey.safeParse(thread).success || keys.some((key) => key !== 'thread')) return null
-    return { name: 'thread', thread }
+    return { name: ask.name, thread }
   }
   if (ask.name === 'thread search') {
     const q = (query.get('q') ?? '').trim()
@@ -917,7 +1028,8 @@ export function threadsAsked(ask: {
  * archive, restore, pin, unpin, mute, unmute, follow, unfollow) and
  * `threadagent` (start, stop, fresh: a topic's own agent, THREADS-FLOW.md §7.3) and
  * `channelmodel` (what a new thread in a channel runs on: three settings) and
- * `channelanswers` (who answers one: a setting, `channelStream`).
+ * `channelanswers` (who answers one: a setting, `channelStream`) and
+ * `catchup` (what is new marked read or kept unread, `catchUp`).
  */
 export const THREAD_VERBS = [
   'thread',
@@ -925,7 +1037,16 @@ export const THREAD_VERBS = [
   'threadagent',
   'channelmodel',
   'channelanswers',
+  'catchup',
 ] as const
+
+/**
+ * What the `catchup` verb does, each from a line it was told and never from what has come since:
+ * `read` a thread up to `line` (a card's or a view's `upTo`); `keep` it unread from `line` (its
+ * `from`), which is also Undo of its `read`; `all`, every thread up to `line`, under an `id` the
+ * device makes; `undo`, that `all` taken back by its `id`.
+ */
+export const CATCH_UP_CHANGES = ['read', 'keep', 'all', 'undo'] as const
 
 /**
  * What the `thread` verb does: `start` a topic in a channel — with its own
@@ -1116,6 +1237,26 @@ export const ChannelAnswersActBody = z.strictObject({
 })
 export type ChannelAnswersActBody = z.infer<typeof ChannelAnswersActBody>
 
+/**
+ * The `catchup` verb's body. `was` is not compared, since the line is what it answers: send `-`.
+ * Its outcome's `said` is what to show, and `did` is false where it was so already.
+ */
+export const CatchUpActBody = z
+  .strictObject({
+    ...Common,
+    change: z.enum(CATCH_UP_CHANGES),
+    thread: z.union([z.literal(''), ThreadKey]).default(''),
+    line: z.int().nonnegative().optional(),
+    id: z
+      .string()
+      .regex(/^[A-Za-z0-9_-]{8,64}$/)
+      .optional(),
+  })
+  .refine((body) => ['read', 'keep'].includes(body.change) === (body.thread !== ''))
+  .refine((body) => (body.change === 'undo') === (body.line === undefined))
+  .refine((body) => ['all', 'undo'].includes(body.change) === (body.id !== undefined))
+export type CatchUpActBody = z.infer<typeof CatchUpActBody>
+
 /** A record without one of its fields; anything else as it is. */
 const without = (one: unknown, field: string): unknown => {
   if (one === null || typeof one !== 'object') return one
@@ -1135,10 +1276,13 @@ const THREAD_V2 = [
   'autoArchived',
 ] as const
 
+/** The fields of a thread and of a channel's message only a device whose hello says `catchUp` is sent. */
+const NEWS = ['newReplies', 'automation'] as const
+
 /**
  * A threads read's answer as one device is told it: the second shape's fields
  * (`threadModels`), whose a channel is (`threadOwners`), who answers and what waits
- * (`channelStream`), how its work goes (`threadUpdates`) and a line's `files`
+ * (`channelStream`), how its work goes (`threadUpdates`), what is new (`catchUp`) and a line's `files`
  * (`attachments`) only where its hello reads them, since an older one reads a field it does not know as malformed.
  * An answer that does not parse as JSON is handed on as it is: the schema
  * already held it there.
@@ -1152,6 +1296,7 @@ export function threadsToldTo(
     attachments: boolean
     channelStream: boolean
     threadUpdates: boolean
+    catchUp: boolean
   },
 ): string {
   if (Object.values(reads).every(Boolean)) return body
@@ -1168,6 +1313,7 @@ export function threadsToldTo(
     const out = { ...(one as Record<string, unknown>) }
     if (!reads.threadOwners) delete out.owner
     if (!reads.channelStream) delete out.with
+    if (!reads.catchUp) for (const field of NEWS) delete out[field]
     if (reads.threadModels) return out
     for (const field of THREAD_V2) delete out[field]
     for (const end of ['last', 'opening'] as const) {
@@ -1192,10 +1338,13 @@ export function threadsToldTo(
     Array.isArray(value) ? value.map(each) : value
   if (name === 'places') {
     const { models: _m, accounts: _a, model: _d, ...first } = said
-    const { owners: _o, ...rest } = reads.threadModels ? said : first
+    const { owners: _o, unreadThreads: _u, ...rest } = reads.threadModels ? said : first
     return JSON.stringify({
       ...rest,
       ...(reads.threadOwners && said.owners !== undefined ? { owners: said.owners } : {}),
+      ...(reads.catchUp && said.unreadThreads !== undefined
+        ? { unreadThreads: said.unreadThreads }
+        : {}),
       channels: list(said.channels, place),
       archived: list(said.archived, place),
     })
@@ -1208,19 +1357,20 @@ export function threadsToldTo(
       ...(reads.threadModels && archived !== undefined ? { archived: list(archived, thread) } : {}),
     })
   }
+  const line = (one: unknown): unknown => {
+    if (one === null || typeof one !== 'object') return one
+    const out = { ...(one as Record<string, unknown>) }
+    if (!reads.attachments) delete out.files
+    if (!reads.threadOwners) delete out.owner
+    if (!reads.threadModels) delete out.waited
+    if (!reads.channelStream)
+      for (const field of ['from', 'who', 'to', 'answers', 'job']) delete out[field]
+    if (!reads.threadUpdates) for (const field of ['mark', 'milestone', 'url']) delete out[field]
+    if (!reads.catchUp) delete out.firstNew
+    return out
+  }
   if (name === 'thread') {
-    const lines = list(said.lines, (one) => {
-      if (one === null || typeof one !== 'object') return one
-      const out = { ...(one as Record<string, unknown>) }
-      if (!reads.attachments) delete out.files
-      if (!reads.threadOwners) delete out.owner
-      if (!reads.threadModels) delete out.waited
-      if (!reads.channelStream)
-        for (const field of ['from', 'who', 'to', 'answers', 'job']) delete out[field]
-      if (!reads.threadUpdates) for (const field of ['mark', 'milestone', 'url']) delete out[field]
-      return out
-    })
-    const { knows, agents, asks, jobs, ...view } = said
+    const { knows, agents, asks, jobs, unseen, ...view } = said
     return JSON.stringify({
       ...view,
       ...(reads.threadModels ? { knows, agents } : {}),
@@ -1232,10 +1382,27 @@ export function threadsToldTo(
               jobs: list(jobs, (one) => without(one, 'live')),
             }
         : {}),
+      ...(reads.catchUp && unseen !== undefined ? { unseen } : {}),
       thread: thread(said.thread),
-      lines,
+      lines: list(said.lines, line),
     })
   }
+  // Only a device whose hello says `catchUp` is answered these at all (`serve.ts`).
+  if (name === 'unread threads')
+    return JSON.stringify({
+      ...said,
+      threads: list(said.threads, (one) =>
+        one !== null && typeof one === 'object' && 'thread' in one
+          ? { ...one, thread: thread(one.thread) }
+          : one,
+      ),
+    })
+  if (name === 'catch up')
+    return JSON.stringify({
+      ...said,
+      thread: thread(said.thread),
+      lines: list(said.lines, line),
+    })
   if (name === 'channel')
     return JSON.stringify({
       ...said,
@@ -1243,6 +1410,7 @@ export function threadsToldTo(
         if (one === null || typeof one !== 'object') return one
         const out = { ...(one as Record<string, unknown>) }
         if (!reads.attachments) delete out.files
+        if (!reads.catchUp) for (const field of NEWS) delete out[field]
         if (!reads.threadUpdates) {
           delete out.mark
           out.state = without(out.state, 'says')

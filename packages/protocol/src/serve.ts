@@ -9,6 +9,7 @@ import {
   NO_ASKS_SETS,
   NO_ATTACHMENTS_HERE,
   NO_CARDS_HERE,
+  NO_CATCH_UP_HERE,
   NO_CHANGED,
   NO_CHANNEL_STREAM_HERE,
   NO_CHECK_ROWS,
@@ -133,6 +134,7 @@ import type { PeekAsk, PeekNow } from './peek.ts'
 import {
   ATTACHMENT_READS,
   CARD_READS,
+  CATCH_UP_READS,
   CHANNEL_READS,
   COMMIT_READS,
   DOCUMENT_GALLERY_READS,
@@ -548,6 +550,8 @@ export interface BackendCapabilities {
   channelStream?: boolean
   /** Whether its threads say how their work goes (`threadUpdates`): only with `channelStream`. */
   threadUpdates?: boolean
+  /** Whether it says what is new across its channels and takes answers to it (`catchUp`): only with `channelStream`. */
+  catchUp?: boolean
   /**
    * Whether its orchestrator's tool lines carry the one cleaned line of what
    * each answered (`TOOL_TYPE`'s `preview`).
@@ -1167,6 +1171,20 @@ export class LinkServer {
   }
 
   /**
+   * The replies in `threads`, all the notification `device` posted last said, were read on another
+   * device: told down every socket it holds that posts and reads `catchUp`. How many it went down.
+   */
+  clear(device: string, threads: readonly string[]): number {
+    let sent = 0
+    for (const peer of this.peers) {
+      if (peer.device?.id !== device || peer.over || !peer.clearsNotices) continue
+      peer.out({ t: 'clear', threads: threads.slice(0, 200) })
+      sent++
+    }
+    return sent
+  }
+
+  /**
    * When this device last asked for a session and was refused it for its signature — its key, or
    * the origin it signed for, is not this server's — while it has been given none since; null
    * for none.
@@ -1721,6 +1739,7 @@ export class LinkServer {
           threadOwners: frame.caps.threadOwners === true,
           channelStream: frame.caps.channelStream === true,
           threadUpdates: frame.caps.threadUpdates === true,
+          catchUp: frame.caps.catchUp === true,
           notices: frame.caps.notices === true,
           toolPreview: frame.caps.toolPreview === true,
           answers: frame.caps.answers === true,
@@ -1862,6 +1881,8 @@ class Peer {
   private readsChannelStream = false
   /** Whether its device reads how a thread's work goes (`threadUpdates`), which no other is sent. */
   private readsThreadUpdates = false
+  /** Whether its device reads what is new across the channels (`catchUp`), which no other is sent. */
+  private readsCatchUp = false
   /** Older clients read a `code` on a strict `refused` or `closed` frame as malformed (`reasons`). */
   private readsReasons = false
   private readsToolPreview = false
@@ -2021,6 +2042,7 @@ class Peer {
       threadOwners?: boolean
       channelStream?: boolean
       threadUpdates?: boolean
+      catchUp?: boolean
       notices?: boolean
       toolPreview?: boolean
       sides?: boolean
@@ -2075,6 +2097,7 @@ class Peer {
     this.readsThreadOwners = offers.threadOwners === true
     this.readsChannelStream = offers.channelStream === true
     this.readsThreadUpdates = offers.threadUpdates === true
+    this.readsCatchUp = offers.catchUp === true
     this.readsReasons = offers.reasons === true
     this.readsToolPreview = offers.toolPreview === true
     this.readsAnswers = offers.answers === true
@@ -2167,6 +2190,7 @@ class Peer {
         threadOwners: this.saysThreadOwners,
         channelStream: this.saysChannelStream,
         threadUpdates: this.saysThreadUpdates,
+        catchUp: this.saysCatchUp,
         toolPreview: this.saysToolPreview,
         always: caps.always === true && caps.acts,
         holds: true,
@@ -2239,6 +2263,7 @@ class Peer {
         ...(this.saysThreadUpdates
           ? {}
           : { threadUpdates: caps.why.threadUpdates ?? NO_THREAD_UPDATES_HERE }),
+        ...(this.saysCatchUp ? {} : { catchUp: caps.why.catchUp ?? NO_CATCH_UP_HERE }),
         ...(this.takesHands ? {} : { hands: caps.why.hands ?? NO_HANDS_HERE }),
         ...(this.takesSteerFiles
           ? {}
@@ -2802,6 +2827,16 @@ class Peer {
     return this.saysChannelStream && this.backend.capabilities.threadUpdates === true
   }
 
+  /** Whether it says what is new across its channels (`catchUp`). */
+  private get saysCatchUp(): boolean {
+    return this.saysChannelStream && this.backend.capabilities.catchUp === true
+  }
+
+  /** Whether this socket is told a notification it posted was read elsewhere (`clear`). */
+  get clearsNotices(): boolean {
+    return this.postsNotices && this.readsCatchUp && this.saysCatchUp
+  }
+
   /** Whether its reads carry the TUI's colours (`spans`): from any device but a node. */
   private get colours(): boolean {
     return (
@@ -2822,6 +2857,7 @@ class Peer {
       threadOwners: this.readsThreadOwners && this.saysThreadOwners,
       channelStream: this.readsChannelStream && this.saysChannelStream,
       threadUpdates: this.readsThreadUpdates && this.saysThreadUpdates,
+      catchUp: this.readsCatchUp && this.saysCatchUp,
       attachments: this.readsAttachments && this.readsOwnAttachments,
     })
   }
@@ -3567,6 +3603,24 @@ class Peer {
               refused: this.saysChannelStream
                 ? 'this device did not say it reads a channel’s messages (channelStream)'
                 : (caps(this.backend).channelStream ?? NO_CHANNEL_STREAM_HERE),
+            })
+          const readed = await this.backend.read(this.asker, frame.place, frame.ask)
+          return this.out({
+            t: 'readed',
+            id: frame.id,
+            body: this.threadsTold(frame.ask.name, readed.body),
+            refused: readed.refused === null ? null : readed.refused.slice(0, 300) || 'not said',
+          })
+        }
+        if (frame.place === HERE_PLACE && CATCH_UP_READS.includes(frame.ask.name)) {
+          if (!this.saysCatchUp || !this.readsCatchUp || !this.backend.read)
+            return this.out({
+              t: 'readed',
+              id: frame.id,
+              body: null,
+              refused: this.saysCatchUp
+                ? 'this device did not say it reads what is new across channels (catchUp)'
+                : (caps(this.backend).catchUp ?? NO_CATCH_UP_HERE),
             })
           const readed = await this.backend.read(this.asker, frame.place, frame.ask)
           return this.out({

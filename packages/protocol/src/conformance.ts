@@ -93,6 +93,7 @@ import { ShellLinesSaid, ShellLook, ShellsSaid } from './shells.ts'
 import { SPAN_KINDS } from './spans.ts'
 import type { TaskStartSizes } from './standing.ts'
 import {
+  CatchUpSaid,
   CHANNEL_PAGE,
   ChannelSaid,
   MentionsSaid,
@@ -101,6 +102,7 @@ import {
   ThreadSearchSaid,
   ThreadsSaid,
   ThreadViewSaid,
+  UnreadThreadsSaid,
 } from './threads.ts'
 import { TODO_PARTS_SAID, TODOS_READ_PAGE, TodosSaid } from './todos.ts'
 import { TREE_SAID, TreeSourceSaid } from './trees.ts'
@@ -404,6 +406,11 @@ export interface ServerUnderTest {
    * that posts no reply notices.
    */
   replied?(device: string): Promise<void>
+  /**
+   * Make the server's own Tade take back the reply notification this device posted, the threads it
+   * named having been read on another device. Absent on a server that posts no reply notices.
+   */
+  repliesRead?(device: string, threads: readonly string[]): Promise<void>
   /**
    * Make the server's own Tade find something with an automation the person
    * made loud (`found`), after its beat has looked once: a finding is no task,
@@ -2275,6 +2282,25 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       expect(notice.opens).toBeUndefined()
       expect(notice.rev).toBeUndefined()
       expect(posting.raw.closed).toBeNull()
+    })
+
+    it('takes back a reply’s notice once it was read elsewhere, only where the hello reads catchUp', async () => {
+      if (!server.repliesRead) {
+        expect(server.replied).toBeUndefined()
+        return
+      }
+      const mac = await linkDevice(server, 'local')
+      const token = await sessionOf(server, mac)
+      const posts = { streams: true, notices: true }
+      const older = await socket(token, posts)
+      const posting = await socket(token, { ...posts, catchUp: true })
+      expect(posting.welcome.caps.catchUp).toBe(true)
+      await server.repliesRead(mac.id, ['topic:fan-noise'])
+      expect((await posting.raw.next('clear')).threads).toEqual(['topic:fan-noise'])
+      // Told down the same way after, so what the older socket was sent before it is known.
+      await server.replied?.(mac.id)
+      await older.raw.next('notice')
+      expect(older.raw.frames.filter((one) => one.t === 'clear')).toEqual([])
     })
 
     it('carries the thread a replied notice answers in, which an older reader ignores', async () => {
@@ -4239,9 +4265,9 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
         channelStream: true,
       }
       /** A device in `#THREADED_CHANNEL`, reading and pressing as its page does; null where there is none. */
-      const inChannel = async () => {
+      const inChannel = async (more: Record<string, boolean> = {}) => {
         const token = await sessionOf(server, await linkDevice(server))
-        const { raw, welcome } = await socket(token, CAPS)
+        const { raw, welcome } = await socket(token, { ...CAPS, ...more })
         if (!server.threading || !server.answering || welcome.caps.channelStream !== true) {
           expect(welcome.caps.channelStream).not.toBe(true)
           expect(welcome.why.channelStream).toBeTruthy()
@@ -4366,6 +4392,68 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
         for (const line of view.lines)
           for (const field of ['from', 'who', 'to', 'answers', 'job'])
             expect(line).not.toHaveProperty(field)
+      })
+
+      it('says what is new, across channels and in a thread, and reads it by the line it was told', async () => {
+        const on = await inChannel({ catchUp: true })
+        if (on === null) return
+        const unread = async () => UnreadThreadsSaid.parse(await on.read('unread threads', ''))
+        const { rev: thread } = await on.ask('what is new?')
+        const view = await on.answered(thread)
+        expect(view.lines.filter((line) => line.firstNew)).toHaveLength(1)
+        expect(view.thread?.newReplies).toBe(1)
+        const row = (await unread()).threads.find((one) => one.thread.key === thread)
+        expect(row).toMatchObject({ channel: { key: on.channel }, thread: { newReplies: 1 } })
+        expect((await unread()).catchUp.map((one) => one.thread)).toContain(thread)
+        expect((await on.places()).unreadThreads?.followed).toBeGreaterThan(0)
+        const root = (await on.stream()).roots.find((one) => one.thread === thread)
+        expect(root?.newReplies).toBe(1)
+        const card = async () =>
+          CatchUpSaid.parse(await on.read('catch up', new URLSearchParams({ thread }).toString()))
+        const first = await card()
+        expect(first.lines.at(-1)?.says).toBe('heard: what is new?')
+        // Looking at it reads nothing.
+        expect((await card()).upTo).toBe(first.upTo)
+        const press = async (body: Record<string, unknown>) =>
+          (await on.act('catchup', { was: '-', ...body })).outcome
+        // Another answer comes meanwhile: reading the card never reads it.
+        await on.say(thread, 'and now?', { to: ['orch'] })
+        await on.answered(thread)
+        await press({ change: 'read', thread, line: first.upTo })
+        const second = await card()
+        expect(second.lines.map((line) => line.says)).toContain('heard: and now?')
+        expect(second.lines.map((line) => line.says)).not.toContain('heard: what is new?')
+        const read = await press({ change: 'read', thread, line: second.upTo })
+        expect(read).toMatchObject({ did: true, said: 'Marked as read' })
+        expect(await card()).toMatchObject({ thread: null, lines: [], upTo: null })
+        expect((await on.view(thread)).unseen).toBeUndefined()
+        // Undo: kept unread from where the card began.
+        expect((await press({ change: 'keep', thread, line: second.from }))?.did).toBe(true)
+        expect((await card()).from).toBe(second.from)
+        // Every one, to the newest line the list was told, and taken back by its id.
+        const id = `all-${key()}`.slice(0, 40)
+        const all = await press({ change: 'all', line: (await unread()).upTo, id })
+        expect(all).toMatchObject({ did: true, said: 'Marked all as read' })
+        expect(await unread()).toMatchObject({ followed: 0, unread: 0, catchUp: [] })
+        expect(await on.places()).not.toHaveProperty('unreadThreads')
+        expect((await press({ change: 'undo', id }))?.said).toBe('Undone')
+        expect((await card()).from).toBe(second.from)
+      })
+
+      it('says what is new to no device whose hello does not read it (catchUp)', async () => {
+        const on = await inChannel()
+        if (on === null) return
+        const { rev: thread } = await on.ask('anything?')
+        const said = JSON.stringify([
+          await on.answered(thread),
+          await on.places(),
+          await on.stream(),
+        ])
+        expect(said).not.toMatch(/"(newReplies|firstNew|unseen|unreadThreads|automation)"/)
+        on.raw.send({ t: 'read', id: 'u0', place: 'here', ask: readOf('unread threads', '') })
+        const refused = await on.raw.next('readed', (frame) => frame.id === 'u0')
+        expect(refused).toMatchObject({ body: null })
+        expect(refused.refused).toBeTruthy()
       })
 
       it('says how its work goes only to a device whose hello reads it (threadUpdates)', async () => {

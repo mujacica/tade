@@ -329,6 +329,9 @@ serverConformance('scripted', async () => {
         category: 'asked',
       })
     },
+    repliesRead: async (device, threads) => {
+      server.link.clear(device, threads)
+    },
     // A thread's reply, with the key its Reply action answers in.
     replied: async (device) => {
       server.link.notify(device, {
