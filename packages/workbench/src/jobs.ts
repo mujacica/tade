@@ -300,6 +300,9 @@ export function readRefused(
   const at = resolve(path)
   const under = (root: string) => isInside(at, root)
   for (const never of NEVER_READ) if (under(never)) return `it read under ${never}`
+  // `/` itself and nothing under it: Node on macOS holds it open from its start, and `lsof` says that
+  // as it says a listing of it. What goes through the disk is seen in the folders below.
+  if (at === '/') return null
   // The program Tade itself runs on, wherever it was put: the file alone, never the folder it is in.
   if (at === resolve(process.execPath)) return null
   // Its working folder counts as its own only where it is narrower than the whole home folder.
