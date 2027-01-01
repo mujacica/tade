@@ -303,6 +303,7 @@ ${more}`,
       'deps',
       'done-gate',
       'design',
+      'impeccable',
       'connectors',
       'jev',
       'models',
@@ -325,6 +326,8 @@ ${more}`,
       // Off until somebody turns it on: every run spends their plan.
       ['done-gate', 'needs setup'],
       ['design', 'ready'],
+      // Its engine is not in a new home, and nothing waits on it.
+      ['impeccable', 'needs setup'],
       // Off too: it reaches whatever their claude.ai account does.
       ['connectors', 'off'],
       ['jev', 'needs setup'],

@@ -112,6 +112,10 @@ export function extensionConformance(
       expect(() =>
         host.agentPrompt({ name: 'here', root: options.project ?? '/nonexistent' }),
       ).not.toThrow()
+      // A line about a file just written is a rule over its path: a name nobody has answers too.
+      const at = { project: 'here', task: 'here/asking', cwd: '/nonexistent', boxed: false }
+      const paths = ['', '../away', 'a.html']
+      expect(() => host.wroteSays({ ...at, paths, before: [] })).not.toThrow()
     })
 
     it('refuses a tool call missing what it needs, before the tool runs', async () => {

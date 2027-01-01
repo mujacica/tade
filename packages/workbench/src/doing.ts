@@ -100,11 +100,15 @@ export class Doings {
     })
   }
 
-  answered(run: RunId, signal: Extract<WorkerSignal, { type: 'tool_result' }>): void {
+  /** A call that ended. What it wrote, with what its task had written before, where it wrote anything. */
+  answered(
+    run: RunId,
+    signal: Extract<WorkerSignal, { type: 'tool_result' }>,
+  ): { paths: readonly string[]; before: readonly string[] } | null {
     const key = `${run}:${signal.callId}`
     const call = this.calls.get(key)
     this.calls.delete(key)
-    if (!call) return
+    if (!call) return null
     if (
       signal.fault ||
       (!signal.ok &&
@@ -114,19 +118,21 @@ export class Doings {
       const at = did.indexOf(call.did)
       if (at >= 0) did.splice(at, 1)
       this.outside(run)
-      return
+      return null
     }
     call.did.ok = signal.ok
     this.progress(run, call.did, signal.ok, call.writes.length > 0)
     // A write that failed wrote nothing anybody holds.
-    if (!signal.ok || !call.task || call.writes.length === 0) return
+    if (!signal.ok || !call.task || call.writes.length === 0) return null
     const files = this.wrote.get(call.task) ?? new Map<string, number>()
+    const before = [...files.keys()]
     for (const path of call.writes) {
       files.delete(path)
       files.set(path, signal.at)
     }
     while (files.size > KEPT_WRITES) files.delete(files.keys().next().value as string)
     this.wrote.set(call.task, files)
+    return { paths: call.writes, before }
   }
 
   /**

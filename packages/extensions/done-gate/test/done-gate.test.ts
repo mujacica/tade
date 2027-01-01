@@ -10,6 +10,7 @@ import {
 import { join } from 'node:path'
 import { readRuns, rollup } from '@tade/checks-core'
 import { ConfigSchema, parseConfig, routingOf, type TadeEvent } from '@tade/core'
+import { globRegExp, patternsOf, UI_PATTERNS, uiFiles } from '@tade/extension-impeccable'
 import { COPY, COPY_AT } from '@tade/extension-jev'
 import { ExtensionHost, type ExtensionWorkbench, type GateSaid } from '@tade/extensions-core'
 import { extensionConformance } from '@tade/extensions-core/conformance'
@@ -30,7 +31,6 @@ import {
   watchesProject,
 } from '../src/extension.ts'
 import { CHECK, runGate } from '../src/gate.ts'
-import { DIGESTS, detect, engineProblem, tellsOf } from '../src/impeccable.ts'
 import { forgetJournals, journalLines } from '../src/journal.ts'
 import { dayStart, heldBy, windowsFor } from '../src/plan.ts'
 import {
@@ -56,7 +56,6 @@ import {
   sizeOf,
   wholeInstall,
 } from '../src/shots.ts'
-import { globRegExp, patternsOf, UI_PATTERNS, uiFiles } from '../src/ui.ts'
 import {
   checkOf,
   GRADES,
@@ -821,61 +820,6 @@ describe('the checker’s account', () => {
     )
     expect(accountDir(ctx({}, 'work'))).toBe(join('/tmp', 'tade-home', 'accounts', 'work'))
     expect(accountDir(ctx({ account: 'default' }))).toBeNull()
-  })
-})
-
-describe('Impeccable, pinned and quiet', () => {
-  it('refuses an engine that is missing or not the pinned one, with the line that installs it', async () => {
-    const home = tmp('tade-dg-imp-')
-    const missing = await engineProblem({ home, settings: {} }, 'darwin', 'arm64')
-    expect(missing).toMatch(/engine 0\.1\.55/)
-    expect(missing).toContain(DIGESTS['impeccable-darwin-arm64'])
-    const fake = join(home, 'impeccable')
-    writeFileSync(fake, 'not the engine')
-    expect(
-      await engineProblem({ home, settings: { impeccable: fake } }, 'darwin', 'arm64'),
-    ).toMatch(/is not Impeccable engine/)
-    expect(await engineProblem({ home, settings: {} }, 'plan9', 'mips')).toMatch(/no engine/)
-  })
-
-  it('reads nothing where no changed file is there, and says why where it has no engine', async () => {
-    const repo = mkrepo()
-    repo.write({ 'src/a.html': '<h1>hi</h1>' })
-    const ctx = {
-      home: repo.home,
-      settings: { impeccable: join(repo.home, 'none') },
-      exec: execIn({}),
-    }
-    expect(await detect(ctx, repo.root, ['src/gone.html'])).toEqual({
-      ran: true,
-      files: 0,
-      tells: [],
-    })
-    const missing = await detect(ctx, repo.root, ['src/a.html'])
-    expect(missing).toMatchObject({ ran: false, files: 1 })
-  })
-
-  it('reads what the detector prints, and nothing else as findings', () => {
-    const printed = JSON.stringify([
-      {
-        antipattern: 'gradient-text',
-        name: 'Gradient text',
-        file: '/r/src/a.html',
-        line: 3,
-        snippet: 'clip',
-      },
-      { name: 'no rule' },
-    ])
-    expect(tellsOf(printed, '/r')).toEqual([
-      {
-        rule: 'gradient-text',
-        name: 'Gradient text',
-        file: 'src/a.html',
-        line: 3,
-        snippet: 'clip',
-      },
-    ])
-    expect(tellsOf('error: no', '/r')).toBeNull()
   })
 })
 

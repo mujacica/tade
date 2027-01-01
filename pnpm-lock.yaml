@@ -279,6 +279,9 @@ importers:
       '@tade/extension-done-gate':
         specifier: workspace:*
         version: link:../extensions/done-gate
+      '@tade/extension-impeccable':
+        specifier: workspace:*
+        version: link:../extensions/impeccable
       '@tade/extension-jev':
         specifier: workspace:*
         version: link:../extensions/jev
@@ -554,6 +557,9 @@ importers:
       '@tade/extension-done-gate':
         specifier: workspace:*
         version: link:../done-gate
+      '@tade/extension-impeccable':
+        specifier: workspace:*
+        version: link:../impeccable
       '@tade/extensions-core':
         specifier: workspace:*
         version: link:../core
@@ -572,6 +578,9 @@ importers:
       '@tade/core':
         specifier: workspace:*
         version: link:../../core
+      '@tade/extension-impeccable':
+        specifier: workspace:*
+        version: link:../impeccable
       '@tade/extension-jev':
         specifier: workspace:*
         version: link:../jev
@@ -591,6 +600,18 @@ importers:
       '@tade/judge-scripted':
         specifier: workspace:*
         version: link:../../judges/scripted
+
+  packages/extensions/impeccable:
+    dependencies:
+      '@tade/core':
+        specifier: workspace:*
+        version: link:../../core
+      '@tade/extensions-core':
+        specifier: workspace:*
+        version: link:../core
+      yaml:
+        specifier: ^2.9.1
+        version: 2.9.1
 
   packages/extensions/intake:
     dependencies:
@@ -1127,6 +1148,9 @@ importers:
       '@tade/extension-done-gate':
         specifier: workspace:*
         version: link:../extensions/done-gate
+      '@tade/extension-impeccable':
+        specifier: workspace:*
+        version: link:../extensions/impeccable
       '@tade/extension-jev':
         specifier: workspace:*
         version: link:../extensions/jev

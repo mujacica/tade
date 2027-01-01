@@ -34,6 +34,7 @@ import { connectorsExtension } from '@tade/extension-connectors'
 import { depsExtension } from '@tade/extension-deps'
 import { designExtension } from '@tade/extension-design'
 import { doneGateExtension } from '@tade/extension-done-gate'
+import { impeccableExtension } from '@tade/extension-impeccable'
 import { jevExtension } from '@tade/extension-jev'
 import { mcpExtension, mcpSkillPaths } from '@tade/extension-mcp-skills'
 import { modelAdvisor } from '@tade/extension-models'
@@ -228,6 +229,7 @@ export const BUILTIN_EXTENSIONS: readonly TadeExtension[] = [
   // On like the rest, though every run spends their plan: it says what one costs.
   doneGateExtension,
   designExtension,
+  impeccableExtension,
   // Off until somebody turns it on: it reaches whatever their claude.ai account does.
   connectorsExtension(),
   jevExtension,
@@ -690,5 +692,6 @@ export function workbenchExtensions(
     // extensions rather than through a tool call: nothing about this is the
     // agent's, and an agent judged at this gate does not get to answer it.
     caution: (request) => host.caution(request),
+    wroteSays: (about) => host.wroteSays(about),
   }
 }

@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs'
 import { mkdir, readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { loadConfig, projectDir } from '@tade/core'
+import { patternsOf, uiFiles } from '@tade/extension-impeccable'
 import {
   type DescribeRequest,
   type ExtensionContext,
@@ -16,7 +17,6 @@ import { sharesApart } from './pixels-away.ts'
 import { lookOf, MOST } from './screens.ts'
 import { runnerDir, type Shots, shoot, shootCommand, sizeOf } from './shots.ts'
 import { type SimulatorApp, shootSimulator, simulatorOf } from './simulator.ts'
-import { patternsOf, uiFiles } from './ui.ts'
 
 // The Screenshots section of a review whose change is a UI's: each area it
 // changes, before and after, at the sizes that came out different.

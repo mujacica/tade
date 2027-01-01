@@ -456,6 +456,7 @@ import {
   type SteerWaits,
   type UpInLane,
   WorkerSupervisor,
+  type WorkerSupervisorOptions,
 } from './workers.ts'
 import { WRITE_FOR_BOX } from './write-for-box.ts'
 
@@ -580,6 +581,15 @@ export interface WorkbenchExtensions {
     decided: { tier: 'auto' | 'soft' | 'hard'; rule: string; reason: string }
     signal: AbortSignal
   }): Promise<{ caution: Caution | null; problems: readonly string[] }>
+  /** What an agent is told of files it just wrote, or null (`ExtensionHost.wroteSays`). */
+  wroteSays?(about: {
+    project: string
+    task: string
+    cwd: string
+    paths: readonly string[]
+    before: readonly string[]
+    boxed: boolean
+  }): string | null
 }
 
 export interface WorkbenchInfo {
@@ -1209,6 +1219,14 @@ export class Workbench {
           ? {
               caution: (call: Parameters<WorkbenchExtensions['caution']>[0]) =>
                 opts.extensions!.caution(call),
+              wroteSays: async (
+                about: Parameters<NonNullable<WorkerSupervisorOptions['wroteSays']>>[0],
+              ) =>
+                opts.extensions?.wroteSays?.({
+                  ...about,
+                  project: about.task.split('/')[0] ?? '',
+                  boxed: (await workbench.inBox(about.task)) !== null,
+                }) ?? null,
             }
           : {}),
       })

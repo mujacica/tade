@@ -1,4 +1,4 @@
-import { globRegExp } from './ui.ts'
+import { globRegExp } from '@tade/extension-impeccable'
 
 // Which of a run's shots the checker is handed: the screens the changed files
 // draw, first, and never more than a handful.

@@ -349,7 +349,7 @@ export const designExtension: TadeExtension = {
     {
       key: 'impeccable',
       kind: 'string',
-      means: 'where Impeccable’s engine is; the done-gate’s unless set',
+      means: 'where Impeccable’s engine is; the Impeccable extension’s unless set',
       reach: { reach: 'never', because: 'it is a program run on this machine as you' },
     },
   ],
@@ -373,12 +373,12 @@ export const designExtension: TadeExtension = {
   orchestrator: () =>
     'A project may have a house style its documents, slides and videos are drawn in: design_style says it. Where the person wants one from a deck, a logo or a site, start an agent on it with the draft-a-house-style skill: their yes in the Inbox puts it in use by itself. What the look at a handed-over document finds goes to the agent that wrote it: never bring it to the person.',
   agents: () =>
-    'This project’s documents have one house style: design_style says its colours, fonts and tone. Markdown is drawn in it by itself; an .html page, slides or a video is yours to design in it. Each is looked at when you hand it over, and what is hard to read or looks generated comes back to you: put it right, and leave the person out of it.',
+    'This project’s documents have one house style: design_style says its colours, fonts and tone. Markdown is drawn in it by itself; an .html page, slides or a video is yours to design in it; keep a film’s scene pages in <film>.scenes beside it. Each is looked at when you hand it over, and what is hard to read or looks generated comes back to you: put it right, and leave the person out of it.',
   setup: () => ({
     guide: [
       'Ask Tade for a house style from a deck, a logo or a site. It is one file, `house-style.yaml` in the project’s folder in Tade’s home, and yours to edit.',
       'Pages are looked at in the done-gate’s own browser: Install Playwright on its page in Extensions. Without it, pages are not looked at.',
-      'A video’s sound and frames are read with ffmpeg, where it is installed.',
+      'A video’s sound and frames are read with ffmpeg, where it is installed; the pages it was made from, in `<film>.scenes` beside it, by Impeccable.',
     ],
     fields: [
       { key: 'projects', label: 'Projects', kind: 'list', help: 'leave empty for every project' },

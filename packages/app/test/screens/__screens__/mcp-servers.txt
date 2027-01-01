@@ -11,21 +11,21 @@
 ▌  M│                            ▕│   Read a database's schema and query it.                                      █│    
 ▘ ▀▀│ ◐ Sentry                 ! ▕│   mcp-server-postgres ${project}                                              █│    
     │                            ▕│   postgres needs a credential: paste one                                      █│    
-    │ ◐ Done-gate              ! ▕│   install: npm install --global @modelcontextprotocol/server-postgres         █│    
+    │ ● Impeccable               ▕│   install: npm install --global @modelcontextprotocol/server-postgres         █│    
     │                            ▕│   Its credential is a connection string, kept where credentials are kept.     █│    
-    │ ✗ standup                ! ▕│                                                                               █│    
+    │ ◐ Done-gate              ! ▕│                                                                               █│    
     │                            ▕│ ○ GitHub  github                                                    Turn on   █│    
-────│ ● GitHub                   ▕│   Issues, pull requests and code search on GitHub.                            █│    
+────│ ✗ standup                ! ▕│   Issues, pull requests and code search on GitHub.                            █│    
     │                            ▕│   https://api.githubcopilot.com/mcp/                                          █│╮   
-   ▦│ ○ release-notes            ▕│   github needs a credential: paste one                                        █││   
+   ▦│ ● GitHub                   ▕│   github needs a credential: paste one                                        █││   
    ≡│                            ▕│   Reviews, checks and merges are the Forge port’s, not this server’s.         █││   
-   ○│ · Written by Tade        1 ▕│                                                                               █│╯   
+   ○│ ○ release-notes            ▕│                                                                               █│╯   
     │                            ▕│ ○ Sentry (MCP)  sentry                                              Turn on   █│    
-━   │▌· MCP servers            4 ▕│   Errors, traces and releases in Sentry, as its own server answers them.      ▕│   ━
-    │▌                           ▕│   https://mcp.sentry.dev/mcp                                                  ▕│    
-    │ · Agents' own            2 ▕│   sentry needs a credential: paste one                                        ▕│   ▕
-    │                            ▕│   Not the Sentry extension: that one is `sentry`, this is `mcp-sentry`.       ▕│   ▕
-    │                            ▕│                                                                                │   ▕
+━   │ · Written by Tade        1 ▕│   Errors, traces and releases in Sentry, as its own server answers them.      ▕│   ━
+    │                            ▕│   https://mcp.sentry.dev/mcp                                                  ▕│    
+    │▌· MCP servers            4 ▕│   sentry needs a credential: paste one                                        ▕│   ▕
+    │▌                           ▕│   Not the Sentry extension: that one is `sentry`, this is `mcp-sentry`.       ▕│   ▕
+    │ · Agents' own            2 ▕│                                                                                │   ▕
     │                            ▕│ tab moves · ↑↓ reads · enter presses                                   Done    │   ▕
  ❯ w╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   ▕
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────

@@ -1,9 +1,10 @@
 import { existsSync } from 'node:fs'
-import { mkdir, readdir, readFile, rm } from 'node:fs/promises'
+import { mkdir, readdir, readFile, realpath, rm } from 'node:fs/promises'
 import { basename, dirname, extname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { type HouseStyleHeld, houseLook, located } from '@tade/core'
-import { detect, runnerDir, runnerInstall } from '@tade/extension-done-gate'
+import { runnerDir, runnerInstall } from '@tade/extension-done-gate'
+import { detect } from '@tade/extension-impeccable'
 import type { ExtensionContext } from '@tade/extensions-core'
 import { assetsDir } from '@tade/web/assets'
 import { type Finding, judge, type Measured } from './rules.ts'
@@ -12,9 +13,16 @@ import { cuesIn, judgeCaptions, judgeLoudness } from './video.ts'
 // One document photographed at the sizes it is read at and held to the rules
 // (`rules.ts`): in the done-gate's own pinned browser, with Impeccable's free
 // detector over a designed page where its engine is there, and a video through
-// ffmpeg. What could not be looked at is said, never passed over.
+// ffmpeg. A deck is a page and looked at as one; a PDF or PowerPoint made of it
+// is judged by that page. A film's scenes are pages too: those kept beside it,
+// in a folder called `<film>.scenes`, are read as pages are.
+//
+// **Impeccable does not read Markdown.** It is drawn in our template, so what
+// is left to find is the writing: over the 95 documents kept here on 1 Jan 2027
+// it named 9 'aphoristic cadences', which the ones read were not ("Research
+// only. No code changed."), and counted dashes in 3. What could not be looked at is said, never passed over.
 
-export type Ctx = Pick<ExtensionContext, 'home' | 'settings' | 'exec' | 'env'>
+export type Ctx = Pick<ExtensionContext, 'home' | 'settings' | 'beside' | 'exec' | 'env'>
 
 export interface Looked {
   findings: Finding[]
@@ -78,6 +86,44 @@ export async function photograph(
   return JSON.parse(ran.stdout) as Measured[]
 }
 
+/** What Impeccable finds in pages, each from `folder`, with the scene named where there are several. */
+async function impeccable(
+  ctx: Ctx,
+  folder: string,
+  files: readonly string[],
+  held: HouseStyleHeld,
+  scenes = false,
+): Promise<{ findings: (Finding & { tell: string })[]; unread: string[] }> {
+  const detected = await detect(ctx, folder, files, { house: held.style })
+  if (!detected.ran) return { findings: [], unread: [`Impeccable did not look: ${detected.why}`] }
+  return {
+    // Its list of overused fonts knows no brand, and ours is held to the brand already.
+    findings: detected.tells
+      .filter((tell) => !tell.rule.includes('font'))
+      .map((tell) => ({
+        tell: tell.rule,
+        rule: `impeccable:${tell.rule}`,
+        what: `${scenes ? `${tell.file}: ` : ''}${tell.name}${tell.line === null ? '' : `, line ${tell.line}`}${tell.snippet ? `: ${tell.snippet}` : ''}`,
+      })),
+    unread: (detected.left ?? []).map((one) => `Impeccable did not read ${one.file}: ${one.why}`),
+  }
+}
+
+/** The scenes a film was made from, kept beside it; none where only the film is there. */
+async function scenesOf(file: string): Promise<{ folder: string; files: string[] }> {
+  const folder = `${file.slice(0, -extname(file).length)}.scenes`
+  try {
+    // The film is its task's own; a folder linked in from elsewhere is not.
+    if ((await realpath(folder)) !== join(await realpath(dirname(file)), basename(folder)))
+      return { folder, files: [] }
+    const all = await readdir(folder, { recursive: true })
+    return { folder, files: all.filter((one) => /\.html?$/i.test(one)).sort() }
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err
+    return { folder, files: [] }
+  }
+}
+
 async function pageLook(
   ctx: Ctx,
   file: string,
@@ -95,17 +141,10 @@ async function pageLook(
   })
   const unread: string[] = []
   if (kind === 'html') {
-    const detected = await detect(ctx, dirname(file), [basename(file)])
-    if (!detected.ran) unread.push(`Impeccable did not look: ${detected.why}`)
-    else
-      for (const tell of detected.tells) {
-        // Its list of overused fonts knows no brand, and ours is held to the brand already.
-        if (tell.rule.includes('font') || findings.some((one) => one.rule === tell.rule)) continue
-        findings.push({
-          rule: `impeccable:${tell.rule}`,
-          what: `${tell.name}${tell.line === null ? '' : `, line ${tell.line}`}${tell.snippet ? `: ${tell.snippet}` : ''}`,
-        })
-      }
+    const read = await impeccable(ctx, dirname(file), [basename(file)], held)
+    unread.push(...read.unread)
+    for (const { tell, ...one } of read.findings)
+      if (!findings.some((was) => was.rule === tell)) findings.push(one)
   }
   return { findings, unread, shots: ['phone.png', 'desk.png'] }
 }
@@ -122,9 +161,24 @@ async function captionsBeside(file: string): Promise<string | null> {
   return null
 }
 
-async function videoLook(ctx: Ctx, file: string, out: string): Promise<Looked> {
+async function videoLook(
+  ctx: Ctx,
+  file: string,
+  held: HouseStyleHeld,
+  out: string,
+): Promise<Looked> {
   const findings: Finding[] = []
   const unread: string[] = []
+  const scenes = await scenesOf(file)
+  if (scenes.files.length === 0)
+    unread.push(
+      `only the film was there, so Impeccable did not look: it reads the scenes it was made from, kept in ${basename(scenes.folder)} beside it`,
+    )
+  else {
+    const read = await impeccable(ctx, scenes.folder, scenes.files, held, true)
+    findings.push(...read.findings.map(({ tell: _, ...one }) => one))
+    unread.push(...read.unread)
+  }
   const captions = await captionsBeside(file)
   if (captions === null) unread.push('no captions file (.vtt or .srt) is beside it')
   else findings.push(...judgeCaptions(cuesIn(captions)))
@@ -165,7 +219,9 @@ export async function lookAt(
   out: string,
 ): Promise<Looked> {
   const looked =
-    kind === 'video' ? await videoLook(ctx, file, out) : await pageLook(ctx, file, kind, held, out)
+    kind === 'video'
+      ? await videoLook(ctx, file, held, out)
+      : await pageLook(ctx, file, kind, held, out)
   const ignored = Array.isArray(ctx.settings.ignore) ? ctx.settings.ignore.map(String) : []
   return {
     ...looked,

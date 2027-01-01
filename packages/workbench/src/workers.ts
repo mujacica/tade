@@ -206,6 +206,13 @@ export interface WorkerSupervisorOptions {
    */
   onChanged?: (run: RunId) => void
   onBoundary?: (task: TaskId) => void
+  /** What an agent is to be told of files it just wrote (`ExtensionHost.wroteSays`), or null. */
+  wroteSays?: (about: {
+    task: TaskId
+    cwd: string
+    paths: readonly string[]
+    before: readonly string[]
+  }) => Promise<string | null>
   /**
    * Each agent's turns, for what it was asked in a thread (`thread-asks.ts`): one begun, words it
    * has read, one ended with the last thing it said in it — which a thread's own agent says in
@@ -335,6 +342,7 @@ export class WorkerSupervisor {
   private readonly onExtensionCall: WorkerSupervisorOptions['onExtensionCall']
   private readonly onChanged: WorkerSupervisorOptions['onChanged']
   private readonly onBoundary: WorkerSupervisorOptions['onBoundary']
+  private readonly wroteSays: WorkerSupervisorOptions['wroteSays']
   private readonly threadAsks: ThreadTurns | undefined
   /** By run: the last thing a thread agent said in the turn it is in, for its thread at the end. */
   private readonly lastSaid = new Map<string, string>()
@@ -473,6 +481,7 @@ export class WorkerSupervisor {
     this.onExtensionCall = opts.onExtensionCall
     this.onChanged = opts.onChanged
     this.onBoundary = opts.onBoundary
+    this.wroteSays = opts.wroteSays
     this.threadAsks = opts.threadAsks
     this.checks = opts.checks
     this.askCaution = opts.caution
@@ -807,6 +816,30 @@ export class WorkerSupervisor {
       .then(() => {})
       .catch(async (err: unknown) => {
         const message = `could not keep that its checkout moved, which its agent is to be told: ${String(err)}`
+        await this.log.append({ type: 'warning', task, run, detail: { message } })
+      })
+    this.ending.add(saying)
+    void saying.finally(() => this.ending.delete(saying))
+  }
+
+  /** What its extensions say of files an agent just wrote, said into the turn it wrote them in. */
+  private sayWroteSoon(
+    run: RunId,
+    state: RunState | undefined,
+    wrote: ReturnType<Doings['answered']>,
+  ): void {
+    if (!this.wroteSays || !state || !wrote) return
+    const { task } = state
+    const saying = this.wroteSays({ task, cwd: state.worktree, ...wrote })
+      .then(async (words) => {
+        // Advice for work under way: a turn that ended meanwhile is not woken for it.
+        if (words === null || !this.inTurn.has(run)) return
+        this.told(run, words)
+        await state.adapter.steer(run, words, { aside: true })
+        await this.sent(run, 'steer', words, task)
+      })
+      .catch(async (err: unknown) => {
+        const message = `could not tell an agent about the files it wrote: ${String(err)}`
         await this.log.append({ type: 'warning', task, run, detail: { message } })
       })
     this.ending.add(saying)
@@ -1475,7 +1508,7 @@ export class WorkerSupervisor {
         // Its question was answered in its own lane, or what was held could not be said before.
         this.sayMovedSoon(run, task)
         this.timing.toolDone(run, { callId: signal.callId, ok: signal.ok, at: signal.at })
-        this.doing.answered(run, signal)
+        this.sayWroteSoon(run, state, this.doing.answered(run, signal))
         // A call that failed because of the harness or Tade, as the harness declared it: written
         // down (Tade's own trouble, reported and proposed by kind, `faults.ts`), never its words.
         if (signal.fault) {

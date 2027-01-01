@@ -14,9 +14,9 @@ import {
   ownOffSays,
   ownSignInOn,
 } from '@tade/core'
+import type { Tell } from '@tade/extension-impeccable'
 import type { ExtensionContext } from '@tade/extensions-core'
 import { claudeModelOn } from '@tade/workbench/claude-model'
-import type { Tell } from './impeccable.ts'
 import { type Line, modelStood } from './record.ts'
 import type { Shot } from './shots.ts'
 import { jsonIn, type Point, pointsOf } from './verdict.ts'

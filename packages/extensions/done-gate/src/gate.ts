@@ -1,14 +1,14 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { type CheckLog, writeRun } from '@tade/checks-core'
-import { projectDir, recordsDir, taskFolder } from '@tade/core'
+import { houseStyleOf, projectDir, recordsDir, taskFolder } from '@tade/core'
+import { type Detected, detect, ENGINE } from '@tade/extension-impeccable'
 import { type ExtensionContext, type FrozenTade, inTime } from '@tade/extensions-core'
 import { askOf, askWords } from './ask.ts'
 import { addedLines } from './changes.ts'
 import { type Checked, check, type RunsAs, runsAs } from './checker.ts'
 import { copyPoints } from './copy.ts'
 import { type FrozenServer, serveFrozen } from './frozen.ts'
-import { type Detected, detect, ENGINE } from './impeccable.ts'
 import { journalLines } from './journal.ts'
 import { limitOf } from './plan.ts'
 import { type Decider, type Finished, LOST_MS, readRecord, writeLine } from './record.ts'
@@ -80,7 +80,16 @@ const RUN_MS = LOST_MS - 2 * 60_000
 export async function runGate(
   ctx: Pick<
     ExtensionContext,
-    'home' | 'settings' | 'routing' | 'exec' | 'env' | 'now' | 'fetch' | 'outside' | 'holds'
+    | 'home'
+    | 'settings'
+    | 'beside'
+    | 'routing'
+    | 'exec'
+    | 'env'
+    | 'now'
+    | 'fetch'
+    | 'outside'
+    | 'holds'
   > & {
     secret?: ExtensionContext['secret']
   },
@@ -142,7 +151,8 @@ export async function runGate(
         : `against no copy of this machine’s Tade (${frozen.why}), so it shows what the app draws with nothing to read`
       shots = { ...shots, picked: `${shots.picked ? `${shots.picked} ` : ''}Shot ${against}.` }
     }
-    detected = await detect(ctx, gate.root, gate.uiFiles)
+    const held = await houseStyleOf(ctx.home, gate.project)
+    detected = await detect(ctx, gate.root, gate.uiFiles, { house: held.own ? held.style : null })
     // Given up on already: it spends nothing.
     late.signal.throwIfAborted()
     const as = await runsAs(ctx, gate.project, await readRecord(ctx.home))

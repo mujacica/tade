@@ -1,6 +1,7 @@
 import { checksExtension } from '@tade/extension-checks'
 import { depsExtension } from '@tade/extension-deps'
 import { doneGateExtension } from '@tade/extension-done-gate'
+import { impeccableExtension } from '@tade/extension-impeccable'
 import { JEV_TABS, jevExtension, jevPage, RUBRIC, type Whose } from '@tade/extension-jev'
 import { chart, type Group, History, type Proc, sampleOf } from '@tade/extension-resources'
 import { sentryExtension } from '@tade/extension-sentry'
@@ -215,6 +216,7 @@ function extensionFacts() {
           { key: 'org', label: 'Organization', value: '', have: '', secret: false },
         ],
       }),
+      extensionShown(impeccableExtension, { state: 'ready' }),
       // On as it ships, with the browser it looks with not installed yet.
       extensionShown(doneGateExtension, {
         state: 'needs setup',

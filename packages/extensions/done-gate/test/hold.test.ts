@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { runProgram, type TadeEvent } from '@tade/core'
+import { impeccableExtension } from '@tade/extension-impeccable'
 import { ExtensionHost, type ExtensionWorkbench, type GateSaid } from '@tade/extensions-core'
 import { afterEach, describe, expect, it } from 'vitest'
 import { gitEnv, mkrepo, tmp } from '../../../../test/fixtures/mkrepo.ts'
@@ -68,9 +69,11 @@ async function shop(settings: Record<string, unknown> = {}, takes = 0) {
   } as unknown as ExtensionWorkbench
   const load = (over: Record<string, unknown> = {}) =>
     ExtensionHost.load({
-      builtin: [doneGateExtension],
+      builtin: [doneGateExtension, impeccableExtension],
       config: {
         extensions: {
+          // Off, so a look goes on without it and says so.
+          impeccable: { enabled: false },
           'done-gate': {
             enabled: true,
             runner: join(home, 'runner'),
@@ -142,6 +145,10 @@ describe('finished UI work is looked at before it is done', () => {
       readFileSync(join((finished as { folder: string }).folder, 'verdict.json'), 'utf8'),
     )
     expect(verdict.commit).toBe(git(away, 'rev-parse', 'HEAD'))
+    expect(verdict.impeccable).toMatchObject({
+      ran: false,
+      why: expect.stringContaining('the Impeccable extension is off'),
+    })
   })
 
   it('never looks at a task a cap let go, once the cap has cleared', async () => {

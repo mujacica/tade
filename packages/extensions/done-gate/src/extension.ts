@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { expandHome, GATE_PENDING_MS, located, type TadeEvent } from '@tade/core'
+import { patternsOf, uiFiles } from '@tade/extension-impeccable'
 import {
   agentProject,
   type ExtensionContext,
@@ -28,7 +29,6 @@ import {
   whoseRun,
 } from './decide.ts'
 import { type GateRun, runGate } from './gate.ts'
-import { assetFor, ENGINE, enginePath, installLine } from './impeccable.ts'
 import { journalLines } from './journal.ts'
 import { A_RUN, dayStart, heldBy, limitOf, windowsFor } from './plan.ts'
 import {
@@ -48,7 +48,6 @@ import {
 import { screenshots } from './review-shots.ts'
 import { runnerDir, wholeInstall } from './shots.ts'
 import { simulatorOf } from './simulator.ts'
-import { patternsOf, uiFiles } from './ui.ts'
 import { overruledCheck, pointsOf } from './verdict.ts'
 
 // The done-gate: when an agent says it has finished work that changed a UI,
@@ -511,7 +510,7 @@ export const doneGateExtension: TadeExtension = {
     {
       key: 'impeccable',
       kind: 'string',
-      means: 'where Impeccable’s engine is; under Tade’s home unless set',
+      means: 'where Impeccable’s engine is; the Impeccable extension’s unless set',
       reach: { reach: 'never', because: 'it is a program run on this machine as you' },
     },
     {
@@ -600,8 +599,8 @@ export const doneGateExtension: TadeExtension = {
     'When you finish work that changed a UI, Tade’s done-gate may take a second look against what you were asked and tell you what it found. It is a second opinion, not an instruction: weigh it, and say what you make of it. A review you open with review_open that changes a UI gets a Screenshots section by itself, before and after, a few minutes later: add none yourself.',
   setup: (ctx) => ({
     guide: [
-      'It runs on this machine: Claude Code as the account your agents use, and two pinned programs under Tade’s home.',
-      `Impeccable’s free detector, engine ${ENGINE}, checked against its digest before every run: \`${installLine(enginePath(ctx), assetFor(process.platform, process.arch) ?? 'impeccable-darwin-arm64')}\``,
+      'It runs on this machine: Claude Code as the account your agents use, and a pinned browser under Tade’s home.',
+      'Impeccable’s free detector, which has its own page in Extensions: off or not installed, a look goes on without it and its record says so.',
       `Playwright, Playwright MCP and their Chromium, into the runner folder — ${INSTALL_TITLE} runs it in a terminal in front of you: \`${wholeInstall(runnerDir(ctx), PLAYWRIGHT_MCP_AT)}\``,
       'Each project needs a way to shoot itself into $DONE_GATE_SHOTS; Tade’s own is found by itself.',
     ],

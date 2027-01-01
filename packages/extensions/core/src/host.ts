@@ -51,6 +51,7 @@ import type {
   ToolContext,
   ViewAt,
   ViewTab,
+  WroteChange,
 } from './port.ts'
 import { inputProblem } from './schema.ts'
 import { agentProject, namesAnother, ownProject, settledIn, windowIn } from './scope.ts'
@@ -1760,6 +1761,27 @@ export class ExtensionHost {
     return lines.join('\n\n')
   }
 
+  /**
+   * What an agent is told of files it just wrote (`TadeExtension.wrote`): a line
+   * from each extension that has one, and none from one that had already spoken
+   * of a file the agent wrote before.
+   */
+  wroteSays(
+    about: Omit<WroteChange, 'path'> & { paths: readonly string[]; before: readonly string[] },
+  ): string | null {
+    const { paths, before, ...change } = about
+    const lines = this.ready()
+      .filter((entry) => entry.extension.wrote && this.givenTo(change.project, entry))
+      .flatMap((entry) => {
+        const ctx = confined(entry.ctx, change.project)
+        const of = (path: string) =>
+          safely(() => entry.extension.wrote?.(ctx, { ...change, path }) ?? '')
+        const line = paths.map(of).find((one) => one !== '')
+        return line && !before.some((path) => of(path) !== '') ? [line] : []
+      })
+    return lines.length > 0 ? lines.join('\n') : null
+  }
+
   /** The harness-native pieces the ready extensions ship for one harness, as absolute paths. */
   harness(id: string, project?: string): { extensions: string[]; skills: string[] } {
     const out = { extensions: [] as string[], skills: [] as string[] }
@@ -1843,6 +1865,18 @@ export class ExtensionHost {
       // Asked of the config at every read, like the projects: an app connected
       // while the window is open is read with on the next look.
       apps: () => appsKept(opts.config.extensions, opts.env ?? process.env),
+      beside: (other) => {
+        const own = (opts.builtin ?? []).find((one) => one.name === other)
+        if (!own) return null
+        const said = opts.config.extensions[other] ?? {}
+        const secret = new Set(
+          (own.settings ?? []).filter((one) => one.kind === 'secret').map((one) => one.key),
+        )
+        return {
+          on: extensionEnabled(said, 'built-in', own.offByDefault),
+          settings: Object.fromEntries(Object.entries(said).filter(([key]) => !secret.has(key))),
+        }
+      },
       fetch: opts.fetch ?? globalThis.fetch.bind(globalThis),
       outside: this.door,
       holds: (task) => this.holds(task),

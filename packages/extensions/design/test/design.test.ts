@@ -1,8 +1,10 @@
+import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, symlink, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { deflateRawSync } from 'node:zlib'
 import { houseDraftOf, houseStyleOf, type TadeEvent, taskDir, taskDocumentsDir } from '@tade/core'
+import { DIGESTS, impeccableExtension } from '@tade/extension-impeccable'
 import { type ExecResult, ExtensionHost, type ExtensionWorkbench } from '@tade/extensions-core'
 import { extensionConformance } from '@tade/extensions-core/conformance'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -41,6 +43,8 @@ let back: string[]
 let asked: { id: string; question: string }[]
 let ran: string[][]
 let alive: boolean
+/** Whether the Impeccable extension is not loaded beside it; false has it there and off. */
+let alone: boolean
 let drawn: () => ExecResult
 let path: string
 let settings: Record<string, unknown>
@@ -54,6 +58,7 @@ beforeEach(async () => {
   asked = []
   ran = []
   alive = true
+  alone = true
   settings = {}
   over = {}
   path = ''
@@ -85,9 +90,10 @@ const tade = () =>
 
 const load = () =>
   ExtensionHost.load({
-    builtin: [designExtension],
+    builtin: alone ? [designExtension] : [designExtension, impeccableExtension],
     config: {
       extensions: {
+        impeccable: { enabled: false },
         design: { runner: join(home, 'runner'), impeccable: join(home, 'none'), ...settings },
       },
       projects: { shop: { root: home } },
@@ -233,6 +239,47 @@ describe('a document handed over', () => {
     )
     await look()
     expect(told[0]).toContain('captions too brief')
+  })
+
+  it('has the scenes kept beside a film read by Impeccable, and says where only the film was there', async () => {
+    const engine = join(home, 'engine')
+    await writeFile(engine, 'the engine')
+    const here = `impeccable-${process.platform}-${process.arch}`
+    const pinned = DIGESTS[here]
+    const pins = DIGESTS as Record<string, string | undefined>
+    pins[here] = createHash('sha256').update('the engine').digest('hex')
+    settings = { impeccable: engine }
+    const tell = { antipattern: 'gradient-text', name: 'Gradient', file: 'one.html', line: 2 }
+    drawn = () => ({ code: 0, stdout: JSON.stringify([tell]), stderr: '' })
+    try {
+      const bare = await handed('bare.mp4')
+      await look()
+      expect(ran).toEqual([])
+      expect((await readChecks(home))[0]?.unread.join()).toContain('only the film was there')
+      const film = await handed('film.mp4')
+      const scenes = film.replace('.mp4', '.scenes')
+      await mkdir(scenes)
+      await writeFile(join(scenes, 'one.html'), '<h1>One</h1>')
+      // A folder linked in from elsewhere is not read.
+      await symlink(scenes, bare.replace('.mp4', '.scenes'))
+      await handed('bare.mp4')
+      await look()
+      expect(ran).toHaveLength(1)
+      expect(told.join()).toContain('one.html: Gradient, line 2 [impeccable:gradient-text]')
+      expect((await readChecks(home)).at(-1)?.unread.join()).toContain('only the film was there')
+    } finally {
+      pins[here] = pinned
+    }
+  })
+
+  it('goes on without Impeccable where it is turned off, and its record says so', async () => {
+    alone = false
+    await handed('plan.html')
+    await look()
+    expect((await readChecks(home))[0]).toMatchObject({
+      findings: [{ rule: 'wide' }],
+      unread: [expect.stringContaining('the Impeccable extension is off')],
+    })
   })
 
   it('hears a video through ffmpeg, and says where that could not read it', async () => {

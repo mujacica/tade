@@ -213,13 +213,14 @@ export const FLOOR: Record<string, number> = {
   // most apps actually get. What is left is the half a hand-edited spool file
   // reaches.
   'packages/extensions/intake': 95,
-  // New on 24 Dec at 91.0. What is left is a real run of Impeccable's engine
-  // and Claude Code, neither of which a test installs or signs in to: both are
-  // stood in for at the program's edge (a script on PATH, a missing binary).
+  // New on 24 Dec at 91.0. What is left is a real run of Claude Code, which no
+  // test signs in to: it is stood in for at the program's edge (a script on PATH).
   'packages/extensions/done-gate': 89,
-  // New on 1 Jan 2027. What is left is Impeccable's engine, which no test installs; the browser
-  // and ffmpeg are stood in for at the program's edge.
+  // New on 1 Jan 2027. The browser, ffmpeg and Impeccable's engine are stood in for at the
+  // program's edge.
   'packages/extensions/design': 95,
+  // New on 1 Jan 2027. The engine is stood in for at the program's edge; no test installs it.
+  'packages/extensions/impeccable': 96,
   // New on 31 Dec: every branch is driven through a stand-in `claude` that speaks the control
   // protocol. What is left is a start that fails some other way than not being there.
   'packages/extensions/connectors': 96,

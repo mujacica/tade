@@ -911,6 +911,13 @@ export interface ExtensionContext {
    * context made by hand for a test asks as the person, as it always did.
    */
   apps?(): readonly { host: string; id: string; key: string; slug?: string }[]
+  /**
+   * Whether another of Tade's own extensions is on, and what its settings say
+   * now, its secrets left out: for one that uses another as a library and has
+   * to hear that the person turned it off. Null for a name that is none of
+   * Tade's own. Optional, so a context made by hand for a test has none.
+   */
+  beside?(name: string): { on: boolean; settings: Readonly<Record<string, unknown>> } | null
   fetch: typeof fetch
   /**
    * The door for anything sent to a model or another service that keeps or
@@ -981,6 +988,17 @@ export interface ToolContext extends ExtensionContext {
   ): Promise<{ wait: string | null; problems: readonly string[] }>
   /** Whether any extension here adds sections to a review's description (`describe.ts`). */
   describes?: boolean
+}
+
+/** A file an agent just wrote (`TadeExtension.wrote`). */
+export interface WroteChange {
+  project: string
+  task: string
+  /** Where the agent works. */
+  cwd: string
+  /** As its tool named it: whole, or from `cwd`. */
+  path: string
+  boxed: boolean
 }
 
 export interface TadeExtension {
@@ -1098,6 +1116,13 @@ export interface TadeExtension {
    * the project's here, so a tool that reads or writes its files refuses it.
    */
   agents?(ctx: ExtensionContext, project: ProjectRef, agent: { boxed: boolean }): string | null
+  /**
+   * Told to one agent, once, when it first writes a file this has something to
+   * say about: for a line only some work needs, which `agents` would put in
+   * front of every agent. Asked by path after each write, so it reads nothing
+   * and answers by rule; a file written by a shell command is not seen.
+   */
+  wrote?(ctx: ExtensionContext, change: WroteChange): string | null
   /** Text on screen that should open somewhere. */
   linkers?(ctx: ExtensionContext): readonly Linker[]
   /** How to set it up, and what can be changed about it, in the window. */
