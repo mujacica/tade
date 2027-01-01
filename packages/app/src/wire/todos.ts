@@ -2,6 +2,7 @@ import {
   groupOf,
   groupTitle,
   membersOf,
+  openProjectsOf,
   orchestratorFor,
   orchestratorName,
   TADE,
@@ -13,6 +14,7 @@ import {
   todosFrom,
   todosIn,
   todosInOrder,
+  todosVisible,
 } from '@tade/core'
 import { addTodo, confirmTodo, stillWorking } from '@tade/workbench'
 import { acknowledge } from '../flash.ts'
@@ -196,20 +198,34 @@ export class Todos implements Subject {
               Object.keys(config.projects).filter((one) => orchestratorFor(config, one) === id),
             ),
             over: orchestratorName(config, id),
+            namedProject: false,
           }
         : panel.scope === 'project' && project
-          ? { projects: new Set([project]), over: project }
+          ? { projects: new Set([project]), over: project, namedProject: true }
           : panel.scope === 'group' && group
-            ? { projects: new Set(membersOf(config, group)), over: groupTitle(config, group) }
+            ? {
+                projects: new Set(membersOf(config, group)),
+                over: groupTitle(config, group),
+                namedProject: false,
+              }
             : panel.scope === 'group' && project
-              ? { projects: new Set([project]), over: `${project} (in no group)` }
-              : { projects: null, over: null }
+              ? {
+                  projects: new Set([project]),
+                  over: `${project} (in no group)`,
+                  namedProject: true,
+                }
+              : { projects: null, over: null, namedProject: false }
     const now = this.wire.now()
+    const inScope = todosIn(this.items, scoped.projects, id ?? TADE)
+    const exists = this.wire.opts.configExists ?? this.wire.opts.client.configExists
+    const openProjects = config ? openProjectsOf(config.projects, exists) : null
+    const shown = scoped.namedProject ? inScope : todosVisible(inScope, openProjects)
     return {
-      items: todosInOrder(todosIn(this.items, scoped.projects, id ?? TADE), now),
+      items: todosInOrder(shown, now),
       now,
       over: scoped.over,
       reading: this.readAt === null,
+      leftOut: inScope.length - shown.length,
     }
   }
 

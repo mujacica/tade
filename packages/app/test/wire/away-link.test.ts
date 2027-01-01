@@ -1148,8 +1148,9 @@ serverConformance('a laptop’s Away', async () => {
       await one.refresh()
       return { project: 'app', task, picture: 'shot.png', set: { name: 'shots', pictures: 5 } }
     },
-    // More than one page of asked work in this laptop's own journal.
+    // More than one page of asked work in this laptop's own journal, and one closed-project row.
     todoing: async () => {
+      one.wire.opts.configExists = true
       for (let n = 0; n < TODOS_READ_PAGE + 3; n++) {
         await one.client.log.append({
           type: 'task_created',
@@ -1157,9 +1158,16 @@ serverConformance('a laptop’s Away', async () => {
           detail: { intent_spoken: `Do row ${n}` },
         })
       }
+      await one.client.log.append({
+        type: 'task_created',
+        task: 'closed/old',
+        detail: { intent_spoken: 'Old work' },
+      })
       await one.refresh()
-      const items = todosFrom(await one.client.eventsAway({ types: [...TODO_READS] }))
-      return { all: items.length }
+      const events = await one.client.eventsAway({ types: [...TODO_READS] })
+      const open = new Set(Object.keys(one.wire.opts.config.projects))
+      const items = todosFrom(events, open)
+      return { all: items.length, leftOut: todosFrom(events).length - items.length }
     },
     // An agent removed with a file main never had: kept by the workbench itself, as any removal is.
     keeping: async () => {

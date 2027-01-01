@@ -249,6 +249,8 @@ function capabilitiesOf(deps: AwayLinkDeps): BackendCapabilities {
     todoWork: deps.read !== undefined,
     // And what removing each piece of it kept, which its page's own press brings back (`todochange`).
     todoKept: deps.read !== undefined,
+    // And the closed-project rule, with the count its list leaves out.
+    todoLeftOut: deps.read !== undefined,
     // And which thread a question was asked in, where the window holds the threads (`Threads.askedIn`).
     inThread: deps.inThread !== undefined,
     commits: deps.read !== undefined,
@@ -354,6 +356,7 @@ function capabilitiesOf(deps: AwayLinkDeps): BackendCapabilities {
             todoParts: NOT_TODOS,
             todoWork: NOT_TODOS,
             todoKept: NOT_TODOS,
+            todoLeftOut: NOT_TODOS,
             commits: NOT_COMMITS,
             hunks: NOT_HUNKS,
             trees: NOT_TREES,

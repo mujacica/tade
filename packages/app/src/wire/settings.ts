@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import {
   accountFor,
   allowedWith,
@@ -753,9 +753,11 @@ export class Settings implements Subject {
    * run and what they are told: a setting saved here that only the window saw
    * would say "applies now" and apply to nothing.
    */
-  use(config: Config, endServers = true): void {
+  use(config: Config, endServers = true, exists = existsSync(this.path)): void {
     this.wire.opts.config = config
+    this.wire.opts.configExists = exists
     this.wire.opts.client.config = config
+    this.wire.opts.client.configExists = exists
     // What this machine is called, at once: the next carry, claim and push say it.
     nameThisMachine(config.machine.name)
     this.wire.live?.useConfig(config)

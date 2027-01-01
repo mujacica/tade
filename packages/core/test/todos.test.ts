@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { TadeEvent } from '../src/events.ts'
 import { HELD_ON } from '../src/stopped.ts'
 import {
+  openProjectsOf,
   REMINDER_READS,
   remindersIn,
   TODO_READS,
@@ -14,6 +15,7 @@ import {
   todosFrom,
   todosIn,
   todosInOrder,
+  todosLeftOutSaid,
   todoTitle,
 } from '../src/todos.ts'
 
@@ -205,6 +207,64 @@ describe('todosFrom', () => {
       'todo_confirmed',
     ])
       expect(TODO_READS).toContain(type)
+  })
+})
+
+describe('to-dos whose projects are closed', () => {
+  it('distinguishes an unknown project list from a real empty one', () => {
+    expect(openProjectsOf({}, undefined)).toBeNull()
+    expect(openProjectsOf({}, false)).toBeNull()
+    expect(openProjectsOf({}, true)).toEqual(new Set())
+    expect(openProjectsOf({ app: {} }, undefined)).toEqual(new Set(['app']))
+  })
+
+  const mine = line('todo_added', null, 8, { todo: 'todo:mine', words: 'Call me', by: 'you' })
+
+  it('leaves out every item whose projects are all closed, and says how many', () => {
+    const events = [
+      line('task_created', 'closed/a', 0, {}),
+      line('task_created', 'closed/b', 1, {}),
+      mine,
+    ]
+    const all = todosFrom(events)
+    const shown = todosFrom(events, new Set())
+    expect(shown.map((one) => one.id)).toEqual(['todo:mine'])
+    expect(todosLeftOutSaid(all.length - shown.length)).toBe('2 to-dos left out in closed projects')
+    expect(todosLeftOutSaid(0)).toBe('')
+  })
+
+  it('keeps an item with one of two projects open, and leaves it out when both are closed', () => {
+    const events = [
+      said(0, 'Fix it everywhere'),
+      started('closed/a', 1, 'Fix it everywhere'),
+      started('open/b', 2, 'Fix it everywhere'),
+    ]
+    expect(todosFrom(events, new Set(['open']))).toHaveLength(1)
+    expect(todosFrom(events, new Set(['closed']))).toEqual([])
+    expect(todosFrom(events, new Set(['closed', 'open']))).toHaveLength(1)
+  })
+
+  it('puts an item back exactly as it was when its project opens again', () => {
+    const events = [line('task_created', 'closed/a', 0, { intent_spoken: 'Fix it' })]
+    const before = todosFrom(events)[0]
+    expect(todosFrom(events, new Set())).toEqual([])
+    expect(todosFrom(events, new Set(['closed']))).toEqual([before])
+  })
+
+  it('never leaves out an item about no project', () => {
+    const events = [line('task_created', 'closed/a', 0, {}), mine]
+    const shown = todosFrom(events, new Set())
+    expect(shown.map((one) => one.id)).toEqual(['todo:mine'])
+    expect(shown[0]?.projects).toEqual([])
+  })
+
+  it('says waiting to start, not Working, for asked work in an open project', () => {
+    const events = [line('task_created', 'open/a', 0, {})]
+    const [waiting] = todosFrom(events, new Set(['open']))
+    expect(waiting && todoPart(waiting, Date.parse(at(9)))).toBe('look')
+    expect(waiting && todoMarks(waiting)).toEqual(['waiting to start'])
+    const [working] = todosFrom([...events, line('run_started', 'open/a', 1)], new Set(['open']))
+    expect(working && todoPart(working, Date.parse(at(9)))).toBe('working')
   })
 })
 

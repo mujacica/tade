@@ -90,7 +90,7 @@ export function askedSaid(one, now) {
 export function stageSaid(work) {
   return (
     {
-      asked: { said: 'Not started', kind: '' },
+      asked: { said: 'Waiting to start', kind: '' },
       working: { said: 'Working', kind: 'is-work' },
       stopped: { said: 'Stopped before it finished', kind: 'is-fail' },
       finished: { said: 'Finished', kind: 'is-done' },

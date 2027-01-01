@@ -1,6 +1,8 @@
 import type { Todo, TodoWork } from '@tade/core'
 import { describe, expect, it } from 'vitest'
+import { drawPanel } from '../src/panels/context.ts'
 import { todoChoices, todosClick, todosKey, todosPanel } from '../src/panels/todos/state.ts'
+import { context, plainRows } from './settings-panel.ts'
 
 // The to-do panel: moving, narrowing, widening the scope, and the tick it
 // hands the window to write.
@@ -45,6 +47,35 @@ const items = [
 ]
 
 describe('the to-do panel', () => {
+  it('says what closed projects left out and calls asked work waiting to start', () => {
+    const now = Date.parse('2026-12-30T09:00:00.000Z')
+    const empty = plainRows(
+      drawPanel(
+        todosPanel('all'),
+        context({ todos: { items: [], now, over: null, reading: false, leftOut: 2 } }),
+      ).panel,
+    ).join('\n')
+    expect(empty).toContain('Nothing else asked for here.')
+    expect(empty).toContain('2 to-dos left out in closed projects')
+
+    const waiting = plainRows(
+      drawPanel(
+        todosPanel('all'),
+        context({
+          todos: {
+            items: [item('open/wait', {}, 'asked')],
+            now,
+            over: null,
+            reading: false,
+            leftOut: 0,
+          },
+        }),
+      ).panel,
+    ).join('\n')
+    expect(waiting).toContain('waiting to start')
+    expect(waiting).not.toContain('Working')
+  })
+
   it('brings back what a removal kept, by ctrl+b or its button, and only where there is some', () => {
     const work = {
       ...workOf('app/gone', 'removed', false),

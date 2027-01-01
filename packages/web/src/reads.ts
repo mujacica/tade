@@ -91,9 +91,16 @@ export interface WebTodoReads {
   /**
    * One page of the whole machine's list, open first; `parts` with which part of it each row is
    * in, `work` with what came of each, its follow-ups and when it comes back, `kept` with what
-   * removing each piece of that work kept.
+   * removing each piece of that work kept, and `leftOut` with the closed-project rule and its count.
    */
-  list(from: number, most: number, parts?: boolean, work?: boolean, kept?: boolean): Promise<string>
+  list(
+    from: number,
+    most: number,
+    parts?: boolean,
+    work?: boolean,
+    kept?: boolean,
+    leftOut?: boolean,
+  ): Promise<string>
 }
 
 /**
@@ -493,22 +500,27 @@ export async function readHere(
     return { body: await files.top(ask.task, path), refused: null }
   }
   if (ask.name === 'todos') {
-    // The machine's whole list, a page from `from`, each row's part where `parts=1` asks it, and
-    // what came of each where `work=1` does, with what its removal kept where `kept=1` does.
+    // The machine's whole list, a page from `from`, each row's part where `parts=1` asks it,
+    // what came of each where `work=1` does, what its removal kept where `kept=1` does, and the
+    // closed-project count where `leftOut=1` does.
     const from = query.get('from') ?? '0'
     const parts = query.getAll('parts')
     const work = query.getAll('work')
     const kept = query.getAll('kept')
+    const leftOut = query.getAll('leftOut')
     const once = (said: string[]) => said.length === 0 || (said.length === 1 && said[0] === '1')
     if (
       ask.task !== 'here' ||
       ask.n !== null ||
       !WHOLE.test(from) ||
-      [...query.keys()].some((key) => !['from', 'parts', 'work', 'kept'].includes(key)) ||
+      [...query.keys()].some(
+        (key) => !['from', 'parts', 'work', 'kept', 'leftOut'].includes(key),
+      ) ||
       query.getAll('from').length > 1 ||
       !once(parts) ||
       !once(work) ||
-      !once(kept)
+      !once(kept) ||
+      !once(leftOut)
     )
       return malformed
     if (!todos) return { body: null, refused: NO_TODO_READS }
@@ -518,6 +530,7 @@ export async function readHere(
       parts.length === 1,
       work.length === 1,
       kept.length === 1,
+      leftOut.length === 1,
     )
     return { body, refused: null }
   }

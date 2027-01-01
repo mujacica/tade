@@ -1,9 +1,11 @@
 import {
   afterGates,
+  type ConfigResult,
   configRefused,
   defaultConfigPath,
   loadConfig,
   membersOf,
+  openProjectsOf,
   printable,
   TADE,
   TODO_PARTS,
@@ -17,6 +19,8 @@ import {
   todosFrom,
   todosIn,
   todosInOrder,
+  todosLeftOutSaid,
+  todosVisible,
   todoTitle,
 } from '@tade/core'
 import { serverHomeSays } from '@tade/status/server-home'
@@ -46,30 +50,42 @@ export function registerTodos(program: Command, io: Io, setExit: (code: number) 
         setExit(Exit.error)
         return
       }
-      const projects = await scopeOf(scope)
-      if (typeof projects === 'string') {
-        io.err(projects)
+      const now = Date.now()
+      const raw = todosFrom(
+        afterGates(await readJournal(tadeHome(), { types: [...TODO_READS] }), now).events,
+      )
+      const loaded = await loadConfig(defaultConfigPath())
+      const scoped = scopeOf(scope, loaded, raw)
+      if (typeof scoped === 'string') {
+        io.err(scoped)
         setExit(Exit.invalidInput)
         return
       }
-      const now = Date.now()
-      const all = todosInOrder(
-        todosIn(
-          todosFrom(
-            afterGates(await readJournal(tadeHome(), { types: [...TODO_READS] }), now).events,
-          ),
-          projects,
-          TADE,
-        ),
-        now,
+      const openProjects = loaded.ok ? openProjectsOf(loaded.config.projects, loaded.exists) : null
+      // A project named on its own still shows its own items, even when it is closed. Groups and
+      // the whole list use the one closed-project rule; a reader with no config file keeps its old answer.
+      const inScope = todosIn(raw, scoped.projects, TADE).filter(
+        (item) => opts.open !== true || todoOpen(item),
       )
-      const items = opts.open ? all.filter(todoOpen) : all
+      const shown = scoped.namedProject ? inScope : todosVisible(inScope, openProjects)
+      const leftOut = todosLeftOutSaid(inScope.length - shown.length)
+      const items = todosInOrder(shown, now)
       if (opts.json) {
+        if (leftOut !== '') io.err(leftOut)
         io.out(JSON.stringify(items, null, 2))
         return
       }
+      if (leftOut !== '') io.out(leftOut)
       if (items.length === 0) {
-        io.out(opts.open ? 'nothing left to confirm' : 'nothing asked for yet')
+        io.out(
+          leftOut !== ''
+            ? opts.open
+              ? 'nothing else left to confirm'
+              : 'nothing else asked for here'
+            : opts.open
+              ? 'nothing left to confirm'
+              : 'nothing asked for yet',
+        )
         return
       }
       for (const { id, label } of TODO_PARTS) {
@@ -137,15 +153,29 @@ export function registerTodos(program: Command, io: Io, setExit: (code: number) 
     })
 }
 
+interface TodoScope {
+  projects: ReadonlySet<string> | null
+  /** One project named on its own, whose closed items remain readable. */
+  namedProject: boolean
+}
+
 /** The projects a scope names: a group's members, a project, or every one; a refusal in words. */
-async function scopeOf(scope: string | undefined): Promise<ReadonlySet<string> | null | string> {
-  if (scope === undefined) return null
-  const loaded = await loadConfig(defaultConfigPath())
+function scopeOf(
+  scope: string | undefined,
+  loaded: ConfigResult,
+  items: readonly Todo[],
+): TodoScope | string {
+  if (scope === undefined) return { projects: null, namedProject: false }
   // A project or a group is the config's to name: one that cannot be read is said, never guessed past.
   if (!loaded.ok) return configRefused(loaded)
   const { config } = loaded
-  if (Object.hasOwn(config.groups, scope)) return new Set(membersOf(config, scope))
-  if (Object.hasOwn(config.projects, scope)) return new Set([scope])
+  if (Object.hasOwn(config.groups, scope))
+    return { projects: new Set(membersOf(config, scope)), namedProject: false }
+  if (Object.hasOwn(config.projects, scope))
+    return { projects: new Set([scope]), namedProject: true }
+  // A project since closed is still named by the journal, so its own list remains available.
+  if (items.some((item) => item.projects.includes(scope)))
+    return { projects: new Set([scope]), namedProject: true }
   return `no project or group called ${scope}`
 }
 

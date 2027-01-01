@@ -705,6 +705,7 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
       {
         client,
         config,
+        configExists: loaded.ok ? loaded.exists : false,
         home,
         configPath,
         mcpRemoval: { file: { store: makeOAuthStore('file', { home }), user } },

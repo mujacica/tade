@@ -1,11 +1,14 @@
 import {
   type Arm,
   membersOf,
+  openProjectsOf,
   todoMarks,
   todoOpen,
   todoPart,
   todosIn,
   todosInOrder,
+  todosLeftOutSaid,
+  todosVisible,
   todoTitle,
 } from '@tade/core'
 import { addTodo, changeTodo, confirmTodo, readTodos, type Workbench } from '@tade/workbench'
@@ -35,18 +38,28 @@ export function todoMethods(tade: Workbench): Record<string, Handler> {
     'todos/read': async (p) => {
       const named = typeof p.project === 'string' ? p.project.trim() : ''
       const config = tade.config
-      const projects = !named
-        ? null
-        : Object.hasOwn(config.groups, named)
-          ? new Set(membersOf(config, named))
-          : Object.hasOwn(config.projects, named)
-            ? new Set([named])
-            : undefined
-      if (projects === undefined) throw new Error(`no project or group called ${named}`)
+      const raw = await readTodos(tade.log)
+      const hasConfig = config !== undefined
+      const openProjects = hasConfig ? openProjectsOf(config.projects, tade.configExists) : null
+      let projects: ReadonlySet<string> | null = null
+      let namedProject = false
+      if (named !== '') {
+        if (!hasConfig) throw new Error(`no project or group called ${named}`)
+        if (Object.hasOwn(config.groups, named)) projects = new Set(membersOf(config, named))
+        else if (Object.hasOwn(config.projects, named)) {
+          projects = new Set([named])
+          namedProject = true
+        } else if (raw.some((item) => item.projects.includes(named))) {
+          // A closed project is still named by its journal, and its own list remains available.
+          projects = new Set([named])
+          namedProject = true
+        } else throw new Error(`no project or group called ${named}`)
+      }
       const now = Date.now()
-      const items = todosInOrder(todosIn(await readTodos(tade.log), projects), now)
-      return JSON.stringify(
-        (p.open === true ? items.filter(todoOpen) : items).map((item) => ({
+      const inScope = todosIn(raw, projects).filter((item) => p.open !== true || todoOpen(item))
+      const shown = namedProject ? inScope : todosVisible(inScope, openProjects)
+      const answer = JSON.stringify(
+        todosInOrder(shown, now).map((item) => ({
           ...item,
           part: todoPart(item, now),
           stands: todoMarks(item).join(', '),
@@ -55,6 +68,8 @@ export function todoMethods(tade: Workbench): Record<string, Handler> {
         null,
         2,
       )
+      const leftOut = todosLeftOutSaid(inScope.length - shown.length)
+      return leftOut === '' ? answer : `${leftOut}\n${answer}`
     },
     'todos/confirm': async (p, arm) => {
       const item = await confirmTodo(tade.log, {

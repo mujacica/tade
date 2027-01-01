@@ -1,5 +1,6 @@
 import {
   keptWords,
+  openProjectsOf,
   TODO_PARTS,
   TODO_READS,
   type Todo,
@@ -12,6 +13,7 @@ import {
   todoPart,
   todosFrom,
   todosInOrder,
+  todosVisible,
   todoTitle,
 } from '@tade/core'
 import {
@@ -55,6 +57,13 @@ const NO_PROJECT = 'no project'
 const read = async (wire: Wiring): Promise<Todo[]> => {
   const lines = await wire.opts.client.eventsAway({ types: [...TODO_READS] })
   return todosFrom(wire.live?.afterGates(lines).events ?? lines)
+}
+
+/** The open projects this reader has, or null where a device or server has no such list. */
+const openProjects = (wire: Wiring): ReadonlySet<string> | null => {
+  const config = wire.opts.config
+  const exists = wire.opts.configExists ?? wire.opts.client.configExists
+  return config ? openProjectsOf(config.projects, exists) : null
 }
 
 const cut = (text: string, most: number): string =>
@@ -128,13 +137,17 @@ export async function todosOut(
   item: string | null = null,
 ): Promise<TodosOut> {
   const now = wire.now()
-  const all = todosInOrder(await read(wire), now)
+  const raw = await read(wire)
+  const all = todosInOrder(todosVisible(raw, openProjects(wire)), now)
   const todos = all.slice(0, TODOS_MOST).map((one) => rowOf(one, now, known))
-  const one = item === null ? undefined : todoNamedBy(all, item)
+  // Naming one directly still opens it, including one whose project has since closed.
+  const one = item === null ? undefined : todoNamedBy(raw, item)
+  const leftOut = raw.length - all.length
   return {
     todos,
     parts: TODO_PARTS,
     left: all.length - todos.length,
+    ...(leftOut > 0 ? { leftOut } : {}),
     ...(item === null ? {} : { one: one === undefined ? null : oneOf(one, now, known) }),
     why: null,
   }
@@ -143,8 +156,12 @@ export async function todosOut(
 /** The same rows as a frame-bounded `tade/1` read, a page at a time, in the shape every device reads. */
 export function todoReads(wire: Wiring, known: () => readonly string[]): WebTodoReads {
   return {
-    async list(from, most, parts = false, work = false, kept = false) {
-      const all = todosInOrder(await read(wire), wire.now())
+    async list(from, most, parts = false, work = false, kept = false, withLeftOut = false) {
+      const raw = await read(wire)
+      // The rows follow the same rule for every device; only the optional count is capability-gated.
+      const shown = todosVisible(raw, openProjects(wire))
+      const all = todosInOrder(shown, wire.now())
+      const leftOut = raw.length - shown.length
       const todos = all.slice(from, from + TODOS_READ_PAGE).map((item) => {
         const row = rowOf(item, wire.now(), known())
         const { task, project, asked, at, marks, open, confirmed, rev } = row
@@ -175,6 +192,7 @@ export function todoReads(wire: Wiring, known: () => readonly string[]): WebTodo
         all: all.length,
         from,
         next: from + todos.length < all.length ? from + todos.length : null,
+        ...(withLeftOut && leftOut > 0 ? { leftOut } : {}),
         why: null,
       }
       return JSON.stringify(fitTodosSaid(page, most))

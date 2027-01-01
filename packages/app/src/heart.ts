@@ -1941,7 +1941,7 @@ export class Heart {
     const before = offered()
     const loaded = await loadConfig(configPathOf(this.wire.opts))
     if (!loaded.ok) throw new Error(loaded.issues[0]?.message ?? 'the config would not load')
-    this.settings.use(loaded.config, !removal)
+    this.settings.use(loaded.config, !removal, loaded.exists)
     if (removal) host?.useServers(loaded.config.mcp.servers)
     await host?.reconfigure(loaded.config.extensions)
     if (mode === 'remove-sessions') {

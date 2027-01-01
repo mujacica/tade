@@ -43,6 +43,8 @@ export interface TodosView {
   over: string | null
   /** Still being read the first time. */
   reading: boolean
+  /** How many items in this scope were left out because all their projects are closed. */
+  leftOut: number
 }
 
 export function todosPanel(scope: TodoScope = 'project', orchestrator?: string): TodosPanel {

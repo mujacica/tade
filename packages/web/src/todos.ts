@@ -68,6 +68,8 @@ export interface TodosOut {
   parts: readonly { id: TodoPart; label: string }[]
   /** How many more there are, the oldest of what is no longer open. */
   left: number
+  /** How many were left out because all their projects are closed; absent where none were. */
+  leftOut?: number
   /** The one asked for whole; null where it is not on the list. Absent where none was asked for. */
   one?: TodoOne | null
   why: 'off' | null

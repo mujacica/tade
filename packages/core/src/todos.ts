@@ -313,8 +313,52 @@ export function todoFor(
   return groupsIn([...events, line]).of.get(made.task)?.id ?? null
 }
 
-/** The to-do list, newest first. */
-export function todosFrom(events: readonly TadeEvent[]): Todo[] {
+/** Whether every project a to-do is about is closed. One about no project is never out of the way. */
+export function todoOutOfWay(
+  item: Pick<Todo, 'projects'>,
+  openProjects: ReadonlySet<string>,
+): boolean {
+  return item.projects.length > 0 && item.projects.every((project) => !openProjects.has(project))
+}
+
+/**
+ * The open-project set a reader has, or null where it has no such list. An older embedder that
+ * hands only a non-empty config is taken to have that open list; an empty config without existence
+ * metadata is unknown, not a statement that every project closed.
+ */
+export function openProjectsOf(
+  projects: Readonly<Record<string, unknown>>,
+  exists?: boolean,
+): ReadonlySet<string> | null {
+  if (exists === false || (exists === undefined && Object.keys(projects).length === 0)) return null
+  return new Set(Object.keys(projects))
+}
+
+/**
+ * The items an aggregate list shows. `null` or `undefined` means the reader has no list of open
+ * projects, and keeps the old answer; an empty set is a real list, with every project closed.
+ */
+export function todosVisible<T extends Pick<Todo, 'projects'>>(
+  items: readonly T[],
+  openProjects?: ReadonlySet<string> | null,
+): T[] {
+  return openProjects == null
+    ? [...items]
+    : items.filter((item) => !todoOutOfWay(item, openProjects))
+}
+
+/** The few plain words a list says where closed-project items were left out; never a nought. */
+export function todosLeftOutSaid(leftOut: number): string {
+  return leftOut > 0
+    ? `${leftOut} to-do${leftOut === 1 ? '' : 's'} left out in closed projects`
+    : ''
+}
+
+/** The to-do list, newest first, less what every one of whose projects is closed. */
+export function todosFrom(
+  events: readonly TadeEvent[],
+  openProjects?: ReadonlySet<string> | null,
+): Todo[] {
   const { groups, of, birth } = groupsIn(events)
   const works = new Map<string, TodoWork>()
   /** Ticks from when every task was a row of its own: an item is ticked by them once all are. */
@@ -449,7 +493,7 @@ export function todosFrom(events: readonly TadeEvent[]): Todo[] {
         break
     }
   }
-  return [...groups]
+  const items = [...groups]
     .map(({ carried: _, ...todo }): Todo => {
       const projects = [
         ...new Set([todo.project, ...todo.work.map((work) => work.project)].filter(Boolean)),
@@ -466,6 +510,7 @@ export function todosFrom(events: readonly TadeEvent[]): Todo[] {
     })
     .filter((todo) => todo.kind === 'yours' || todo.work.length > 0)
     .sort((a, b) => b.at.localeCompare(a.at) || a.id.localeCompare(b.id))
+  return todosVisible(items, openProjects)
 }
 
 /** What a line says is kept of a removed piece of work now: something, or nothing any more. */
@@ -493,9 +538,8 @@ function testedOf(runs: ReadonlyMap<string, string>): TodoWork['tested'] {
   return states.some((state) => state === 'passed') ? 'passed' : null
 }
 
-/** Its agent, or the queue, still has it: nothing to look at yet. */
-export const todoWorking = (work: TodoWork): boolean =>
-  work.stage === 'working' || work.stage === 'asked'
+/** Its agent is actually at work. One only asked for is waiting to start, not Working. */
+export const todoWorking = (work: TodoWork): boolean => work.stage === 'working'
 
 /** The agents at work on what was asked for: what a tick now would be ahead of. */
 export const todoAtWork = (item: Todo): TodoWork[] =>
@@ -582,7 +626,7 @@ export function todoAskedBy(item: Pick<Todo, 'by'>): string {
  * its review said. Only what is so is said — nothing is a stage it has not reached.
  */
 export function workMarks(work: TodoWork): string[] {
-  const marks: string[] = [work.stage]
+  const marks: string[] = [work.stage === 'asked' ? 'waiting to start' : work.stage]
   if (work.stage === 'removed' && !work.built) marks.push('not built')
   if (work.kept) marks.push('work kept')
   if (work.tested) marks.push(work.tested === 'passed' ? 'tested' : 'checks red')
@@ -601,6 +645,8 @@ export function todoMarks(item: Todo): string[] {
     marks.push(`${done} of ${item.work.length} finished`)
     const stopped = item.work.filter((work) => work.stage === 'stopped').length
     if (stopped > 0) marks.push(`${stopped} stopped`)
+    const waiting = item.work.filter((work) => work.stage === 'asked').length
+    if (waiting > 0) marks.push(`${waiting} waiting to start`)
     if (item.work.some((work) => work.tested === 'failed')) marks.push('checks red')
     if (item.work.some((work) => work.kept)) marks.push('work kept')
   }

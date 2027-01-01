@@ -29,6 +29,9 @@ describe('confirming a to-do item', () => {
     expect((await readTodos(tade.log)).map((one) => [one.id, one.work[0]?.stage])).toEqual([
       ['app/login', 'finished'],
     ])
+    expect(await readTodos(tade.log, new Set())).toEqual([])
+    expect(await readTodos(tade.log, new Set(['app']))).toHaveLength(1)
+    expect(await readTodos(tade.log, null)).toHaveLength(1)
     const ticked = await confirmTodo(tade.log, { item: 'app/login', confirmed: true, by: 'you' })
     expect(ticked.confirmed?.by).toBe('you')
     // A tick already there writes nothing.

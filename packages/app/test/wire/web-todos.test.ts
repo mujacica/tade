@@ -1,4 +1,4 @@
-import { TODO_PARTS } from '@tade/core'
+import { ConfigSchema, TODO_PARTS } from '@tade/core'
 import { READ_MOST } from '@tade/protocol/place'
 import { TODO_PARTS_SAID, TODOS_READ_PAGE, TodosSaid } from '@tade/protocol/todos'
 import { byOf, Moved, NotThere } from '@tade/web'
@@ -156,6 +156,62 @@ describe('the to-do list for a page', () => {
     // The same words the page's opened one draws, keys out. What a removal kept is said only where it is asked.
     const one = (await todosOut(wire, ['sekret-key-123456'], 'app/login')).one
     expect(login?.work?.map((work) => ({ ...work, kept: null }))).toEqual(one?.work)
+  })
+
+  it('leaves closed projects out of aggregate reads, says the count, and restores them on reopening', async () => {
+    const base = await opened()
+    await client?.log.append({
+      type: 'task_created',
+      task: 'closed/old',
+      detail: { intent_spoken: 'Old work' },
+    })
+    await client?.log.append({
+      type: 'todo_added',
+      task: null,
+      detail: { todo: 'todo:mine', words: 'Call me', by: 'you' },
+    })
+    const wire = {
+      ...base,
+      opts: {
+        ...base.opts,
+        config: ConfigSchema.parse({ projects: { app: { root: '/tmp/app' } } }),
+        configExists: true,
+      },
+    } as unknown as Wiring
+
+    const listed = await todosOut(wire, [])
+    expect(listed.todos.map((one) => one.task)).toEqual(['app/login', 'todo:mine'])
+    expect(listed.leftOut).toBe(1)
+    expect((await todosOut(wire, [], 'closed/old')).one?.task).toBe('closed/old')
+
+    const reads = todoReads(wire, () => [])
+    const older = TodosSaid.parse(JSON.parse(await reads.list(0, READ_MOST)))
+    expect(older.all).toBe(2)
+    expect(older.leftOut).toBeUndefined()
+    expect(older.todos.map((one) => one.task)).not.toContain('closed/old')
+    const capable = TodosSaid.parse(
+      JSON.parse(await reads.list(0, READ_MOST, false, false, false, true)),
+    )
+    expect(capable.leftOut).toBe(1)
+
+    const reopened = {
+      ...wire,
+      opts: {
+        ...wire.opts,
+        config: ConfigSchema.parse({
+          projects: { app: { root: '/tmp/app' }, closed: { root: '/tmp/closed' } },
+        }),
+      },
+    } as unknown as Wiring
+    expect((await todosOut(reopened, [])).todos.map((one) => one.task)).toContain('closed/old')
+    expect((await todosOut(reopened, [])).leftOut).toBeUndefined()
+
+    const unknown = {
+      ...wire,
+      opts: { ...wire.opts, configExists: false },
+    } as unknown as Wiring
+    expect((await todosOut(unknown, [])).todos.map((one) => one.task)).toContain('closed/old')
+    expect((await todosOut(unknown, [])).leftOut).toBeUndefined()
   })
 
   it('refuses work nobody asked for', async () => {

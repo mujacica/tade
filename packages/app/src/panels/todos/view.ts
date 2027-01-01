@@ -9,6 +9,7 @@ import {
   todoMarks,
   todoOpen,
   todoPart,
+  todosLeftOutSaid,
   todoTitle,
 } from '@tade/core/pure'
 import { sameTarget } from '../../hits.ts'
@@ -104,10 +105,11 @@ function momentWords(at: number): string {
  */
 export function todos(panel: TodosPanel, ctx: PanelContext): Drawn {
   const { skin } = ctx
-  const view = ctx.todos ?? { items: [], now: ctx.now, over: null, reading: true }
+  const view = ctx.todos ?? { items: [], now: ctx.now, over: null, reading: true, leftOut: 0 }
   const { width, rows: tall } = panelSize(ctx, { max: 110 })
   const inner = width - 2 - BAR
   const make = () => new Row(inner, skin, ctx.pointer)
+  const leftOut = todosLeftOutSaid(view.leftOut)
   const choices = todoChoices(view.items, panel)
   const lines: Line[] = []
   let chosen: { from: number; to: number } | null = null
@@ -142,7 +144,9 @@ export function todos(panel: TodosPanel, ctx: PanelContext): Drawn {
     const none = view.reading
       ? 'Reading what was asked…'
       : view.items.length === 0
-        ? 'Nothing asked for here yet.'
+        ? leftOut !== ''
+          ? 'Nothing else asked for here.'
+          : 'Nothing asked for here yet.'
         : panel.open
           ? 'Everything here is confirmed.'
           : 'No item like that.'
@@ -179,7 +183,12 @@ export function todos(panel: TodosPanel, ctx: PanelContext): Drawn {
               .space()
               .text(cap(`▲ ${printable(panel.error)}`, inner - 2), skin.waiting)
               .build()
-          : blank(inner),
+          : leftOut !== ''
+            ? make()
+                .space()
+                .text(cap(leftOut, inner - 2), skin.hint)
+                .build()
+            : blank(inner),
         make()
           .space()
           .text(`${keys} · ${open} open`, skin.hint)

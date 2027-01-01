@@ -477,6 +477,7 @@ async function serve(
       {
         client,
         config: cfg.config,
+        configExists: cfg.exists,
         home,
         configPath: cfg.path,
         cwd: process.cwd(),

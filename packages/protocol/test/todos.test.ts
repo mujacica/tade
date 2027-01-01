@@ -79,6 +79,14 @@ describe('asking a Tade for each to-do’s part of the list', () => {
     expect(todosAskOf(ask('from=0&kept=1'), false, false, true).query).toBe('from=0')
   })
 
+  it('asks the closed-project count only where the hello reads it', () => {
+    expect(todosAskOf(ask('from=0'), false, false, false, true).query).toBe('from=0&leftOut=1')
+    expect(todosAskOf(ask('from=0&leftOut=1'), false, false, false, false).query).toBe('from=0')
+    expect(
+      TodosSaid.parse({ todos: [], all: 0, from: 0, next: null, leftOut: 2, why: null }),
+    ).toMatchObject({ leftOut: 2 })
+  })
+
   it('leaves every other read as it came', () => {
     expect(todosAskOf(ask('parts=1', 'documents'), false)).toEqual(ask('parts=1', 'documents'))
   })

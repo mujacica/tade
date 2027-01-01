@@ -343,6 +343,7 @@ export function registerApp(program: Command, io: Io, setExit: (code: number) =>
         const app = await App.start({
           client,
           config: cfg.config,
+          configExists: cfg.exists,
           home,
           configPath: cfg.path,
           cwd: process.cwd(),

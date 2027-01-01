@@ -22,9 +22,18 @@ import type { EventStore } from './events.ts'
 // (`theirLine`) — an agent saying its own work is done is exactly what the tick is there to be
 // different from.
 
-/** The to-do list as the journal says it now, newest first. */
-export async function readTodos(log: Pick<EventStore, 'read'>): Promise<Todo[]> {
-  return todosFrom(afterGates(await log.read({ types: [...TODO_READS] }), Date.now()).events)
+/**
+ * The to-do list as the journal says it now, newest first. Where the caller has a list of open
+ * projects, items whose projects are all closed are left out; writes still read the whole fold.
+ */
+export async function readTodos(
+  log: Pick<EventStore, 'read'>,
+  openProjects?: ReadonlySet<string> | null,
+): Promise<Todo[]> {
+  return todosFrom(
+    afterGates(await log.read({ types: [...TODO_READS] }), Date.now()).events,
+    openProjects,
+  )
 }
 
 /** The item a name is for: its own id, or any task made for it. */

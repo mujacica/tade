@@ -289,11 +289,11 @@ export interface ServerUnderTest {
   versioned?(words: [string, string]): Promise<{ task: string; name: string }>
   /**
    * Make the server's own Tade hold more than one page of to-do rows: how many
-   * there are. Absent on a server whose own list is not read (a Tade Server's
-   * people share one journal), which must say so in its welcome and refuse the
-   * read in words.
+   * there are, and how many closed-project rows its capable read leaves out. Absent on a server
+   * whose own list is not read (a Tade Server's people share one journal), which must say so in
+   * its welcome and refuse the read in words.
    */
-  todoing?(): Promise<{ all: number }>
+  todoing?(): Promise<{ all: number; leftOut?: number }>
   /**
    * Make the server's own Tade hold a to-do whose one agent was removed with
    * work main lacked: the to-do's `task`, and the removed task whose work is
@@ -4167,6 +4167,41 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       expect(newer.raw.closed).toBeNull()
     })
 
+    it('says how many closed-project to-dos were left out only to a device whose hello says todoLeftOut', async () => {
+      const token = await sessionOf(server, await linkDevice(server, 'phone'))
+      const read = (raw: Raw, id: string) => {
+        raw.send({
+          t: 'read',
+          id,
+          place: 'here',
+          ask: { name: 'todos', task: 'here', n: null, query: 'from=0&leftOut=1' },
+        })
+        return raw.next('readed', (frame) => frame.id === id)
+      }
+      const newer = await socket(token, { todos: true, todoLeftOut: true })
+      if (!server.todoing) {
+        expect(newer.welcome.caps.todoLeftOut).not.toBe(true)
+        expect(newer.welcome.why.todoLeftOut).toBeTruthy()
+        return
+      }
+      const { all, leftOut = 0 } = await server.todoing()
+      const older = await socket(token, { todos: true })
+      expect(older.welcome.caps.todoLeftOut).not.toBe(true)
+      expect(older.welcome.why.todoLeftOut).toBeTruthy()
+      const plain = TodosSaid.parse(JSON.parse((await read(older.raw, 'lo0')).body ?? '{}'))
+      expect(plain.all).toBe(all)
+      expect(plain.leftOut).toBeUndefined()
+      const capable = TodosSaid.parse(JSON.parse((await read(newer.raw, 'lo1')).body ?? '{}'))
+      expect(capable.all).toBe(all)
+      if (newer.welcome.caps.todoLeftOut !== true) {
+        expect(newer.welcome.why.todoLeftOut).toBeTruthy()
+        expect(capable.leftOut).toBeUndefined()
+      } else if (leftOut > 0) expect(capable.leftOut).toBe(leftOut)
+      else expect(capable.leftOut).toBeUndefined()
+      expect(older.raw.closed).toBeNull()
+      expect(newer.raw.closed).toBeNull()
+    })
+
     it('says what removing an agent kept only to a device whose hello says todoKept, and brings it back once', async () => {
       const device = await linkDevice(server)
       const token = await sessionOf(server, device)
@@ -7094,7 +7129,7 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       expect((await there.next('readed', (frame) => frame.id === 'd4')).refused).toBeTruthy()
     })
 
-    it('asks a place what a removal kept only where its hello and the device’s both say todoKept', async () => {
+    it('asks a place for kept work and the closed-project count only where both hellos say so', async () => {
       const hello = async (held: Held, caps: Record<string, boolean>) => {
         const raw = new Raw(server.url)
         sockets.push(raw)
@@ -7109,32 +7144,42 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
         return { raw, welcome: await raw.next('welcome') }
       }
       const place = { hub: true, reads: true }
-      const newer = await hello(await linkDevice(server), { ...place, todoKept: true })
+      const newer = await hello(await linkDevice(server), {
+        ...place,
+        todoKept: true,
+        todoLeftOut: true,
+      })
       const places = server.places
       // A server that relays no read is held to saying so above.
       if (!places || newer.welcome.caps.reads !== true) return
       const older = await hello(await linkDevice(server), place)
       // One phone on two sockets: a Tade Server lets one address link three devices a minute.
       const held = await linkDevice(server, 'phone')
-      const phone = await hello(held, { todoKept: true })
+      const phone = await hello(held, { todoKept: true, todoLeftOut: true })
       const plain = await hello(held, {})
       for (const { welcome } of [newer, older])
         await until(() => places.held(welcome.device)?.read !== undefined, 'the place held')
       const body = JSON.stringify({ todos: [], all: 0, from: 0, next: null, why: null })
       const asks = [
-        { from: phone, to: newer, kept: '1' },
-        { from: phone, to: older, kept: null },
-        { from: plain, to: newer, kept: null },
+        { from: phone, to: newer, kept: '1', leftOut: '1' },
+        { from: phone, to: older, kept: null, leftOut: null },
+        { from: plain, to: newer, kept: null, leftOut: null },
       ]
-      for (const [n, { from, to, kept }] of asks.entries()) {
+      for (const [n, { from, to, kept, leftOut }] of asks.entries()) {
         const id = `kept${n}`
         // Whatever the device wrote: only the two hellos decide it.
-        const ask = { name: 'todos', task: 'here', n: null, query: 'from=0&kept=1' }
+        const ask = {
+          name: 'todos',
+          task: 'here',
+          n: null,
+          query: 'from=0&kept=1&leftOut=1',
+        }
         from.raw.send({ t: 'read', id, place: to.welcome.device, ask })
         const down = await to.raw.next('read')
         const query = new URLSearchParams(down.ask.query)
         expect(query.get('work')).toBe('1')
         expect(query.get('kept')).toBe(kept)
+        expect(query.get('leftOut')).toBe(leftOut)
         to.raw.send({ t: 'readed', id: down.id, body, refused: null })
         const readed = await from.raw.next('readed', (frame) => frame.id === id)
         expect(readed).toMatchObject({ body, refused: null })

@@ -43,6 +43,14 @@ export async function readTodos(ctx, item) {
 
 export const hereNow = (ctx) => (ctx.place().machine ?? 'here') === 'here'
 
+/** Add the machine's closed-project count to an aggregate list, and never say nought. */
+export function withLeftOut(said, aggregate = true) {
+  const leftOut = aggregate ? (held.body?.leftOut ?? 0) : 0
+  const left =
+    leftOut > 0 ? `${leftOut} to-do${leftOut === 1 ? '' : 's'} left out in closed projects` : ''
+  return [said, left].filter(Boolean).join(' · ')
+}
+
 /** Read where it is due, or where another was opened since. */
 export function todosDue(ctx) {
   const place = ctx.place()

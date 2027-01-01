@@ -309,6 +309,7 @@ export const PANEL_SCREENS: Scenario[] = [
         todos: {
           over: null,
           reading: false,
+          leftOut: 0,
           now: NOW,
           items: [
             todo('Refunds go through the ledger', 50, [

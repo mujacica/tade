@@ -276,6 +276,8 @@ export interface WorkerImageFile {
 export interface AppOptions {
   client: Workbench
   config: Config
+  /** Whether the config file was read; false preserves readers that have no open-project list. */
+  configExists?: boolean
   /**
    * The system clipboard: watching it for a picture, saving one, reading
    * its text for ctrl+v, and putting anything the window copies on it. The

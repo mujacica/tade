@@ -197,6 +197,7 @@ export class ScriptedBackend implements LinkBackend {
     todoParts: true,
     todoWork: true,
     todoKept: true,
+    todoLeftOut: true,
     attachments: true,
     hands: true,
     steerFiles: true,
@@ -242,6 +243,8 @@ export class ScriptedBackend implements LinkBackend {
   readonly documents = new Map<string, HeldDocument>()
   /** The to-do rows its own Tade holds, as a test sets them: what `todos` reads. */
   readonly todos: TodoSaid[] = []
+  /** How many closed-project rows a capable read says it left out, as a test sets it. */
+  todoLeftOut = 0
   /** Where each project stands past its tasks, as a test sets it: what `look` answers. */
   readonly standings = new Map<string, ProjectStanding>()
   /** What waits on the person, as a test sets it: what `glance` answers. Null is a Tade not running. */
@@ -1295,7 +1298,7 @@ export class ScriptedBackend implements LinkBackend {
 
   /** Its own place's reads: the documents and to-do rows a test set, and the other scripted halves. */
   private readHere(ask: ReadAsk, by: string): Readed {
-    if (ask.name === 'todos') return readTodosOf(this.todos, ask)
+    if (ask.name === 'todos') return readTodosOf(this.todos, ask, this.todoLeftOut)
     if (ask.name === 'hunks') return readHunksOf(this.diffs, ask)
     if (ask.name === 'attachment') return this.readAttachment(ask)
     if (
@@ -1526,7 +1529,7 @@ export class ScriptedServer {
  * one frame-bounded page at a time. What a stand-in for that Tade answers with
  * in any server's suite.
  */
-export function readTodosOf(todos: readonly TodoSaid[], ask: ReadAsk): Readed {
+export function readTodosOf(todos: readonly TodoSaid[], ask: ReadAsk, leftOut = 0): Readed {
   const query = new URLSearchParams(ask.query)
   const from = query.get('from') ?? '0'
   if (
@@ -1534,7 +1537,7 @@ export function readTodosOf(todos: readonly TodoSaid[], ask: ReadAsk): Readed {
     ask.task !== 'here' ||
     ask.n !== null ||
     !/^\d{1,12}$/.test(from) ||
-    [...query.keys()].some((key) => !['from', 'parts', 'work', 'kept'].includes(key)) ||
+    [...query.keys()].some((key) => !['from', 'parts', 'work', 'kept', 'leftOut'].includes(key)) ||
     query.getAll('from').length > 1
   )
     return { body: null, refused: 'that read was not one this machine answers' }
@@ -1543,6 +1546,7 @@ export function readTodosOf(todos: readonly TodoSaid[], ask: ReadAsk): Readed {
   const parts = query.get('parts') === '1'
   const work = query.get('work') === '1'
   const keeps = query.get('kept') === '1'
+  const withLeftOut = query.get('leftOut') === '1'
   const works = (of: readonly TodoWorkSaid[] | undefined): TodoWorkSaid[] =>
     (of ?? []).map(({ kept: was, ...one }) => ({ ...one, ...(keeps ? { kept: was ?? null } : {}) }))
   const kept = todos
@@ -1557,6 +1561,7 @@ export function readTodosOf(todos: readonly TodoSaid[], ask: ReadAsk): Readed {
     all: todos.length,
     from: at,
     next: at + kept.length < todos.length ? at + kept.length : null,
+    ...(withLeftOut && leftOut > 0 ? { leftOut } : {}),
     why: null,
   }
   return { body: JSON.stringify(fitTodosSaid(page, READ_MOST)), refused: null }

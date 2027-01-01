@@ -70,6 +70,7 @@ import {
   NO_THREAD_UPDATES_HERE,
   NO_THREADS_HERE,
   NO_TODO_KEPT,
+  NO_TODO_LEFT_OUT,
   NO_TODO_PARTS,
   NO_TODO_WORK,
   NO_TODOS_HERE,
@@ -524,6 +525,8 @@ export interface BackendCapabilities {
   todoWork?: boolean
   /** Whether that work says what removing it kept (`TodoWorkSaid.kept`), beside `todoWork`. */
   todoKept?: boolean
+  /** Whether its to-do answers say how many closed-project items they left out (`TodosSaid.leftOut`). */
+  todoLeftOut?: boolean
   /** Whether it puts the whole Inbox on a glance (`Glance.waiting`): every kind and group. */
   inbox?: boolean
   /** Whether it answers one agent's menu as its window builds it (`MENU_READS`, `menus`). */
@@ -1842,6 +1845,7 @@ export class LinkServer {
           todoParts: frame.caps.todoParts === true,
           todoWork: frame.caps.todoWork === true,
           todoKept: frame.caps.todoKept === true,
+          todoLeftOut: frame.caps.todoLeftOut === true,
           shareEdits: frame.caps.shareEdits === true,
           inbox: frame.caps.inbox === true,
           queuePresses: frame.caps.queuePresses === true,
@@ -1992,6 +1996,8 @@ class Peer {
   private readsTodoWork = false
   /** Older clients read `TodoWorkSaid.kept` as malformed, and an older Tade refuses to be asked it (`todoKept`). */
   private readsTodoKept = false
+  /** Older clients read `TodosSaid.leftOut` as malformed, and an older Tade refuses to be asked it. */
+  private readsTodoLeftOut = false
   /** Older clients read `DocumentShareSaid.picks` as malformed (`shareEdits`). */
   private readsShareEdits = false
   /** Whether its device reads the whole Inbox on a glance (`inbox`), which no other is sent. */
@@ -2184,6 +2190,7 @@ class Peer {
       todoParts?: boolean
       todoWork?: boolean
       todoKept?: boolean
+      todoLeftOut?: boolean
       shareEdits?: boolean
       inbox?: boolean
       queuePresses?: boolean
@@ -2247,6 +2254,7 @@ class Peer {
     this.readsTodoParts = offers.todoParts === true
     this.readsTodoWork = offers.todoWork === true
     this.readsTodoKept = offers.todoKept === true
+    this.readsTodoLeftOut = offers.todoLeftOut === true
     this.readsShareEdits = offers.shareEdits === true
     this.readsInbox = offers.inbox === true
     this.readsQueuePresses = offers.queuePresses === true
@@ -2305,6 +2313,7 @@ class Peer {
         todoParts: this.saysTodoParts,
         todoWork: this.saysTodoWork,
         todoKept: this.saysTodoKept,
+        todoLeftOut: this.saysTodoLeftOut,
         shareEdits: this.saysShareEdits,
         inbox: this.saysOnGlance('inbox'),
         menus: this.readsOwnMenus,
@@ -2518,6 +2527,15 @@ class Peer {
                     : this.saysTodoWork && !this.readsTodoWork
                       ? NO_TODO_WORK_DEVICE
                       : NO_TODO_KEPT),
+            }),
+        ...(this.saysTodoLeftOut
+          ? {}
+          : {
+              todoLeftOut:
+                caps.why.todoLeftOut ??
+                (this.readsOwnTodos && !this.readsTodos
+                  ? NO_TODOS_DEVICE
+                  : (caps.why.todos ?? NO_TODO_LEFT_OUT)),
             }),
         ...(this.saysShareEdits
           ? {}
@@ -2828,6 +2846,11 @@ class Peer {
     return this.saysTodoWork && this.readsTodoWork && this.backend.capabilities.todoKept === true
   }
 
+  /** Whether its to-do answers use the closed-project rule and say what they left out. */
+  private get saysTodoLeftOut(): boolean {
+    return this.saysTodos && this.readsTodoLeftOut && this.backend.capabilities.todoLeftOut === true
+  }
+
   /** Whether a link already made is switched and handed on (`shareEdits`), where it shares at all. */
   private get saysShareEdits(): boolean {
     return this.readsPage('documentShares') && this.backend.capabilities.shareEdits === true
@@ -3134,17 +3157,18 @@ class Peer {
           reject(error)
         },
       })
-      // That Tade is asked a to-do's part, what came of it and what was kept, only where its hello
-      // knows the word (`todoParts`, `todoWork`, `todoKept`); what it does not know is left off the query.
+      // That Tade is asked a to-do's part, what came of it, what was kept and the closed-project
+      // count only where its hello knows the word; what it does not know is left off the query.
       const query = new URLSearchParams(ask.query)
       const known =
-        this.readsTodoParts && this.readsTodoWork && this.readsTodoKept
+        this.readsTodoParts && this.readsTodoWork && this.readsTodoKept && this.readsTodoLeftOut
           ? ask
           : todosAskOf(
               ask,
               this.readsTodoParts && query.get('parts') === '1',
               this.readsTodoWork && query.get('work') === '1',
               this.readsTodoKept && query.get('kept') === '1',
+              this.readsTodoLeftOut && query.get('leftOut') === '1',
             )
       this.out({ t: 'read', id, ask: known, by })
     })
@@ -3753,6 +3777,7 @@ class Peer {
             this.readsTodoParts && this.saysTodoParts,
             this.readsTodoWork && this.saysTodoWork,
             this.readsTodoKept && this.saysTodoKept,
+            this.readsTodoLeftOut && this.saysTodoLeftOut,
           )
           const readed = await this.backend.read(this.asker, frame.place, ask)
           return this.out({
@@ -4135,7 +4160,13 @@ class Peer {
           frame.place,
           // No share is pressed on another place's links, so none is asked where one may be handed on.
           shareAskOf(
-            todosAskOf(frame.ask, this.readsTodoParts, this.readsTodoWork, this.readsTodoKept),
+            todosAskOf(
+              frame.ask,
+              this.readsTodoParts,
+              this.readsTodoWork,
+              this.readsTodoKept,
+              this.readsTodoLeftOut,
+            ),
             false,
           ),
         )

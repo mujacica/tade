@@ -61,7 +61,7 @@ function page(
   place: object = {},
   todos = TODOS,
   one?: object,
-  over: { left?: number; status?: number; why?: 'off' | null } = {},
+  over: { left?: number; leftOut?: number; status?: number; why?: 'off' | null } = {},
 ) {
   const asked: { method: string; path: string; body?: Record<string, unknown> }[] = []
   let painted = 0
@@ -73,7 +73,14 @@ function page(
       return status === 200
         ? {
             status,
-            body: { todos, parts: PARTS, left: over.left ?? 0, one, why: over.why ?? null },
+            body: {
+              todos,
+              parts: PARTS,
+              left: over.left ?? 0,
+              ...(over.leftOut === undefined ? {} : { leftOut: over.leftOut }),
+              one,
+              why: over.why ?? null,
+            },
           }
         : { status, body: null }
     },
@@ -190,6 +197,33 @@ describe('the list', () => {
     expect(node.querySelector('.td-came')?.textContent).toContain('1 of 2 finished')
     expect(node.querySelector('.td-follow')?.textContent).toContain('ledger')
     expect(node.querySelectorAll('.td-work')).toHaveLength(3)
+  })
+
+  it('says the closed-project count on an aggregate, not as a project’s global count', async () => {
+    const { ctx } = page('here', {}, TODOS, undefined, { leftOut: 2 })
+    const list = todoList(ctx)
+    list.update('ledger')
+    await settled()
+    expect((list.node as StillElement).textContent).not.toContain('left out in closed projects')
+
+    const whole = page('here', { view: 'todos', at: '' }, [], undefined, { leftOut: 2 })
+    const { screen, view } = screenOf(whole.ctx, { at: '' })
+    view.store.you.talks = []
+    screen.update(view)
+    await settled()
+    screen.update(view)
+    expect((screen.node as StillElement).textContent).toContain(
+      '2 to-dos left out in closed projects',
+    )
+
+    now += 60_000
+    const none = page('here', { view: 'todos', at: '' }, [], undefined, { leftOut: 0 })
+    const empty = screenOf(none.ctx, { at: '' })
+    empty.view.store.you.talks = []
+    empty.screen.update(empty.view)
+    await settled()
+    empty.screen.update(empty.view)
+    expect((empty.screen.node as StillElement).textContent).not.toContain('0 to-dos left out')
   })
 
   it('never draws this machine’s list as another’s', () => {

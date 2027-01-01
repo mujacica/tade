@@ -281,6 +281,10 @@ export const NO_TODO_WORK =
 export const NO_TODO_KEPT =
   'that Tade is older than this device and does not say what removing an agent kept: update it'
 
+/** Why no to-do answer says how many closed-project items were left out (`todoLeftOut`). */
+export const NO_TODO_LEFT_OUT =
+  'that Tade is older than this device and does not say how many to-dos closed projects left out: update it'
+
 /** Why a link already made is not switched or handed on: the server's welcome does not say `shareEdits`. */
 export const NO_SHARE_EDITS =
   'that Tade is older than this device and only makes links and takes them back: update it, or change one on its Away page'
@@ -1597,6 +1601,8 @@ export class LinkClient {
           todoWork: true,
           // And what removing each piece of that work kept (`TodoWorkSaid.kept`).
           todoKept: true,
+          // And how many to-dos closed projects left out (`TodosSaid.leftOut`).
+          todoLeftOut: true,
           // And the linked server a document's link may be handed on at (`DocumentShareSaid.picks`).
           shareEdits: true,
           // And the whole Inbox, every kind and group, with the answers each card offers (`inbox`).

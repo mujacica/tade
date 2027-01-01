@@ -816,6 +816,12 @@ export const CAPABILITIES = [
    */
   'todoKept',
   /**
+   * How many to-dos were left out because all their projects are closed (`TodosSaid.leftOut`).
+   * Said by a server's welcome where it says `todos`, read by a device whose hello says it; an
+   * older device gets the same filtered rows but no `leftOut` field.
+   */
+  'todoLeftOut',
+  /**
    * One agent's menu (`place.ts`'s `menu` read, `menus.ts`): the window's own list for it — open,
    * start, stop, start fresh, mark finished, rename, model, thinking, account, park, remove and the
    * rest — each with its window's word for why not where it cannot be done now, the choices under

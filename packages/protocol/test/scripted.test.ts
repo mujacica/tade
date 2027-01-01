@@ -578,7 +578,8 @@ serverConformance('scripted', async () => {
           part: 'yours' as const,
         })),
       )
-      return { all }
+      server.backend.todoLeftOut = 2
+      return { all, leftOut: 2 }
     },
     // A to-do whose agent was removed with work main lacked.
     keeping: async () => {

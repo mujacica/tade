@@ -88,6 +88,8 @@ export const TodosSaid = z.strictObject({
   from: z.int().nonnegative(),
   /** Where the next page starts; null at the end. */
   next: z.int().nonnegative().nullable(),
+  /** How many were left out in closed projects. Only to a hello that says `todoLeftOut`. */
+  leftOut: z.int().nonnegative().optional(),
   /** Why the list could not be read; null where the list is the answer, empty or not. */
   why: z.string().max(300).nullable(),
 })
@@ -96,19 +98,21 @@ export type TodosSaid = z.infer<typeof TodosSaid>
 /**
  * A `todos` read's query as the Tade that holds the list is asked it: with `parts=1` where the
  * device reads each row's part (`todoParts`), and `work=1` where it reads what came of each
- * (`todoWork`), with `kept=1` beside that where it reads what a removal kept (`todoKept`), and never
- * otherwise, whatever the device wrote. An older Tade refuses a query it does not know, so one is
- * asked it only where its hello says so.
+ * (`todoWork`), with `kept=1` beside that where it reads what a removal kept (`todoKept`), and
+ * `leftOut=1` where it reads the closed-project count (`todoLeftOut`), and never otherwise, whatever
+ * the device wrote. An older Tade refuses a query it does not know, so one is asked it only where its
+ * hello says so.
  */
 export function todosAskOf<Ask extends { name: string; query: string }>(
   ask: Ask,
   reads: boolean,
   work = false,
   kept = false,
+  leftOut = false,
 ): Ask {
   if (ask.name !== 'todos') return ask
   const query = new URLSearchParams(ask.query)
-  const wants = { parts: reads, work, kept: work && kept }
+  const wants = { parts: reads, work, kept: work && kept, leftOut }
   if (Object.entries(wants).every(([key, on]) => !on && !query.has(key))) return ask
   for (const [key, on] of Object.entries(wants)) {
     query.delete(key)

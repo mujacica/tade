@@ -398,6 +398,7 @@ export class ServerBackend implements LinkBackend {
       todoParts: false,
       todoWork: false,
       todoKept: false,
+      todoLeftOut: false,
       // What is said in a person's thread is on the thread's own stream here, never their orchestrator's.
       inThread: false,
       // And a conversation opened on its newest lines, and what came before them a page at a time.

@@ -16,7 +16,7 @@ import { HOME, pathOf } from './place.js'
 import { talksOf } from './talks.js'
 import { todoForm } from './todo-form.js'
 import { todoPage } from './todo-page.js'
-import { held, hereNow, readTodos, TADE, todosDue, todosFor } from './todo-read.js'
+import { held, hereNow, readTodos, TADE, todosDue, todosFor, withLeftOut } from './todo-read.js'
 import { aboutSaid, standsSaid } from './todo-words.js'
 
 export { todosFor } from './todo-read.js'
@@ -113,13 +113,16 @@ function rowsOf(ctx) {
 }
 
 /** What a list with nothing in it says. */
-function noneSaid(ctx, open, over) {
+function noneSaid(ctx, open, over, aggregate = true) {
   if (!hereNow(ctx)) return 'That machine’s list is read on it.'
   if (held.why !== '') return held.why
   if (held.body === null) return 'Loading…'
   if (held.body.why === 'off') return 'This Tade keeps no to-do list.'
   if (open > 0) return ''
-  return over > 0 ? 'Nothing is open.' : 'Nothing asked for yet.'
+  if (over > 0) return 'Nothing is open.'
+  return aggregate && held.body.leftOut > 0
+    ? 'Nothing else asked for here.'
+    : 'Nothing asked for yet.'
 }
 
 /** A project's side: what is open there, each opening its to-do. */
@@ -144,7 +147,8 @@ export function todoList(ctx) {
         (item, one) => rows.fill(item, one, { many: false, now, on: false, at }),
       )
       all.setAttribute('href', pathOf({ ...HOME, view: 'todos', at }))
-      const said = noneSaid(ctx, open.length, over.length)
+      // A project named here is its own list, not the machine's aggregate: its count is not global.
+      const said = withLeftOut(noneSaid(ctx, open.length, over.length, false), false)
       textIn(none, said)
       classOn(none, 'ld-s', said === 'Loading…')
       none.hidden = said === ''
@@ -207,7 +211,11 @@ export function todosScreen(ctx, shell) {
     title: shell.title,
     update({ store, place, now }) {
       todosDue(ctx)
-      const scope = todoScope(talksOf(store), place.at)
+      const talks = talksOf(store)
+      const scope = todoScope(talks, place.at)
+      // Only a whole-machine list (or the one orchestrator's whole list) may use the global count.
+      const aggregate =
+        scope.projects === null || (!place.at.startsWith('p:') && talks.length === 1)
       const { open, over } = todosFor(
         hereNow(ctx) ? (held.body?.todos ?? []) : [],
         scope.projects,
@@ -249,7 +257,7 @@ export function todosScreen(ctx, shell) {
           )
         },
       )
-      const said = noneSaid(ctx, open.length, over.length)
+      const said = withLeftOut(noneSaid(ctx, open.length, over.length, aggregate), aggregate)
       textIn(none, said)
       none.hidden = said === ''
       grid.dataset.open = place.item === null ? 'list' : 'page'

@@ -478,6 +478,8 @@ import { WRITE_FOR_BOX } from './write-for-box.ts'
 
 export interface WorkbenchOptions {
   home: string
+  /** Whether the caller already read a config file; otherwise `open` reads its existence itself. */
+  configExists?: boolean
   /** Overrides `workspace.driver`. Mostly for tests. */
   driver?: string
   version?: string
@@ -737,6 +739,8 @@ export class Workbench {
   readonly workers: WorkerSupervisor
   /** The config as it was opened, and as the window has changed it since. */
   config: Config
+  /** Whether a config file was actually read; false means no open-project list is known. Settings updates it on a reload. */
+  configExists?: boolean
   readonly memory: Memory
   /** Who this machine is to the person's others: its id and its journal's epoch (`machine-file.ts`). */
   readonly machine: MachineFile
@@ -903,6 +907,7 @@ export class Workbench {
     registry: LaneRegistry
     workers: WorkerSupervisor
     config: Config
+    configExists?: boolean
     lock: HomeLock
     adapters: Record<string, WorkerAdapter>
     harnessOptions: HarnessOptions
@@ -959,6 +964,7 @@ export class Workbench {
     })
     this.workers = opts.workers
     this.config = opts.config
+    this.configExists = opts.configExists
     this.bumps = new TaskBumps({
       home: this.home,
       log: this.log,
@@ -1258,6 +1264,7 @@ export class Workbench {
         registry,
         workers,
         config,
+        configExists: opts.configExists ?? (loaded.ok ? loaded.exists : false),
         lock,
         adapters,
         harnessOptions,
