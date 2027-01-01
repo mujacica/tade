@@ -224,7 +224,7 @@ async function recordMove(
 export const BUILTIN_EXTENSIONS: readonly TadeExtension[] = [
   checksExtension,
   depsExtension,
-  // Off until somebody turns it on (`offByDefault`): every run spends their plan.
+  // On like the rest, though every run spends their plan: it says what one costs.
   doneGateExtension,
   // Off until somebody turns it on: it reaches whatever their claude.ai account does.
   connectorsExtension(),

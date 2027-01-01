@@ -1,4 +1,5 @@
 import {
+  afterGates,
   configRefused,
   defaultConfigPath,
   loadConfig,
@@ -54,7 +55,9 @@ export function registerTodos(program: Command, io: Io, setExit: (code: number) 
       const now = Date.now()
       const all = todosInOrder(
         todosIn(
-          todosFrom(await readJournal(tadeHome(), { types: [...TODO_READS] })),
+          todosFrom(
+            afterGates(await readJournal(tadeHome(), { types: [...TODO_READS] }), now).events,
+          ),
           projects,
           TADE,
         ),

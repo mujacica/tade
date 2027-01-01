@@ -5,7 +5,7 @@ import { join } from 'node:path'
 // tasks it queued, started, finished or skipped, what each run came to and
 // cost, and what was overruled or sent back, by whose decision. One line each, appended, a bad line
 // skipped. It is the gate's own record in the way `jev/reviews.jsonl` is
-// Jev's: the one thing it cannot ask again, and what the budget is counted
+// Jev's: the one thing it cannot ask again, and what any limit is counted
 // from — a fold over these lines, never a tally held in memory.
 
 /** Whose decision a red verdict is, or was. Never an agent's. */
@@ -48,7 +48,7 @@ export interface Skipped {
   task: string
   /** Why, in a clause a person reads. */
   why: string
-  /** `not ui` is decided for good; the rest may be tried again on a later look. */
+  /** Let go for good: it counts as finished and is not looked at until it finishes again. */
   final: boolean
 }
 export interface Overruled {
@@ -117,47 +117,70 @@ export async function writeLine(home: string, line: Line): Promise<void> {
   await appendFile(recordPath(home), `${JSON.stringify(line)}\n`, { mode: 0o600 })
 }
 
-/** How long a run may have been started without finishing before it is taken as lost: a window that closed under it. */
+/**
+ * The most one run may take, and so the most it holds its task: a run past it
+ * is given up as one that could not look, and one started longer ago and never
+ * finished is a window that closed under it. The longest of 105 took six minutes.
+ */
 export const LOST_MS = 30 * 60_000
+
+/** The most a finished task waits for its turn behind other runs before it is let go unlooked. */
+export const TURN_MS = 2 * 3_600_000
+
+/** How often one finish may lose its run with the window that ran it and be run again. */
+const LOST_MOST = 1
 
 /**
  * Where one task stands with the gate, folded out of the record. A task that
  * finished again after the gate was done with it — sent back, or put back to
  * work some other way — is new again: `doneAt`, its newest `task_done`, is
- * after the line that settled it. The budget (`per_task`) still says whether
+ * after the line that settled it. `per_task`, where set, still says whether
  * it runs.
+ *
+ * `late` is a hold that ended with nothing said: its turn never came, or its
+ * run was lost with a window, longer ago than either holds a task. It has
+ * counted as finished since, so it is never looked at for that finish.
  */
 export function standingOf(
   lines: readonly Line[],
   task: string,
   now: number,
   doneAt = 0,
-): 'new' | 'queued' | 'running' | 'done' {
-  let state: 'new' | 'queued' | 'running' | 'done' = 'new'
+): Standing {
+  let state: Standing = 'new'
   let startedAt = 0
+  let queuedAt = 0
+  let lost = 0
   let doneSince = 0
   for (const line of lines) {
     if (line.task !== task) continue
     if (line.kind === 'settled' || line.kind === 'overruled') {
       if (state === 'done') doneSince = Math.max(doneSince, line.at)
-    } else if (line.kind === 'queued') state = state === 'new' ? 'queued' : state
-    else if (line.kind === 'started') {
+    } else if (line.kind === 'queued') {
+      state = 'queued'
+      queuedAt = line.at
+      lost = 0
+    } else if (line.kind === 'started') {
+      // A start after a start: the one before never finished.
+      if (state === 'running') lost += 1
       state = 'running'
       startedAt = line.at
     } else if (line.kind === 'finished') {
       state = 'done'
       doneSince = line.at
     } else if (line.kind === 'skipped') {
-      state = line.final ? 'done' : 'queued'
+      // Older Tades waited a cap out, with the task let go meanwhile: let go is for good.
+      state = 'done'
       doneSince = line.at
     }
   }
   if (state === 'done' && doneAt > doneSince) return 'new'
-  // Started and never finished, long ago: the window that ran it closed. It
-  // waits again, and the budget (which counts starts) says whether it runs.
-  if (state === 'running' && now - startedAt > LOST_MS) return 'queued'
+  if (state === 'running' && (now - startedAt > LOST_MS || lost >= LOST_MOST)) return 'late'
+  if (state === 'queued' && now - queuedAt > TURN_MS) return 'late'
   return state
 }
+
+export type Standing = 'new' | 'queued' | 'running' | 'late' | 'done'
 
 /** Runs started for one task. */
 export function startsFor(lines: readonly Line[], task: string): number {

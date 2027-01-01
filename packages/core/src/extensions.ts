@@ -51,8 +51,8 @@ export function extensionPath(root: string, name: string): string | null {
  * until a human turns it on. That is the rail that used to be a directory
  * nobody loaded from.
  *
- * One of Tade's own that spends something of the person's every time it runs
- * — the done-gate, a model on their plan at every finished UI task — declares
+ * One of Tade's own that reaches somewhere the person has to decide about
+ * — claude.ai's connectors, which reach whatever their account does — declares
  * `offByDefault` (`TadeExtension.offByDefault`), and is then off until
  * somebody turns it on, exactly as one of yours is.
  */

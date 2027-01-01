@@ -1,11 +1,13 @@
 import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
+  afterGates,
   answersFor,
   type BudgetState,
   type Config,
   checkBudget,
   type EventFilter,
+  GATE_READS,
   noSpend,
   type PlanBusy,
   pricesFrom,
@@ -60,14 +62,15 @@ export async function busyFrom(
   unread?: Unread,
 ): Promise<PlanBusy[]> {
   const done = new Set<string>()
-  const finished = await deps.events({ types: ['task_done'] }).catch((err) => {
+  const finished = await deps.events({ types: [...GATE_READS] }).catch((err) => {
     unread?.(
       `Could not read the journal (${String(err?.message ?? err)}), so work that has already finished may be listed as being in the way.`,
     )
     return []
   })
-  for (const event of finished) {
-    if (event.task) done.add(event.task)
+  // Work a gate holds is not finished yet, so it is still in the way.
+  for (const event of afterGates(finished, Date.now()).events) {
+    if (event.type === 'task_done' && event.task) done.add(event.task)
   }
   const busy: PlanBusy[] = []
   for (const project of projects) {

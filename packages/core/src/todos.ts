@@ -1,4 +1,5 @@
 import type { TadeEvent } from './events.ts'
+import { GATE_READS } from './gate.ts'
 import { taskOrigin } from './model.ts'
 import { THEIR_WORDS_TYPES, theirWords } from './reach.ts'
 import { TADE } from './tade-id.ts'
@@ -52,6 +53,8 @@ export const TODO_READS = [
   'todo_confirmed',
   'todo_added',
   'todo_changed',
+  // A finish a gate holds is no finish yet (`afterGates`, which the callers hand these through).
+  ...GATE_READS.filter((type) => type.startsWith('gate_')),
   ...THEIR_WORDS_TYPES,
 ] as const
 

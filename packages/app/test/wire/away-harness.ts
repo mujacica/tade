@@ -414,6 +414,9 @@ export async function machine(over: MachineOptions = {}): Promise<Machine> {
   let revision = 0
 
   const live = {
+    // No gate in this harness: what says it is finished is.
+    holdsFinish: () => false,
+    afterGates: (read: readonly TadeEvent[]) => ({ events: [...read], held: new Map() }),
     get events() {
       return events
     },

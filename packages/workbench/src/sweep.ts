@@ -5,6 +5,7 @@ import { pipeline } from 'node:stream/promises'
 import { createGzip } from 'node:zlib'
 import { holderAt } from '@tade/checks-core'
 import {
+  afterGates,
   archivesToPrune,
   buildFolderKept,
   buildLockPath,
@@ -21,6 +22,7 @@ import {
   type EventInput,
   expandHome,
   finishedTasks,
+  GATE_READS,
   pastKeeping,
   projectDir,
   pruneOf,
@@ -171,7 +173,7 @@ export async function sweepDisk(
 ): Promise<Swept> {
   const pass = new Pass(deps, ask)
   const events = await deps.log
-    .read({ types: [...DOCUMENT_EVENTS] })
+    .read({ types: [...new Set([...DOCUMENT_EVENTS, ...GATE_READS])] })
     .catch((err: unknown) => pass.troubled('the journal could not be read', err))
   for (const [kind, step] of [
     ['scratch', () => pass.scratch(events ?? [])],
@@ -519,7 +521,9 @@ class Pass {
     const root = join(this.deps.home, 'worktrees')
     const lanes = this.deps.lanes().filter((lane) => lane.alive || lane.lost)
     // A journal that could not be read finishes nothing.
-    const finished = events ? finishedTasks(events) : new Set<string>()
+    const finished = events
+      ? finishedTasks(afterGates(events, Date.now()).events)
+      : new Set<string>()
     // The longest name first: `tade-web` before `tade` for `tade-web-fix`.
     const projects = Object.keys(config.projects).sort((a, b) => b.length - a.length)
     for (const name of await readdir(root).catch(ifMissing([]))) {

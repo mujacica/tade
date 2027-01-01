@@ -209,7 +209,7 @@ export class Todos implements Subject {
 
   private async read(): Promise<void> {
     const lines = await this.wire.opts.client.eventsAway({ types: [...TODO_READS] })
-    this.items = todosFrom(lines)
+    this.items = todosFrom(this.wire.live?.afterGates(lines).events ?? lines)
     this.readAt = this.wire.now()
     this.wire.draw()
   }

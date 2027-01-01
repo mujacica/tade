@@ -15,6 +15,7 @@ import {
   accountModelsDir,
   accountModelsFile,
   accountSaid,
+  afterGates,
   answersFor,
   atOnceIn,
   type BackgroundWork,
@@ -44,6 +45,7 @@ import {
   foldersHeldOn,
   folderTrouble,
   forOrchestrator,
+  GATE_READS,
   GIVE_UP,
   goneChannels,
   groupTitle,
@@ -6842,7 +6844,9 @@ export class Workbench {
     const project = task.split('/')[0] ?? ''
     const limit = answersFor(this.config, project).max_parallel
     if (!limit) return null
-    const finished = finishedFrom(await this.log.read({ types: ['task_done'] }))
+    const finished = finishedFrom(
+      afterGates(await this.log.read({ types: [...GATE_READS] }), Date.now()).events,
+    )
     if (finished.has(task)) return null
     const running = atOnceIn(
       project,

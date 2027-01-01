@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import {
+  afterGates,
   OWN_TODO,
   TODO_MOST,
   TODO_READS,
@@ -23,7 +24,7 @@ import type { EventStore } from './events.ts'
 
 /** The to-do list as the journal says it now, newest first. */
 export async function readTodos(log: Pick<EventStore, 'read'>): Promise<Todo[]> {
-  return todosFrom(await log.read({ types: [...TODO_READS] }))
+  return todosFrom(afterGates(await log.read({ types: [...TODO_READS] }), Date.now()).events)
 }
 
 /** The item a name is for: its own id, or any task made for it. */

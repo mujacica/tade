@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ConfigSchema, type TaskId, taskDir } from '@tade/core'
+import { ExtensionHost } from '@tade/extensions-core'
 import { reportLeftovers, Workbench } from '@tade/workbench'
 import { describe, expect, it } from 'vitest'
 import type { App } from '../../src/app.ts'
@@ -53,13 +54,19 @@ describe('agents that close when done', () => {
 
   /** A window with the setting on, an agent in the lane, and whatever it was told recorded. */
   const working = async (
-    over: { agents?: object; project?: object; tell?: (text: string) => Promise<void> } = {},
+    over: {
+      agents?: object
+      project?: object
+      extensions?: ExtensionHost
+      tell?: (text: string) => Promise<void>
+    } = {},
   ) => {
     ahead = 0
     const told: { text: string; alive: boolean | undefined }[] = []
     const window = await start({
       now,
       config: settings(over.agents ?? { close_when_done: true }, over.project),
+      ...(over.extensions ? { extensions: over.extensions } : {}),
       thinker: {
         ask: async () => 'ok',
         tell: async (text: string) => {
@@ -131,6 +138,65 @@ describe('agents that close when done', () => {
     expect(existsSync(worktree())).toBe(true)
     expect(await client.events({ types: ['task_removed'] })).toEqual([])
     await until('it said so', () => terminal.written.includes('Closed the agent'))
+  })
+
+  it('is neither told nor closed while a gate holds it, and both once it is let go', async () => {
+    const extensions = await ExtensionHost.load({
+      builtin: [
+        {
+          name: 'looker',
+          title: 'Looker',
+          description: 'Looks at finished work.',
+          watches: [
+            {
+              id: 'finished',
+              title: 'Finished work',
+              means: 'Looks at finished work.',
+              every: '1h',
+              standing: true,
+              gates: true,
+              check: async () => ({ found: [] }),
+              agent: () => ({ title: 'never', prompt: 'never' }),
+            },
+          ],
+        },
+      ],
+      config: { extensions: {}, projects: { app: { root: repo.root } } },
+      home,
+    })
+    const { told } = await working({ extensions })
+    await until('the gate stands', () => client.schedules().length === 1, SPAWNING_MS)
+    // `gatedOf`'s answer is kept a second: past it, whatever it said before the schedule.
+    ahead += 2_000
+    const verdict = (run: string, state: string) =>
+      client.log.append({
+        type: 'gate_judged',
+        task: T,
+        detail: { gate: 'looker', run, state, summary: 'one thing', points: [] },
+      })
+    const saidDone = () => told.filter((one) => one.text.includes('charges'))
+
+    await finish('charges twice')
+    await beats(3)
+    expect(saidDone()).toEqual([])
+    await verdict('r1', 'failed')
+    await client.log.append({
+      type: 'gate_settled',
+      task: T,
+      detail: { gate: 'looker', run: 'r1', how: 'sent back', said: 'once, please' },
+    })
+    await beats(3)
+    // Red and sent back: it was never called done, and its agent is still there.
+    expect(saidDone()).toEqual([])
+    expect(lane()?.alive).toBe(true)
+    expect(await closedLines()).toEqual([])
+
+    await finish('charges once')
+    await beats(3)
+    expect(saidDone()).toEqual([])
+    await verdict('r2', 'passed')
+    await until('the close', async () => (await closedLines()).length === 1, SPAWNING_MS)
+    expect(saidDone().map((one) => one.text.includes('charges once'))).toEqual([true])
   })
 
   it('waits for the turn to end, however long that takes', async () => {

@@ -82,7 +82,7 @@ const unreachable = (said: string) => ({
 export const DONE: ToolSpec = {
   name: 'tade_done',
   description:
-    'Say that your task is finished: the work is done, and committed if you commit. Tade then starts whatever was waiting on it. Call it once, at the end, with leftovers for anything you found wrong and did not fix. If you need the person — a question, a decision, something you could not do — ask them instead, and do not call this.',
+    'Say that your task is finished: the work is done, and committed if you commit. Tade then starts whatever was waiting on it, once any check of your work has passed: if that finds something, you are told and carry on. Call it once, at the end, with leftovers for anything you found wrong and did not fix. If you need the person — a question, a decision, something you could not do — ask them instead, and do not call this.',
   parameters: {
     type: 'object',
     properties: {
@@ -205,7 +205,9 @@ async function finish(door: TadeDoor, input: Record<string, unknown>, cancel?: A
     left = ` ${answer.text}`
   }
   door.done(String(input.summary ?? '').trim())
-  return text(`Tade has it: this task is finished.${left}`)
+  return text(
+    `Tade has it: this task is finished. If a check of your work finds something, you are told here.${left}`,
+  )
 }
 
 /** One of Tade's tools, as a Pi Durable tool that asks the window. */

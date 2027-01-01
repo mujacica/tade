@@ -11,7 +11,7 @@
 ▌  M│                            ▕│   project:read, event:read, event:write), or log in with sentry-cli           █│    
 ▘ ▀▀│ ◐ Sentry                 ! ▕│                                                                               █│    
     │                            ▕│ Not read: extensions.sentry.orgg                                              █│    
-    │ ○ Done-gate                ▕│                                                                               █│    
+    │ ◐ Done-gate              ! ▕│                                                                               █│    
     │                            ▕│   Set up…     Turn off                                                        █│    
     │ ✗ standup                ! ▕│                                                                               █│    
     │                            ▕│ HOW IT IS USED                                                                █│    

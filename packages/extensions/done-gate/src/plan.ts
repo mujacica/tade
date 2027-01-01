@@ -1,26 +1,21 @@
 import type { TadeEvent } from '@tade/core'
 import { type PlanWindow, planKey, plansSaidFrom, signsInAs } from '@tade/core'
 
-// Whether a run may spend anything now: the per-task and daily caps, and the
-// plan's windows as the journal last heard them (`plan_said`). Pure.
+// Whether a run may spend anything now: whatever limits the person set, and
+// the plan's windows as the journal last heard them (`plan_said`). Pure.
 //
-// A subscription has no price per call, so what the gate uses up is a share of
-// the person's rolling windows — the same ones their agents are working in.
-// When the tightest of them is at the bar, the gate skips politely and says
-// so, rather than taking the last of a window from the work that matters.
+// **No limit unless one is set** (the person's word, 1 Jan 2027): a task is
+// not done until it has been looked at, and a cap nobody chose let finished
+// work past unlooked. What is not a setting is a plan that is used up: a run
+// on it cannot answer, so the task is let go with that said.
 
-/** How full a plan window may be, in percent, before a run waits for it to reset. */
-export const WINDOW_AT = 85
-/** Runs one task may have. */
-export const PER_TASK = 2
-/**
- * Runs that looked, in a day, in one project. Per project since 27 Dec, when
- * one cap for the whole machine was spent by noon and 494 looks that day said
- * "waiting: 10 runs today" — every one of them in a project that had had none.
- */
-export const PER_DAY = 10
-/** What one run may spend at list price, in dollars: `--max-budget-usd`. */
-export const PER_RUN_USD = 0.6
+/** What a run has come to, as 105 of them did here by 1 Jan 2027: said where somebody decides. */
+export const A_RUN = 'about $0.10 of your plan at list price and two minutes'
+
+/** A number setting, or undefined where nobody set one that means anything. */
+export function limitOf(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : undefined
+}
 
 /** The plan's windows for one sign-in, as last said, less any that has started over since. */
 export function windowsFor(
@@ -37,21 +32,25 @@ export function windowsFor(
 /** Why a run may not start now, in a clause, or null when it may. */
 export function heldBy(opts: {
   windows: readonly PlanWindow[]
-  windowAt: number
+  windowAt?: number | undefined
   forTask: number
-  perTask: number
+  perTask?: number | undefined
+  /** Runs that looked today, in this project. */
   today: number
-  perDay: number
+  perDay?: number | undefined
 }): string | null {
-  if (opts.forTask >= opts.perTask) {
+  if (opts.perTask !== undefined && opts.forTask >= opts.perTask) {
     return `it has had ${opts.forTask} ${opts.forTask === 1 ? 'run' : 'runs'}, which is extensions.done-gate.per_task`
   }
-  if (opts.today >= opts.perDay) {
+  if (opts.perDay !== undefined && opts.today >= opts.perDay) {
     return `${opts.today} runs that looked today in this project is extensions.done-gate.per_day`
   }
-  const full = opts.windows.find((window) => window.used >= opts.windowAt)
+  const spent = opts.windows.find((window) => window.used >= 100)
+  if (spent) return `the plan's ${spent.label} window is used up`
+  const at = opts.windowAt
+  const full = at === undefined ? undefined : opts.windows.find((window) => window.used >= at)
   if (full) {
-    return `the plan's ${full.label} window is ${Math.round(full.used)}% used, at or past extensions.done-gate.window_at (${opts.windowAt}%)`
+    return `the plan's ${full.label} window is ${Math.round(full.used)}% used, at or past extensions.done-gate.window_at (${at}%)`
   }
   return null
 }

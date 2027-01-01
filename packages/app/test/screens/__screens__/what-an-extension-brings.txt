@@ -11,7 +11,7 @@
 ▌  M│                            ▕│ jev_grep         Grep that reads                                              ▕│    
 ▘ ▀▀│ ◐ Sentry                 ! ▕│ jev_review       Read a change against the review pack and say what it flags  ▕│    
     │                            ▕│ jev_findings     What the review watch has looked at, what it flagged, what c…▕│    
-    │ ○ Done-gate                ▕│ jev_account      Say what you found when you read something Jev flagged about…▕│    
+    │ ◐ Done-gate              ! ▕│ jev_account      Say what you found when you read something Jev flagged about…▕│    
     │                            ▕│ jev_verdict      Write down what a finding turned out to b… orchestrator only █│    
     │ ✗ standup                ! ▕│ jev_read_request A second, independent reading of what som… orchestrator only █│    
     │                            ▕│ jev_plan_check   Read a plan before you keep it, and say w… orchestrator only █│    

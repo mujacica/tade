@@ -49,8 +49,10 @@ import type { Wiring } from './context.ts'
 /** What one about no project says its project is, to a device that has to be told one. */
 const NO_PROJECT = 'no project'
 
-const read = async (wire: Wiring): Promise<Todo[]> =>
-  todosFrom(await wire.opts.client.eventsAway({ types: [...TODO_READS] }))
+const read = async (wire: Wiring): Promise<Todo[]> => {
+  const lines = await wire.opts.client.eventsAway({ types: [...TODO_READS] })
+  return todosFrom(wire.live?.afterGates(lines).events ?? lines)
+}
 
 const cut = (text: string, most: number): string =>
   text.length > most ? `${text.slice(0, most - 1).trimEnd()}…` : text

@@ -122,9 +122,22 @@ export function activityIn(
  * ones before them are — null at its making, or where the journal had fewer
  * than were asked for, so there is nothing before them to ask about.
  */
-export function activityBefore(events: readonly TadeEvent[], task: string, asked: number): Moments {
-  const { activity } = activityIn(events, task, Number.POSITIVE_INFINITY, events.length)
+export function activityBefore(
+  events: readonly TadeEvent[],
+  task: string,
+  asked: number,
+  /** Every finish of the task where it counts (`afterGates`), and the cursor: in place of the raw ones. */
+  told?: { finishes: readonly TadeEvent[]; before: number },
+): Moments {
   const first = events[0]
+  const from = events.length < asked ? 0 : (first?.seq ?? 0)
+  const lines = told
+    ? [
+        ...events.filter((one) => one.type !== 'task_done'),
+        ...told.finishes.filter((one) => one.seq >= from && one.seq < told.before),
+      ].sort((a, b) => a.seq - b.seq)
+    : events
+  const { activity } = activityIn(lines, task, Number.POSITIVE_INFINITY, lines.length)
   const reached = activity.at(-1)?.kind === 'made' || events.length < asked || first === undefined
   return { activity, earlier: reached ? null : String(first.seq) }
 }

@@ -82,7 +82,7 @@ export class CloseWhenDone {
   /** Whether this task's agent is owed closing, whatever state its lane is in. */
   owes(task: string): boolean {
     const facts = this.wire.live?.closesOwed.get(task)
-    if (!facts) return false
+    if (!facts || this.wire.live?.holdsFinish(task)) return false
     return (Boolean(facts.done) && this.on(task)) || this.idle(task, facts)
   }
 
@@ -133,7 +133,8 @@ export class CloseWhenDone {
     const client = this.wire.opts.client
     const closed: { task: string; project: string }[] = []
     for (const [task, facts] of live.closesOwed) {
-      if (!facts.done || !this.closes(task)) continue
+      // Held by a gate: not finished yet, so neither told nor closed.
+      if (!facts.done || !this.closes(task) || live.holdsFinish(task)) continue
       void this.report(task, facts.done)
       const waits = closeWaitsOn(facts, {
         now: this.wire.now(),

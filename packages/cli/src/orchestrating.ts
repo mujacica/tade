@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import type { App } from '@tade/app'
 import { thinkerOffers } from '@tade/app/panels/menu/state'
 import {
+  afterGates,
   type Config,
   carriedMessage,
   configFor,
@@ -692,7 +693,7 @@ async function seat(o: OrchestratingOptions, id: string): Promise<Seat> {
       // same status answer everything else reads.
       efforts: effortsIn(
         (await status().catch(() => null))?.projects.flatMap((project) => project.tasks) ?? [],
-        new Set(finishedFrom(journal).keys()),
+        new Set(finishedFrom(afterGates(journal, Date.now()).events).keys()),
       ),
       safe: o.safe,
       ...(youOf ? { person: youOf } : {}),

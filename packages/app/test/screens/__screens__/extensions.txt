@@ -11,7 +11,7 @@
 ▌  M│▌                           ▕│                                                                               █│    
 ▘ ▀▀│ ◐ Sentry                 ! ▕│ HOW IT IS USED                                                                █│    
     │                            ▕│ · Reads branches that go quiet against the review pack, once its watch is     █│    
-    │ ○ Done-gate                ▕│   on.                                                                         ▕│    
+    │ ◐ Done-gate              ! ▕│   on.                                                                         ▕│    
     │                            ▕│ · Hands what it flagged to the agent that wrote it, which answers with        ▕│    
     │ ✗ standup                ! ▕│   jev_account.                                                                ▕│    
     │                            ▕│ · Sweeps what nobody answered to the orchestrator, which writes the verdict   ▕│    

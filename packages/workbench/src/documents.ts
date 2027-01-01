@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs'
 import { copyFile, mkdir, rename, rm, rmdir, stat } from 'node:fs/promises'
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import {
+  afterGates,
   type Compactable,
   DOCUMENT_EVENTS,
   type Document,
@@ -12,6 +13,7 @@ import {
   type EventFilter,
   type EventInput,
   foreign,
+  GATE_READS,
   LINES_LOOKED_BACK,
   producesPath,
   producesProblem,
@@ -436,11 +438,9 @@ export async function cleanupDocuments(
   req: CleanupRequest,
 ): Promise<Compactable[]> {
   const now = (deps.now?.() ?? new Date()).getTime()
-  const taken = documentsToCompact(
-    await deps.log.read({ types: [...DOCUMENT_EVENTS] }),
-    now,
-    req.keepDays * 86_400_000,
-  )
+  // Work queued off one has not finished while a gate holds it.
+  const read = await deps.log.read({ types: [...new Set([...DOCUMENT_EVENTS, ...GATE_READS])] })
+  const taken = documentsToCompact(afterGates(read, now).events, now, req.keepDays * 86_400_000)
   if (!req.apply) return taken
   for (const { document, because } of taken) {
     await deleteDocument(deps, {

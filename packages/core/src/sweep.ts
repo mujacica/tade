@@ -201,7 +201,8 @@ export function archivesToPrune<T extends ArchivedOne>(
 
 /**
  * The tasks the journal says are finished now: whose latest word is a
- * `task_done` — not started again since, not made again, not removed (a
+ * `task_done` — not started again since, not sent back by its gate (an agent
+ * still running is told rather than started), not made again, not removed (a
  * removed task's worktree is the other rule's).
  */
 export function finishedTasks(events: readonly TadeEvent[]): Set<string> {
@@ -212,7 +213,8 @@ export function finishedTasks(events: readonly TadeEvent[]): Set<string> {
       event.type === 'task_done' ||
       event.type === 'run_started' ||
       event.type === 'task_created' ||
-      event.type === 'task_removed'
+      event.type === 'task_removed' ||
+      (event.type === 'gate_settled' && event.detail.how === 'sent back')
     ) {
       last.set(event.task, event)
     }

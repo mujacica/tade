@@ -1,10 +1,12 @@
 import { readFile } from 'node:fs/promises'
 import {
+  afterGates,
   compactedSays,
   DOCUMENT_EVENTS,
   defaultConfigPath,
   documentsIn,
   documentsToCompact,
+  GATE_READS,
   loadConfig,
   printable,
   printableLines,
@@ -151,8 +153,9 @@ export function registerDocuments(program: Command, io: Io, setExit: (n: number)
       // Asked before the home is opened, because opening it runs the same
       // cleanup (`settleDocuments`): what is said is everything that goes,
       // whichever of the two took it.
+      const types = [...new Set([...DOCUMENT_EVENTS, ...GATE_READS])]
       const taken = documentsToCompact(
-        await readJournal(tadeHome(), { types: [...DOCUMENT_EVENTS] }),
+        afterGates(await readJournal(tadeHome(), { types }), Date.now()).events,
         Date.now(),
         keepDays * 86_400_000,
       )

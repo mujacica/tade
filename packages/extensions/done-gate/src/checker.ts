@@ -29,9 +29,10 @@ import { jsonIn, type Point, pointsOf } from './verdict.ts'
 // **On the person's plan, never billed.** It runs `claude -p` as the sign-in
 // they chose (`extensions.done-gate.account`, else the one their agents run
 // as): an account is its folder, under Tade's home or the person's own, handed over as
-// `CLAUDE_CONFIG_DIR`, the way a durable agent borrows it. `--max-budget-usd`
-// bounds a run by Claude Code's own list-price figure, which on a plan is a
-// measure of how much of the window it took, never money.
+// `CLAUDE_CONFIG_DIR`, the way a durable agent borrows it. Where the person set
+// `budget_usd`, `--max-budget-usd` bounds a run by Claude Code's own list-price
+// figure, which on a plan is a measure of how much of the window it took,
+// never money.
 //
 // **Its browser is Microsoft's Playwright MCP, pinned**, started headless and
 // isolated, so nothing it opens shares a profile with anybody. It may read the
@@ -309,7 +310,7 @@ export function claudeSaid(stdout: string): {
 export async function check(
   ctx: Asks & Pick<ExtensionContext, 'exec'>,
   input: CheckInput,
-  opts: { runner: string; budgetUsd: number; project: string; model: string },
+  opts: { runner: string; budgetUsd: number | undefined; project: string; model: string },
 ): Promise<Checked> {
   const bin = mcpBin(opts.runner)
   if (!existsSync(bin)) {
@@ -344,8 +345,7 @@ export async function check(
       '--output-format',
       'json',
       '--no-session-persistence',
-      '--max-budget-usd',
-      String(opts.budgetUsd),
+      ...(opts.budgetUsd === undefined ? [] : ['--max-budget-usd', String(opts.budgetUsd)]),
       '--model',
       opts.model,
       '--allowedTools',

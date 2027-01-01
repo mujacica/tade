@@ -1,6 +1,7 @@
 import { readdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import {
+  afterGates,
   agentStarted,
   atWorkFrom,
   boxStep,
@@ -15,6 +16,7 @@ import {
   finishedFrom,
   type Gated,
   type GateStanding,
+  gateHolds,
   gateStep,
   gatesFrom,
   heldFinished,
@@ -163,6 +165,13 @@ export interface LiveOptions {
    */
   onTasks?: (tasks: TaskSnapshot[], moved: boolean) => void
   onEvent?: (event: TadeEvent) => void
+  /**
+   * A task finished, as anybody may be told it: at once where no gate holds
+   * it, and once its gate has let go of it where one did — never while it is
+   * checked or red, and never for work sent back. `said` is its `task_done`;
+   * `at` the same line where it was let go (`afterGates`).
+   */
+  onFinished?: (said: TadeEvent, at: TadeEvent) => void
   onWarning?: (message: string) => void
   /** Something drawn from a background look has changed. */
   onChange?: () => void
@@ -499,7 +508,8 @@ export class Live {
 
   /** The whole-history lists, read: kept, and what was heard meanwhile counted after them. */
   private use(read: Histories): void {
-    this.journal.push(...read.recent)
+    // Each finish where its gate let go of it; one still held is said when it does.
+    this.journal.push(...this.afterGates(read.recent).events)
     this.usage = read.usage
     this.did = read.activity
     // A new fold altogether: every task is folded again from it.
@@ -508,6 +518,11 @@ export class Live {
     this.finished = finishedFrom(read.told)
     this.gates = gatesFrom(read.told, this.gatedBy)
     this.closes = closeFactsFrom(read.told)
+    const letGo = this.afterGates(read.told)
+    for (const event of read.told) {
+      if (event.type === 'task_done' && event.task && letGo.held.has(event.task))
+        this.unsaid.set(event.task, event)
+    }
     this.worked = workedFrom(read.told)
     this.settled = settledFrom(read.told)
     for (const event of read.runs) {
@@ -516,13 +531,17 @@ export class Live {
     }
     // Folded as it was read, before anything heard meanwhile is counted into it.
     this.schedules = read.schedules
-    for (const event of read.queue) {
+    const finishes = letGo.events.filter((event) => event.type === 'task_done')
+    const queue = [...read.queue.filter((event) => event.type !== 'task_done'), ...finishes]
+    for (const event of queue.sort((a, b) => a.seq - b.seq)) {
       this.queueEvents.push(event)
       if (agentStarted(event) && event.task) this.started.add(event.task)
       boxStep(this.boxes, event)
     }
     this.roots = read.roots
-    this.inbox = read.inbox
+    this.inbox = [...read.inbox.filter((event) => event.type !== 'task_done'), ...finishes].sort(
+      (a, b) => a.seq - b.seq,
+    )
     this.overrides = read.overrides
     for (const why of read.failed) this.opts.onWarning?.(why)
     this.upTo = read.upTo
@@ -562,6 +581,71 @@ export class Live {
   private held(): ReadonlyMap<string, Finished> {
     return heldFinished(this.finished, this.gates, this.now())
   }
+
+  /** Whether a gate holds this task's finish now: nothing may say it finished, or close its agent. */
+  holdsFinish(task: string): boolean {
+    return this.finished.has(task) && gateHolds(this.gates.get(task), this.now())
+  }
+
+  /** Lines read from the journal, each finish where its gate let go of it (`GATE_READS` among them). */
+  afterGates(events: readonly TadeEvent[]): ReturnType<typeof afterGates> {
+    return afterGates(events, this.now(), this.gatedBy)
+  }
+
+  /** Finishes a gate holds, unsaid until it lets go. */
+  private readonly unsaid = new Map<string, TadeEvent>()
+
+  /** Say a held finish once its gate has let go, or forget it where the work goes on. */
+  private sayFinished(task: string, by: TadeEvent): void {
+    const said = this.unsaid.get(task)
+    if (!said) return
+    const stands = this.gates.get(task)
+    if (stands?.kind === 'reopened' || by.type === 'task_removed' || by.type === 'task_created') {
+      this.unsaid.delete(task)
+      return
+    }
+    if (gateHolds(stands, this.now())) return
+    this.unsaid.delete(task)
+    const at = { ...said, seq: by.seq, ts: by.ts }
+    this.journal.push(at)
+    this.inbox.push(at)
+    this.queueEvents.push(at)
+    this.opts.onFinished?.(said, at)
+  }
+
+  /**
+   * A look that never ended stops holding: said on the task, which is what lets
+   * go of it here and on every other surface. Tried again on the next beat
+   * where it could not be written.
+   */
+  private letGoOfLate(): void {
+    for (const task of this.unsaid.keys()) {
+      const stands = this.gates.get(task)
+      if (gateHolds(stands, this.now()) || this.lettingGo.has(task)) continue
+      this.lettingGo.add(task)
+      void this.opts.client.log
+        .append({
+          type: 'gate_judged',
+          task,
+          detail: {
+            gate: stands?.gate ?? 'a gate',
+            run: stands?.run ?? '',
+            state: 'skipped',
+            summary:
+              'not looked at: its look did not come in time, so it counts as finished without one',
+            points: [],
+            shots: null,
+          },
+        })
+        .catch((err: unknown) =>
+          this.opts.onWarning?.(
+            `Could not write that ${task} waits on its check no longer: ${err instanceof Error ? err.message : String(err)}`,
+          ),
+        )
+        .finally(() => this.lettingGo.delete(task))
+    }
+  }
+  private readonly lettingGo = new Set<string>()
 
   /** The approvals waiting, as it found them. Their ids, which the drawing drops. */
   get pending(): readonly PendingApproval[] {
@@ -1453,6 +1537,7 @@ export class Live {
     // Asked, never awaited: a provider's answer lands between status looks.
     this.keyReadings?.beat(this.now())
     this.lookAtWhatLanded()
+    this.letGoOfLate()
     try {
       const [answer, pending, lanes] = await Promise.all([
         livenessTableFrom(this.opts.client).then((table) =>
@@ -1666,7 +1751,8 @@ export class Live {
 
   private record(event: TadeEvent): void {
     this.revisions++
-    this.journal.push(event)
+    // A finish is among them once it may be said (`sayFinished`).
+    if (event.type !== 'task_done') this.journal.push(event)
     this.usage.add(event)
     this.did.add(event)
     if (event.type === 'usage' && event.task) this.spendMoved.add(event.task)
@@ -1690,15 +1776,19 @@ export class Live {
     boxStep(this.boxes, event)
     if (event.task && event.type === 'turn_done') this.worked.add(event.task)
     if (SCHEDULE_LINES.includes(event.type)) this.schedules.add(event)
-    else if ((QUEUE_READS as readonly string[]).includes(event.type)) this.queueEvents.push(event)
+    else if (event.type !== 'task_done' && (QUEUE_READS as readonly string[]).includes(event.type))
+      this.queueEvents.push(event)
     if (aboutRoot(event)) this.roots.push(event)
-    if (inboxReads(event)) this.inbox.push(event)
+    if (inboxReads(event) && event.type !== 'task_done') this.inbox.push(event)
     if (overrideLine(event)) this.overrides.push(event)
     if (this.journal.length > JOURNAL) this.journal.splice(0, this.journal.length - JOURNAL)
     // Whoever opened or closed it — the window, a device, the orchestrator — the tabs say so now.
     if (LANE_MOVED.has(event.type)) this.tabsNow()
     if (LOOKS_AT.has(event.type)) this.soon()
     this.opts.onEvent?.(event)
+    if (!event.task) return
+    if (event.type === 'task_done') this.unsaid.set(event.task, event)
+    this.sayFinished(event.task, event)
   }
 
   private now(): number {

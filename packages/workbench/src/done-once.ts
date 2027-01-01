@@ -8,8 +8,8 @@ import type { EventStore } from './events.ts'
 // nothing to say which was meant. So whoever writes one asks the journal first.
 //
 // "Already finished" is the task's latest word being `task_done` (`finishedTasks`),
-// not "some `task_done` ever": a task started again since has not finished this
-// time yet, and one made again under the same name is new work.
+// not "some `task_done` ever": a task started again since, or sent back by its
+// gate to an agent still running, has not finished this time yet, and one made again under the same name is new work.
 
 /** Whether the journal already says this task is finished, as of its latest word. */
 export async function finishedAlready(
@@ -18,7 +18,7 @@ export async function finishedAlready(
 ): Promise<boolean> {
   const lines = await log.read({
     task,
-    types: ['task_done', 'run_started', 'task_created', 'task_removed'],
+    types: ['task_done', 'run_started', 'gate_settled', 'task_created', 'task_removed'],
   })
   return finishedTasks(lines).has(task)
 }

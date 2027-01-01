@@ -1,5 +1,12 @@
 import { join } from 'node:path'
-import { loadConfig, readAttribution, watchedFrom, workspaceFor } from '@tade/core'
+import {
+  afterGates,
+  GATE_READS,
+  loadConfig,
+  readAttribution,
+  watchedFrom,
+  workspaceFor,
+} from '@tade/core'
 import {
   boolean,
   type ExtensionContext,
@@ -211,7 +218,7 @@ export interface Try {
  */
 export async function failedTries(ctx: WatchContext, since: number): Promise<Map<string, Try[]>> {
   const events = await readJournal(ctx.home, {
-    types: ['watch_found', 'task_done', 'task_removed'],
+    types: ['watch_found', 'task_removed', ...GATE_READS],
   }).catch(() => [])
   let ids: string[] = []
   try {
@@ -227,7 +234,8 @@ export async function failedTries(ctx: WatchContext, since: number): Promise<Map
     // No schedules file is the normal case, not an error.
   }
   const over = new Set<string>()
-  for (const event of events) {
+  // A try a gate holds is still going.
+  for (const event of afterGates(events, ctx.now()).events) {
     if ((event.type === 'task_done' || event.type === 'task_removed') && event.task) {
       over.add(event.task)
     }

@@ -152,9 +152,13 @@ the agents spent — never graded by the agent that did it, and never remembered
 - **claude.ai connectors**, off until you turn them on (`tade extensions enable connectors`). Jira,
   Slack, Drive and whatever else you connected at claude.ai, read by agents and the orchestrator as
   the account they run on, with no conversation spent on it. Agents write only if you say so.
-- **Done-gate**, off until you turn it on (`tade extensions enable done-gate`). When an agent says
+- **Done-gate**, on unless you turn it off (`tade extensions disable done-gate`). When an agent says
   it has finished work that changed a UI, Claude Code with a browser, on your plan, and Impeccable's
-  free detector check it against what you asked. A phone app is shot in the iOS simulator at the
+  free detector check it against what you asked, and the task counts as done once they have answered.
+  A check takes about two minutes and $0.10 of your plan at list price, with no limit unless you set
+  one (`per_day`, `per_task`, `budget_usd`, `window_at`). A task waits at most two hours for its turn
+  and half an hour for its check; then it counts as done, with why said on it. Without Claude Code or
+  the browser, which Extensions installs, nothing is checked and nothing waits. A phone app is shot in the iOS simulator at the
   iPhone Duo, iPhone and iPad sizes, against a frozen copy of your own Tade. Anything not done or
   looking wrong is a red `done-gate` check, which the orchestrator sends back or overrules after
   looking at the shots — or you do, with `decides: person`. It never approves anything. A pull request Tade opens that changes a UI

@@ -1,4 +1,5 @@
 import {
+  afterGates,
   ago,
   askedIn,
   askedOpen,
@@ -128,6 +129,10 @@ export function composeBriefing(input: BriefingInput): string | null {
   }
   const most = open.length > 1 ? (input.tasks ?? PER_PROJECT) : (input.tasks ?? TASKS)
 
+  // Each finish where its gate let go of it: one still held has not finished yet.
+  const told = afterGates(events, input.now).events
+  const finished = finishedBy(told, input.now)
+
   const allRunning = stillRunning(events)
   const running = perProject(allRunning, (run) => run.task, most)
   if (running.kept.length > 0) {
@@ -171,7 +176,6 @@ export function composeBriefing(input: BriefingInput): string | null {
   // above already accounted for: a briefing that says the same thing twice is
   // one that gets skimmed.
   const gone = removed(events)
-  const finished = finishedBy(events, input.now)
   const inEffort = new Set(efforts.flatMap((one) => one.tasks.map((task) => task.task)))
   const moved = perProject(
     historyFrom(events, input.now).tasks.filter(
@@ -214,7 +218,7 @@ export function composeBriefing(input: BriefingInput): string | null {
   // the only way to clear a line was to queue work, which is the incentive
   // backwards. One whose task was removed is still named, because a document
   // destroyed before anybody read it is a fact and not an absence.
-  const waiting = waitingDocuments(documentsIn(events), input.now)
+  const waiting = waitingDocuments(documentsIn(told), input.now)
   if (waiting.length > 0) {
     sections.push(
       [

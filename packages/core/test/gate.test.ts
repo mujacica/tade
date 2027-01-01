@@ -3,6 +3,7 @@ import { keptFromCleanup } from '../src/cleanup-kept.ts'
 import { finishedFrom } from '../src/done.ts'
 import type { EventType, TadeEvent } from '../src/events.ts'
 import {
+  afterGates,
   GATE_PENDING_MS,
   gateHolds,
   gateSays,
@@ -292,5 +293,67 @@ describe('a cleanup of finished agents', () => {
     expect(
       keptFromCleanup('shop/a', { ...nothing, inbox: [{ task: 'shop/b', says: 'other' }] }),
     ).toBeNull()
+  })
+})
+
+describe('a finish read where its gate let go of it', () => {
+  const T = 'shop/plans'
+  const settled = (how: string, at: number) =>
+    line('gate_settled', T, at, { gate: 'done-gate', run: 'r1', how, said: 'x' })
+  const green = (at: number) =>
+    line('gate_judged', T, at, { gate: 'done-gate', run: 'r1', state: 'skipped', summary: 'ok' })
+  const dones = (lines: TadeEvent[], now = T0 + 60_000, gated = false) => {
+    const read = afterGates(lines, now, gated ? () => 'done-gate' : undefined)
+    return {
+      at: read.events
+        .filter((one) => one.type === 'task_done')
+        .map((one) => Date.parse(one.ts) - T0),
+      held: [...read.held],
+    }
+  }
+
+  it('leaves it out while it is checked or red, and says it once at the line that let go', () => {
+    const lines = [done(T, T0), checking(T, T0 + 1_000)]
+    expect(dones(lines)).toEqual({ at: [], held: [T] })
+    expect(dones([...lines, green(T0 + 5_000)])).toEqual({ at: [5_000], held: [] })
+    expect(dones([...lines, red(T, T0 + 5_000)])).toEqual({ at: [], held: [T] })
+    expect(dones([...lines, red(T, T0 + 5_000), settled('overruled', T0 + 9_000)])).toEqual({
+      at: [9_000],
+      held: [],
+    })
+  })
+
+  it('never says it of work sent back, until it finishes again', () => {
+    const back = [
+      done(T, T0),
+      checking(T, T0 + 1_000),
+      red(T, T0 + 5_000),
+      settled('sent back', T0 + 6_000),
+    ]
+    expect(dones(back)).toEqual({ at: [], held: [] })
+    expect(
+      dones([...back, done(T, T0 + 20_000), checking(T, T0 + 21_000), green(T0 + 30_000)]),
+    ).toEqual({ at: [30_000], held: [] })
+  })
+
+  it('says it where it was for work no gate looked at, and where a look never ended', () => {
+    expect(dones([done(T, T0)])).toEqual({ at: [0], held: [] })
+    expect(dones([done(T, T0), checking(T, T0 + 1_000)], T0 + 3_600_000)).toEqual({
+      at: [0],
+      held: [],
+    })
+    // In a gated project it waits for the first word, and no longer.
+    expect(dones([done(T, T0)], T0 + 1_000, true)).toEqual({ at: [], held: [T] })
+    expect(dones([done(T, T0)], T0 + GATE_PENDING_MS, true)).toEqual({ at: [0], held: [] })
+  })
+
+  it('is not held for ever by an agent Tade itself brought back', () => {
+    const lines = [
+      done(T, T0),
+      checking(T, T0 + 1_000),
+      line('run_started', T, T0 + 2_000, { back: true }),
+    ]
+    expect(gatesFrom(lines).get(T)?.kind).toBe('checking')
+    expect(dones([...lines, green(T0 + 5_000)])).toEqual({ at: [5_000], held: [] })
   })
 })

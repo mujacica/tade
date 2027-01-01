@@ -1789,8 +1789,16 @@ export class Heart {
       onEvent: (event) => {
         this.put(onEvent(this.current, event, this.now()))
         this.heard(event)
-        this.threads.heard(event)
+        // A finish is told once its gate has let go of it (`onFinished`).
+        if (event.type !== 'task_done') {
+          this.tell(event)
+          this.threads.heard(event)
+        }
         face.heard(event)
+      },
+      onFinished: (said, at) => {
+        this.tell(said)
+        this.threads.heard(at)
       },
       onWarning: (message) => {
         this.put(notice(this.current, message, this.now()))
@@ -1816,6 +1824,17 @@ export class Heart {
     return live
   }
 
+  /** A journal line, folded into everything that watches agents. */
+  private heard(event: TadeEvent): void {
+    this.turnsEnded.heard(event)
+    this.background.heard(event)
+    this.stucks.heard(event)
+    this.waits.heard(event)
+    this.limited.heard(event)
+    this.overruns.heard(event)
+    this.faults.heard(event)
+  }
+
   /**
    * A journal line, told the orchestrator: a document handed over, or what an
    * agent left, now (or kept as news where it cannot be: `tellNow`); anything
@@ -1827,14 +1846,7 @@ export class Heart {
    * already the record of it. A document or what an agent left is only ever
    * for the orchestrator, so that is said.
    */
-  private heard(event: TadeEvent): void {
-    this.turnsEnded.heard(event)
-    this.background.heard(event)
-    this.stucks.heard(event)
-    this.waits.heard(event)
-    this.limited.heard(event)
-    this.overruns.heard(event)
-    this.faults.heard(event)
+  private tell(event: TadeEvent): void {
     const id = this.whoseEvent(event)
     const told = this.orchestrators.tellable(id)
     const wire = perCompany(this.opts.config) ? talkWire(this.wire, id) : this.wire
@@ -1954,6 +1966,8 @@ export class Heart {
 
   /** Which gate holds each project's finished tasks, as the watches and schedules on now say. */
   private gated(): (project: string) => string | null {
+    // Agents in boxes are never looked at here (`look`), so none of theirs waits on a look.
+    if (this.wire.opts.client.boxes) return () => null
     const now = this.now()
     if (this.gatedAt && now - this.gatedAt.at < 1_000) return this.gatedAt.of
     const of = gatedOf(

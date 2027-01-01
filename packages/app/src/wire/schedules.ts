@@ -235,6 +235,8 @@ export class Schedules implements Subject {
   private readonly shown = new Kept<readonly ScheduleView[]>()
   /** The gone watches (`goneWatch`) this window has said its schedules no longer look for. */
   private readonly goneSaid = new Set<string>()
+  /** What a gate is missing, as this window has asked the journal about (`sayMissing`). */
+  private readonly missingSaid = new Set<string>()
   /** The schedules this window has said post in a channel that is not theirs any more. */
   private readonly elsewhereSaid = new Set<string>()
   /** The last origin answer per checkout; null is a look that failed, not one that found none. */
@@ -636,6 +638,41 @@ export class Schedules implements Subject {
   }
 
   /**
+   * A gate that is on and cannot run here, said once for each thing it is
+   * missing (`gate_missing`), and never again in a later window: it is on
+   * without anybody turning it on, so somebody has to be told why it checks
+   * nothing. It holds nothing meanwhile (`gatedOf`).
+   */
+  private async sayMissing(): Promise<void> {
+    const { client, extensions, config } = this.wire.opts
+    // A box's code never runs outside it, so nothing would be checked either way.
+    if (!extensions || client.boxes || Object.keys(config.projects).length === 0) return
+    const gates = new Set(
+      extensions.watches().flatMap((one) => (one.gates === true ? [one.extension] : [])),
+    )
+    for (const one of extensions.list()) {
+      if (!gates.has(one.name) || one.state !== 'needs setup' || !one.problem) continue
+      const mark = `${one.name} ${one.problem}`
+      if (this.missingSaid.has(mark)) continue
+      this.missingSaid.add(mark)
+      try {
+        const before = await client.log.read({ types: ['gate_missing'] })
+        if (before.some((line) => `${line.detail.gate} ${line.detail.problem}` === mark)) continue
+        await client.log.append({
+          type: 'gate_missing',
+          task: null,
+          detail: { gate: one.name, problem: one.problem },
+        })
+        const said = `${one.title} checks nothing yet, and holds no work: ${one.problem}.`
+        this.deps.news(said)
+        this.drawn(said, undefined)
+      } catch (err) {
+        this.wire.note(err)
+      }
+    }
+  }
+
+  /**
    * A watch schedule its extension wrote and nobody changed follows the
    * watch's interval when that moves (`defaultsMoved`): written again as the
    * extension, so it stays the default. One whose project is closed is left
@@ -666,6 +703,7 @@ export class Schedules implements Subject {
     const live = this.wire.live
     if (!live) return
     await this.writeStanding()
+    await this.sayMissing()
     await this.followDefaults()
     const now = this.wire.now()
     const watches = this.wire.opts.extensions?.watches() ?? []

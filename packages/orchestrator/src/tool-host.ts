@@ -322,7 +322,7 @@ export class ToolHost {
           by: 'orchestrator',
           ...(p.summary ? { summary: String(p.summary) } : {}),
         })
-        return `${String(p.task)} is finished`
+        return `${String(p.task)} is marked finished. Where a gate checks its project's work, it counts once the gate has answered.`
       },
       // Documents tasks produced: `host-documents.ts`, where the boundary is.
       ...documentMethods(tade),

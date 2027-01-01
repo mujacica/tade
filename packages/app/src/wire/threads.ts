@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import {
+  afterGates,
   type ChannelOwner,
   channelIdFor,
   channelOf,
@@ -8,6 +9,7 @@ import {
   DEFAULT_PLACE,
   FOLLOW_KINDS,
   type FollowKind,
+  GATE_READS,
   HERE,
   mayHearPlace,
   mayHearThread,
@@ -156,6 +158,8 @@ const READS: readonly string[] = [
 /** Runs beginning and ending: kept for work made in a thread alone, a few of some 60,000 lines. */
 const RUNS: ReadonlySet<string> = new Set(STOPPED_READS)
 const READ: ReadonlySet<string> = new Set(READS)
+/** And whether a gate holds a finish, so it is said where its gate let go of it. */
+const READ_FIRST: readonly string[] = [...new Set([...READS, ...GATE_READS])]
 
 /** What the Threads place hands the frame. */
 export type ThreadsShown = ThreadsFacts
@@ -399,7 +403,7 @@ export class Threads implements Subject {
       const made = new Set<string>()
       try {
         await aTurn()
-        for await (const page of client.eventPages({ types: READS as never }, PAGE)) {
+        for await (const page of client.eventPages({ types: READ_FIRST as never }, PAGE)) {
           for (const line of page) {
             if (!this.mine(line)) continue
             if (line.type === 'conversation_attached' && line.task) made.add(line.task)
@@ -416,11 +420,12 @@ export class Threads implements Subject {
         return
       }
       this.failed = null
-      this.lines = lines
-      const places = placesFrom(lines)
+      const said = this.wire.live?.afterGates(lines) ?? afterGates(lines, this.wire.now())
+      this.lines = said.events.filter((line) => READ.has(line.type))
+      const places = placesFrom(this.lines)
       this.scheduleHomes = this.schedules()
       const folder = new ThreadFolder(places, this.scheduleHomes)
-      for (const line of lines) folder.add(line)
+      for (const line of this.lines) folder.add(line)
       this.places = places
       this.placeLines = this.countPlaceLines()
       this.folder = folder

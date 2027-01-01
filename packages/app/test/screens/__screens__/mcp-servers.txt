@@ -11,7 +11,7 @@
 ▌  M│                            ▕│   Read a database's schema and query it.                                      █│    
 ▘ ▀▀│ ◐ Sentry                 ! ▕│   mcp-server-postgres ${project}                                              █│    
     │                            ▕│   postgres needs a credential: paste one                                      █│    
-    │ ○ Done-gate                ▕│   install: npm install --global @modelcontextprotocol/server-postgres         █│    
+    │ ◐ Done-gate              ! ▕│   install: npm install --global @modelcontextprotocol/server-postgres         █│    
     │                            ▕│   Its credential is a connection string, kept where credentials are kept.     █│    
     │ ✗ standup                ! ▕│                                                                               █│    
     │                            ▕│ ○ GitHub  github                                                    Turn on   █│    

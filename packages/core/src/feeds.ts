@@ -197,6 +197,7 @@ export const STAYS_HERE: Readonly<Partial<Record<EventType, string>>> = {
   // another machine's accounts are its own, and a name here is only this config's.
   account_renamed:
     'what one of this machine’s own accounts is called now, which only its own config names',
+  gate_missing: 'what a gate needs installed on this machine, said once here',
   hook_rung: 'a webhook arriving at this machine’s door, bounded per minute and nobody else’s',
   orchestrator_told: 'what this machine’s orchestrator was told, which its own conversation holds',
   orchestrator_compacted: 'this machine’s orchestrator’s conversation, compacted',

@@ -4,9 +4,11 @@ import { homedir } from 'node:os'
 import type { Shell } from '@tade/checks-core'
 import {
   type Arming,
+  afterGates,
   type Config,
   devServerPorts,
   expandHome,
+  GATE_READS,
   machineLabel,
   nobodyHere,
   orchestratorSettings,
@@ -699,6 +701,7 @@ export class Away implements Subject {
       home: this.wire.opts.home,
       config: () => withActing(this.config()),
       seen: (task) => this.factsOn(task),
+      holdsFinish: (task) => this.wire.live?.holdsFinish(task) ?? false,
       refused: (task) => sendRefused(this.wire, task),
       projects: () => this.collections().projects,
       lifecycle: this.deps.lifecycle,
@@ -2497,7 +2500,15 @@ export class Away implements Subject {
             before: Number(before),
             limit: most,
           })
-          return activityBefore(events, task, most)
+          // A finish its gate held is told where it was let go of, as the newest are.
+          const gates = await this.wire.opts.client.log.read({ task, types: [...GATE_READS] })
+          const live = this.wire.live
+          const finishes = (live ? live.afterGates(gates) : afterGates(gates, this.wire.now()))
+            .events
+          return activityBefore(events, task, most, {
+            before: Number(before),
+            finishes: finishes.filter((one) => one.type === 'task_done'),
+          })
         } catch (err) {
           const why = err instanceof Error ? err.message : String(err)
           this.wire.note(new Error(`the away view could not read ${task}'s moments: ${why}`))

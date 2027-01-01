@@ -59,6 +59,31 @@ describe('a finished task is finished once', () => {
     ])
   })
 
+  it('a task a gate sent back to an agent still running is finished again', async () => {
+    const home = tmp('tade-done-once-')
+    const tade = await Workbench.open({ home, version: '9.9.9' })
+    close = () => tade.close()
+    await tade.markDone(TASK, { by: 'you', summary: 'first' })
+    // Told rather than started, so no `run_started` says it is at work again.
+    await tade.log.append({
+      type: 'gate_settled',
+      task: TASK,
+      detail: { gate: 'done-gate', run: 'g1', how: 'sent back', said: 'the button is missing' },
+    })
+    await tade.markDone(TASK, { by: 'you', summary: 'second' })
+    await tade.log.append({
+      type: 'gate_settled',
+      task: TASK,
+      detail: { gate: 'done-gate', run: 'g2', how: 'overruled', said: 'on purpose' },
+    })
+    await tade.markDone(TASK, { by: 'you', summary: 'third' })
+
+    expect(await finishes(tade.log)).toEqual([
+      [TASK, 'you', 'first'],
+      [TASK, 'you', 'second'],
+    ])
+  })
+
   it('the agent saying so after the orchestrator marked it writes nothing, and after it was started again writes its own', async () => {
     const log = await EventLog.open({ path: join(tmp('tade-done-once-'), 'events.jsonl') })
     close = () => log.close()

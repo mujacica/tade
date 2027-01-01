@@ -1,8 +1,10 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import {
+  afterGates,
   type EventFilter,
   type EventInput,
+  GATE_READS,
   type Note,
   notesToRetire,
   projectDir,
@@ -136,9 +138,7 @@ export async function cleanupNotes(
   apply: boolean,
   now = Date.now(),
 ): Promise<Retiring[]> {
-  const events = await deps.log.read({
-    types: ['task_created', 'run_started', 'task_done', 'task_removed'],
-  })
+  const { events } = afterGates(await deps.log.read({ types: [...GATE_READS] }), now)
   const taken = notesToRetire(
     deps.memory.all(),
     { last: lastOfTasks(events), present: present(deps.home) },

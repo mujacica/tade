@@ -535,7 +535,7 @@ export class Agents implements Subject {
         try {
           await this.wire.opts.client.markDone(task, { by: 'you' })
           // Said when it is so, not a look later.
-          flash(this.wire, `${task} is finished`)
+          flash(this.wire, this.finishedSays(task))
           this.wire.draw()
           await this.wire.live?.refresh()
         } catch (err) {
@@ -670,6 +670,13 @@ export class Agents implements Subject {
     this.wire.draw()
   }
 
+  /** What marking a task finished came to: a gate may hold it until it has looked. */
+  private finishedSays(task: string): string {
+    return this.wire.live?.holdsFinish(task)
+      ? `${task} is marked finished, and counts once it is checked`
+      : `${task} is finished`
+  }
+
   /** Asked to remove it, and said it is finished instead: Mark finished, which keeps it. */
   private async finishInstead(panel: ConfirmRemovePanel): Promise<void> {
     try {
@@ -684,7 +691,7 @@ export class Agents implements Subject {
     this.wire.put(
       acknowledge(
         { ...this.wire.state, panel: null },
-        `${panel.task} is finished`,
+        this.finishedSays(panel.task),
         this.wire.now(),
       ),
     )

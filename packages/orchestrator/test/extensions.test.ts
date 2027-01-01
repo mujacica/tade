@@ -322,7 +322,7 @@ ${more}`,
       ['checks', 'ready'],
       ['deps', 'ready'],
       // Off until somebody turns it on: every run spends their plan.
-      ['done-gate', 'off'],
+      ['done-gate', 'needs setup'],
       // Off too: it reaches whatever their claude.ai account does.
       ['connectors', 'off'],
       ['jev', 'needs setup'],

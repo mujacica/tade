@@ -1,10 +1,12 @@
 import { runningIn, takeRunLock } from '@tade/checks-core'
 import {
+  afterGates,
   answeredAt,
   answersFor,
   type Config,
   FILES_TOLD,
   formerMergeStem,
+  GATE_READS,
   type HeadMove,
   LINES_LOOKED_BACK,
   MERGE_READS,
@@ -621,8 +623,9 @@ export function projectSyncFor(
     },
     moved: (task, move) => client.checkoutMoved(task, move),
     known: async (of) => {
-      const own = await client.log.read({ types: [...MERGE_READS] })
-      return mergesKnown(ownLines(own), of)
+      const own = await client.log.read({ types: [...MERGE_READS, ...GATE_READS] })
+      // One a gate holds is still going on.
+      return mergesKnown(afterGates(ownLines(own), wire.now()).events, of)
     },
     pushes: (project) => mergePushes(wire.opts.config, project),
     propose: async (req) => {

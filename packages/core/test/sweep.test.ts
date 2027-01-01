@@ -169,6 +169,9 @@ describe('which finished tasks’ worktrees go', () => {
       event('task_done', 'shop/remade', 2),
     ]
     expect([...finishedTasks(events)].sort()).toEqual(['shop/done', 'shop/remade'])
+    const settled = (how: string) => event('gate_settled', 'shop/done', 3, { how })
+    expect(finishedTasks([...events, settled('overruled')]).has('shop/done')).toBe(true)
+    expect(finishedTasks([...events, settled('sent back')]).has('shop/done')).toBe(false)
   })
 
   it('only with nothing in it that is not in the base, and says why one is kept', () => {

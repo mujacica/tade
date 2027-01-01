@@ -11,7 +11,7 @@ import {
 } from '@tade/extensions-core'
 import { recordRow } from './gate.ts'
 import { journalLines } from './journal.ts'
-import { PER_TASK } from './plan.ts'
+import { limitOf } from './plan.ts'
 import {
   type Decider,
   type Finished,
@@ -143,8 +143,8 @@ export async function findingOf(
   if (whoseRun(record, run) === 'person') return finding
   const ask = (verdict as { ask?: unknown } | null)?.ask
   const before = await redsBefore(record, run.task, typeof ask === 'string' ? ask : '', run.run)
-  const perTask = Number(ctx.settings.per_task) > 0 ? Number(ctx.settings.per_task) : PER_TASK
-  const spent = startsFor(record, run.task) >= perTask
+  const perTask = limitOf(ctx.settings.per_task)
+  const spent = perTask !== undefined && startsFor(record, run.task) >= perTask
   return {
     ...finding,
     yours: [

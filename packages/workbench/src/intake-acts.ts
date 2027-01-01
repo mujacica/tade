@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import {
+  afterGates,
   agentStarted,
   type Config,
   choicesFor,
@@ -113,7 +114,7 @@ async function workOf(
   for (const one of items.values()) for (const task of one.tasks) names.add(task)
   const started = new Set<string>()
   const finished = new Set<string>()
-  for (const event of req.events) {
+  for (const event of afterGates(req.events, Date.now()).events) {
     if (!event.task || !names.has(event.task)) continue
     // A box on a server's node is its start there (`AGENT_STARTS`).
     if (agentStarted(event)) started.add(event.task)

@@ -473,6 +473,66 @@ describe('the last look at a task, read without starting one', () => {
     expect(live.tasks.find((one) => one.task === 'app/plans')?.finished).toBeDefined()
   }, 30_000)
 
+  it('says a held finish once, across a restart, and lets go of one whose look never came', async () => {
+    const repo = mkrepo()
+    for (const name of ['plans', 'late']) repo.addTask(name, { project: 'app', intent: name })
+    const home = tmp('tade-live-held-')
+    writeFileSync(join(home, 'config.yaml'), `projects:\n  app:\n    root: ${repo.root}\n`)
+    let client = await Workbench.open({ home })
+    let ahead = 0
+    const said: string[] = []
+    const open = async () => {
+      const live = await Live.start({
+        client,
+        config: ConfigSchema.parse({ projects: { app: { root: repo.root } } }),
+        home,
+        tadeHome: repo.home,
+        pollMs: 600_000,
+        gated: () => 'done-gate',
+        now: () => Date.now() + ahead,
+        onFinished: (event) => said.push(`${event.task}: ${event.detail.summary}`),
+      })
+      opened.push({ live, client })
+      await live.looked
+      return live
+    }
+    const first = await open()
+    const done = (task: string) =>
+      client.log.append({ type: 'task_done', task, detail: { by: 'agent', summary: 'did it' } })
+    await done('app/plans')
+    await done('app/late')
+    await first.refresh()
+    expect(said).toEqual([])
+    expect(first.holdsFinish('app/plans')).toBe(true)
+    opened.pop()
+    await first.stop()
+    await client.close()
+    client = await Workbench.open({ home })
+
+    const second = await open()
+    expect(second.holdsFinish('app/plans')).toBe(true)
+    await client.log.append({
+      type: 'gate_judged',
+      task: 'app/plans',
+      detail: { gate: 'done-gate', run: 'r1', state: 'passed', summary: 'as asked', points: [] },
+    })
+    expect(said).toEqual(['app/plans: did it'])
+
+    // Nothing ever looked at the other: past its time it counts, with why on it.
+    ahead = 11 * 60_000
+    await second.refresh()
+    await expect
+      .poll(() => said, { timeout: 5000 })
+      .toEqual(['app/plans: did it', 'app/late: did it'])
+    const [line] = await client.events({ types: ['gate_judged'], task: 'app/late' })
+    expect(line?.detail).toMatchObject({
+      state: 'skipped',
+      summary: expect.stringContaining('did not come in time'),
+    })
+    await second.refresh()
+    expect(said).toHaveLength(2)
+  }, 30_000)
+
   it('counts what is not committed from what status said, rather than saying none', async () => {
     // The ACTIONS tab looked its count up under the task's name in a map kept
     // by checkout, never found it, and said "Nothing uncommitted." of every

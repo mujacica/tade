@@ -154,6 +154,9 @@ export function gateStep(
     case 'run_started': {
       const was = gates.get(task)
       if (!was) return
+      // Brought back by Tade itself after a crash or a restart: nobody sent it
+      // back to work, and read as that it would be held for ever.
+      if (event.type === 'run_started' && event.detail.back === true) return
       if (event.type === 'gate_settled' && event.detail.how !== 'sent back') {
         gates.delete(task)
         return
@@ -204,6 +207,64 @@ export function heldFinished<T>(
   const out = new Map(finished)
   for (const [task] of held) out.delete(task)
   return out
+}
+
+const READS: ReadonlySet<string> = new Set(GATE_READS)
+
+/**
+ * The same lines with every `task_done` where its gate let go of it, which is
+ * when the work finished for anybody reading it: one still held is left out
+ * (`held` names it), one sent back never was, and one let go is at the line
+ * that let it go, with that line's number and time. What a thread, the to-do
+ * list, the briefing and the cleanups fold, so none says finished of work
+ * that is being checked. A reader that was not handed the gate's own lines
+ * (`GATE_READS`) gets its lines back as they are.
+ */
+export function afterGates(
+  events: readonly TadeEvent[],
+  now: number,
+  gated: Gated = () => null,
+): { events: TadeEvent[]; held: Set<string> } {
+  const gates = new Map<string, GateStanding>()
+  const out: (TadeEvent | null)[] = []
+  /** Where each task's finish is among the lines, and each one held, with where it was. */
+  const said = new Map<string, number>()
+  const held = new Map<string, { done: TadeEvent; at: number }>()
+  for (const event of events) {
+    const at = out.push(event) - 1
+    const { task } = event
+    if (!task || !READS.has(event.type)) continue
+    gateStep(gates, event, gated)
+    const stands = gates.get(task)
+    if (event.type === 'task_done') {
+      held.delete(task)
+      said.set(task, at)
+    }
+    if (stands && stands.kind !== 'reopened') {
+      const was = said.get(task)
+      const done = was === undefined ? null : out[was]
+      if (was === undefined || !done) continue
+      held.set(task, { done, at: was })
+      out[was] = null
+      said.delete(task)
+    } else if (stands || event.type === 'task_created' || event.type === 'task_removed') {
+      held.delete(task)
+      said.delete(task)
+    } else if (event.type === 'run_started' && event.detail.back !== true) said.delete(task)
+    else {
+      const kept = held.get(task)
+      if (!kept) continue
+      held.delete(task)
+      said.set(task, out.push({ ...kept.done, seq: event.seq, ts: event.ts }) - 1)
+    }
+  }
+  const still = new Set<string>()
+  for (const [task, { done, at }] of held) {
+    if (gateHolds(gates.get(task), now)) still.add(task)
+    // Its look never ended: it finished when it said so.
+    else out[at] = done
+  }
+  return { events: out.filter((one) => one !== null), held: still }
 }
 
 /** What a task reads as while a gate holds it, in a few words for its row. */

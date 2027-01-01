@@ -9,7 +9,7 @@ import {
 } from 'node:fs'
 import { join } from 'node:path'
 import { readRuns, rollup } from '@tade/checks-core'
-import { ConfigSchema, extensionEnabled, parseConfig, routingOf, type TadeEvent } from '@tade/core'
+import { ConfigSchema, parseConfig, routingOf, type TadeEvent } from '@tade/core'
 import { COPY, COPY_AT } from '@tade/extension-jev'
 import { ExtensionHost, type ExtensionWorkbench, type GateSaid } from '@tade/extensions-core'
 import { extensionConformance } from '@tade/extensions-core/conformance'
@@ -44,6 +44,7 @@ import {
   standingOf,
   startsFor,
   startsSince,
+  TURN_MS,
   writeLine,
 } from '../src/record.ts'
 import {
@@ -168,28 +169,29 @@ extensionConformance(() => doneGateExtension, {
 })
 
 describe('on and off', () => {
-  it('is off until somebody turns it on, unlike Tade’s other extensions', async () => {
-    expect(extensionEnabled(undefined, 'built-in', true)).toBe(false)
-    expect(extensionEnabled({ enabled: true }, 'built-in', true)).toBe(true)
-    expect(extensionEnabled({ enabled: false }, 'built-in', true)).toBe(false)
-    // Every other one of Tade's own is unchanged.
-    expect(extensionEnabled(undefined, 'built-in')).toBe(true)
-    const host = (settings: Record<string, unknown>) =>
+  it('is on unless somebody turned it off, like Tade’s other extensions', async () => {
+    const host = (settings: Record<string, unknown> | undefined, env = {}) =>
       ExtensionHost.load({
         builtin: [doneGateExtension],
-        config: { extensions: { 'done-gate': settings }, projects: {} },
+        config: { extensions: settings ? { 'done-gate': settings } : {}, projects: {} },
         home: tmp('tade-dg-home-'),
-        env: {},
+        env,
       })
-    const off = (await host({})).list()[0]
-    expect(off).toMatchObject({ state: 'off', problem: 'not turned on' })
-    expect((await host({ enabled: false })).list()[0]).toMatchObject({ problem: 'turned off' })
-    // On, with nothing installed, it says what to do rather than running.
-    const on = (await host({ enabled: true })).list()[0]
-    expect(on?.state).toBe('needs setup')
-    expect(on?.problem).toMatch(/claude|Playwright MCP/)
-    // Off, its watch is offered with why it cannot look, and nothing looks.
-    expect((await host({})).watches()[0]?.problem).toMatch(/not turned on/)
+    // A config that says nothing, with what it needs here: on, and watching.
+    const env = { PATH: `${join(READY_HOME, 'bin')}:/usr/bin:/bin` }
+    const on = await host({ runner: runner(READY_HOME) }, env)
+    expect(on.list()[0]).toMatchObject({ state: 'ready' })
+    expect(on.watches()[0]).toMatchObject({ problem: null, standing: true, gates: true })
+    // Nothing installed: it says what to do, and its watch cannot look, so it holds nothing.
+    const bare = await host(undefined)
+    expect(bare.list()[0]?.state).toBe('needs setup')
+    expect(bare.list()[0]?.problem).toMatch(/Claude Code/)
+    expect(bare.watches()[0]?.problem).toMatch(/Claude Code/)
+    // Turned off stays off.
+    expect((await host({ enabled: false })).list()[0]).toMatchObject({
+      state: 'off',
+      problem: 'turned off',
+    })
   })
 
   it('looks at a project only where `projects` names it, or names none', () => {
@@ -373,11 +375,22 @@ describe('the gate’s record', () => {
     expect(standingOf(lines, 'shop/missing', now)).toBe('new')
     expect(standingOf(lines.slice(0, 3), 'shop/a', now)).toBe('done')
     expect(standingOf(lines, 'shop/a', now)).toBe('running')
-    expect(standingOf(lines, 'shop/a', now + LOST_MS)).toBe('queued')
-    expect(standingOf(lines, 'shop/retry', now)).toBe('queued')
+    expect(standingOf(lines, 'shop/a', now + LOST_MS)).toBe('late')
+    // Let go is for good, whatever an older Tade wrote it as.
+    expect(standingOf(lines, 'shop/retry', now)).toBe('done')
     expect(standingOf(lines, 'shop/not-ui', now)).toBe('done')
-    expect(standingOf(lines, 'shop/lost', now)).toBe('queued')
+    expect(standingOf(lines, 'shop/lost', now)).toBe('late')
     expect(standingOf(lines, 'shop/edge', now)).toBe('running')
+    // Lost with a window it is run again once, and no more for that finish.
+    const twice: Line[] = [
+      ...lines,
+      { kind: 'started', at: now - 1, task: 'shop/edge', run: 'edge2' },
+    ]
+    expect(standingOf(twice, 'shop/edge', now)).toBe('late')
+    // Its turn never came: it has counted as finished since.
+    const queued: Line[] = [{ kind: 'queued', at: now, task: 'shop/q', project: 'shop' }]
+    expect(standingOf(queued, 'shop/q', now + TURN_MS)).toBe('queued')
+    expect(standingOf(queued, 'shop/q', now + TURN_MS + 1)).toBe('late')
     // Finished again after the gate was done with it: new, for the budget to decide.
     expect(standingOf(lines, 'shop/not-ui', now, now - 900)).toBe('done')
     expect(standingOf(lines, 'shop/not-ui', now, now - 700)).toBe('new')
@@ -742,7 +755,14 @@ describe('spending', () => {
     }
   })
 
-  it('waits for the caps and for a plan window near its limit, and says which', () => {
+  it('has no limit but a plan that is used up, unless one is set', () => {
+    const none = { forTask: 50, today: 500 }
+    const at = (used: number) => [{ label: '5h', used, resetsAt: 0 }]
+    expect(heldBy({ ...none, windows: at(99) })).toBeNull()
+    expect(heldBy({ ...none, windows: at(100) })).toBe("the plan's 5h window is used up")
+  })
+
+  it('holds to the limits somebody set, and says which', () => {
     const base = { windows: [], windowAt: 85, forTask: 0, perTask: 2, today: 0, perDay: 10 }
     expect(heldBy(base)).toBeNull()
     expect(heldBy({ ...base, forTask: 2 })).toMatch(/per_task/)
@@ -1153,7 +1173,7 @@ describe('a run, from a finished task to the check row and the Inbox', () => {
     ).rejects.toThrow(/is the person's to decide/)
     appendFileSync(
       join(w.home, 'events.jsonl'),
-      `${JSON.stringify(line('said', null, { text: 'Overrule it: the table scrolls sideways on purpose' }, new Date(Date.now() + 1_000)))}\n`,
+      `${JSON.stringify(line('said', null, { text: 'Overrule it: the table scrolls sideways on purpose' }, new Date()))}\n`,
     )
     await host.call(
       'done_gate_overrule',
@@ -1246,7 +1266,7 @@ describe('a run, from a finished task to the check row and the Inbox', () => {
         workspace: 'checkout',
       }),
       line('task_done', w.task, { by: 'agent', summary: 'first' }, new Date(Date.now() - 60_000)),
-      line('task_done', w.task, { by: 'agent', summary: 'again' }, new Date(Date.now() + 1_000)),
+      line('task_done', w.task, { by: 'agent', summary: 'again' }, new Date(Date.now() + 1)),
     ])
     forgetJournals()
     await host.look('done-gate.finished', look)
@@ -1312,7 +1332,7 @@ describe('a run, from a finished task to the check row and the Inbox', () => {
         workspace: 'checkout',
       }),
       line('task_done', w.task, { by: 'agent', summary: 'first' }, new Date(Date.now() - 60_000)),
-      line('task_done', w.task, { by: 'agent', summary: 'again' }, new Date(Date.now() + 1_000)),
+      line('task_done', w.task, { by: 'agent', summary: 'again' }, new Date(Date.now() + 1)),
     ])
     forgetJournals()
     const again = await host.look('done-gate.finished', look)
@@ -1484,7 +1504,7 @@ describe('a run, from a finished task to the check row and the Inbox', () => {
         root: w.repo.root,
         shared: true,
         uiFiles: ['src/components/Plans.tsx'],
-        base: null,
+        commits: [],
         run: 'r1',
         tell: tade.tell,
       },
@@ -1513,7 +1533,7 @@ describe('a run, from a finished task to the check row and the Inbox', () => {
         root: w.repo.root,
         shared: true,
         uiFiles: [],
-        base: null,
+        commits: [],
         run: 'r2',
         // The window refusing to write it on the task: the run still stands, and says so.
         judged: async () => {
@@ -1529,7 +1549,7 @@ describe('a run, from a finished task to the check row and the Inbox', () => {
     })
   })
 
-  it('leaves a finished task that changed no UI, and skips politely when the plan is near its limit', async () => {
+  it('leaves a finished task that changed no UI, and lets go when the plan is at the limit set', async () => {
     const w = world({ points: [] })
     // Its change is only the unrelated file: not a UI.
     journal(w.home, [
@@ -1555,7 +1575,7 @@ describe('a run, from a finished task to the check row and the Inbox', () => {
     const host = await ExtensionHost.load({
       builtin: [doneGateExtension],
       config: {
-        extensions: { 'done-gate': w.settings },
+        extensions: { 'done-gate': { ...w.settings, window_at: 85 } },
         projects: { shop: { root: w.repo.root } },
       },
       home: w.home,

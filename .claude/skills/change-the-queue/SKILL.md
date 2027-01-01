@@ -83,7 +83,9 @@ files, `schedules.jsonl` and the journal on every look at the tasks, and writes 
   window's rows (`withGates`), `tade_run_cleanup` and `X` (`keptFromCleanup`, which also keeps a task
   with an open Inbox item or an unanswered finding). The raw `finishedFrom` still decides whether
   a done rule was met, so a held task is never finished twice; every hold waiting on a look ends at
-  its `until`. **Whose a red is to settle is on the verdict** (`decides`, from
+  its `until`. **Anything that says or acts on a finish folds `afterGates`** (with `GATE_READS` read
+  too), or is called by `Live`'s `onFinished`: a raw `task_done` may be held, red or sent back. One let
+  go for any reason (`skipped`) is final, and not looked at until it finishes again. **Whose a red is to settle is on the verdict** (`decides`, from
   `extensions.done-gate.decides`): the orchestrator's reads `review` and makes no Inbox item, the
   person's reads `blocked`; `gate_settled` says whose decision it was (`decided`), and no agent
   settles one (`done-gate/src/decide.ts`). Its evidence is under the project (`runFolder`), never in the task's folder.

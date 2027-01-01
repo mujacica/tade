@@ -143,6 +143,29 @@ describe('a task’s moments read further back than the window holds', () => {
     expect(read.earlier).toBe('20')
   })
 
+  it('tell a finish where its gate let go of it, and never the one it held', () => {
+    const events = [
+      event({ seq: 20, type: 'turn_done' }),
+      event({ seq: 30, type: 'task_done' }),
+      event({ seq: 40, type: 'turn_done' }),
+    ]
+    const read = (seqs: number[]) =>
+      activityBefore(events, TASK, 3, {
+        before: 50,
+        finishes: seqs.map((seq) => event({ seq, type: 'task_done' })),
+      }).activity.map((one) => [one.id, one.kind])
+    expect(read([])).toEqual([
+      ['40', 'turn'],
+      ['20', 'turn'],
+    ])
+    // Let go of at 35; one let go of past the cursor is on the newer page.
+    expect(read([35, 60])).toEqual([
+      ['40', 'turn'],
+      ['35', 'finished'],
+      ['20', 'turn'],
+    ])
+  })
+
   it('reach the first where the journal had fewer than were asked for', () => {
     const events = [20, 30].map((seq) => event({ seq, type: 'turn_done' }))
     expect(activityBefore(events, TASK, 3).earlier).toBeNull()

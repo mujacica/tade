@@ -497,6 +497,50 @@ describe('the window, and what it watches', () => {
     await until('still counted', () => side().some((one) => /AUTOMATIONS.*!1/.test(one)))
   })
 
+  it('says once what a gate is missing, and not again in a later window', async () => {
+    const gate = () =>
+      ExtensionHost.load({
+        builtin: [
+          {
+            name: 'looker',
+            title: 'Looker',
+            description: 'Looks at finished work.',
+            ready: () => 'its browser is not installed',
+            watches: [
+              {
+                id: 'finished',
+                title: 'Finished work',
+                means: 'Looks at finished work.',
+                every: '1h',
+                standing: true,
+                gates: true,
+                check: async () => ({ found: [] }),
+                agent: () => ({ title: 'never', prompt: 'never' }),
+              },
+            ],
+          },
+        ],
+        config: { extensions: {}, projects: { app: { root: repo.root } } },
+        home,
+      })
+    await client.log.append({
+      type: 'gate_missing',
+      task: null,
+      detail: { gate: 'looker', problem: 'something else' },
+    })
+    await start({ extensions: await gate(), thinker: { ask: async () => 'ok' } })
+    await until('said in the conversation', () =>
+      screenOf(terminal.written).some((row) => row.includes('Looker checks nothing yet')),
+    )
+    await beats(3)
+    const lines = await client.events({ types: ['gate_missing'] })
+    expect(lines.map((one) => one.detail.problem)).toEqual([
+      'something else',
+      'its browser is not installed',
+    ])
+    expect(client.schedules()).toEqual([])
+  })
+
   it('writes a standing watch once, and never again over somebody removing it', async () => {
     let key: string | null = null
     const weather = (id: string, standing: boolean) => ({

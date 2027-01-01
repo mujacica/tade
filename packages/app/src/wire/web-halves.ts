@@ -75,6 +75,8 @@ export interface Halving {
   cards?: CardsActing
   /** An approval's Always allow from a device (`Decisions.alwaysAs`); absent, `not_offered`. */
   always?: ActingDeps['always']
+  /** Whether a gate holds a task's finish now (`Live.holdsFinish`). */
+  holdsFinish?: ActingDeps['holdsFinish']
   /** Words a device said in a thread (`thread-reads.ts`): null once handed on, or why not. */
   threadSay?: (
     thread: string,
@@ -207,6 +209,7 @@ function actingFor(deps: Halving): ServerOptions['acting'] {
       seenProject: (name) => projectSeen(deps.projects(), name),
     },
     ...(deps.always ? { always: deps.always } : {}),
+    ...(deps.holdsFinish ? { holdsFinish: deps.holdsFinish } : {}),
   }
   return {
     ...webActing(doors),

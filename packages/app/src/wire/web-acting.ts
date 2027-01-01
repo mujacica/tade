@@ -111,6 +111,8 @@ export interface ActingDeps {
    * for a task the projection does not have, which is a `404`.
    */
   seen: (task: string) => TaskFacts | null
+  /** Whether a gate holds this task's finish now (`Live.holdsFinish`); absent, none does. */
+  holdsFinish?: (task: string) => boolean
   /** How this task's agent may be told something, as its harness says. */
   steering: (task: string) => Steering
   /** The skills a message to this task's agent may call by name. Absent, it is only words. */
@@ -607,16 +609,22 @@ function saidQueued(change: QueueCall['change']): string {
 export function done(deps: ActingDeps, call: DoneCall, from: From): Promise<Outcome> {
   return onTask(deps, call, async (facts) => {
     const already = await deps.tade.events({
-      types: ['task_done', 'run_started', 'task_created', 'task_removed'],
+      types: ['task_done', 'run_started', 'gate_settled', 'task_created', 'task_removed'],
       task: call.task,
     })
     if (finishedTasks(already).has(call.task)) {
+      if (deps.holdsFinish?.(call.task)) {
+        throw new Moved(`${call.task} said it is finished, and is being checked`, after(facts))
+      }
       throw new Moved(`${call.task} is already marked finished`, after(facts, { finished: true }))
     }
     await deps.tade.markDone(call.task, {
       by: byOf(from) as Asker,
       ...(call.summary.trim() === '' ? {} : { summary: call.summary }),
     })
+    if (deps.holdsFinish?.(call.task)) {
+      return { did: true, rev: after(facts), said: 'marked finished, once it is checked' }
+    }
     return { did: true, rev: after(facts, { finished: true }), said: 'marked finished' }
   })
 }

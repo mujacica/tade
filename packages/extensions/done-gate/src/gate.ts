@@ -2,7 +2,7 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { type CheckLog, writeRun } from '@tade/checks-core'
 import { projectDir, recordsDir, taskFolder } from '@tade/core'
-import type { ExtensionContext, FrozenTade } from '@tade/extensions-core'
+import { type ExtensionContext, type FrozenTade, inTime } from '@tade/extensions-core'
 import { askOf, askWords } from './ask.ts'
 import { addedLines } from './changes.ts'
 import { type Checked, check, type RunsAs, runsAs } from './checker.ts'
@@ -10,8 +10,8 @@ import { copyPoints } from './copy.ts'
 import { type FrozenServer, serveFrozen } from './frozen.ts'
 import { type Detected, detect, ENGINE } from './impeccable.ts'
 import { journalLines } from './journal.ts'
-import { PER_RUN_USD } from './plan.ts'
-import { type Decider, type Finished, readRecord, writeLine } from './record.ts'
+import { limitOf } from './plan.ts'
+import { type Decider, type Finished, LOST_MS, readRecord, writeLine } from './record.ts'
 import { PLAYWRIGHT_AT, previewOf, runnerDir, type Shots, shoot } from './shots.ts'
 import { SIM_SIZES_SAID, shootSimulator, simulatorOf } from './simulator.ts'
 import { checkOf, noteFor, type Point, wanting } from './verdict.ts'
@@ -34,13 +34,13 @@ export const CHECK = 'done-gate'
 export interface GateRun {
   task: string
   project: string
-  /** Where the task's work is: its worktree, or the project's checkout. */
+  /** The tree that has the task's work (`workOf`): its own, one its agent made, or the project's checkout. */
   root: string
-  /** Whether that is the project's own checkout, which every task in it shares. */
+  /** Whether that is anything but the task's own worktree. */
   shared: boolean
   uiFiles: readonly string[]
-  /** The commit its work began from, where the journal said. */
-  base: string | null
+  /** The task's own commits. */
+  commits: readonly string[]
   run: string
   /** Whose a red is to settle (`decide.ts`); unsaid, the person's. */
   decides?: Decider
@@ -70,8 +70,11 @@ export function runFolder(home: string, task: string, run: string): string {
   return join(projectDir(home, task.split('/')[0] ?? ''), 'done-gate', taskFolder(task), run)
 }
 
-const numberOf = (value: unknown, fallback: number): number =>
-  typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : fallback
+/**
+ * The most a run may take. A little inside `LOST_MS`, which is how long it
+ * holds its task: a verdict is never written on one already let go as finished.
+ */
+const RUN_MS = LOST_MS - 2 * 60_000
 
 /** The run, from the ask to the record. Never throws: a run that could not look says why in its row. */
 export async function runGate(
@@ -90,11 +93,12 @@ export async function runGate(
   let usd: number | null = null
   let detected: Detected | null = null
   let words = ''
-  let ranAs: RunsAs | null = null
+  let ranAs = null as RunsAs | null
   let shots: Shots = { shots: [], why: null }
   let sizes: string | null = null
   let frozen: { origin: string | null; why: string | null; unread: readonly string[] } | null = null
-  try {
+  const late = new AbortController()
+  const looking = async (): Promise<Point[]> => {
     await mkdir(folder, { recursive: true })
     const ask = askOf(gate.task, await journalLines(ctx.home))
     words = askWords(ask)
@@ -139,6 +143,8 @@ export async function runGate(
       shots = { ...shots, picked: `${shots.picked ? `${shots.picked} ` : ''}Shot ${against}.` }
     }
     detected = await detect(ctx, gate.root, gate.uiFiles)
+    // Given up on already: it spends nothing.
+    late.signal.throwIfAborted()
     const as = await runsAs(ctx, gate.project, await readRecord(ctx.home))
     if ('why' in as) throw new Error(as.why)
     ranAs = as
@@ -159,17 +165,20 @@ export async function runGate(
       },
       {
         runner: runnerDir(ctx),
-        budgetUsd: numberOf(ctx.settings.budget_usd, PER_RUN_USD),
+        budgetUsd: limitOf(ctx.settings.budget_usd),
         project: gate.project,
         model: as.ask,
       },
     )
     usd = checked.usd
-    if (checked.ok) {
-      // Jev's copy questions, where Jev can be asked: only ever more points
-      // that look wrong, never one taken away.
-      points = [...checked.points, ...(await wordsPoints(ctx, gate))]
-    } else why = checked.why
+    if (!checked.ok) throw new Error(checked.why)
+    // Jev's copy questions, where Jev can be asked: only ever more points
+    // that look wrong, never one taken away.
+    return [...checked.points, ...(await wordsPoints(ctx, gate))]
+  }
+  try {
+    const minutes = Math.round(RUN_MS / 60_000)
+    points = await inTime(looking(), RUN_MS, `it took longer than ${minutes} minutes`, late)
   } catch (err) {
     why = err instanceof Error ? err.message : String(err)
   }
@@ -290,7 +299,7 @@ async function wordsPoints(
   if (ctx.settings.copy === false) return []
   let added: string
   try {
-    added = await addedLines(ctx, gate.root, gate.task, gate.base, gate.shared, gate.uiFiles)
+    added = await addedLines(ctx, gate.root, gate.task, gate.commits, gate.uiFiles)
   } catch (err) {
     return [
       {

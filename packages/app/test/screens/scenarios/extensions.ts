@@ -215,9 +215,11 @@ function extensionFacts() {
           { key: 'org', label: 'Organization', value: '', have: '', secret: false },
         ],
       }),
-      // Built in and off until somebody turns it on, as it ships: a second look
-      // spends their plan, so being there is not being on.
-      extensionShown(doneGateExtension, { state: 'off', problem: 'not turned on' }),
+      // On as it ships, with the browser it looks with not installed yet.
+      extensionShown(doneGateExtension, {
+        state: 'needs setup',
+        problem: 'the pinned Playwright MCP is not installed: press Install Playwright',
+      }),
       {
         name: 'standup',
         title: 'standup',

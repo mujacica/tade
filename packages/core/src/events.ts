@@ -187,6 +187,11 @@ export const EventType = z.enum([
    * `failed` holds the task from counting as finished.
    */
   'gate_judged',
+  /**
+   * A gate that is on and cannot run here, said once for each thing it is
+   * missing: `gate`, `problem`. It holds nothing meanwhile.
+   */
+  'gate_missing',
   /** The orchestrator passed a red that was its to decide on to the person: `gate`, `run`, `why`. */
   'gate_passed',
   /**
@@ -1564,6 +1569,7 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   gate_checking: 'notable',
   // Notable: what it found is said in the task's thread; the Inbox item is its own line.
   gate_judged: 'notable',
+  gate_missing: 'notable',
   gate_passed: 'notable',
   gate_settled: 'notable',
   // Notable: an agent ending, by rule, with nobody having pressed anything.

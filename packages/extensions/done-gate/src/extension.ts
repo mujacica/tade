@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { expandHome, located, type TadeEvent } from '@tade/core'
+import { expandHome, GATE_PENDING_MS, located, type TadeEvent } from '@tade/core'
 import {
   agentProject,
   type ExtensionContext,
@@ -12,7 +12,7 @@ import {
   type WatchContext,
 } from '@tade/extensions-core'
 import { askOf, askWords } from './ask.ts'
-import { changedFiles } from './changes.ts'
+import { changedFiles, type Work, workOf } from './changes.ts'
 import { accountName, cannotRun, mcpBin, PLAYWRIGHT_MCP_AT } from './checker.ts'
 import {
   DECIDERS,
@@ -30,7 +30,7 @@ import {
 import { type GateRun, runGate } from './gate.ts'
 import { assetFor, ENGINE, enginePath, installLine } from './impeccable.ts'
 import { journalLines } from './journal.ts'
-import { dayStart, heldBy, PER_DAY, PER_TASK, WINDOW_AT, windowsFor } from './plan.ts'
+import { A_RUN, dayStart, heldBy, limitOf, windowsFor } from './plan.ts'
 import {
   type Finished,
   type Line,
@@ -42,10 +42,12 @@ import {
   settledRun,
   standingOf,
   startsFor,
+  TURN_MS,
   writeLine,
 } from './record.ts'
 import { screenshots } from './review-shots.ts'
 import { runnerDir, wholeInstall } from './shots.ts'
+import { simulatorOf } from './simulator.ts'
 import { patternsOf, uiFiles } from './ui.ts'
 import { overruledCheck, pointsOf } from './verdict.ts'
 
@@ -70,17 +72,18 @@ import { overruledCheck, pointsOf } from './verdict.ts'
 // second task could not keep the first from counting as finished, and the
 // evidence it keeps (`runFolder`) is under the project, so it outlives the task.
 //
-// **Off unless turned on**, unlike Tade's other extensions, because every run
-// spends some of the person's plan (`offByDefault`). On, it watches the
-// projects its schedule is in: a standing watch, one per project, that a
-// person pauses or removes like any schedule — which is the per-project
+// **On unless turned off**, and with no limit unless one is set: a task that
+// changed a screen is not done until it has been looked at, on a new Tade too
+// (the person's word, 1 Jan 2027). Each run spends some of their plan, so what
+// one costs is said where it is set (`A_RUN`). Where Claude Code or the browser
+// is missing it is not ready, so it has no schedule and holds nothing. It
+// watches the projects its schedule is in: a standing watch, one per project,
+// that a person pauses or removes like any schedule — which is the per-project
 // switch, with `projects` to name them in one place.
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 
 const text = (value: unknown): string => (typeof value === 'string' ? value : '')
-const numberOf = (value: unknown, fallback: number): number =>
-  typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : fallback
 
 /** Whether the gate looks at a project at all, as `projects` says. */
 export function watchesProject(
@@ -110,7 +113,7 @@ export function finishedIn(events: readonly TadeEvent[], project: string, since:
   return out
 }
 
-/** How soon it looks again while a run is going in its project: the run's end is told by a look. */
+/** How soon it looks again while a run is going, where its verdict (`wokenBy`) brought no look. */
 const AGAIN_MS = 2 * 60_000
 
 /** The runs going on in this window, by task: a run is minutes, and a look has one. */
@@ -122,6 +125,8 @@ const asked = new Set<string>()
 async function look(
   ctx: WatchContext,
 ): Promise<{ found: Finding[]; said?: string; since?: string }> {
+  // A box's code never runs outside it, and shooting it is running it.
+  if (ctx.tade?.boxes?.()) return { found: [], said: 'its agents work in boxes' }
   const project = ctx.watching
   const events = await journalLines(ctx.home)
   const record = await readRecord(ctx.home)
@@ -158,73 +163,91 @@ async function look(
     await ctx.tade?.ask?.(itemFor(run, verdict, points))
     asked.add(finding.key)
   }
-  // What has finished since it was turned on and not been looked at: queued
-  // once, run one at a time per project, each under the caps.
+  // What has finished since it was turned on and not been looked at: held from
+  // here to its verdict, or let go with why. Let go is for good (`done`): it
+  // counts as finished, and a verdict on it days on is about screens that moved.
   const since = Date.parse(ctx.turnedOn) || 0
-  const perTask = numberOf(ctx.settings.per_task, PER_TASK)
-  const perDay = numberOf(ctx.settings.per_day, PER_DAY)
-  const windowAt = numberOf(ctx.settings.window_at, WINDOW_AT)
+  const letGo = async (task: string, why: string, kept = why) => {
+    await writeLine(ctx.home, { kind: 'skipped', at: now, task, why: kept, final: true })
+    await looked(ctx, task, why)
+  }
   let held: string | null = null
+  let waiting = false
   for (const task of finishedIn(events, project.name, since)) {
-    const standing = standingOf(record, task, now, doneAt(events, task))
-    if (standing === 'done' || standing === 'running' || going.has(task)) continue
-    if (standing === 'new') {
-      await writeLine(ctx.home, { kind: 'queued', at: now, task, project: project.name })
+    if (going.has(task)) continue
+    const finishedAt = doneAt(events, task)
+    if (standingOf(record, task, now, finishedAt) === 'done') continue
+    // Read again: a run may have ended since this look began, and is not run twice. One that
+    // still reads as running is not going here, so the window that ran it closed: run again, once.
+    const fresh = await readRecord(ctx.home)
+    const standing = standingOf(fresh, task, now, finishedAt)
+    if (standing === 'done') continue
+    // Its hold ended with nobody here to say so (`GATE_PENDING_MS` is how long the journal's holds).
+    if (standing === 'late' || (standing === 'new' && now - finishedAt > GATE_PENDING_MS)) {
+      await letGo(task, 'its look did not come in time, so it counts as finished without one')
+      continue
     }
-    if ([...going.keys()].some((one) => one.startsWith(`${project.name}/`))) continue
     const ask = askOf(task, events)
-    const root = ask.worktree && existsSync(ask.worktree) ? ask.worktree : expandHome(project.root)
-    const shared = root === expandHome(project.root)
+    let work: Work
     let ui: string[]
     try {
+      work = await workOf(ctx, expandHome(project.root), task, ask)
       ui = uiFiles(
-        await changedFiles(ctx, root, task, ask.base, shared),
+        await changedFiles(ctx, expandHome(project.root), task, work.commits),
         patternsOf(ctx.settings.ui),
       )
     } catch (err) {
-      await writeLine(ctx.home, { kind: 'skipped', at: now, task, why: String(err), final: true })
-      await looked(ctx, task, String(err))
+      await letGo(task, err instanceof Error ? err.message : String(err))
+      continue
+    }
+    if (work.commits.length === 0 && work.gone) {
+      await letGo(task, 'its worktree is gone and no commit anywhere says it is its work')
       continue
     }
     if (ui.length === 0) {
-      await writeLine(ctx.home, { kind: 'skipped', at: now, task, why: 'not ui', final: true })
-      await looked(ctx, task, 'it changed no UI')
+      await letGo(task, 'it changed no UI', 'not ui')
       continue
     }
-    const fresh = await readRecord(ctx.home)
-    const capped = heldBy({
-      windows: windowsFor(events, 'durable', accountName(ctx, project.name), now),
-      windowAt,
-      forTask: startsFor(fresh, task),
-      perTask,
-      today: lookedSince(fresh, project.name, dayStart(now), now),
-      // It was sent back: its look again is the one that asked for, so
-      // the day's cap does not leave it unlooked (per_task still bounds it).
-      perDay: sentBack(fresh, task) ? Number.POSITIVE_INFINITY : perDay,
-    })
-    // No account or model it may run on is waited out like the caps, and uses up no run.
-    held = capped ?? (await cannotRun(ctx, project.name, task, fresh))
+    if (work.root === null) {
+      await letGo(task, 'the worktree its work was in is gone, and no other has its commits')
+      continue
+    }
+    held =
+      heldBy({
+        windows: windowsFor(events, 'durable', accountName(ctx, project.name), now),
+        windowAt: limitOf(ctx.settings.window_at),
+        forTask: startsFor(fresh, task),
+        perTask: limitOf(ctx.settings.per_task),
+        today: lookedSince(fresh, project.name, dayStart(now), now),
+        // It was sent back: its look again is the one that asked for, so
+        // the day's cap does not leave it unlooked (per_task still bounds it).
+        perDay: sentBack(fresh, task) ? undefined : limitOf(ctx.settings.per_day),
+      }) ?? (await cannotRun(ctx, project.name, task, fresh))
     if (held) {
-      // Per task is for good; the day and the window come round again, and
-      // the same reason is written once, not at every look while it stands.
-      const final = capped?.includes('per_task') ?? false
-      const last = fresh.findLast((line) => line.task === task)
-      if (!(last?.kind === 'skipped' && last.why === held)) {
-        await writeLine(ctx.home, { kind: 'skipped', at: now, task, why: held, final })
-        // Not looked at, for now or for good: nothing holds the task meanwhile.
-        await looked(ctx, task, held)
+      await letGo(task, held)
+      continue
+    }
+    if (standing === 'new') {
+      await writeLine(ctx.home, { kind: 'queued', at: now, task, project: project.name })
+    }
+    const why = `it changed ${ui.length} UI file${ui.length === 1 ? '' : 's'}`
+    if (!roomFor(ctx, project.name)) {
+      waiting = true
+      // Held for as long as its turn may take, said once.
+      if (standing === 'new') {
+        await ctx.tade?.gate?.(task, {
+          kind: 'checking',
+          run: '',
+          why: `${why}, and waits its turn behind another look`,
+          until: now + TURN_MS,
+        })
       }
       continue
     }
     const run = `${new Date(now).toISOString().replace(/[:.]/g, '-')}-${randomUUID().slice(0, 6)}`
     await writeLine(ctx.home, { kind: 'started', at: now, task, run })
     // On the task itself: it reads as being checked, and is not finished while it is.
-    await ctx.tade?.gate?.(task, {
-      kind: 'checking',
-      run,
-      why: `it changed ${ui.length} UI file${ui.length === 1 ? '' : 's'}`,
-      until: now + LOST_MS,
-    })
+    await ctx.tade?.gate?.(task, { kind: 'checking', run, why, until: now + LOST_MS })
     const decides = deciderOf(ctx.settings)
     // Red on this ask before: whoever decides chooses again, so its agent is
     // told nothing by itself, or the two would go round without anybody.
@@ -232,10 +255,10 @@ async function look(
     const gate: GateRun = {
       task,
       project: project.name,
-      root,
-      shared,
+      root: work.root,
+      shared: work.shared,
       uiFiles: ui,
-      base: ask.base,
+      commits: work.commits,
       run,
       decides,
       ...(again
@@ -256,18 +279,40 @@ async function look(
     }
     const started = runGate(ctx, gate).finally(() => going.delete(task))
     going.set(task, started)
-    // Not awaited: a run is minutes, and the next look reports it.
+    // Not awaited: a run is minutes, and the next look reports it. One that broke lets go.
     started.catch((err: unknown) =>
-      writeLine(ctx.home, { kind: 'skipped', at: ctx.now(), task, why: String(err), final: false }),
+      letGo(task, `its look broke: ${err instanceof Error ? err.message : String(err)}`),
     )
   }
   // A run going here is told by the look after it ends, and what is queued
   // behind it starts then: looked for again soon rather than at the hour.
-  const busy = [...going.keys()].some((one) => one.startsWith(`${project.name}/`))
-  const again = busy ? { again: AGAIN_MS } : {}
+  const again = waiting || goingIn(project.name) > 0 ? { again: AGAIN_MS } : {}
   return held && found.length === 0
-    ? { found, said: `waiting: ${held}`, ...again }
+    ? { found, said: `not looked at: ${held}`, ...again }
     : { found, ...again }
+}
+
+/** Runs of one project at a time, where nothing two of them use is shared. */
+export const SIDE_BY_SIDE = 3
+
+const goingIn = (project: string): number =>
+  [...going.keys()].filter((one) => one.startsWith(`${project}/`)).length
+
+/**
+ * Whether another run may start beside those going. Tade's own harness draws in
+ * a folder and on a port of its own each time, so three go at once. A project's
+ * own `shoot` line may well use one port or one folder, so those go one at a
+ * time; and the simulators are this machine's three, by name, whatever project
+ * is in them.
+ */
+function roomFor(ctx: WatchContext, project: string): boolean {
+  const simulated = (one: string) => simulatorOf(ctx.settings, one) !== null
+  if (simulated(project)) {
+    return ![...going.keys()].some((task) => simulated(task.split('/')[0] ?? ''))
+  }
+  const shoot = ctx.settings.shoot
+  const own = typeof shoot === 'object' && shoot !== null && Object.hasOwn(shoot, project)
+  return goingIn(project) < (own ? 1 : SIDE_BY_SIDE)
 }
 
 /** Whether a task's newest run was settled by sending it back, so what it finishes now is the look that asked for. */
@@ -330,8 +375,7 @@ export function installOf(ctx: ExtensionContext): { title: string; command: stri
 export const doneGateExtension: TadeExtension = {
   name: 'done-gate',
   title: 'Done-gate',
-  description:
-    'When an agent finishes a change you can see, it looks at the screens and compares them with what you asked for. It uses Claude Code, on your plan.',
+  description: `When an agent finishes a change you can see, it looks at the screens and compares them with what you asked for. The task is not done until it has answered. It uses Claude Code: each look takes ${A_RUN}, with no limit unless you set one.`,
   summary: 'Checks finished screens',
   icon: 'eye',
   workflow: [
@@ -343,7 +387,6 @@ export const doneGateExtension: TadeExtension = {
     'A review whose change is a UI’s gets before and after screenshots.',
     'It never approves anything, and no agent settles its own verdict.',
   ],
-  offByDefault: true,
   root: ROOT,
   settings: [
     {
@@ -426,25 +469,26 @@ export const doneGateExtension: TadeExtension = {
     {
       key: 'budget_usd',
       kind: 'number',
-      means: 'the most one run may take at list price, as Claude Code counts it (0.6)',
+      means: `the most one run may take at list price, in dollars, as Claude Code counts it; no limit unless set. A run takes ${A_RUN}`,
       reach: { reach: 'asked', because: 'it bounds how much of the plan one run takes' },
     },
     {
       key: 'per_task',
       kind: 'number',
-      means: 'how many runs one task may have (2)',
+      means: 'how many runs one task may have; no limit unless set',
       reach: { reach: 'asked', because: 'it bounds how much of the plan one task takes' },
     },
     {
       key: 'per_day',
       kind: 'number',
-      means: 'how many runs that looked a day, in each project (10)',
+      means: `how many runs that looked a day, in each project; no limit unless set. A run takes ${A_RUN}`,
       reach: { reach: 'asked', because: 'it bounds how much of the plan a day takes' },
     },
     {
       key: 'window_at',
       kind: 'number',
-      means: 'how full a plan window may be, in percent, before runs wait for it to reset (85)',
+      means:
+        'how full a plan window may be, in percent, before finished work is let go unlooked; no limit unless set, so only a plan that is used up stops it',
       reach: {
         reach: 'asked',
         because: 'it decides whether the gate takes from a window your agents need',
@@ -521,8 +565,9 @@ export const doneGateExtension: TadeExtension = {
       title: 'Finished UI work',
       means:
         'reads each task an agent says it has finished; where its work changed a UI, looks at it against what was asked, and tells you what is not done or looks wrong',
-      // Woken by each task finishing, and by itself while a run is going
-      // (`again`); the hour is the sweep for whatever a wake missed.
+      // Woken by each task finishing and by each verdict, whose end is room for
+      // the next in turn, and by itself while a run is going (`again`); the
+      // hour is the sweep for whatever a wake missed.
       every: '1h',
       // Telling, never starting: what it finds is about work already finished.
       offers: 'ask',
@@ -530,7 +575,7 @@ export const doneGateExtension: TadeExtension = {
       // On in every project once the extension is on and ready; pausing the
       // schedule is the per-project switch.
       standing: true,
-      wokenBy: { events: ['task_done'] },
+      wokenBy: { events: ['task_done', 'gate_judged'] },
       // A task in a project it watches waits for its word before it counts as finished.
       gates: true,
       input: object({}),
@@ -571,7 +616,7 @@ export const doneGateExtension: TadeExtension = {
       { key: 'projects', label: 'Projects', kind: 'list', help: 'leave empty for every project' },
       { key: 'shoot', label: 'Shoot', kind: 'map', keys: 'projects', placeholder: 'pnpm shoot' },
       { key: 'account', label: 'Account', kind: 'text', placeholder: 'personal' },
-      { key: 'per_day', label: 'Runs a day', kind: 'text', placeholder: String(PER_DAY) },
+      { key: 'per_day', label: 'Runs a day', kind: 'text', placeholder: 'no limit unless set' },
     ],
   }),
 }
