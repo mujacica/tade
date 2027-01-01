@@ -1,7 +1,8 @@
 import { spawn } from 'node:child_process'
 import { mkdir, writeFile } from 'node:fs/promises'
-import { connect } from 'node:net'
+import type { Socket } from 'node:net'
 import { join } from 'node:path'
+import { connectLocal } from '@tade/core/local-socket'
 import { type Shown, shownAs } from './picture-read.ts'
 import { bumpTools } from './tools-bump.ts'
 import { configTools } from './tools-config.ts'
@@ -37,8 +38,9 @@ function extensionsRoot(): string {
 // Tade's tools, as seen by the orchestrator.
 //
 // pi loads this file directly, so like the supervision extension it is
-// SELF-CONTAINED: no imports from the Tade workspace, and the host's
-// JSON-RPC framing is implemented here rather than pulled in.
+// SELF-CONTAINED: of the Tade workspace it imports only how to dial it
+// (`@tade/core/local-socket`, small, and nothing but Node behind it), and the
+// host's JSON-RPC framing is implemented here rather than pulled in.
 //
 // Tools that change something call back to Tade. "Where are we" shells out to
 // `tade status`, so there is exactly one implementation of how status is
@@ -985,19 +987,17 @@ function runCli(args: string[]): Promise<string> {
 /** Minimal JSON-RPC 2.0 client: one connection per call, Content-Length framed. */
 function rpc(method: string, params: Record<string, unknown>): Promise<unknown> {
   if (!SOCKET) return Promise.reject(new Error('TADE_SOCKET is not set: no way back to Tade'))
+  return connectLocal(SOCKET).then((socket) => asked(socket, method, params))
+}
+
+function asked(socket: Socket, method: string, params: Record<string, unknown>): Promise<unknown> {
   return new Promise((resolve, reject) => {
-    const socket = connect(SOCKET)
     let buffer = Buffer.alloc(0)
     const fail = (err: Error) => {
       socket.destroy()
       reject(err)
     }
     socket.on('error', fail)
-    socket.on('connect', () => {
-      const body = Buffer.from(JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }), 'utf8')
-      socket.write(`Content-Length: ${body.byteLength}\r\n\r\n`)
-      socket.write(body)
-    })
     socket.on('data', (chunk: Buffer) => {
       buffer = Buffer.concat([buffer, chunk])
       const split = buffer.indexOf('\r\n\r\n')
@@ -1014,5 +1014,8 @@ function rpc(method: string, params: Record<string, unknown>): Promise<unknown> 
       if (message.error) reject(new Error(message.error.message ?? 'Tade rejected the request'))
       else resolve(message.result ?? { ok: true })
     })
+    const body = Buffer.from(JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }), 'utf8')
+    socket.write(`Content-Length: ${body.byteLength}\r\n\r\n`)
+    socket.write(body)
   })
 }

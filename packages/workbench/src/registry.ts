@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import {
   type Config,
@@ -17,6 +17,7 @@ import {
   setupLine,
   taskDir,
 } from '@tade/core'
+import { rename } from '@tade/core/rename'
 import {
   type AttachOptions,
   type LaneHandle,

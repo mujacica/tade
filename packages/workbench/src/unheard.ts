@@ -1,4 +1,5 @@
 import { lstat } from 'node:fs/promises'
+import { isLocalSocket } from '@tade/core/local-socket'
 import { WORKER_ENV } from '@tade/harnesses-core'
 import type { LaneRecord } from './registry.ts'
 
@@ -35,7 +36,7 @@ export interface UnheardLane {
  */
 export async function socketAt(path: string): Promise<boolean | null> {
   try {
-    return (await lstat(path)).isSocket()
+    return isLocalSocket(await lstat(path))
   } catch (err) {
     return (err as NodeJS.ErrnoException).code === 'ENOENT' ? false : null
   }

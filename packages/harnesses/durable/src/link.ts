@@ -1,4 +1,5 @@
-import { connect, type Socket } from 'node:net'
+import type { Socket } from 'node:net'
+import { connectLocal } from '@tade/core/local-socket'
 import { WorkerCommand, type WorkerSignal } from '@tade/harnesses-core'
 
 // The lane's end of its supervision socket: signals up, commands down, one
@@ -49,13 +50,25 @@ export class Link {
 
   private dial(): void {
     if (this.stopped) return
-    const socket = connect(this.opts.path)
+    connectLocal(this.opts.path).then(
+      (socket) => this.opened(socket),
+      () => this.again(),
+    )
+  }
+
+  private again(): void {
+    if (this.stopped) return
+    const timer = setTimeout(() => this.dial(), RETRY_MS)
+    timer.unref?.()
+  }
+
+  private opened(socket: Socket): void {
+    // Closed while it was dialling.
+    if (this.stopped) {
+      socket.destroy()
+      return
+    }
     this.socket = socket
-    socket.on('connect', () => {
-      this.live = true
-      this.buffer = ''
-      this.opts.onConnect()
-    })
     // Decoded by the stream rather than chunk by chunk: a long command arrives
     // in pieces, and a character cut between two of them would be read as two
     // U+FFFDs.
@@ -69,21 +82,21 @@ export class Link {
         end = this.buffer.indexOf('\n')
       }
     })
-    // `error` then `close` on a failed dial: answered once, or every failed
-    // dial schedules two more (pi learned this one the hard way).
+    // `error` then `close`: answered once, or every one schedules two more
+    // dials (pi learned this one the hard way).
     const drop = () => {
       if (this.socket !== socket) return
       this.socket = null
-      const was = this.live
       this.live = false
-      if (was) this.opts.onDisconnect()
-      if (this.stopped) return
-      const timer = setTimeout(() => this.dial(), RETRY_MS)
-      timer.unref?.()
+      this.opts.onDisconnect()
+      this.again()
     }
     socket.on('close', drop)
     socket.on('error', drop)
     socket.unref()
+    this.live = true
+    this.buffer = ''
+    this.opts.onConnect()
   }
 
   private receive(line: string): void {

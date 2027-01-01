@@ -1,7 +1,8 @@
 import { randomBytes, randomUUID } from 'node:crypto'
-import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { type Epoch, isEpoch, laptopRepliesFile, MACHINE_ID, machineFile } from '@tade/core'
+import { rename } from '@tade/core/rename'
 
 // Who this machine is to the person's other machines (`@tade/core`'s
 // `feeds.ts`): an id, minted the first time a window opens this home and never

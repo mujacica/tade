@@ -1,5 +1,6 @@
-import { appendFileSync, chmodSync, mkdirSync, readFileSync } from 'node:fs'
+import { appendFileSync, mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { narrowSync } from '@tade/core/private'
 
 // The record of every start Jev read before the orchestrator started an agent:
 // what it read, what every question answered, and whether that held the start.
@@ -50,7 +51,7 @@ export function recordStart(home: string, start: StartReading): void {
     mkdirSync(join(home, DIR), { recursive: true, mode: 0o700 })
     const path = pathOf(home)
     appendFileSync(path, `${JSON.stringify(start)}\n`, { mode: 0o600 })
-    chmodSync(path, 0o600)
+    narrowSync(path)
   } catch {
     // A record that cannot be written is not a reason to hold, or not hold, a start.
   }

@@ -1,4 +1,4 @@
-import { chmod, mkdir, readFile, rm, stat } from 'node:fs/promises'
+import { mkdir, readFile, rm, stat } from 'node:fs/promises'
 import { createServer, type Server, type Socket } from 'node:net'
 import { dirname } from 'node:path'
 import {
@@ -27,6 +27,8 @@ import {
   type TaskSize,
   type When,
 } from '@tade/core'
+import { listenLocal } from '@tade/core/local-socket'
+import { narrow } from '@tade/core/private'
 import { commandIn, type WorkerImage } from '@tade/harnesses-core'
 import {
   bringBackOldChat,
@@ -815,19 +817,11 @@ export class ToolHost {
     }
 
     await mkdir(dirname(opts.path), { recursive: true, mode: 0o700 })
-    await rm(opts.path, { force: true })
     const server = createServer()
     const host = new ToolHost(opts.path, server, methods, { ...opts, tade: whole.tade })
-    server.on('connection', (socket) => host.accept(socket))
-    await new Promise<void>((resolve, reject) => {
-      server.once('error', reject)
-      server.listen(opts.path, () => {
-        server.removeListener('error', reject)
-        resolve()
-      })
-    })
+    await listenLocal(server, opts.path, (socket) => host.accept(socket))
     // Only this user, and only ever this user's own agents.
-    await chmod(opts.path, 0o600)
+    await narrow(opts.path)
     return host
   }
 

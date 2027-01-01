@@ -1,5 +1,5 @@
 import { createReadStream, type Stats } from 'node:fs'
-import { open, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { open, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { createInterface } from 'node:readline'
 import type { TadeEvent } from '@tade/core/events'
 import { travels } from '@tade/core/feeds'
@@ -10,6 +10,7 @@ import {
   type JournalPolicy,
   sampledThatFit,
 } from '@tade/core/journal'
+import { rename } from '@tade/core/rename'
 import { JOURNAL_OVER_SAID } from '@tade/core/standing'
 import {
   Cursors,

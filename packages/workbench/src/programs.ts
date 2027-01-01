@@ -1,5 +1,5 @@
 import { existsSync, readFileSync, realpathSync } from 'node:fs'
-import { readFile, rename, writeFile } from 'node:fs/promises'
+import { readFile, writeFile } from 'node:fs/promises'
 import { dirname, isAbsolute, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
@@ -26,6 +26,7 @@ import {
   updateWith,
   upgradeWith,
 } from '@tade/core'
+import { rename } from '@tade/core/rename'
 import { FORGES, forgeExec, PORTS_PROGRAMS, PROCESSES_PROGRAMS } from '@tade/status'
 import { HARNESS_ADAPTERS } from './harnesses.ts'
 import { installersHere } from './installers.ts'

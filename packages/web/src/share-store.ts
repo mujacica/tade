@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto'
-import { appendFile, chmod, readFile, rename, stat, writeFile } from 'node:fs/promises'
+import { appendFile, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { narrow } from '@tade/core/private'
 import {
   type GuestComment,
   SHARE_COMMENTS_MOST,
@@ -11,6 +12,7 @@ import {
   sharesFrom,
   shareUntil,
 } from '@tade/core/pure'
+import { rename } from '@tade/core/rename'
 
 // Where shares are kept: `<home>/shares.jsonl`, `0600`, one line a thing that
 // happened to one (`ShareLine`), folded by `@tade/core`'s `sharesFrom`.
@@ -166,7 +168,7 @@ export class ShareStore {
       text = await readFile(this.path, 'utf8')
       // A file somebody made by hand is narrowed once it is read: what it is made
       // with, or swept into, is 0600 already (`appendFile`, `sweep`).
-      if (((await stat(this.path)).mode & 0o777) !== 0o600) await chmod(this.path, 0o600)
+      await narrow(this.path)
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
         this.warn(`could not read ${SHARES_FILE}: ${String(error).slice(0, 200)}`)

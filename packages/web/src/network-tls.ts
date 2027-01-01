@@ -1,6 +1,8 @@
 import { X509Certificate } from 'node:crypto'
-import { chmod, mkdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { narrow } from '@tade/core/private'
+import { rename } from '@tade/core/rename'
 import {
   derOf,
   fingerprintOf,
@@ -30,7 +32,7 @@ export const NETWORK_TLS_DIR = 'away-tls'
 export async function networkTls(home: string, name: string, now: number): Promise<NetworkTls> {
   const dir = join(home, NETWORK_TLS_DIR)
   await mkdir(dir, { recursive: true, mode: 0o700 })
-  await chmod(dir, 0o700)
+  await narrow(dir, 0o700)
   let ca = await readPem(dir, 'ca')
   if (ca === null || !authorityHolds(ca, name, now)) {
     ca = makeAuthority(name, now)
@@ -104,7 +106,7 @@ async function writePem(dir: string, base: string, pem: Pem): Promise<void> {
   ] as const) {
     const at = join(dir, file)
     await writeFile(`${at}.new`, text, { mode: 0o600 })
-    await chmod(`${at}.new`, 0o600)
+    await narrow(`${at}.new`)
     await rename(`${at}.new`, at)
   }
 }

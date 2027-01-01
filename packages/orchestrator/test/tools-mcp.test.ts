@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process'
-import { copyFileSync, readFileSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { ConfigSchema } from '@tade/core'
 import { ExtensionHost } from '@tade/extensions-core'
 import { Workbench } from '@tade/workbench'
@@ -151,6 +152,10 @@ describe("Tade's tools over MCP", () => {
     copyFileSync(TOOLS_MCP, join(dir, 'tools-mcp.ts'))
     writeFileSync(join(dir, 'tools-extension.ts'), source)
     writeFileSync(join(dir, 'package.json'), '{"type":"module"}\n')
+    // How it dials Tade, found as it is found from where the server really is.
+    mkdirSync(join(dir, 'node_modules', '@tade'), { recursive: true })
+    const core = fileURLToPath(new URL('../../core', import.meta.url))
+    symlinkSync(core, join(dir, 'node_modules', '@tade', 'core'), 'junction')
     const host = await ToolHost.listen({ tade, path: join(home, 'tools.sock') })
     tools = host
     const child = spawn(process.execPath, [join(dir, 'tools-mcp.ts')], {

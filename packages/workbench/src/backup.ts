@@ -8,7 +8,6 @@ import {
   readdir,
   readFile,
   realpath,
-  rename,
   rm,
   rmdir,
   writeFile,
@@ -35,6 +34,7 @@ import {
   type SnapshotKept,
   snapshotsSaid,
 } from '@tade/core'
+import { rename } from '@tade/core/rename'
 import { HARNESS_ADAPTERS } from './harnesses.ts'
 import { mintEpoch } from './machine-file.ts'
 import { runningVersion } from './programs.ts'

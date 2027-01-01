@@ -1,5 +1,6 @@
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { rename } from '@tade/core/rename'
 import type { KeptVersion } from '@tade/judges-core'
 
 // The version that last answered, kept past a restart.

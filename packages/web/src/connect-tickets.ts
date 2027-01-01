@@ -1,6 +1,8 @@
 import { randomBytes } from 'node:crypto'
-import { chmod, mkdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
+import { narrow } from '@tade/core/private'
+import { rename } from '@tade/core/rename'
 import { z } from 'zod'
 import { digestMatches, digestOf } from './sessions.ts'
 import { ticketValue } from './tickets.ts'
@@ -99,7 +101,7 @@ export async function mintConnectTicket(
   // Its own name each time, so two mints at once never share one.
   const next = `${path}.${randomBytes(6).toString('hex')}.next`
   await writeFile(next, kept.map((one) => `${JSON.stringify(one)}\n`).join(''), { mode: 0o600 })
-  await chmod(next, 0o600)
+  await narrow(next)
   await rename(next, path)
   return { ticket, until }
 }

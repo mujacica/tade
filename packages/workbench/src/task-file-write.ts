@@ -1,4 +1,5 @@
-import { readFile, rename, writeFile } from 'node:fs/promises'
+import { readFile, writeFile } from 'node:fs/promises'
+import { rename } from '@tade/core/rename'
 import { parse as parseYaml, stringify } from 'yaml'
 
 // What is being written to each task file, so two writes are not one.

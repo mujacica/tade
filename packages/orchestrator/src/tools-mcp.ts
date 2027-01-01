@@ -1,6 +1,7 @@
 import { enableCompileCache } from 'node:module'
-import { connect } from 'node:net'
+import type { Socket } from 'node:net'
 import { createInterface } from 'node:readline'
+import { connectLocal } from '@tade/core/local-socket'
 import type { PictureRead } from './picture-read.ts'
 import type { OrchestratorTool } from './tools-extension.ts'
 
@@ -14,8 +15,8 @@ import type { OrchestratorTool } from './tools-extension.ts'
 // own terms, and what those tools are is neither harness's business.
 //
 // Started by the harness, so like everything loaded into an agent it is
-// SELF-CONTAINED: node built-ins and its own package's files, nothing from
-// the Tade workspace.
+// SELF-CONTAINED: node built-ins and its own package's files, and from the
+// Tade workspace only how to dial it (`@tade/core/local-socket`).
 
 // **`initialize` is answered before the tools are loaded.** Claude Code gives
 // a server a deadline to answer it (`MCP_WAITS` in the Claude harness) and,
@@ -68,16 +69,20 @@ function report(err: unknown, doing = ''): Promise<void> {
   const path = process.env.TADE_SOCKET
   if (!path) return Promise.resolve()
   return new Promise((resolve) => {
-    const socket = connect(path)
+    let socket: Socket | null = null
+    let over = false
     const done = () => {
+      over = true
       clearTimeout(deadline)
-      socket.destroy()
+      socket?.destroy()
       resolve()
     }
     const deadline = setTimeout(done, 2_000)
-    socket.on('error', done)
-    socket.on('data', done)
-    socket.on('connect', () => {
+    connectLocal(path).then((dialled) => {
+      socket = dialled
+      if (over) return done()
+      socket.on('error', done)
+      socket.on('data', done)
       const body = Buffer.from(
         JSON.stringify({
           jsonrpc: '2.0',
@@ -89,7 +94,7 @@ function report(err: unknown, doing = ''): Promise<void> {
       )
       socket.write(`Content-Length: ${body.byteLength}\r\n\r\n`)
       socket.write(body)
-    })
+    }, done)
   })
 }
 

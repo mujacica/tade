@@ -1,7 +1,8 @@
 import { randomBytes } from 'node:crypto'
-import { mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { AccountModels, neverRead } from '@tade/core/account-models'
+import { renameSync } from '@tade/core/rename'
 
 // One account's list of models where it is kept (`AccountModels`): read by the window's adapter,
 // the orchestrator's and every agent's process, each of which may run beside the one that asked.

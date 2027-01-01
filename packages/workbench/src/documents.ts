@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { copyFile, mkdir, rename, rm, rmdir, stat } from 'node:fs/promises'
+import { copyFile, mkdir, rm, rmdir, stat } from 'node:fs/promises'
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import {
   afterGates,
@@ -25,6 +25,7 @@ import {
   theirWords,
   type Wait,
 } from '@tade/core'
+import { rename } from '@tade/core/rename'
 import { dropVersions, versionsFolder, withVersions } from './document-versions.ts'
 import { oneAtATime } from './one-at-a-time.ts'
 import { producedDetail, readTaskFile } from './tasks.ts'

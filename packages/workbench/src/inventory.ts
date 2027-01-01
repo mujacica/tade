@@ -1,4 +1,4 @@
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import {
   answersFor,
@@ -13,6 +13,7 @@ import {
   runProgram,
   textOf,
 } from '@tade/core'
+import { rename } from '@tade/core/rename'
 import { PROVIDER_ENV_KEYS } from '@tade/harnesses-durable/pi-models'
 import type { AccountView } from './accounts.ts'
 import type { EnvPlace, EnvScan } from './env-scan.ts'

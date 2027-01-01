@@ -1,5 +1,6 @@
-import { appendFile, chmod, mkdir, readFile, writeFile } from 'node:fs/promises'
+import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
+import { narrow } from '@tade/core/private'
 import { z } from 'zod'
 import { ENDPOINT_BOUND } from './endpoint.ts'
 
@@ -370,7 +371,7 @@ export async function appendPush(home: string, line: PushLine): Promise<void> {
   const path = pushesPath(home)
   await mkdir(dirname(path), { recursive: true })
   await appendFile(path, `${JSON.stringify(Line.parse(line))}\n`, { mode: 0o600 })
-  await chmod(path, 0o600).catch(() => {})
+  await narrow(path).catch(() => {})
 }
 
 /**
@@ -384,7 +385,7 @@ export async function writePushes(home: string, lines: readonly PushLine[]): Pro
   const path = pushesPath(home)
   await mkdir(dirname(path), { recursive: true })
   await writeFile(path, lines.map((line) => `${JSON.stringify(line)}\n`).join(''), { mode: 0o600 })
-  await chmod(path, 0o600)
+  await narrow(path)
 }
 
 /** What a device has to be for its subscription to count: paired, and still. */

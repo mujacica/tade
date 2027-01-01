@@ -1,14 +1,15 @@
 import { mkdir, rm } from 'node:fs/promises'
 import { createServer, type Server, type Socket } from 'node:net'
 import { dirname } from 'node:path'
+import { listenLocal, socketFits } from '@tade/core/local-socket'
 import { type RunId, type WorkerCommand, WorkerSignal, type WorkerSignalListener } from './port.ts'
 
-// The Tade side of the supervision channel: one Unix socket per run, strict
-// LF-delimited JSONL. What runs beside the agent — the lane a durable agent is
-// driven from — connects to it, streams signals up, and waits on commands
-// coming down. Every command goes to everything connected, so a second client
-// (a tool server lending the agent Tade's tools) takes the answers meant for
-// it and leaves the rest.
+// The Tade side of the supervision channel: one local socket per run
+// (`@tade/core/local-socket`), strict LF-delimited JSONL. What runs beside the
+// agent — the lane a durable agent is driven from — connects to it, streams
+// signals up, and waits on commands coming down. Every command goes to
+// everything connected, so a second client (a tool server lending the agent
+// Tade's tools) takes the answers meant for it and leaves the rest.
 
 export interface SignalChannelOptions {
   path: string
@@ -35,21 +36,13 @@ export class SignalChannel {
   }
 
   static async listen(opts: SignalChannelOptions): Promise<SignalChannel> {
-    if (Buffer.byteLength(opts.path) > 100) {
+    if (!socketFits(opts.path)) {
       throw new Error(`supervision socket path is too long: ${opts.path}`)
     }
     await mkdir(dirname(opts.path), { recursive: true, mode: 0o700 })
-    await rm(opts.path, { force: true })
     const server = createServer()
     const channel = new SignalChannel(opts, server)
-    server.on('connection', (socket) => channel.accept(socket))
-    await new Promise<void>((resolve, reject) => {
-      server.once('error', reject)
-      server.listen(opts.path, () => {
-        server.removeListener('error', reject)
-        resolve()
-      })
-    })
+    await listenLocal(server, opts.path, (socket) => channel.accept(socket))
     return channel
   }
 

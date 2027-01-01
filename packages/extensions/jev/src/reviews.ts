@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
-import { appendFileSync, chmodSync, mkdirSync, readFileSync } from 'node:fs'
+import { appendFileSync, mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { narrowSync } from '@tade/core/private'
 import { unnumbered } from './questions.ts'
 
 // The record: what was read, what every question answered, and what came of
@@ -206,7 +207,7 @@ function append(home: string, line: Line): void {
     mkdirSync(join(home, DIR), { recursive: true, mode: 0o700 })
     const path = pathOf(home)
     appendFileSync(path, `${JSON.stringify(line)}\n`, { mode: 0o600 })
-    chmodSync(path, 0o600)
+    narrowSync(path)
   } catch {
     // A record that cannot be written is not a reason to fail the reading.
   }

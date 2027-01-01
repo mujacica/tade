@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process'
-import { openSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { openSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { renameSync } from '@tade/core/rename'
 
 // What holds one command a durable agent runs, so the command outlives the agent host.
 //

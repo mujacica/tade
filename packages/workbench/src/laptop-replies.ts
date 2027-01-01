@@ -1,6 +1,7 @@
-import { open, rename, rm, stat } from 'node:fs/promises'
+import { open, rm, stat } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { LAPTOP_USER, laptopRepliesFile } from '@tade/core/home'
+import { rename } from '@tade/core/rename'
 import { type Compaction, lines, parsed } from './compact.ts'
 import type { IndexedRow } from './event-index.ts'
 

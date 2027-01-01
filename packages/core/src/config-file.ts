@@ -1,13 +1,4 @@
-import {
-  chmodSync,
-  mkdirSync,
-  readFileSync,
-  realpathSync,
-  renameSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from 'node:fs'
+import { mkdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import {
@@ -30,7 +21,9 @@ import { linkWarnings } from './links.ts'
 import { nameThisMachine } from './machine-name.ts'
 import { tadeHeld } from './orchestrators.ts'
 import { ownSignInWarnings } from './own-sign-in.ts'
+import { narrowSync } from './private.ts'
 import { pushProblems } from './project.ts'
+import { renameSync } from './rename.ts'
 
 // The file `ConfigSchema` is read out of and written back to. Its own file
 // because the schema is the half that grows with every setting anybody adds,
@@ -251,7 +244,7 @@ function ownerOnly(path: string, text: string): void {
   rmSync(temp, { force: true })
   try {
     writeFileSync(temp, text, { mode, flag: 'wx' })
-    chmodSync(temp, mode)
+    narrowSync(temp, mode)
     renameSync(temp, target)
   } catch (err) {
     rmSync(temp, { force: true })

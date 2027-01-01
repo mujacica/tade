@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
+import { rename } from '@tade/core/rename'
 import type { ExtensionContext } from '@tade/extensions-core'
 import { type CatalogModel, catalogOf, fetchCatalog } from './catalog.ts'
 

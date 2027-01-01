@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { chmod, lstat, mkdir, readFile, rename, rm } from 'node:fs/promises'
+import { lstat, mkdir, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { readRunsWithoutTails, type Shell } from '@tade/checks-core'
@@ -192,6 +192,8 @@ import {
 } from '@tade/core'
 import { tipsOf } from '@tade/core/git-bundle'
 import { OwnLabels } from '@tade/core/machine-labels'
+import { narrow } from '@tade/core/private'
+import { rename } from '@tade/core/rename'
 import {
   LaneNotFoundError,
   type LaneScreen,
@@ -1017,7 +1019,7 @@ export class Workbench {
     // whatever mode each file in it was written with. A narrowing that fails
     // is said, never what stops the window opening.
     await mkdir(opts.home, { recursive: true, mode: 0o700 })
-    const unnarrowed = await chmod(opts.home, 0o700).then(
+    const unnarrowed = await narrow(opts.home, 0o700).then(
       () => null,
       (cause: unknown) =>
         `could not make ${opts.home} readable by its owner alone: ${String(cause)}`,

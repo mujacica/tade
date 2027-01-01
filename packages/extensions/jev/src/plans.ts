@@ -1,6 +1,7 @@
-import { appendFileSync, chmodSync, mkdirSync } from 'node:fs'
+import { appendFileSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { isInside } from '@tade/core'
+import { narrowSync } from '@tade/core/private'
 import type { AdvisedPair } from '@tade/extensions-core'
 import type { Judgement, Question } from '@tade/judges-core'
 import type { Asking } from './ask.ts'
@@ -284,7 +285,7 @@ export function recordPlan(home: string, record: PlanRecord): string | null {
     mkdirSync(join(home, DIR), { recursive: true, mode: 0o700 })
     const path = join(home, DIR, FILE)
     appendFileSync(path, `${JSON.stringify(record)}\n`, { mode: 0o600 })
-    chmodSync(path, 0o600)
+    narrowSync(path)
     return null
   } catch (err) {
     return `Jev's reading could not be written to ${DIR}/${FILE} (${err instanceof Error ? err.message : String(err)}).`

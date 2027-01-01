@@ -1,5 +1,5 @@
 import { createReadStream } from 'node:fs'
-import { chmod, type FileHandle, mkdir, open, rm } from 'node:fs/promises'
+import { type FileHandle, mkdir, open, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { createInterface } from 'node:readline'
 import {
@@ -13,6 +13,7 @@ import {
 } from '@tade/core/events'
 import type { JournalPolicy } from '@tade/core/journal'
 import { machineLabel } from '@tade/core/machine-name'
+import { narrow } from '@tade/core/private'
 import { JOURNAL_UNCOMPACTED_SAID } from '@tade/core/standing'
 import { whoseLine } from './acting-as.ts'
 import { type Compaction, compactJournal } from './compact.ts'
@@ -173,7 +174,7 @@ export class EventLog implements EventStore {
     // never what stops the window opening.
     const fh = await open(opts.path, 'a', 0o600)
     let unnarrowed: string | null = null
-    await fh.chmod(0o600).catch((cause: unknown) => {
+    await narrow(opts.path).catch((cause: unknown) => {
       unnarrowed = `could not make ${opts.path} readable by its owner alone: ${String(cause)}`
     })
     const tail = await scanTail(opts.path)
@@ -567,7 +568,7 @@ function agrees(index: EventIndex, compacted: Compaction | null, tail: Tail): bo
 async function narrowIndex(indexPath: string): Promise<string | null> {
   const failed = await Promise.all(
     ['', '-wal', '-shm'].map((suffix) =>
-      chmod(`${indexPath}${suffix}`, 0o600).then(
+      narrow(`${indexPath}${suffix}`).then(
         () => null,
         (cause: NodeJS.ErrnoException) => (cause.code === 'ENOENT' ? null : String(cause)),
       ),

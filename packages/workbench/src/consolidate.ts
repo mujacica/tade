@@ -1,4 +1,4 @@
-import { mkdir, open, readFile, rename, stat, unlink, writeFile } from 'node:fs/promises'
+import { mkdir, open, readFile, stat, unlink, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import {
   assignmentsIn,
@@ -13,6 +13,7 @@ import {
   SOURCE_LINE,
   withTilde,
 } from '@tade/core'
+import { rename } from '@tade/core/rename'
 import { shellFiles } from './env-scan.ts'
 import { placeSaid } from './inventory.ts'
 

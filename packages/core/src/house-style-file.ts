@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto'
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { parse, stringify, YAMLParseError } from 'yaml'
 import { projectDir } from './home.ts'
 import { type HouseStyle, HouseStyleSchema, TADE_STYLE } from './house-style.ts'
+import { rename } from './rename.ts'
 
 // Where a project's house style is kept: `<home>/projects/<name>/house-style.yaml`,
 // and one waiting for the person beside it. Two files rather than a mark in one,

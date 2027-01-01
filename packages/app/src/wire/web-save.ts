@@ -1,7 +1,8 @@
 import { randomBytes } from 'node:crypto'
 import { constants } from 'node:fs'
-import { open, realpath, rename, rm } from 'node:fs/promises'
+import { open, realpath, rm } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
+import { rename } from '@tade/core/rename'
 import {
   blobOf,
   lineEndsOf,

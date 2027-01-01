@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto'
-import { copyFile, mkdir, rename, rm, stat, utimes } from 'node:fs/promises'
+import { copyFile, mkdir, rm, stat, utimes } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { runtimeDir, tadeHome } from '@tade/core'
+import { rename } from '@tade/core/rename'
 
 // A copy of a checkout's index that git has refreshed, for `git status` to
 // read through where the index itself is too far behind the files to read

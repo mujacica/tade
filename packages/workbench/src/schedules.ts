@@ -1,5 +1,6 @@
-import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { narrowSync } from '@tade/core/private'
 import { Schedule, whenProblem } from '@tade/core/schedule'
 import { z } from 'zod'
 
@@ -239,7 +240,7 @@ export class Schedules {
     const fresh = !existsSync(this.path)
     appendFileSync(this.path, `${JSON.stringify(line)}\n`)
     // What a watch was turned on with can say more than it should: kept to you.
-    if (fresh) chmodSync(this.path, 0o600)
+    if (fresh) narrowSync(this.path)
     this.kept = foldSchedules(readFileSync(this.path, 'utf8'))
   }
 }

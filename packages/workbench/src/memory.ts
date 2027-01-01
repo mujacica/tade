@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { appendFileSync, chmodSync, mkdirSync, readFileSync } from 'node:fs'
+import { appendFileSync, mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   allNotes,
@@ -13,6 +13,7 @@ import {
   scopesOf,
   unnoted,
 } from '@tade/core/memory'
+import { narrowSync } from '@tade/core/private'
 import { z } from 'zod'
 
 // Things you told Tade, kept next to the journal and in the same shape:
@@ -419,7 +420,7 @@ function ownOf(lines: readonly Read[]): {
 /** Narrow the notes file to its owner (`OWNERS_ALONE`); one not written yet is nothing to narrow. */
 function narrow(path: string): void {
   try {
-    chmodSync(path, OWNERS_ALONE)
+    narrowSync(path, OWNERS_ALONE)
   } catch (cause) {
     if ((cause as NodeJS.ErrnoException).code !== 'ENOENT') throw cause
   }

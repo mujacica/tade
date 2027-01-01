@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
-import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { rename } from '@tade/core/rename'
 
 // A request a terminal hands to the window that holds the home, and the
 // window's answer: one file each, in a folder under the home.

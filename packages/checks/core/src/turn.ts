@@ -1,5 +1,6 @@
-import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { rename } from '@tade/core/rename'
 import { holdUntilExit, letGoOf } from './held.ts'
 import { holderAt, type LockHolder } from './lock.ts'
 

@@ -1,6 +1,6 @@
 import { type ChildProcess, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { mkdirSync, renameSync, writeFileSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { createInterface } from 'node:readline'
@@ -14,6 +14,7 @@ import {
   realPath,
   runProgram,
 } from '@tade/core'
+import { renameSync } from '@tade/core/rename'
 import type { AccountGate } from './account-gate.ts'
 import { BoxEnvServer, type BoxExecutionEnv, ENV_DIR, SERVE } from './box-env.ts'
 import { traceOf } from './commits-made.ts'

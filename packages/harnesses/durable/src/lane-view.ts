@@ -1,9 +1,10 @@
 import { spawn } from 'node:child_process'
 import { openSync, readFileSync, writeSync } from 'node:fs'
 import { readFile, rm } from 'node:fs/promises'
-import { connect, type Socket } from 'node:net'
+import type { Socket } from 'node:net'
 import { fileURLToPath } from 'node:url'
 import { lastingNode, resolveCommand, stringEnv } from '@tade/core'
+import { connectLocal } from '@tade/core/local-socket'
 import { type HostPaths, HostToLane, type LaneToHost, wireLine } from './host-wire.ts'
 
 // How a lane reaches its home's agent host: dial its socket, and start the host when nobody
@@ -18,18 +19,7 @@ const UP_MS = 60_000
 
 /** Dial the host's socket once: the socket, or null where nobody is listening. */
 export function dial(path: string): Promise<Socket | null> {
-  return new Promise((resolve) => {
-    const socket = connect(path)
-    const fail = () => {
-      socket.destroy()
-      resolve(null)
-    }
-    socket.once('connect', () => {
-      socket.removeListener('error', fail)
-      resolve(socket)
-    })
-    socket.once('error', fail)
-  })
+  return connectLocal(path).catch(() => null)
 }
 
 /**

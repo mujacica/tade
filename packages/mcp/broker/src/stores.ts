@@ -1,7 +1,9 @@
 import { rmSync } from 'node:fs'
-import { chmod, mkdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { findSecret, loadConfig, writeSetting } from '@tade/core'
+import { narrow } from '@tade/core/private'
+import { rename } from '@tade/core/rename'
 import type {
   OAuthClient,
   OAuthGrant,
@@ -195,7 +197,7 @@ async function kept(path: string, text: string): Promise<void> {
   rmSync(temp, { force: true })
   try {
     await writeFile(temp, text, { mode: 0o600, flag: 'wx' })
-    await chmod(temp, 0o600)
+    await narrow(temp)
     await rename(temp, path)
   } catch (err) {
     rmSync(temp, { force: true })

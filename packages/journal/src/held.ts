@@ -1,4 +1,4 @@
-import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   CHAIN_HASH,
@@ -9,6 +9,7 @@ import {
   laterEpoch,
 } from '@tade/core/feeds'
 import { isSample } from '@tade/core/journal'
+import { rename } from '@tade/core/rename'
 import type { JournalIndex } from '@tade/journal-index-core'
 import { z } from 'zod'
 import { isErrno, SegmentFiles } from './files.ts'

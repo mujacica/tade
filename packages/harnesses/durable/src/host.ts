@@ -3,6 +3,7 @@ import { closeSync, mkdirSync, openSync, readFileSync, unlinkSync, writeFileSync
 import { readFile, rm } from 'node:fs/promises'
 import { createServer, type Socket } from 'node:net'
 import { lastingNode } from '@tade/core'
+import { listenLocal } from '@tade/core/local-socket'
 import { WORKER_ENV } from '@tade/harnesses-core'
 import { closeClaudeProcesses } from '../vendor/pi-claude-code/claude-cli.ts'
 import { Agent, type AgentView } from './agent.ts'
@@ -180,7 +181,8 @@ async function opened(socket: Socket | null, message: Open): Promise<Agent | nul
   return agent
 }
 
-const server = createServer((socket) => {
+const server = createServer()
+function serve(socket: Socket): void {
   let agent: Agent | null = null
   let buffer = ''
   socket.setEncoding('utf8')
@@ -217,7 +219,7 @@ const server = createServer((socket) => {
   }
   socket.on('close', gone)
   socket.on('error', gone)
-})
+}
 
 let ending = false
 /** `handing`: hand the agents to a host started now, as `--handed=<handing>`; null hands nothing. */
@@ -370,14 +372,7 @@ async function start(): Promise<void> {
     if (given.length > 0) await passOn(given)
     process.exit(0)
   }
-  await rm(paths.socket, { force: true })
-  await new Promise<void>((resolve, reject) => {
-    server.once('error', reject)
-    server.listen(paths.socket, () => {
-      server.removeListener('error', reject)
-      resolve()
-    })
-  })
+  await listenLocal(server, paths.socket, serve)
   log(`listening on ${paths.socket} as pid ${process.pid}`)
   holding()
   if (given.length > 0) {

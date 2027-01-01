@@ -12,3 +12,7 @@ packages/core/test/which.test.ts
 packages/harnesses/durable/test/fenced-line.test.ts
 test/lint-rules.test.ts
 test/own-home.test.ts
+packages/core/test/local-socket.test.ts
+packages/core/test/private.test.ts
+packages/core/test/rename.test.ts
+test/one-rename.test.ts

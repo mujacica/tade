@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { TadeEvent } from './events.ts'
 import {
@@ -9,6 +9,7 @@ import {
   YouProfile,
   type YouShort,
 } from './personality-you.ts'
+import { rename } from './rename.ts'
 
 // Where the "you" profile is kept, and when it is counted again.
 //

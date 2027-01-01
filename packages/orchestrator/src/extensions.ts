@@ -1,12 +1,4 @@
-import {
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  renameSync,
-  rmdirSync,
-  writeFileSync,
-} from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmdirSync, writeFileSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 import {
   accountDir,
@@ -29,6 +21,7 @@ import {
   runtimeDir,
   writeSetting,
 } from '@tade/core'
+import { renameSync } from '@tade/core/rename'
 import { checksExtension } from '@tade/extension-checks'
 import { connectorsExtension } from '@tade/extension-connectors'
 import { depsExtension } from '@tade/extension-deps'

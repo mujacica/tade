@@ -1,7 +1,9 @@
 import { createHash } from 'node:crypto'
-import { chmod, mkdir, readdir, readFile, rename, stat, utimes, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, stat, utimes, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { forgetOldPictures, orchestratorAttachments, printable } from '@tade/core'
+import { narrow } from '@tade/core/private'
+import { rename } from '@tade/core/rename'
 import { FILE_ID, type SaidPicture, TooMuch } from '@tade/web'
 import { saidFile } from '../away.ts'
 import { IMAGE_MAX_BYTES, imageType } from '../images.ts'
@@ -55,7 +57,7 @@ export function keptFiles(home: string, now: () => number = Date.now): KeptFiles
         .digest('hex')
         .slice(0, 24)
       await mkdir(folder, { recursive: true, mode: 0o700 })
-      await chmod(folder, 0o700)
+      await narrow(folder, 0o700)
       forgetOldPictures(folder, now())
       const held = await find(id)
       if (held !== null) {

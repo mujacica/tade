@@ -1,6 +1,7 @@
-import { readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { type HeadMove, movesAsOne, taskDir } from '@tade/core'
+import { rename } from '@tade/core/rename'
 import { z } from 'zod'
 import { aloneOn } from './task-file-write.ts'
 

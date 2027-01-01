@@ -294,7 +294,11 @@ const ALLOWED: Record<string, number> = {
   // one refused says why in words; a clipboard that cannot be read (no osascript, no
   // wl-paste or xclip, a timeout) has no picture and no text on it, and ctrl+v pastes nothing.
   'packages/harnesses/durable/src/lane-pictures.ts': 5,
-  'packages/harnesses/durable/src/link.ts': 1,
+  // A host that does not answer is null, which every caller asks for, and a Tade
+  // that does not is dialled again: what `connect`'s own `error` did before both
+  // dialled through `connectLocal`.
+  'packages/harnesses/durable/src/lane-view.ts': 1,
+  'packages/harnesses/durable/src/link.ts': 2,
   'packages/harnesses/durable/src/pi-models.ts': 1,
   'packages/harnesses/durable/src/prompt.ts': 3,
   'packages/harnesses/durable/src/tools.ts': 1,

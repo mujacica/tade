@@ -1,6 +1,8 @@
-import { appendFile, chmod, mkdir, rename, writeFile } from 'node:fs/promises'
+import { appendFile, mkdir, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { KeptLines } from '@tade/core/kept-read'
+import { narrow } from '@tade/core/private'
+import { rename } from '@tade/core/rename'
 import { z } from 'zod'
 import { hostOf } from './guard.ts'
 import type { Keeping } from './installable.ts'
@@ -543,7 +545,7 @@ export async function appendDevice(home: string, line: DeviceLine): Promise<void
   // Created with the mode it needs rather than created and then narrowed: the
   // gap between the two is a window in which the digests are world-readable.
   await appendFile(path, `${JSON.stringify(Line.parse(line))}\n`, { mode: 0o600 })
-  await chmod(path, 0o600).catch(() => {})
+  await narrow(path).catch(() => {})
 }
 
 /** What Disconnect everything did: the devices it ended. */
@@ -600,7 +602,7 @@ export async function writeDevices(home: string, lines: readonly DeviceLine[]): 
   await writeFile(fresh, lines.map((line) => `${JSON.stringify(line)}\n`).join(''), {
     mode: 0o600,
   })
-  await chmod(fresh, 0o600)
+  await narrow(fresh)
   await rename(fresh, path)
 }
 

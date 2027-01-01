@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import { mkdir, open, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, open, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import {
   asWrittenMarks,
@@ -9,6 +9,7 @@ import {
   type WrittenMarks,
   writtenMarks,
 } from '@tade/core/kept-read'
+import { rename } from '@tade/core/rename'
 import { scrub } from '@tade/telemetry'
 import { waitForRunLock } from './lock.ts'
 import { isLogName } from './logs.ts'

@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto'
-import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { EventInput } from '@tade/core/events'
 import { serversForgottenSpool } from '@tade/core/home'
+import { rename } from '@tade/core/rename'
 import { EventLog } from './events.ts'
 import { HomeBusyError, lockHome } from './lock.ts'
 

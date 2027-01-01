@@ -1,10 +1,11 @@
 import { createHash } from 'node:crypto'
 import { closeSync, createReadStream, openSync, readSync } from 'node:fs'
-import { type FileHandle, mkdir, open, readdir, readFile, rename, stat } from 'node:fs/promises'
+import { type FileHandle, mkdir, open, readdir, readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { TadeEvent } from '@tade/core/events'
 import { CHAIN_START, chainNext } from '@tade/core/feeds'
 import { isSample } from '@tade/core/journal'
+import { rename } from '@tade/core/rename'
 import type { Position } from '@tade/journal-index-core'
 import {
   eventOf,

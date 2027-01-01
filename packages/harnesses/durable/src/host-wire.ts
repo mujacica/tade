@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
+import { socketFits } from '@tade/core/local-socket'
 import { z } from 'zod'
 
 // What a durable agent's lane and the agent host (`host.ts`) say to each other over the host's
@@ -115,13 +116,9 @@ export interface HostPaths {
  */
 export function hostPaths(dir: string): HostPaths {
   const near = join(dir, 'host.sock')
-  const socket =
-    Buffer.byteLength(near) <= 100
-      ? near
-      : join(
-          '/tmp',
-          `tade-durable-${createHash('sha1').update(dir).digest('hex').slice(0, 12)}.sock`,
-        )
+  const socket = socketFits(near)
+    ? near
+    : join('/tmp', `tade-durable-${createHash('sha1').update(dir).digest('hex').slice(0, 12)}.sock`)
   return {
     dir,
     socket,

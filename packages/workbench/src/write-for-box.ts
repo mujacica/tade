@@ -1,7 +1,8 @@
 import { constants } from 'node:fs'
-import { lstat, mkdir, open, realpath, rename, rm } from 'node:fs/promises'
+import { lstat, mkdir, open, realpath, rm } from 'node:fs/promises'
 import { dirname, isAbsolute, resolve } from 'node:path'
 import { isInside, producesPath, producesProblem, taskDocumentsDir } from '@tade/core'
+import { rename } from '@tade/core/rename'
 import { readTaskFile } from './tasks.ts'
 
 // What an agent in a box writes into Tade's home: the one document its task

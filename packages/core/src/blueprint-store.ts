@@ -1,8 +1,9 @@
 import { createHash, randomBytes } from 'node:crypto'
-import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { blueprintYaml, parseBlueprint } from './blueprint.ts'
 import { projectDir } from './home.ts'
+import { rename } from './rename.ts'
 
 // Where a project's blueprint is kept (design §14.2), in the server's home and
 // never in the project — nothing Tade writes is inside one (`home.ts`):

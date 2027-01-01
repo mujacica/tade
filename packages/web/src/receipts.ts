@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
-import { appendFile, chmod, mkdir, readFile } from 'node:fs/promises'
+import { appendFile, mkdir, readFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
+import { narrow } from '@tade/core/private'
 import { z } from 'zod'
 import type { Outcome } from './acting.ts'
 
@@ -406,6 +407,6 @@ export class Receipts {
     const path = receiptsPath(this.home)
     await mkdir(dirname(path), { recursive: true })
     await appendFile(path, `${JSON.stringify(Line.parse(line))}\n`, { mode: 0o600 })
-    await chmod(path, 0o600).catch(() => {})
+    await narrow(path).catch(() => {})
   }
 }

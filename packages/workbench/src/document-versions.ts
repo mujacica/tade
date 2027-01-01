@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { constants, createReadStream } from 'node:fs'
-import { copyFile, lstat, mkdir, readdir, realpath, rename, rm, utimes } from 'node:fs/promises'
+import { copyFile, lstat, mkdir, readdir, realpath, rm, utimes } from 'node:fs/promises'
 import { isAbsolute, join, relative, sep } from 'node:path'
 import {
   type Compactable,
@@ -10,6 +10,7 @@ import {
   taskDir,
   taskDocumentsDir,
 } from '@tade/core'
+import { rename } from '@tade/core/rename'
 import { producedDetail } from './tasks.ts'
 
 // The versions of a document: a copy of it at each handoff.
