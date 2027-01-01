@@ -61,6 +61,7 @@ import {
   type PlainSaid,
   plainAsked,
   ShareAct,
+  type SharePeopleSaid,
   saidFindAsked,
   skillsAsked,
 } from './pages.ts'
@@ -206,6 +207,7 @@ export class ScriptedBackend implements LinkBackend {
     settings: true,
     threads: true,
     documentShares: true,
+    shareEdits: true,
     documentDownloads: true,
     linkAddress: true,
     why: {
@@ -687,6 +689,7 @@ export class ScriptedBackend implements LinkBackend {
     again: boolean
     refused: string | null
     made?: MadeShare
+    there?: SharePeopleSaid
   }> {
     // The threads' verbs (`scripted-threads.ts`), each once per key.
     const threaded = this.threads.act(verb, body)
@@ -869,6 +872,16 @@ export class ScriptedBackend implements LinkBackend {
   private readonly madeLinks = new Map<string, MadeShare>()
   /** Why no link can be made, as a test sets it: a machine whose shares are turned off says so. */
   sharesOff: string | null = null
+  /** The linked server whose people a link may be handed to, as a test sets it; null is none. */
+  sharesWith: { server: string; people: { id: string; name: string }[] } | null = {
+    server: 'studio',
+    people: [
+      { id: 'u_2', name: 'Ana' },
+      { id: 'u_3', name: 'Ben' },
+    ],
+  }
+  /** Whom each link was handed to, by the link's id. */
+  readonly handedTo = new Map<string, SharePeopleSaid['given']>()
   /** Where a copied link goes, as a test sets it; null is no linked Tade Server. */
   linkedAt: { base: string; m: string | null } | null = null
 
@@ -877,26 +890,83 @@ export class ScriptedBackend implements LinkBackend {
     return this.documents.has(`${task}\n${name}`) ? null : `${task} has no document called ${name}.`
   }
 
-  /** A document's link made or taken back, each once per key: the link is on the making's answer. */
+  /** The linked server's people for link `id` now, a handing's words (`said`) with them. */
+  private peopleFor(id: string, said: string | null): SharePeopleSaid | undefined {
+    if (this.sharesWith === null || !this.shares.has(id)) return undefined
+    const { server, people } = this.sharesWith
+    return { server, people, more: 0, given: this.handedTo.get(id) ?? [], said }
+  }
+
+  /** What a `people` press comes to: a look, or the link handed to one of them once. */
+  private handOn(id: string, to: string | null): Outcome {
+    const share = this.shares.get(id)
+    if (share === undefined)
+      return { did: false, rev: 'none', said: 'That link has expired or was revoked.' }
+    if (this.sharesWith === null)
+      return {
+        did: false,
+        rev: 'none',
+        said: 'No Tade Server that hands shares to its people is linked.',
+      }
+    const { server, people } = this.sharesWith
+    if (to === null) return { did: true, rev: id, said: `Read who uses ${server}.` }
+    const person = people.find((one) => one.id === to)
+    if (person === undefined)
+      return { did: false, rev: id, said: 'That person does not use this server now.' }
+    const given = this.handedTo.get(id) ?? []
+    if (given.some((one) => one.to === to))
+      return { did: true, rev: id, said: 'It is shared with them already.' }
+    this.handedTo.set(id, [...given, { to, name: person.name, until: share.row.until }])
+    return { did: true, rev: id, said: `Shared with ${person.name}.` }
+  }
+
+  /**
+   * A document's link made, switched, handed on or taken back, each once per key: the link is on
+   * the making's answer, and the linked server's people on a `people` press's, as they are now.
+   */
   private share(body: unknown): {
     outcome: Outcome | null
     again: boolean
     refused: string | null
     made?: MadeShare
+    there?: SharePeopleSaid
   } {
     const asked = ShareAct.safeParse(body)
     if (!asked.success) return { outcome: null, again: false, refused: 'malformed' }
     const act = asked.data
     const held = this.madeLinks.get(act.key)
     const before = this.acted.get(act.key)
+    const there = (outcome: Outcome) => {
+      if (act.press !== 'people') return {}
+      const said = this.peopleFor(act.id, act.to === null ? null : outcome.said)
+      return said === undefined ? {} : { there: said }
+    }
     if (before)
-      return { outcome: before, again: true, refused: null, ...(held ? { made: held } : {}) }
+      return {
+        outcome: before,
+        again: true,
+        refused: null,
+        ...(held ? { made: held } : {}),
+        ...there(before),
+      }
     let outcome: Outcome
     let made: MadeShare | undefined
     if (act.press === 'revoke')
       outcome = this.shares.delete(act.id)
         ? { did: true, rev: 'gone', said: 'That link opens nothing now.' }
         : { did: false, rev: 'none', said: 'That link has expired or was revoked.' }
+    else if (act.press === 'set') {
+      const share = this.shares.get(act.id)
+      if (share !== undefined) share.row = { ...share.row, comments: act.comments }
+      outcome =
+        share === undefined
+          ? { did: false, rev: 'none', said: 'That link has expired or was revoked.' }
+          : {
+              did: true,
+              rev: act.id,
+              said: act.comments ? 'Readers may comment.' : 'Read-only now.',
+            }
+    } else if (act.press === 'people') outcome = this.handOn(act.id, act.to)
     else {
       const cannot = this.cannotShare(act.task, act.document)
       if (cannot !== null) outcome = { did: false, rev: 'none', said: cannot }
@@ -916,7 +986,13 @@ export class ScriptedBackend implements LinkBackend {
       }
     }
     this.acted.set(act.key, outcome)
-    return { outcome, again: false, refused: null, ...(made ? { made } : {}) }
+    return {
+      outcome,
+      again: false,
+      refused: null,
+      ...(made ? { made } : {}),
+      ...there(outcome),
+    }
   }
 
   private quit(
@@ -1172,6 +1248,7 @@ export class ScriptedBackend implements LinkBackend {
           .map((one) => one.row)
           .reverse(),
         more: 0,
+        ...(asked.picks ? { picks: this.sharesWith?.server ?? null } : {}),
       }
       return { body: JSON.stringify(said), refused: null }
     }

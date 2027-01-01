@@ -1,5 +1,10 @@
 import { expect, it } from 'vitest'
-import { LinkClient, NO_DOCUMENT_FILES, NO_DOCUMENT_VERSIONS } from '../src/client.ts'
+import {
+  LinkClient,
+  NO_DOCUMENT_FILES,
+  NO_DOCUMENT_VERSIONS,
+  NO_SHARE_EDITS,
+} from '../src/client.ts'
 import { LINK_PATH, PROTOCOL, ServerFrame, sessionProof } from '../src/frames.ts'
 import { makeDeviceKey, signWith } from '../src/keys.ts'
 import { askToLink, pollOnce } from '../src/linking.ts'
@@ -128,6 +133,14 @@ it('asks an older Tade for no link, no bytes and no address, and says so in word
     })
     expect(shared).toMatchObject({ outcome: null, again: false })
     expect(shared.refused).toBeTruthy()
+    const id = '0'.repeat(16)
+    for (const press of [
+      { press: 'set', comments: false },
+      { press: 'people', to: null },
+    ])
+      expect(
+        (await client.act('share', { key: 'e'.repeat(16), id, ...press })).refused,
+      ).toBeTruthy()
     expect(reached).toEqual([])
     for (const [name, task, query] of [
       ['document share', 'demo/plan', 'name=a.md'],
@@ -137,6 +150,41 @@ it('asks an older Tade for no link, no bytes and no address, and says so in word
       await expect(client.read('here', { name, task, n: null, query }), name).rejects.toThrow(
         /older than this device|update it/,
       )
+  } finally {
+    client.close()
+    await server.close()
+  }
+})
+
+it('changes no link at a Tade that only makes them and takes them back, and says so', async () => {
+  const backend = new ScriptedBackend()
+  backend.capabilities.shareEdits = false
+  const server = await LinkServer.open({ backend })
+  const url = `http://127.0.0.1:${await server.listen(0)}`
+  const keys = makeDeviceKey()
+  const given = await askToLink({ url, key: keys.publicKey, label: 'phone', kind: 'local' })
+  await server.claim(given.user_code)!.finish(true)
+  const polled = await pollOnce(url, given.device_code)
+  if (!('linked' in polled)) throw new Error('not linked')
+  const client = new LinkClient({
+    url,
+    device: polled.linked.device,
+    sign: (text) => signWith(keys.privateKey, text),
+  })
+  try {
+    client.connect()
+    await client.ready()
+    expect(client.welcome?.caps.documentShares).toBe(true)
+    expect(client.welcome?.why.shareEdits).toBe(NO_SHARE_EDITS)
+    const id = '0'.repeat(16)
+    const set = { key: 'e'.repeat(16), press: 'set', id, comments: false }
+    expect(await client.act('share', set)).toMatchObject({ refused: NO_SHARE_EDITS })
+    // What it did before it does still, and its read says nothing of a linked server.
+    const back = { key: 'r'.repeat(16), press: 'revoke', id }
+    expect(await client.act('share', back)).toMatchObject({ refused: null })
+    const ask = { name: 'document share', task: 'demo/plan', n: null, query: 'name=a.md' } as const
+    const look = await client.read('here', ask)
+    expect(JSON.parse(look.body ?? '{}')).not.toHaveProperty('picks')
   } finally {
     client.close()
     await server.close()

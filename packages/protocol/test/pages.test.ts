@@ -15,6 +15,7 @@ import {
   plainAsked,
   ShareAct,
   saidFindAsked,
+  shareAskOf,
   skillsAsked,
 } from '../src/pages.ts'
 import { isPageRead, PAGE_CAPS, PAGE_READS, READS } from '../src/place.ts'
@@ -41,6 +42,14 @@ describe('the rest of what a device reads', () => {
     for (const query of ['', 'name=', 'name=a&name=b', 'name=a&run=1'])
       expect(documentShareAsked(ask('app/a', query)), query).toBeNull()
     expect(documentShareAsked(ask('here', 'name=plan.md'))).toBeNull()
+    // Where a link may be handed on is asked only for a device that reads it, whatever it wrote.
+    const share = { ...ask('app/a', 'name=plan.md'), name: 'document share' }
+    expect(documentShareAsked(shareAskOf(share, true))).toEqual({ ...plan, picks: true })
+    expect(shareAskOf(share, false)).toEqual(share)
+    expect(shareAskOf({ ...share, query: 'name=plan.md&picks=1' }, false).query).toBe(
+      'name=plan.md',
+    )
+    expect(documentShareAsked(ask('app/a', 'name=plan.md&picks=0'))).toBeNull()
     expect(documentDownloadAsked(ask('app/a', 'name=plan.md'))).toEqual({
       ...plan,
       from: 0,
@@ -64,6 +73,20 @@ describe('the rest of what a device reads', () => {
     expect(ShareAct.safeParse({ ...make, comments: false }).success).toBe(true)
     for (const more of [{ changes: true }, { document: null }, { press: 'send' }, { key: 'k' }])
       expect(ShareAct.safeParse({ ...make, ...more }).success).toBe(false)
+    const on = { key: 'k'.repeat(16), id: '0'.repeat(16) }
+    for (const press of [
+      { press: 'set', comments: false },
+      { press: 'people', to: null },
+      { press: 'people', to: 'u_2' },
+    ])
+      expect(ShareAct.safeParse({ ...on, ...press }).success).toBe(true)
+    for (const press of [
+      { press: 'set' },
+      { press: 'people' },
+      { press: 'people', to: 'anybody' },
+      { press: 'set', comments: true, days: 90 },
+    ])
+      expect(ShareAct.safeParse({ ...on, ...press }).success).toBe(false)
   })
 
   it('takes a plain page by name and the route’s own keys alone', () => {

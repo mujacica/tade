@@ -4,12 +4,19 @@ import type { Outcome } from './acting.ts'
 import type { Standing } from './acts.ts'
 import { type Refusal, refuse } from './errors.ts'
 import type { Claimed, Receipts } from './receipts.ts'
-import { type SharesAnswer, SharesAskSchema, sharesAnswer, type WebSharing } from './shared.ts'
+import {
+  type SharePeople,
+  type SharesAnswer,
+  SharesAskSchema,
+  sharesAnswer,
+  type WebSharing,
+} from './shared.ts'
 import { trusted } from './surface.ts'
 import { KEY } from './verbs.ts'
 
-// A `tade/1` device's Share (`share`, `@tade/protocol`'s `ShareAct`): one document's link made, or
-// one taken back. **The page's own Share and no second one**: the press is `/api/shares`'s own
+// A `tade/1` device's Share (`share`, `@tade/protocol`'s `ShareAct`): one document's link made,
+// switched between read-only and commenting, handed to somebody on the linked Tade Server, or taken
+// back. **The page's own Share and no second one**: the press is `/api/shares`'s own
 // (`sharesAnswer`), so what may be shared, how many links there may be, how long one opens and
 // what its reader sees are decided there. What this adds is what an act over a socket needs: a
 // trusted origin asked again, a receipt by its `key`, and a journal line.
@@ -20,6 +27,9 @@ import { KEY } from './verbs.ts'
 // **The link is in the answer and nowhere else.** Only its digest is on disk, so the receipt and
 // the journal line say a link was made and never which; a repeat of the key has it from memory
 // (`Made`) for as long as this listener is up, and is told to make another after that.
+//
+// **The server's people are in the answer and nowhere else too.** A repeat of a handing hands
+// nothing again: it has the words the first came to, with the people as a look finds them now.
 
 const Name = z.string().min(1).max(300)
 
@@ -37,9 +47,41 @@ const ActBody = z.discriminatedUnion('press', [
     press: z.literal('revoke'),
     id: z.string().regex(/^[0-9a-f]{16}$/),
   }),
+  z.strictObject({
+    key: z.string().regex(KEY),
+    press: z.literal('set'),
+    id: z.string().regex(/^[0-9a-f]{16}$/),
+    comments: z.boolean(),
+  }),
+  z.strictObject({
+    key: z.string().regex(KEY),
+    press: z.literal('people'),
+    id: z.string().regex(/^[0-9a-f]{16}$/),
+    to: z
+      .string()
+      .regex(/^u_[a-z0-9]{1,32}$/)
+      .nullable(),
+  }),
 ])
 
 export type MadeLink = NonNullable<SharesAnswer['made']>
+
+/** The linked server's people for one link, as the device is told them: `SharePeople`, copied out. */
+export interface PeopleThere {
+  server: string
+  people: { id: string; name: string }[]
+  more: number
+  given: { to: string; name: string; until: string }[]
+  said: string | null
+}
+
+const thereOut = (there: SharePeople): PeopleThere => ({
+  server: there.server.slice(0, 100),
+  people: there.people.map(({ id, name }) => ({ id, name })),
+  more: there.more,
+  given: there.given.map(({ to, name, until }) => ({ to, name, until })),
+  said: there.said,
+})
 
 /** How many made links are kept for a repeat of their key. */
 const MADE_MOST = 50
@@ -77,6 +119,8 @@ export interface SharedAct {
   body: Record<string, unknown> | null
   refusal: Refusal | null
   made: MadeLink | null
+  /** The linked server's people, on a `people` press alone. */
+  there: PeopleThere | null
   did: Did
   warning: string | null
 }
@@ -131,7 +175,17 @@ export async function carryShare(body: unknown, ctx: Sharing): Promise<SharedAct
     }
   }
   /** A repeat's answer: the link again while it is held, else the words that it is gone. */
-  const again = (outcome: Outcome, why: string): SharedAct => {
+  const again = async (outcome: Outcome, why: string): Promise<SharedAct> => {
+    if (act.press === 'people' && outcome.rev !== 'none') {
+      // A look and never the press again: who it is handed to now, and what the first came to.
+      const look = { press: 'people', id: act.id, to: null } as const
+      const { there } = await sharesAnswer(look, ctx.device, sharing, ctx.base)
+      const words = act.to === null ? null : outcome.said
+      return {
+        ...said(outcome, null, why),
+        there: there === null ? null : { ...thereOut(there), said: words },
+      }
+    }
     const made = ctx.made.of(key)
     if (act.press !== 'make' || !outcome.did || made !== null)
       return { ...said(outcome, null, why), made }
@@ -142,13 +196,14 @@ export async function carryShare(body: unknown, ctx: Sharing): Promise<SharedAct
   if (claim.kind === 'again') return again(claim.outcome, 'already done')
   if (claim.kind === 'running') {
     try {
-      return again(await claim.outcome, 'already going')
+      return await again(await claim.outcome, 'already going')
     } catch {
       return said(null, refuse('unsure'))
     }
   }
 
   let outcome: Outcome
+  let there: PeopleThere | null = null
   try {
     outcome = await ctx.receipts.while(key, async () => {
       const got = await sharesAnswer(press.data, ctx.device, sharing, ctx.base)
@@ -156,6 +211,21 @@ export async function carryShare(body: unknown, ctx: Sharing): Promise<SharedAct
       if (got.cannot !== null) return { did: false, rev: 'none', said: got.cannot }
       if (act.press === 'revoke')
         return { did: true, rev: 'gone', said: 'That link opens nothing now.' }
+      if (act.press === 'set')
+        return {
+          did: true,
+          rev: act.id,
+          said: act.comments ? 'Readers may comment.' : 'Read-only now.',
+        }
+      if (act.press === 'people') {
+        if (got.there === null) return { did: false, rev: 'none', said: 'Tade did not answer.' }
+        there = thereOut(got.there)
+        const { server, given, said } = there
+        if (act.to === null) return { did: true, rev: act.id, said: `Read who uses ${server}.` }
+        // The server answers in words alone: it was handed on where it lists them as having it.
+        const did = given.some((one) => one.to === act.to)
+        return { did, rev: act.id, said: said ?? `${server} did not say what came of it.` }
+      }
       const days = `${got.days} ${got.days === 1 ? 'day' : 'days'}`
       return {
         did: true,
@@ -170,7 +240,11 @@ export async function carryShare(body: unknown, ctx: Sharing): Promise<SharedAct
     }
   }
   await ctx.receipts.came(key, bound, outcome, ctx.now)
-  return { ...said(outcome, null, outcome.did ? 'done' : 'nothing to do'), made: ctx.made.of(key) }
+  return {
+    ...said(outcome, null, outcome.did ? 'done' : 'nothing to do'),
+    made: ctx.made.of(key),
+    there,
+  }
 }
 
 /** What came of it, or why not, and the line that says so: never the link. */
@@ -187,6 +261,7 @@ function answered(
     body: outcome ? { did: outcome.did, rev: outcome.rev, said: outcome.said } : null,
     refusal,
     made: null,
+    there: null,
     did: {
       device: ctx.device,
       tool,

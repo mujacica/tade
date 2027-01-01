@@ -31,6 +31,7 @@ import type { WebThreadReads } from './reads.ts'
 import type { WebRestarting } from './restarted.ts'
 import type { WebSaid } from './said-find.ts'
 import type { WebSentPicture } from './sent-picture.ts'
+import type { PeopleThere } from './share-act.ts'
 import type { WebSharing } from './shared.ts'
 import type { ShellMode, ShellRow, WebShellActing, WebShells } from './shells.ts'
 import type { WebSigningIn } from './signing-in.ts'
@@ -454,6 +455,8 @@ export interface LinkCarried {
   refused: string | null
   /** The link a `share` made, this once; on no other act's answer. */
   made?: { id: string; link: string }
+  /** The linked Tade Server's people, on a `share`'s `people` press alone. */
+  there?: PeopleThere
 }
 
 /** The away view, as the window holds it. */
@@ -554,7 +557,7 @@ export interface WebServer {
    */
   linkShell(device: Device, body: unknown, door: LinkAt): Promise<LinkCarried>
   /**
-   * A `tade/1` device's share of a document, made or taken back (`share` verb): `carryShare`, the
+   * A `tade/1` device's share of a document, made, changed or taken back (`share` verb): `carryShare`, the
    * page's own `/api/shares` press, its link opening where the page's would.
    */
   linkShare(device: Device, body: unknown, door: LinkAt): Promise<LinkCarried>

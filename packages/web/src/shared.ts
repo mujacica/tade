@@ -481,7 +481,13 @@ export function shareRow(share: Share): ShareRow {
 export async function documentShares(
   what: { task: string; document: string },
   sharing: WebSharing,
-): Promise<{ cannot: string | null; days: number; comments: boolean; shares: ShareRow[] }> {
+): Promise<{
+  cannot: string | null
+  days: number
+  comments: boolean
+  shares: ShareRow[]
+  picks: string | null
+}> {
   await sharing.store.open()
   const { enabled, days, comments } = sharing.standing()
   const project = what.task.slice(0, Math.max(0, what.task.indexOf('/')))
@@ -489,7 +495,13 @@ export async function documentShares(
     ? await sharing.shareable({ ...what, project, changes: false })
     : CANNOT.off
   const its = (one: Share) => one.what.task === what.task && one.what.document === what.document
-  return { cannot, days, comments, shares: sharing.store.live().filter(its).map(shareRow) }
+  return {
+    cannot,
+    days,
+    comments,
+    shares: sharing.store.live().filter(its).map(shareRow),
+    picks: sharing.picksAt?.() ?? null,
+  }
 }
 
 /**

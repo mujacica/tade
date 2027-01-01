@@ -736,6 +736,8 @@ async function documentShareRead(doors: PageDoors, ask: PlaceReadAsk): Answer {
       .slice(0, DOCUMENT_SHARES_MOST)
       .map(({ id, comments, at, until }) => ({ id, comments, at, until })),
     more: Math.max(0, shares.length - DOCUMENT_SHARES_MOST),
+    // Only to a device that reads it, as the query then says (`shareAskOf`).
+    ...(asked.picks ? { picks: got.picks?.slice(0, 100) ?? null } : {}),
   }
   return JSON.stringify(DocumentShareSaid.parse(said))
 }

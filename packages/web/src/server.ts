@@ -1531,7 +1531,7 @@ export function webServer(opts: ServerOptions): WebServer {
   }
 
   /**
-   * A share of a document made or taken back by a `tade/1` device (`away-link.ts`): `carryShare`,
+   * A share of a document made, changed or taken back by a `tade/1` device (`away-link.ts`): `carryShare`,
    * the page's own press. Its link opens at the linked Server that keeps it or the public name, as
    * a page's does, and otherwise at the origin this device came in at, as a page puts its own.
    */
@@ -1559,6 +1559,7 @@ export function webServer(opts: ServerOptions): WebServer {
     return {
       ...linkSaid(answered),
       ...(answered.made === null ? {} : { made: answered.made }),
+      ...(answered.there === null ? {} : { there: answered.there }),
     }
   }
 

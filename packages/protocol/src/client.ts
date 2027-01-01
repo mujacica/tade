@@ -21,7 +21,7 @@ import type {
   NodeVerb,
   ToolCall,
 } from './node.ts'
-import type { MadeShare } from './pages.ts'
+import type { MadeShare, SharePeopleSaid } from './pages.ts'
 import type { PeekAsk, PeekNow } from './peek.ts'
 // Types only, like every import here: `place.ts` is zod, and the desk's browser loads this file alone.
 import type {
@@ -275,6 +275,17 @@ export const NO_TODO_WORK =
 /** Why no to-do's work says what its removal kept: the server's welcome does not say `todoKept`. */
 export const NO_TODO_KEPT =
   'that Tade is older than this device and does not say what removing an agent kept: update it'
+
+/** Why a link already made is not switched or handed on: the server's welcome does not say `shareEdits`. */
+export const NO_SHARE_EDITS =
+  'that Tade is older than this device and only makes links and takes them back: update it, or change one on its Away page'
+
+/** Whether an act is one of a share's presses on a link already made, which `shareEdits` says. */
+export function editsShare(verb: string, body: unknown): boolean {
+  if (verb !== 'share' || typeof body !== 'object' || body === null) return false
+  const { press } = body as { press?: unknown }
+  return press === 'set' || press === 'people'
+}
 
 /** Why a tool line carries no preview: the server's welcome does not say `toolPreview`. */
 export const NO_TOOL_PREVIEW_HERE =
@@ -620,6 +631,8 @@ export interface Acted {
   refused: string | null
   /** The link a `share` made, this once; absent on every other answer. */
   made?: MadeShare
+  /** The linked server's people, on a `share`'s `people` press; absent on every other answer. */
+  there?: SharePeopleSaid
 }
 
 export interface Terminal {
@@ -968,6 +981,8 @@ export class LinkClient {
         again: false,
         refused: welcome.why.documentShares ?? NO_PAGE_HERE.documentShares,
       }
+    if (welcome !== null && editsShare(verb, body) && welcome.caps.shareEdits !== true)
+      return { outcome: null, again: false, refused: welcome.why.shareEdits ?? NO_SHARE_EDITS }
     const answer = await this.request({ t: 'act', id: this.id('a'), verb, body })
     if (answer.t === 'acted')
       return {
@@ -975,6 +990,7 @@ export class LinkClient {
         again: answer.again,
         refused: answer.refused,
         ...(answer.made === undefined ? {} : { made: answer.made }),
+        ...(answer.there === undefined ? {} : { there: answer.there }),
       }
     if (answer.t === 'refused') return { outcome: null, again: false, refused: answer.why }
     throw new Error(`the server answered an act with ${answer.t}`)
@@ -1528,6 +1544,8 @@ export class LinkClient {
           todoWork: true,
           // And what removing each piece of that work kept (`TodoWorkSaid.kept`).
           todoKept: true,
+          // And the linked server a document's link may be handed on at (`DocumentShareSaid.picks`).
+          shareEdits: true,
           // And the whole Inbox, every kind and group, with the answers each card offers (`inbox`).
           inbox: true,
           // And a project's queue and its schedules' revision on a look (`queuePresses`).

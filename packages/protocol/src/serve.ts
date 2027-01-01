@@ -5,6 +5,7 @@ import type { Duplex } from 'node:stream'
 import { type WebSocket, WebSocketServer } from 'ws'
 import { HAND_MOST } from './attachments.ts'
 import {
+  editsShare,
   NO_ALWAYS,
   NO_ASKS_SETS,
   NO_ATTACHMENTS_HERE,
@@ -52,6 +53,7 @@ import {
   NO_QUEUED_PAGES,
   NO_READS,
   NO_SETTINGS_HERE,
+  NO_SHARE_EDITS,
   NO_SHARES,
   NO_SIDES_HERE,
   NO_SPANS_HERE,
@@ -135,7 +137,7 @@ import {
 } from './node.ts'
 import type { PostedNotice } from './notices.ts'
 import { fitCalled } from './packed.ts'
-import type { MadeShare } from './pages.ts'
+import { type MadeShare, type SharePeopleSaid, shareAskOf } from './pages.ts'
 import type { PeekAsk, PeekNow } from './peek.ts'
 import {
   ATTACHMENT_READS,
@@ -237,6 +239,7 @@ const NO_DOCUMENT_GALLERY_DEVICE =
   'this device did not say it draws the documents as a gallery (documentGallery)'
 const NO_HANDED_OVER_DEVICE =
   'this device did not say it lists what a task handed over (handedOver)'
+const NO_SHARE_EDITS_DEVICE = 'this device did not say it changes a link already made (shareEdits)'
 const NO_DOCUMENT_FILES_DEVICE = 'this device did not say it opens a film or a PDF (documentFiles)'
 const NO_DOCUMENT_VERSIONS_DEVICE =
   'this device did not say it reads the versions of a document (documentVersions)'
@@ -546,6 +549,8 @@ export interface BackendCapabilities {
   jobOpen?: boolean
   /** Whether a device may share a document: the `document share` read and the `share` act. */
   documentShares?: boolean
+  /** Whether that act also switches a link already made and hands it on (`set`, `people`), and the read says where (`picks`). */
+  shareEdits?: boolean
   /** Whether it sends any document's own bytes in parts (`document download`). */
   documentDownloads?: boolean
   /** Whether it says where a copied link goes (`link address`). */
@@ -778,6 +783,8 @@ export interface LinkBackend {
     refused: string | null
     /** The link a `share` made, this once; on no other verb's answer. */
     made?: MadeShare
+    /** The linked server's people, on a `share`'s `people` press alone. */
+    there?: SharePeopleSaid
   }>
   /**
    * A lane's terminal; `bytes` is handed what it shows. A string is why not,
@@ -1690,6 +1697,15 @@ export class LinkServer {
         again: false,
         refused: caps(this.backend).documentShares ?? NO_PAGE_HERE.documentShares,
       })
+    if (
+      editsShare(parsed.data.verb, parsed.data.body) &&
+      this.backend.capabilities.shareEdits !== true
+    )
+      return send(res, 200, {
+        outcome: null,
+        again: false,
+        refused: caps(this.backend).shareEdits ?? NO_SHARE_EDITS,
+      })
     const acted: ActedOnce =
       shares || this.backend.capabilities.acts
         ? await this.backend.act(asker, parsed.data.verb, parsed.data.body)
@@ -1788,6 +1804,7 @@ export class LinkServer {
           todoParts: frame.caps.todoParts === true,
           todoWork: frame.caps.todoWork === true,
           todoKept: frame.caps.todoKept === true,
+          shareEdits: frame.caps.shareEdits === true,
           inbox: frame.caps.inbox === true,
           queuePresses: frame.caps.queuePresses === true,
           attachments: frame.caps.attachments === true,
@@ -1934,6 +1951,8 @@ class Peer {
   private readsTodoWork = false
   /** Older clients read `TodoWorkSaid.kept` as malformed, and an older Tade refuses to be asked it (`todoKept`). */
   private readsTodoKept = false
+  /** Older clients read `DocumentShareSaid.picks` as malformed (`shareEdits`). */
+  private readsShareEdits = false
   /** Whether its device reads the whole Inbox on a glance (`inbox`), which no other is sent. */
   private readsInbox = false
   /** Whether its device reads a look's whole-project presses (`queuePresses`), which no other is sent. */
@@ -2108,6 +2127,7 @@ class Peer {
       todoParts?: boolean
       todoWork?: boolean
       todoKept?: boolean
+      shareEdits?: boolean
       inbox?: boolean
       queuePresses?: boolean
       attachments?: boolean
@@ -2169,6 +2189,7 @@ class Peer {
     this.readsTodoParts = offers.todoParts === true
     this.readsTodoWork = offers.todoWork === true
     this.readsTodoKept = offers.todoKept === true
+    this.readsShareEdits = offers.shareEdits === true
     this.readsInbox = offers.inbox === true
     this.readsQueuePresses = offers.queuePresses === true
     this.readsAttachments = offers.attachments === true
@@ -2225,6 +2246,7 @@ class Peer {
         todoParts: this.saysTodoParts,
         todoWork: this.saysTodoWork,
         todoKept: this.saysTodoKept,
+        shareEdits: this.saysShareEdits,
         inbox: this.saysOnGlance('inbox'),
         menus: this.readsOwnMenus,
         trees: this.readsOwn('trees'),
@@ -2436,6 +2458,14 @@ class Peer {
                     : this.saysTodoWork && !this.readsTodoWork
                       ? NO_TODO_WORK_DEVICE
                       : NO_TODO_KEPT),
+            }),
+        ...(this.saysShareEdits
+          ? {}
+          : {
+              shareEdits:
+                caps.why.shareEdits ??
+                (this.readsPage('documentShares') ? null : caps.why.documentShares) ??
+                NO_SHARE_EDITS,
             }),
         ...(this.saysOnGlance('inbox') ? {} : { inbox: caps.why.inbox ?? NO_INBOX }),
         ...(this.readsOwnMenus ? {} : { menus: caps.why.menus ?? NO_MENUS_HERE }),
@@ -2736,6 +2766,11 @@ class Peer {
   /** Whether that work says what removing it kept (`todoKept`), to a device that reads the work it is on. */
   private get saysTodoKept(): boolean {
     return this.saysTodoWork && this.readsTodoWork && this.backend.capabilities.todoKept === true
+  }
+
+  /** Whether a link already made is switched and handed on (`shareEdits`), where it shares at all. */
+  private get saysShareEdits(): boolean {
+    return this.readsPage('documentShares') && this.backend.capabilities.shareEdits === true
   }
 
   /** Whether its orchestrators' lines say the thread they were asked in (`inThread`). */
@@ -3513,6 +3548,17 @@ class Peer {
             again: false,
             refused: caps(this.backend).documentShares ?? NO_PAGE_HERE.documentShares,
           })
+        // A link already made changed only by a device that said it does, where the welcome said so.
+        if (editsShare(frame.verb, frame.body) && !(this.readsShareEdits && this.saysShareEdits))
+          return this.out({
+            t: 'acted',
+            id: frame.id,
+            outcome: null,
+            again: false,
+            refused: this.saysShareEdits
+              ? NO_SHARE_EDITS_DEVICE
+              : (caps(this.backend).shareEdits ?? NO_SHARE_EDITS),
+          })
         if (!shares && !this.backend.capabilities.acts)
           return this.out({
             t: 'acted',
@@ -3866,7 +3912,8 @@ class Peer {
               body: null,
               refused: caps(this.backend)[cap] ?? NO_PAGE_HERE[cap],
             })
-          const readed = await this.backend.read(this.asker, frame.place, frame.ask)
+          const ask = shareAskOf(frame.ask, this.readsShareEdits && this.saysShareEdits)
+          const readed = await this.backend.read(this.asker, frame.place, ask)
           return this.out({
             t: 'readed',
             id: frame.id,
@@ -4012,7 +4059,11 @@ class Peer {
         const readed = await this.backend.read(
           this.asker,
           frame.place,
-          todosAskOf(frame.ask, this.readsTodoParts, this.readsTodoWork, this.readsTodoKept),
+          // No share is pressed on another place's links, so none is asked where one may be handed on.
+          shareAskOf(
+            todosAskOf(frame.ask, this.readsTodoParts, this.readsTodoWork, this.readsTodoKept),
+            false,
+          ),
         )
         return this.out({
           t: 'readed',

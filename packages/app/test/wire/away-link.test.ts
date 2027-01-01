@@ -1550,6 +1550,52 @@ describe('tade/1 at a laptop’s Away: what only a laptop’s door is', () => {
     ws.close()
   })
 
+  it('switches a link and hands it to a linked Server’s person over tade/1, never writing the link', async () => {
+    const store = new ShareStore({ home: tmp('tade-link-hands-') })
+    const given: { to: string; name: string; until: string }[] = []
+    const one = await laptop({
+      sharing: {
+        store,
+        standing: () => ({ enabled: true, days: 7, comments: true }),
+        shareable: async () => null,
+        send: async () => null,
+        picksAt: () => 'ipax',
+        people: async (_id, to) => {
+          if (to !== null) given.push({ to, name: 'Ana', until: '2027-01-08T00:00:00.000Z' })
+          const said = to === null ? null : 'Shared with Ana.'
+          return { people: [{ id: 'u_2', name: 'Ana' }], more: 0, given: [...given], said }
+        },
+      },
+    })
+    const url = `http://127.0.0.1:${one.port}`
+    const { token } = await linked(one, url)
+    const ws = await hello(url, token, { shareEdits: true })
+    const welcome = await frame(ws, (got) => got.t === 'welcome')
+    expect(welcome.caps).toMatchObject({ documentShares: true, shareEdits: true })
+    const act = async (id: string, body: object) => {
+      ws.send(JSON.stringify({ t: 'act', id, verb: 'share', body }))
+      return frame(ws, (got) => got.t === 'acted' && got.id === id)
+    }
+    const make = { key: 'k'.repeat(16), press: 'make', task: 'app/a', document: 'plan.md' }
+    const { id, link } = (await act('s1', make)).made as { id: string; link: string }
+    const ask = { name: 'document share', task: 'app/a', n: null, query: 'name=plan.md' }
+    ws.send(JSON.stringify({ t: 'read', id: 'r1', place: 'here', ask }))
+    const look = await frame(ws, (got) => got.t === 'readed' && got.id === 'r1')
+    expect(JSON.parse(String(look.body)).picks).toBe('ipax')
+    const set = { key: 's'.repeat(16), press: 'set', id, comments: false }
+    expect(await act('s2', set)).toMatchObject({ outcome: { did: true, said: 'Read-only now.' } })
+    expect(store.byId(id)?.comments).toBe(false)
+    const hand = { key: 'h'.repeat(16), press: 'people', id, to: 'u_2' }
+    expect(await act('s3', hand)).toMatchObject({
+      outcome: { did: true, said: 'Shared with Ana.' },
+      there: { server: 'ipax', given: [{ to: 'u_2', name: 'Ana' }] },
+    })
+    const lines = (await one.client.events({ types: ['web_did'] })).map((event) => event.detail)
+    expect(lines.map((line) => line.tool)).toEqual(['share make', 'share set', 'share people'])
+    expect(JSON.stringify(lines)).not.toContain(link.split('#')[1])
+    ws.close()
+  })
+
   it('opens a background job over tade/1, its output read then and no key in it', async () => {
     const key = 'sk-ant-api03-QpZ7xT2mVb9LcR4nWd8KsY1gHf6JtE3u'
     const asked: unknown[] = []

@@ -1,6 +1,7 @@
+import { readFile } from 'node:fs/promises'
 import { expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
-import { Receipts } from '../src/receipts.ts'
+import { Receipts, receiptsPath } from '../src/receipts.ts'
 import { carryShare, Made, type Sharing } from '../src/share-act.ts'
 import { ShareStore } from '../src/share-store.ts'
 import { documentShares, type WebSharing } from '../src/shared.ts'
@@ -42,7 +43,7 @@ async function held(over: Partial<Sharing> = {}) {
     request: 'r1',
     ...over,
   }
-  return { ctx, store, standing, sharing }
+  return { ctx, store, standing, sharing, home }
 }
 
 it('makes a link with acting off, as the page does, and says it once more for the same key', async () => {
@@ -105,6 +106,87 @@ it('makes none while shares are off, past the most, or of what is not that task�
     expect((await carryShare({ ...body, key: 'e'.repeat(16) }, ctx)).refusal?.error).toBe(
       'malformed',
     )
+})
+
+it('switches one between read-only and commenting, in the page’s own words', async () => {
+  const { ctx, store } = await held()
+  const id = (await carryShare(make, ctx)).made?.id ?? ''
+  const set = { key: 's'.repeat(16), press: 'set', id, comments: false }
+  const got = await carryShare(set, ctx)
+  expect(got.body).toEqual({ did: true, rev: id, said: 'Read-only now.' })
+  expect(got.did).toMatchObject({ tool: 'share set', about: id, state: 'Read-only now.' })
+  expect(store.byId(id)?.comments).toBe(false)
+  const back = await carryShare({ ...set, key: 't'.repeat(16), comments: true }, ctx)
+  expect(back.body?.said).toBe('Readers may comment.')
+  // A repeat is answered from the record and switches nothing back.
+  expect((await carryShare(set, ctx)).did.why).toBe('already done')
+  expect(store.byId(id)?.comments).toBe(true)
+  const gone = await carryShare({ ...set, key: 'u'.repeat(16), id: '0'.repeat(16) }, ctx)
+  expect(gone.body).toMatchObject({ did: false, said: 'That link has expired or was revoked.' })
+})
+
+it('lists the linked server’s people and hands a link to one once, never writing the link', async () => {
+  const { ctx, sharing, home } = await held()
+  const asked: (string | null)[] = []
+  const given: { to: string; name: string; until: string }[] = []
+  sharing.picksAt = () => 'ipax'
+  sharing.people = async (_id, to) => {
+    asked.push(to)
+    const known = to === 'u_2'
+    if (known) given.push({ to, name: 'Ana', until: '2026-12-31T10:00:00.000Z' })
+    const words = known ? 'Shared with Ana.' : 'That person does not use this server now.'
+    return {
+      people: [{ id: 'u_2', name: 'Ana' }],
+      more: 3,
+      given: [...given],
+      said: to === null ? null : words,
+    }
+  }
+  const made = (await carryShare(make, ctx)).made
+  const look = { key: 'l'.repeat(16), press: 'people', id: made?.id, to: null }
+  const people = await carryShare(look, ctx)
+  expect(people.body).toMatchObject({ did: true })
+  const seen = { server: 'ipax', people: [{ id: 'u_2', name: 'Ana' }], more: 3, given: [] }
+  expect(people.there).toEqual({ ...seen, said: null })
+  const hand = { ...look, key: 'h'.repeat(16), to: 'u_2' }
+  const handed = await carryShare(hand, ctx)
+  expect(handed.body).toMatchObject({ did: true, said: 'Shared with Ana.' })
+  expect(handed.did).toMatchObject({ tool: 'share people', about: made?.id })
+  expect(handed.there?.given.map((one) => one.to)).toEqual(['u_2'])
+  // The same key looks again and hands nothing again.
+  const again = await carryShare(hand, ctx)
+  expect(again.did.why).toBe('already done')
+  expect(again.there).toEqual(handed.there)
+  expect(asked).toEqual([null, 'u_2', null])
+  const nobody = await carryShare({ ...hand, key: 'x'.repeat(16), to: 'u_9' }, ctx)
+  expect(nobody.body).toMatchObject({
+    did: false,
+    said: 'That person does not use this server now.',
+  })
+  const token = made?.link.split('#')[1] ?? 'no link'
+  expect(await readFile(receiptsPath(home), 'utf8')).not.toContain(token)
+  expect(JSON.stringify([people, handed, again, nobody])).not.toContain(token)
+})
+
+it('says why nobody can be picked: no such server, one that does not answer, or no device to', async () => {
+  const { ctx, sharing } = await held()
+  const id = (await carryShare(make, ctx)).made?.id
+  const go = (key: string, over: Partial<Sharing> = {}) =>
+    carryShare({ key: key.repeat(16), press: 'people', id, to: 'u_2' }, { ...ctx, ...over })
+  const none = await go('a')
+  expect(none.there).toBeNull()
+  expect(none.body).toMatchObject({
+    did: false,
+    said: 'No Tade Server that hands shares to its people is linked.',
+  })
+  sharing.picksAt = () => 'ipax'
+  sharing.people = async () => {
+    throw new Error('it is not linked right now')
+  }
+  const silent = await go('b')
+  expect(silent.there).toBeNull()
+  expect(silent.body?.said).toBe('ipax did not answer: it is not linked right now')
+  expect((await go('c', { clear: true })).refusal?.error).toBe('locked')
 })
 
 it('takes one back by its id, and reads which a document has, never the link', async () => {

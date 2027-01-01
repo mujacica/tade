@@ -541,7 +541,8 @@ export type PageCap = (typeof PAGE_READS)[PageRead]
 
 /**
  * The act that makes a document's share link or takes one back (`pages.ts`'s `ShareAct`): taken
- * only where the welcome says `documentShares`, and the one act answered with `made`.
+ * only where the welcome says `documentShares`, and the one act answered with `made`. Its presses on
+ * a link already made, `set` and `people`, are taken only where it says `shareEdits` too.
  */
 export const SHARE_VERB = 'share'
 

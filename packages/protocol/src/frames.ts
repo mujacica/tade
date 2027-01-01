@@ -15,7 +15,7 @@ import {
   ToolCall,
 } from './node.ts'
 import { PostedNotice } from './notices.ts'
-import { MadeShare } from './pages.ts'
+import { MadeShare, SharePeopleSaid } from './pages.ts'
 import { PeekAsk, PeekNow } from './peek.ts'
 import {
   PickAsk,
@@ -903,6 +903,14 @@ export const CAPABILITIES = [
    */
   'documentShares',
   /**
+   * A document's link changed after it was made, as the away view's Share does: the `share` act's
+   * `set` (read-only or commenting) and `people` (who uses the linked Tade Server, and one of them
+   * handed it, answered with `there` on `acted`), and `picks` on a `document share` read, which says
+   * whether there is such a server. Said by a server's welcome where it says `documentShares` and
+   * takes them, and by the hello of a device that does: an older one gets no `picks`.
+   */
+  'shareEdits',
+  /**
    * Any document's own bytes in parts (`document download` read, `pages.ts`'s
    * `DocumentDownloadSaid`), as the away view's Download sends them: **as they are, not cleaned**,
    * to be saved and never drawn. Said by a server's welcome where it sends them.
@@ -1494,6 +1502,8 @@ export const ServerFrame = z.discriminatedUnion('t', [
     refused: z.string().nullable(),
     /** The link a `share` made, this once: only its digest is kept. On no other verb's answer. */
     made: MadeShare.optional(),
+    /** The linked server's people, on a `share`'s `people` press alone. */
+    there: SharePeopleSaid.optional(),
   }),
   /** What came of a `tell`: what that place's Tade answered, or why it was not handed over. */
   z.strictObject({
@@ -1745,5 +1755,6 @@ export const ActedOnce = z.strictObject({
   again: z.boolean(),
   refused: z.string().min(1).max(300).nullable(),
   made: MadeShare.optional(),
+  there: SharePeopleSaid.optional(),
 })
 export type ActedOnce = z.infer<typeof ActedOnce>

@@ -277,6 +277,8 @@ function capabilitiesOf(deps: AwayLinkDeps): BackendCapabilities {
     // paged, what agents said, its extensions' sections, its devices and shares, where a project
     // opens from, and what was said on a document.
     ...pagesOf(deps.read !== undefined ? (deps.pages ?? {}) : {}),
+    // And a link already made switched and handed on, where it makes them (`share-act.ts`).
+    shareEdits: deps.read !== undefined && deps.pages?.documentShares === true,
     // And a nudge when what a glance shows has moved, on the beat that projects it (`changed`).
     changed: deps.read !== undefined,
     // And threads' second shape — models, sort keys, search, recent — where the window resolves it.
@@ -326,6 +328,9 @@ function capabilitiesOf(deps: AwayLinkDeps): BackendCapabilities {
           (cap) => [cap, NOT_HELD[cap]],
         ),
       ),
+      ...(deps.read !== undefined && deps.pages?.documentShares === true
+        ? {}
+        : { shareEdits: NOT_HELD.documentShares }),
       ...(deps.read === undefined
         ? {
             documents: NOT_DOCUMENTS,
@@ -1089,7 +1094,7 @@ export class AwayBackend implements LinkBackend {
         return { outcome: null, again: false, refused: NOT_SHELLS }
       return server.linkShell(awayDevice(asker), body, door)
     }
-    // A document's link made or taken back: the page's own Share, by its own switch.
+    // A document's link made, changed or taken back: the page's own Share, by its own switch.
     if (verb === SHARE_VERB) {
       if (this.deps.pages?.documentShares !== true)
         return { outcome: null, again: false, refused: NOT_HELD.documentShares }

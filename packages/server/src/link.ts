@@ -434,6 +434,7 @@ export class ServerBackend implements LinkBackend {
         jobOpen:
           'a Tade Server’s people share one journal, so a background job opens only on its own machine',
         documentShares: SERVER_KEEPS['document share'],
+        shareEdits: SERVER_KEEPS['document share'],
         linkAddress: SERVER_KEEPS['link address'],
         inThread: 'a Tade Server keeps what was asked in a thread in the thread itself',
         roots: 'a Tade Server opens no project from a device: its owner adds one on its desk',

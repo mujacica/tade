@@ -102,6 +102,17 @@ describe('a place’s people on its server, for a share of its own', () => {
     }
     expect(ServerFrame.parse(frame)).toEqual(frame)
     expect(new TextEncoder().encode(JSON.stringify(frame)).length).toBeLessThan(MAX_FRAME)
+    // And as a device's `share` is answered with them (`there`), the server named and its words twice.
+    const acted = {
+      t: 'acted',
+      id: 'a'.repeat(32),
+      outcome: { did: true, rev: '0'.repeat(16), said: 's'.repeat(300) },
+      again: false,
+      refused: null,
+      there: { ...frame.people, server: '名'.repeat(100) },
+    }
+    expect(ServerFrame.parse(acted)).toEqual(acted)
+    expect(new TextEncoder().encode(JSON.stringify(acted)).length).toBeLessThan(MAX_FRAME)
     const over = { ...frame.people, people: [...frame.people.people, { id: id(999), name }] }
     expect(() => ServerFrame.parse({ ...frame, people: over })).toThrow()
   })

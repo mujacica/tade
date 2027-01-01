@@ -3616,6 +3616,77 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       expect(raw.closed).toBeNull()
     })
 
+    it('switches a link already made and hands it on, only to a device whose hello says shareEdits', async () => {
+      const token = await sessionOf(server, await linkDevice(server))
+      const { raw, welcome } = await socket(token, { shareEdits: true })
+      const share = async (on: Raw, id: string, body: object) => {
+        on.send({ t: 'act', id, verb: 'share', body })
+        return on.next('acted', (frame) => frame.id === id)
+      }
+      const nobody = { press: 'people', id: '0'.repeat(16), to: null }
+      if (welcome.caps.shareEdits !== true) {
+        expect(welcome.why.shareEdits).toBeTruthy()
+        const refused = await share(raw, 'se0', { key: 'editkey-none', ...nobody })
+        expect(refused).toMatchObject({ outcome: null })
+        expect(refused.refused).toBeTruthy()
+        return
+      }
+      expect(welcome.caps.documentShares).toBe(true)
+      if (!server.versioned) return
+      const { task, name } = await server.versioned(['was', '# A plan'])
+      const look = async (on: Raw, id: string, query = `name=${name}`) =>
+        DocumentShareSaid.parse(
+          JSON.parse((await readOf(on, id, 'document share', task, query)).body ?? '{}'),
+        )
+      const make = { key: 'editkey-made', press: 'make', task, document: name, comments: true }
+      const id = (await share(raw, 'se1', make)).made?.id ?? ''
+      const set = { key: 'editkey-set1', press: 'set', id, comments: false }
+      expect(await share(raw, 'se2', set)).toMatchObject({ refused: null, outcome: { did: true } })
+      const held = await look(raw, 'sr1')
+      expect(held.shares).toMatchObject([{ id, comments: false }])
+      // Whether a linked server's people may be picked is said either way, and the press agrees.
+      expect(held.picks).not.toBeUndefined()
+      const people = await share(raw, 'se3', { key: 'editkey-look', ...nobody, id })
+      expect(people.refused).toBeNull()
+      expect(people.outcome?.said).toBeTruthy()
+      if (held.picks === null) {
+        expect(people.outcome?.did).toBe(false)
+        expect(people.there).toBeUndefined()
+      } else {
+        expect(people).toMatchObject({ outcome: { did: true }, there: { server: held.picks } })
+        const to = people.there?.people[0]?.id ?? ''
+        const hand = { key: 'editkey-hand', press: 'people', id, to }
+        const handed = await share(raw, 'se4', hand)
+        expect(handed).toMatchObject({ again: false, outcome: { did: true } })
+        expect(handed.there?.said).toBe(handed.outcome?.said)
+        expect(handed.there?.given.map((one) => one.to)).toEqual([to])
+        const again = await share(raw, 'se5', hand)
+        expect(again).toMatchObject({ again: true, outcome: handed.outcome })
+        expect(again.there).toEqual(handed.there)
+      }
+      // A link that is gone is said, and nobody is named for it.
+      const gone = await share(raw, 'se6', { key: 'editkey-gone', ...nobody })
+      expect(gone.outcome?.did).toBe(false)
+      expect(gone.there).toBeUndefined()
+      // An older device: no `picks` on its read even where it asks, and neither press taken.
+      const older = await socket(token)
+      expect(await look(older.raw, 'sr2')).not.toHaveProperty('picks')
+      expect(await look(older.raw, 'sr3', `name=${name}&picks=1`)).not.toHaveProperty('picks')
+      for (const body of [
+        { key: 'editkey-old1', press: 'set', id, comments: true },
+        { key: 'editkey-old2', ...nobody, id },
+      ]) {
+        const refused = await share(older.raw, `old-${body.press}`, body)
+        expect(refused).toMatchObject({ outcome: null })
+        expect(refused.refused).toBeTruthy()
+      }
+      expect((await look(raw, 'sr4')).shares).toMatchObject([{ id, comments: false }])
+      const back = { key: 'editkey-back', press: 'revoke', id }
+      expect(await share(older.raw, 'se7', back)).toMatchObject({ outcome: { did: true } })
+      expect(raw.closed).toBeNull()
+      expect(older.raw.closed).toBeNull()
+    })
+
     it('says where a copied link goes, or why it does not', async () => {
       const token = await sessionOf(server, await linkDevice(server))
       const { raw, welcome } = await socket(token)

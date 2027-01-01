@@ -1191,7 +1191,11 @@ first.** What breaks quietly:
   `documentShares` is a read and an act: `document share` (its live links, never a link) and `share`
   (`share-act.ts`), which is `/api/shares`'s own press with a receipt, **held by Settings › Shares
   and a trusted origin and not by the acting switch**, as on the page. The link is on `acted.made`
-  that once; the receipt, the journal and the read never carry it. `linkAddress` is `you.link`
+  that once; the receipt, the journal and the read never carry it. `shareEdits` is that act's two
+  presses on a link already made and a read's field: `set` (read-only or commenting) and `people` (the
+  linked Tade Server's people on `acted.there`, or one of them handed it), with `picks`, that
+  server's name, on a `document share` asked `picks=1` (`shareAskOf`), only where both sides say it.
+  A repeat of a handing looks again and hands nothing. `linkAddress` is `you.link`
   (`link address`): the base a copied link goes in front of. A Tade Server says no to both. `documentVersions` is two reads and no field too: `document versions` (the versions
   kept of one, a page at a time) and `document version` (one's words, in `document piece`'s own
   answer, `version` always named), so `document piece` never takes a `version`.

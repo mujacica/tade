@@ -52,7 +52,7 @@ describe('page reads', () => {
           by: '',
           waiting: [],
         }))
-        return { cannot: null, days: 7, comments: false, shares: shares as never }
+        return { cannot: null, days: 7, comments: false, shares: shares as never, picks: 'ipax' }
       },
       link: () => ({ base: 'https://tade.example.com', m: 'm1' }),
     })
@@ -63,6 +63,10 @@ describe('page reads', () => {
     expect(said).toMatchObject({ cannot: null, days: 7, comments: false, more: 3 })
     expect(said.shares).toHaveLength(40)
     expect(said.shares[0]).toEqual(row(42))
+    // The linked server is said only where the query asks, as an older device's never does.
+    expect(said).not.toHaveProperty('picks')
+    const picks = await go('document share', 'app/a', 'name=plan.md&picks=1')
+    expect(JSON.parse(picks as string).picks).toBe('ipax')
     expect(await go('document share', 'app/a')).toBeNull()
     expect(JSON.parse((await go('link address', 'here')) as string)).toEqual({
       base: 'https://tade.example.com',

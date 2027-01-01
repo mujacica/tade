@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { ATTACHMENT_PIECE } from './attachments.ts'
+import { PickAsk, PlacePeople } from './place.ts'
 
 // The rest of what a device reads of the machine that is not a task, a tree or a glance — parity
 // audit G5, G7, G8, G10, G11 — each **the very answer the machine's own away view gives a page**
@@ -785,13 +786,28 @@ export const DocumentShareSaid = z.strictObject({
   shares: z.array(DocumentShareRow).max(DOCUMENT_SHARES_MOST),
   /** How many more it has than are listed. */
   more: Count,
+  /**
+   * The linked Tade Server whose people a link may be handed to (the `people` press), or null: links
+   * alone. Absent for a device whose hello does not say `shareEdits`, which reads it as malformed.
+   */
+  picks: z.string().min(1).max(100).nullable().optional(),
 })
 export type DocumentShareSaid = z.infer<typeof DocumentShareSaid>
 
 /**
+ * The linked Tade Server's people for one link, as a `people` press is answered (`there` on
+ * `acted`): that server's name, and what it said of them (`PlacePeople`) — who uses it, whom the
+ * link is handed to, and what a handing came to in its own words.
+ */
+export const SharePeopleSaid = PlacePeople.extend({ server: z.string().min(1).max(100) })
+export type SharePeopleSaid = z.infer<typeof SharePeopleSaid>
+
+/**
  * The `share` act's body, its `key` a repeat's: a link made to one document, or one taken back by
  * its id. The making is answered with `made` on `acted`, and again by its key only while the
- * machine that made it is up.
+ * machine that made it is up. And, only where both sides say `shareEdits`, one already made
+ * switched between read-only and commenting (`set`), and the linked Tade Server's people for it
+ * (`people`): a look with `to` null, or one of them handed it.
  */
 export const ShareAct = z.discriminatedUnion('press', [
   z.strictObject({
@@ -805,6 +821,18 @@ export const ShareAct = z.discriminatedUnion('press', [
     key: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/),
     press: z.literal('revoke'),
     id: z.string().regex(/^[0-9a-f]{16}$/),
+  }),
+  z.strictObject({
+    key: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/),
+    press: z.literal('set'),
+    id: z.string().regex(/^[0-9a-f]{16}$/),
+    comments: z.boolean(),
+  }),
+  z.strictObject({
+    key: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/),
+    press: z.literal('people'),
+    id: z.string().regex(/^[0-9a-f]{16}$/),
+    to: PickAsk.shape.to,
   }),
 ])
 export type ShareAct = z.infer<typeof ShareAct>
@@ -849,10 +877,34 @@ function fieldsOf(ask: PageAsk, known: readonly string[]): URLSearchParams | nul
   return keys.every((key) => known.includes(key)) ? query : null
 }
 
-/** What a `document share` read asks: `task` the document's task, the query `name=…`. */
-export function documentShareAsked(ask: PageAsk): { task: string; name: string } | null {
-  const name = fieldsOf(ask, ['name'])?.get('name') ?? ''
-  return name === '' || ask.task === 'here' ? null : { task: ask.task, name }
+/**
+ * What a `document share` read asks: `task` the document's task, the query `name=…`, with `picks=1`
+ * where the answer is to say the linked Tade Server (`shareAskOf`).
+ */
+export function documentShareAsked(
+  ask: PageAsk,
+): { task: string; name: string; picks?: true } | null {
+  const query = fieldsOf(ask, ['name', 'picks'])
+  const name = query?.get('name') ?? ''
+  const picks = query?.get('picks') ?? null
+  if (name === '' || ask.task === 'here' || (picks !== null && picks !== '1')) return null
+  return { task: ask.task, name, ...(picks === null ? {} : { picks: true }) }
+}
+
+/**
+ * A `document share` read as the Tade that keeps the links is asked it: with `picks=1` where the
+ * device reads the linked server's name (`shareEdits`), and never otherwise, whatever it wrote.
+ */
+export function shareAskOf<Ask extends { name: string; query: string }>(
+  ask: Ask,
+  reads: boolean,
+): Ask {
+  if (ask.name !== 'document share') return ask
+  const query = new URLSearchParams(ask.query)
+  if (!reads && !query.has('picks')) return ask
+  query.delete('picks')
+  if (reads) query.set('picks', '1')
+  return { ...ask, query: query.toString() }
 }
 
 /** What a `document download` read asks: `task` its task, the query `name=…[&from=N][&file=…]`. */

@@ -109,6 +109,8 @@ it('reads its own trees, usage and pages for a phone, and nudges it when a glanc
   expect(phone.welcome?.why.roots).toBeTruthy()
   expect(phone.welcome?.caps.documentShares).toBe(false)
   expect(phone.welcome?.why.documentShares).toContain('the laptop that made it')
+  expect(phone.welcome?.caps.shareEdits).toBe(false)
+  expect(phone.welcome?.why.shareEdits).toContain('the laptop that made it')
   expect(phone.welcome?.caps.linkAddress).toBe(false)
   expect(phone.welcome?.why.linkAddress).toContain('its own address')
   // A background job's command and output are one machine's own.
