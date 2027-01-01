@@ -158,7 +158,7 @@ function world(): void {
 /** Whose agent is there to be told what is written about it. */
 const TOLD = 'harbor-web/checkout-form'
 const PAGE = `doc:${TOLD}:search.html`
-/** A page that would run all it can, and has words enough to scroll. */
+/** A page that runs all it can, and has words enough to scroll. */
 const HTML = `<!doctype html><html><head><meta http-equiv="refresh" content="1;url=about:blank#left"><style>
 body { font: 17px/1.6 system-ui, sans-serif; max-width: 42rem; margin: 2rem auto; padding: 0 1.25rem }
 h1 { font-size: 2rem } section { min-height: 24rem }</style></head><body onload="document.title='ran'">
@@ -493,7 +493,7 @@ async function toFoot(page: Page): Promise<void> {
 const heard = (noise: string[]) =>
   noise.filter(
     (one) =>
-      !/status of 4|^Blocked script execution|(script-src 'nonce-|img-src data:).*has been blocked/s.test(
+      !/status of 4|Tade stopped this page|^Blocked script execution|(script-src '(nonce|sha256)-|img-src data:).*has been blocked|^Refused to (load .*\/x because|execute a script for an inline event handler)/s.test(
         one,
       ),
   )
@@ -639,13 +639,15 @@ async function used(made: Engine, origin: string, state: object): Promise<void> 
   paged()
   await go(page, origin, `?t=${PAGE}`)
   await page.waitForTimeout(1_500)
-  const inside = () => page.frames().find((one) => one.url().includes('/api/document/page'))
+  // The document is at an address of its own, in a page of ours that is the frame.
+  const inside = () =>
+    page.frames().find((one) => /^http:\/\/127\.0\.0\.1:\d+\/[\w-]{32}$/.test(one.url()))
   const ran = await inside()?.evaluate(
     `document.body.dataset.ran ?? (document.title === 'ran' ? 'yes' : 'no')`,
   )
-  note('runs nothing', 'used', ran === 'no', `its own scripts ran: ${ran}`)
+  note('runs', 'used', ran === 'yes', `its own scripts ran, with no press: ${ran}`)
   const reached = await inside()?.evaluate(
-    `(() => { try { return String(parent.document.title) } catch { return 'refused' } })()`,
+    `(() => { try { return String(top.document.title) } catch { return 'refused' } })()`,
   )
   note('kept apart', 'used', reached === 'refused', `the page around it: ${reached}`)
   await selectsIn(page)
@@ -668,6 +670,27 @@ async function used(made: Engine, origin: string, state: object): Promise<void> 
     now?.y === 400 && now.words.includes('every day'),
     JSON.stringify(now ?? null),
   )
+  // Stopped by a press, run again by one, and stopped by itself where it will not let go.
+  await press(page, '.doc-runs button', 'Stop its scripts')
+  await page.waitForTimeout(700)
+  note(
+    'stopped',
+    'used',
+    inside() === undefined && (await has(page, '.doc-runs', 'You stopped its scripts')),
+    'its own address is left',
+  )
+  await press(page, '.doc-runs button', 'Run its scripts')
+  await page.waitForTimeout(1_200)
+  note('run again', 'used', inside() !== undefined, 'by a press')
+  WORDS_MORE.set('search.html', '<h1>x</h1><script>setTimeout(()=>{for(;;);},300)</script>')
+  await go(page, origin, `?t=${PLAN}`)
+  await go(page, origin, `?t=${PAGE}`)
+  await page.waitForTimeout(5_500)
+  const alive = await Promise.race([
+    has(page, '.doc-runs', 'did not let go of the page'),
+    new Promise<boolean>((done) => setTimeout(() => done(false), 3_000)),
+  ])
+  note('held', 'used', alive, 'a loop with no end is stopped, and the page round it answers')
   // The queue's own press.
   await go(page, origin, '?v=project&j=atlas-docs')
   await openRow(page, 'atlas-docs/search-build')

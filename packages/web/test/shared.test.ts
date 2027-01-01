@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
@@ -434,6 +435,28 @@ describe('a reader', () => {
       expect(sent.status, verb).toBe(401)
     }
     expect(reached).toEqual([])
+  })
+
+  it('never runs a document’s scripts: what it is read by is words, and a page is not one', async () => {
+    const asked: unknown[] = []
+    const running: WebDocuments = {
+      ...documents,
+      html: async (wanted) => {
+        asked.push(wanted)
+        return { html: '<script>hi()</script>', why: null, scripts: 'on' }
+      },
+    }
+    const set = await setup(undefined, running)
+    const { token } = await made(set)
+    const query = '?task=app/fix-login&name=plan.md&run=1'
+    for (const path of ['/api/document/page', '/api/document/scripts', '/api/shared/page'])
+      expect((await asReader(set.one, `${path}${query}`, token)).status, path).not.toBe(200)
+    expect((await asReader(set.one, '/api/shared/document?run=1', token)).status).toBe(400)
+    expect(asked).toEqual([])
+    for (const file of ['share.html', 'share.js'])
+      expect(
+        readFileSync(join(import.meta.dirname, '../src/assets/next', file), 'utf8'),
+      ).not.toMatch(/iframe|srcdoc|document\/page/)
   })
 
   it('is out once the link is revoked, expires, or shares are turned off', async () => {

@@ -130,6 +130,10 @@ function machine(world = documentsWorld()) {
         }
         const kind = kinds[url.pathname]
         const wanted = kind === undefined ? null : documentsWanted(kind, url.searchParams)
+        if (url.pathname === '/api/document/scripts') {
+          const { scripts } = await world.html(Object.fromEntries(url.searchParams) as never)
+          return { status: 200, body: { scripts } }
+        }
         if (kind === undefined || wanted === null) return { status: 404, body: null }
         return { status: 200, body: await (world[kind] as (one: unknown) => unknown)(wanted) }
       },
@@ -675,14 +679,16 @@ describe('a document drawn as what it is', () => {
   const HTML = 'doc:atlas-docs/search-plan:mock.html'
   const PATCH = 'doc:atlas-docs/search-plan:fix.patch'
   const having = (name: string, words: string, loose = false) => {
-    const world = documentsWorld()
+    const world = { ...documentsWorld() }
     WORDS_MORE.set(name, words)
     world.written.set(`atlas-docs/search-plan ${name}`, aDocument({ name, loose }))
     return world
   }
 
   it('is the page itself where it is .html, in a frame that runs nothing of its own', async () => {
-    const one = await paneWith(HTML, {}, () => {}, having('mock.html', '<h1>x</h1>'))
+    const world = having('mock.html', '<h1>x</h1>')
+    world.html = async () => ({ html: '', why: null, scripts: 'off' })
+    const one = await paneWith(HTML, {}, () => {}, world)
     const frame = one.node.querySelector('iframe')
     // Only the script that says what is selected in it, which its answer's policy names.
     expect(frame?.getAttribute('sandbox')).toBe('allow-scripts')
@@ -694,6 +700,72 @@ describe('a document drawn as what it is', () => {
     // Painted again, it is the same frame: a page being read is never loaded again under it.
     await one.open()
     expect(one.node.querySelector('iframe')).toBe(frame)
+  })
+
+  describe('whose own scripts run', () => {
+    const running = async (scripts: string) => {
+      const world = having('mock.html', '<h1>x</h1>')
+      const one = await paneWith(HTML, {}, () => {}, {
+        ...world,
+        html: async () => ({ html: '', why: null, scripts }) as never,
+      })
+      const frame = () => one.node.querySelector('iframe') as StillElement
+      // What is in the frame is a page of ours, and the document is the one frame in that.
+      const inside = { postMessage: () => {} }
+      const says = (data: unknown, source: unknown = inside) => {
+        for (const on of heard) on({ source, data })
+      }
+      const holds = () => Reflect.set(frame(), 'contentWindow', { 0: inside })
+      holds()
+      return { ...one, frame, says, holds }
+    }
+
+    it('runs as it is opened, with no press, and is stopped and run again by one', async () => {
+      const one = await running('on')
+      const src = () => one.frame().getAttribute('src')
+      expect(src()).toBe(
+        '/api/document/page?task=atlas-docs%2Fsearch-plan&name=mock.html&notes=1&run=1',
+      )
+      expect(one.frame().getAttribute('sandbox')).toBeNull()
+      expect(one.text()).toContain('Its scripts run, with no network and no links out')
+      await one.press('Stop its scripts')
+      expect(src()).not.toContain('run=1')
+      expect(one.frame().getAttribute('sandbox')).toBe('allow-scripts')
+      expect(one.text()).toContain('You stopped its scripts')
+      await one.press('Run its scripts')
+      expect(src()).toContain('run=1')
+    })
+
+    it('runs nothing where it may not, and says why', async () => {
+      for (const [scripts, why] of [
+        ['off', 'Scripts and links out are off'],
+        ['keys', 'there is something shaped like a key in it'],
+        ['away', 'not at this address'],
+        ['toString', 'Scripts and links out are off'],
+      ] as const) {
+        const one = await running(scripts)
+        expect(one.frame().getAttribute('src')).not.toContain('run=1')
+        expect(one.frame().getAttribute('sandbox')).toBe('allow-scripts')
+        expect(one.text()).toContain(why)
+        expect(one.node.querySelector('.doc-runs button')?.hidden).toBe(true)
+      }
+    })
+
+    it('says that it was stopped for not letting go, on the word of its own frame alone', async () => {
+      const one = await running('on')
+      one.says({ tade: 'stuck', is: 0 }, {})
+      expect(one.text()).toContain('Its scripts run')
+      // Nothing it says is more than a word Tade knows.
+      for (const data of [null, 'stuck', { tade: 'off' }, { tade: {} }, { tade: 'at', is: {} }])
+        one.says(data)
+      expect(one.text()).toContain('Its scripts run')
+      const was = one.frame()
+      one.says({ tade: 'stuck', is: 0 })
+      expect(one.text()).toContain('did not let go of the page')
+      expect(one.frame()).toBe(was)
+      await one.press('Run its scripts')
+      expect(one.frame()).not.toBe(was)
+    })
   })
 
   it('is its words as typed where it is neither, and asks nothing where nobody handed it over', async () => {
@@ -1061,7 +1133,7 @@ describe('comments on its passages, sent to the task that wrote it', () => {
     world.written.set(`${TASK} mock.html`, aDocument({ name: 'mock.html' }))
     const one = await opened(agent(), 'doc:atlas-docs/search-plan:mock.html', world)
     const inside = { postMessage: () => {} }
-    Reflect.set(one.node.querySelector('iframe') as StillElement, 'contentWindow', inside)
+    Reflect.set(one.node.querySelector('iframe') as StillElement, 'contentWindow', { 0: inside })
     const says = (source: unknown, is: string) => {
       for (const on of heard) on({ source, data: { tade: 'passage', is } })
     }

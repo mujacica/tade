@@ -3318,6 +3318,7 @@ declare module '*/assets/next/docs.js' {
   ): string[] | null
   export function drawnAs(name: string): 'page' | 'markdown' | 'plain' | 'picture' | 'pdf' | 'table'
   export function extOf(name: string): string
+  export function docWindow(pages: unknown): unknown
   export function readerOf(
     ctx: {
       ask(method: string, path: string): Promise<{ status: number; body: unknown }>

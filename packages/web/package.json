@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@tade/core": "workspace:*",
+    "acorn": "^8.19.2",
     "qrcode-generator": "^2.0.4",
     "web-push": "^4.0.0",
     "yaml": "^2.9.1",

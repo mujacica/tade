@@ -259,7 +259,11 @@ export function documentsWorld(most = 1_200): WebDocuments & { written: Map<stri
     captions: async ({ name }) => WORDS_MORE.get(name.replace(/\.mp4$/, '.vtt')) ?? null,
     html: async ({ name, version }) => {
       const kept = VERSIONS.get(name)?.find((each) => each.row.id === version)
-      return { html: kept?.words ?? WORDS[name] ?? WORDS_MORE.get(name) ?? '', why: null }
+      return {
+        html: kept?.words ?? WORDS[name] ?? WORDS_MORE.get(name) ?? '',
+        why: null,
+        scripts: 'on',
+      }
     },
     picture: async ({ src }) =>
       src === 'search-box.png' ? { type: 'image/png', data: PNG, why: null } : noPicture('gone'),

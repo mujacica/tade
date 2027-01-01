@@ -1190,6 +1190,8 @@ export const ConfigSchema = z
         keep_versions: z.int().nonnegative().default(0),
         /** A document open in the away view is read again by itself once it is written again. */
         refresh: z.boolean().default(true),
+        /** An `.html` one's own scripts run when it is opened in the away view (`document-run.ts`). */
+        scripts: z.boolean().default(true),
       })
       .prefault({}),
     /**

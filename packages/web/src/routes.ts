@@ -429,6 +429,13 @@ export const ROUTES: readonly Route[] = [
     needs: 'read',
     mutates: false,
   },
+  {
+    method: 'GET',
+    path: '/api/document/scripts',
+    name: 'document scripts',
+    needs: 'read',
+    mutates: false,
+  },
   // What the gallery's small previews are, and a document's own bytes to save.
   {
     method: 'GET',

@@ -15,6 +15,16 @@
 .doc-pages > .ui-md + .ui-md {
   margin-top: var(--s3);
 }
+/* What runs in an `.html` document, and the press that stops it. */
+.doc-runs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s3);
+  align-items: center;
+}
+.doc-runs[hidden] {
+  display: none;
+}
 /* An `.html` document as the page it is, on the white a page is written for. */
 .doc-page {
   display: block;

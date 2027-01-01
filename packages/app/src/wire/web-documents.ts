@@ -699,11 +699,13 @@ export function documentsFor(held: DocumentsHeld): WebDocuments {
         if (!(await isOwn(held.home, its))) return { html: '', why: 'gone' }
         const read = await readWhole(its.path, DOCUMENT_HTML)
         if (read === null) return { html: '', why: 'too long' }
-        const { text } = cleanPiece(
+        const { text, taken } = cleanPiece(
           { before: '', piece: read.toString('utf8'), after: '' },
           held.known(),
         )
-        return { html: shortenPaths(text, held.places(task)), why: null }
+        // One with something shaped like a key in it runs nothing: what was missed could be sent out.
+        const scripts = !held.config().documents.scripts ? 'off' : taken > 0 ? 'keys' : 'on'
+        return { html: shortenPaths(text, held.places(task)), why: null, scripts }
       } catch (err) {
         if (isGone(err)) return { html: '', why: 'gone' }
         unread(task, err)

@@ -24,8 +24,11 @@ import {
   listing,
   readDevices,
 } from './devices.ts'
+import { DocumentOrigins } from './document-origin.ts'
+import { runningAround, runningHtml } from './document-run.ts'
 import {
   DOCUMENT_WHYS,
+  type DocumentScripts,
   type DocumentsKind,
   type DocumentWhy,
   documentsWanted,
@@ -81,7 +84,7 @@ import { passkeyStanding } from './passkeys.ts'
 import { type Sink, Streams } from './peers.ts'
 import { HERE, PLACE_ID } from './places.ts'
 import { isPlain, plainNone, plainWanted } from './plain.ts'
-import { PreviewOrigins, previewBack, previewDoor } from './preview-origins.ts'
+import { PROXIED, PreviewOrigins, previewBack, previewDoor } from './preview-origins.ts'
 import { navigates, type PreviewAt, previewAt, previewRouteFor, refuseUpgrade } from './previews.ts'
 import { projectsHere } from './projects.ts'
 import { carryPush } from './pushed.ts'
@@ -119,7 +122,14 @@ import { carryShell, SHELL_WHYS, shellBefore, shellCursor, shellNamed } from './
 import { signInHere } from './signing-in.ts'
 import { SKILLS_THERE, skillsHere, threadSkillsHere } from './skills.ts'
 import { cursorOf, sseFrame } from './stream.ts'
-import { type Listener, type Origin, reachOf, sameHost, thisMachine } from './surface.ts'
+import {
+  type Listener,
+  loopbackHost,
+  type Origin,
+  reachOf,
+  sameHost,
+  thisMachine,
+} from './surface.ts'
 import { talkAsked } from './talks.ts'
 import { isTreeKind, NOTHING, treeWanted } from './trees.ts'
 import { wholeOnly } from './whole.ts'
@@ -271,6 +281,8 @@ export function webServer(opts: ServerOptions): WebServer {
     tls: () => heldTls,
     warn,
   })
+  // Where a document whose own scripts run is read from: an address of its own, with no login.
+  const documentOrigins = new DocumentOrigins({ now, tls: () => heldTls, warn })
   // **No WebSocket is the away view's own** but `tade/1`'s, where the window
   // hands one over (`link-door.ts`): a preview's is carried at its own origin,
   // so any other upgrade here is the `404` of a path nobody built.
@@ -750,7 +762,9 @@ export function webServer(opts: ServerOptions): WebServer {
       case 'document picture':
         return documents('picture', req, res)
       case 'document page':
-        return documentPage(req, res)
+        return documentPage(req, res, asking)
+      case 'document scripts':
+        return documentScripts(req, res, asking)
       case 'document files':
         return documents('files', req, res)
       case 'document tile':
@@ -1471,17 +1485,55 @@ export function webServer(opts: ServerOptions): WebServer {
   }
 
   /** An `.html` document as the page it is, for the Desk's frame: why not, said in it, where there is none. */
-  async function documentPage(req: IncomingMessage, res: Res): Promise<void> {
+  async function documentPage(req: IncomingMessage, res: Res, asking: Asking): Promise<void> {
     const wanted = documentsWanted('html', queryOf(req.url ?? '/'))
     if (wanted === null) return answer(res, refuse('malformed'))
     const got = (await opts.documents?.html(wanted)) ?? { html: '', why: 'off' as const }
     const why = got.why === null ? null : (DOCUMENT_WHYS[got.why as DocumentWhy] ?? 'unread')
+    const door = documentDoor(req, asking)
+    if (wanted.run === '1' && why === null && got.scripts === 'on' && !('refusal' in door)) {
+      const by = `${asking.tls ? 'https' : 'http'}://${asking.host ?? ''}`
+      const page = runningHtml(got.html, wanted.notes === '1', by)
+      const at = await documentOrigins.enter(page, door)
+      if (typeof at === 'string') {
+        const around = runningAround(at)
+        res.writeHead(200, { ...framedHeaders(), 'content-security-policy': around.policy })
+        res.end(around.html)
+        return
+      }
+      warn(`a document could not run its scripts: ${at.refusal}`, 'documents')
+    }
     // Where its passages are commented on, one script of ours is in it, and no other runs.
     const nonce = wanted.notes === '1' && why === null ? randomUUID() : ''
     res.writeHead(200, framedHeaders(nonce))
     res.end(
       why === null ? framedHtml(got.html, nonce) : `<p>There is nothing to show here: ${why}.</p>`,
     )
+  }
+
+  /** The door a document of this reader's has its own address on, as a preview's does. */
+  const documentDoor = (req: IncomingMessage, asking: Asking) => {
+    const door = previewDoor(asking, {
+      surface: opts.surface,
+      interfaces: (opts.interfaces ?? networkInterfaces)(),
+      networkAt: opts.networkAt ?? NETWORK_AT,
+      local: req.socket.localAddress,
+    })
+    // A name carried to this machine's own listener is https in the browser, which draws no http
+    // frame: only this machine's own address there is one it can.
+    return asking.listener === 'loopback' && !loopbackHost(hostOf(asking.host ?? '') ?? '')
+      ? { refusal: PROXIED }
+      : door
+  }
+
+  /** Whether a document's own scripts run for this reader: asked before its frame is drawn. */
+  async function documentScripts(req: IncomingMessage, res: Res, asking: Asking): Promise<void> {
+    const wanted = documentsWanted('html', queryOf(req.url ?? '/'))
+    if (wanted === null) return answer(res, refuse('malformed'))
+    const { scripts = 'off' } = (await opts.documents?.html(wanted)) ?? {}
+    const away = scripts === 'on' && 'refusal' in documentDoor(req, asking)
+    const said: DocumentScripts = { scripts: away ? 'away' : scripts }
+    return json(res, said)
   }
 
   /** A picture that is a document, made small: the gallery's. */
@@ -2234,6 +2286,7 @@ export function webServer(opts: ServerOptions): WebServer {
       // a drawer, and `App.stop()` may not hang on one.
       streams.closeAll('closing')
       await previewOrigins.close()
+      await documentOrigins.close()
       await Promise.all(
         servers.map(
           (server) =>

@@ -307,6 +307,13 @@ export function captionsOf(words: string): string {
 export interface DocumentHtml {
   html: string
   why: DocumentWhy | string | null
+  /** Whether its own scripts run where it is opened, and why not. Absent is off. */
+  scripts?: 'on' | 'off' | 'keys'
+}
+
+/** Whether a document's scripts run on this door: `away` is one it cannot be given an address on. */
+export interface DocumentScripts {
+  scripts: 'on' | 'off' | 'keys' | 'away'
 }
 
 /** One copy of a document, kept when it was handed over (`document-versions.ts`). */
@@ -445,7 +452,7 @@ export interface DocumentsWanted {
     words?: '1' | undefined
   }
   picture: { task: string; name: string; src: string; version?: string | undefined }
-  html: { task: string; name: string; version?: string | undefined; notes?: string }
+  html: { task: string; name: string; version?: string | undefined; notes?: string; run?: string }
   tile: { task: string; name: string }
   file: { task: string; name: string; version?: string | undefined }
   film: { task: string; name: string; version?: string | undefined }
@@ -464,7 +471,10 @@ export function documentsWanted<K extends DocumentsKind>(
     list: ListWanted,
     piece: PieceWanted,
     picture: PictureWanted,
-    html: DocumentAsked.extend({ notes: z.literal('1').optional() }),
+    html: DocumentAsked.extend({
+      notes: z.literal('1').optional(),
+      run: z.literal('1').optional(),
+    }),
     tile: DocumentAsked,
     file: DocumentAsked,
     film: DocumentAsked,

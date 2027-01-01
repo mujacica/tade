@@ -88,6 +88,17 @@ export function keepGroup(config: Config): SettingGroup {
         keywords: ['documents', 'live', 'refresh', 'reload', 'update'],
       },
       {
+        path: 'documents.scripts',
+        title: 'Run the scripts in a document',
+        means:
+          'on: a page an agent made works as soon as it is opened in the away view — its buttons, charts and forms — with no way to the network, to Tade or to your login. One with something shaped like a key in it never runs. Off: no document runs anything, for anybody. A shared link never does',
+        value: String(config.documents.scripts),
+        fallback: 'true',
+        type: { kind: 'flag' } as const,
+        live: true,
+        keywords: ['documents', 'scripts', 'javascript', 'interactive', 'html', 'run', 'artifacts'],
+      },
+      {
         path: 'transcripts.keep_days',
         saidAs: [
           "keep a server's transcripts",

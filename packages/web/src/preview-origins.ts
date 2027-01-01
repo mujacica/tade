@@ -502,7 +502,7 @@ function cookieIn(header: string | undefined, name: string): string | null {
 }
 
 /** Listen on one address, on `port` or one the system hands out; the error's code, or null once listening. */
-function listening(server: Server, host: string, port: number): Promise<string | null> {
+export function listening(server: Server, host: string, port: number): Promise<string | null> {
   return new Promise((done) => {
     const failed = (error: unknown) => done(codeOf(error))
     server.once('error', failed)

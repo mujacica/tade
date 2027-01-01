@@ -100,13 +100,14 @@ export const framedHtml = (html: string, nonce = ''): string => {
  * What a framed document says to the Desk so its passages can be commented on (`doc-comments.js`):
  * the words selected in it, and how far down it is, which it is put back to where it is drawn again.
  * The Desk cannot look: the frame is an origin of its own. It is told nothing but where to scroll.
+ * `top` is the Desk whether the document runs, in a page of its own (`runningAround`), or not.
  */
-const NOTES_SCRIPT = `(() => {
-const say = (tade, is) => parent.postMessage({ tade, is }, '*')
+export const NOTES_SCRIPT = `(() => {
+const say = (tade, is) => top.postMessage({ tade, is }, '*')
 let due = 0
 document.addEventListener('selectionchange', () => say('passage', String(getSelection())))
 addEventListener('scroll', () => { due ||= setTimeout(() => { due = 0; say('at', scrollY) }, 200) }, { passive: true })
-addEventListener('message', (e) => { if (e.source === parent && e.data?.tade === 'to') scrollTo(0, e.data.is) })
+addEventListener('message', (e) => { if (e.source === top && e.data?.tade === 'to') scrollTo(0, e.data.is) })
 addEventListener('load', () => say('ready', 0))
 })()`
 

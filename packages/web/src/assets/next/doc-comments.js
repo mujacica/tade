@@ -6,6 +6,7 @@
 // Read when a document is first opened (`docs-pane.js`), not with the page.
 
 import { el, into, textIn } from '../dom.js'
+import { docWindow } from './docs.js'
 import { button } from './make.js'
 import { dialogOf } from './over.js'
 import { share } from './shares.js'
@@ -104,12 +105,13 @@ export function docComments(ctx, parts) {
       shown()
     }, 600)
   })
-  // In an `.html` document the selection is its frame's, which says it (`headers.ts`'s `NOTES_SCRIPT`).
+  // In an `.html` document the selection is its frame's, which says it (`headers.ts`'s `NOTES_SCRIPT`)
+  // — or the page itself does, if its scripts run: its words are quoted, and sent by a press alone.
   globalThis.addEventListener('message', (event) => {
-    const frame = pages.querySelector('iframe')?.contentWindow
+    const frame = docWindow(pages)
     if (!frame || event.source !== frame || event.data?.tade !== 'passage') return
     clearTimeout(letGo)
-    picked = passageOf(event.data.is)
+    picked = passageOf(String(event.data.is).slice(0, ANNOTATE_MOST * 2))
     shown()
   })
   const shown = () => {

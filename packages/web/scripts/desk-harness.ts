@@ -125,7 +125,7 @@ export interface Engine {
 /** A browser, or null with the reason written down where there is none here. `TADE_BROWSER_ENGINE=webkit` asks for WebKit. */
 export async function engine(args: readonly string[] = []): Promise<Engine | null> {
   try {
-    const kind = process.env.TADE_BROWSER_ENGINE ?? 'chromium'
+    const kind = process.env.TADE_BROWSER_ENGINE ?? process.env.TADE_ENGINE ?? 'chromium'
     if (kind !== 'chromium' && kind !== 'webkit') throw new Error(`no browser called ${kind}`)
     const loaded = (await import(
       process.env.TADE_PLAYWRIGHT ?? import.meta.resolve('playwright')

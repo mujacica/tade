@@ -12,6 +12,7 @@ import {
   CLOSE_WORD,
   decidedSaid,
   docPath,
+  docWindow,
   drawnAs,
   readerOf,
   sizeSaid,
@@ -40,6 +41,16 @@ const BY_TYPE = ['picture', 'pdf', 'table', 'film']
 const HELD = ['film', 'pdf']
 /** How often an open document is asked whether it was written again. */
 export const LOOK_MS = 5_000
+/** What is said over an `.html` document, by whether its scripts run (`DocumentScripts`). */
+const SCRIPTS_SAID = {
+  on: 'Its scripts run, with no network and no links out',
+  off: 'Scripts and links out are off',
+  keys: 'Its scripts are off: there is something shaped like a key in it',
+  away: 'Its scripts are off: they run on this machine, or at home, not at this address',
+  stopped: 'You stopped its scripts',
+  cannot: 'Its scripts are off: this browser cannot hold them in',
+  stuck: 'Stopped: its script did not let go of the page',
+}
 /** How near its end the next piece is read. */
 const NEAR = 1_600
 /** How many bytes of one are read without being scrolled to: past it, a phone holds what was reached. */
@@ -87,6 +98,8 @@ export function docsPaneOf(
   })
   const col = el('article', { class: 'col doc' })
   const meta = el('p', { class: 'quiet doc-meta' })
+  const runs = button('', { kind: 'quiet', does: () => turnsScripts() })
+  const metaLine = into(el('div', { class: 'doc-runs' }), meta, runs)
   const again = el('div', { class: 'doc-again', attrs: { role: 'status' } })
   into(
     again,
@@ -100,7 +113,7 @@ export function docsPaneOf(
   const onward = button('Show more', { does: () => reader.more() })
   into(foot, footSaid, onward, retry)
   const page = docPage(pages)
-  into(col, meta, again, page.node, foot)
+  into(col, metaLine, again, page.node, foot)
   into(scroll, col)
   const decide = decideOf()
   // Opened from an Inbox card, what is asked there is answered here (`doc-answer.js`).
@@ -203,8 +216,13 @@ export function docsPaneOf(
   // How far down an `.html` one is, as its frame says it: put back there where it is drawn again.
   let frameAt = 0
   globalThis.addEventListener('message', (event) => {
-    const frame = pages.querySelector('iframe')?.contentWindow
+    const frame = docWindow(pages)
+    // Written by the page itself, if its scripts run: a number and three words, and nothing more.
     if (!frame || event.source !== frame) return
+    if (['stuck', 'cannot'].includes(event.data?.tade) && scripts === 'on') {
+      scripts = event.data.tade
+      draw()
+    }
     if (event.data?.tade === 'at') frameAt = Number(event.data.is) || 0
     if (event.data?.tade === 'ready' && frameAt > 0)
       frame.postMessage({ tade: 'to', is: frameAt }, '*')
@@ -215,14 +233,47 @@ export function docsPaneOf(
 
   // ── its words ─────────────────────────────────────────────────────────────
 
+  /** Whether the scripts of the `.html` one that is open run (`SCRIPTS_SAID`), and which that is of. */
+  let scripts = ''
+  let scriptsOf = ''
+
+  /** Asked before its frame is drawn. No answer is a page that runs nothing. */
+  async function asksScripts(key) {
+    scriptsOf = key
+    const was = scripts
+    const answer = await ctx.ask('GET', docPath('scripts', ofNow())).catch(() => null)
+    if (scriptsOf !== key) return
+    const said = answer?.status === 200 ? answer.body?.scripts : 'off'
+    // Written again, one you stopped is not started under you.
+    scripts =
+      said === 'on' && was === 'stopped' ? was : Object.hasOwn(SCRIPTS_SAID, said) ? said : 'off'
+    if (row !== null) draw()
+  }
+
+  /** Its scripts stopped by your press, or run again: the frame is made again either way. */
+  function turnsScripts() {
+    const on = scripts === 'on'
+    if (scripts === 'stuck') pages.replaceChildren()
+    scripts = on ? 'stopped' : 'on'
+    draw()
+  }
+
   /**
-   * An `.html` document as the page it is, in a frame that runs no script, sends no form and loads
-   * nothing from anywhere (`headers.ts`'s `FRAMED_CSP`): made again where it was written again.
+   * An `.html` document as the page it is, made again where it was written again: in a frame that
+   * runs its scripts at an address of its own (`document-run.ts`), or one that runs none
+   * (`headers.ts`'s `FRAMED_CSP`). Either way it loads nothing and sends nothing.
    */
   function pageIn(held) {
     const { name } = row.of
+    if (held.row?.state === 'written') {
+      const key = `${docPath('scripts', ofNow())} ${held.file}`
+      if (key !== scriptsOf) void asksScripts(key)
+      // What was drawn stays until it is known how the new one is.
+      if (scripts === '') return true
+    }
     const notes = doc()?.loose || vers?.at() ? {} : { notes: '1' }
-    const src = docPath('page', { ...ofNow(), ...notes })
+    const run = scripts === 'on' || scripts === 'stuck' ? { run: '1' } : {}
+    const src = docPath('page', { ...ofNow(), ...notes, ...run })
     const is = held.row?.state === 'written' ? [{ key: `${src} ${held.file}` }] : []
     keyed(
       pages,
@@ -232,7 +283,10 @@ export function docsPaneOf(
         el('iframe', {
           class: 'doc-page',
           // Ours runs in it, and nothing it wrote does: by its answer's policy (`framedHeaders`).
-          attrs: { sandbox: notes.notes ? 'allow-scripts' : '', title: name, src },
+          // One that runs is in a page of ours, which shuts it in itself (`runningAround`).
+          attrs: run.run
+            ? { 'data-runs': '1', title: name, src }
+            : { sandbox: notes.notes ? 'allow-scripts' : '', title: name, src },
         }),
       () => {},
     )
@@ -711,11 +765,14 @@ export function docsPaneOf(
         ? row.project
         : [wroteSaid(is, view.now), shown?.note() ?? ''].filter(Boolean).join(' · '),
     )
-    textIn(
-      meta,
-      parts([drawnAs(row.of.name) === 'page' ? 'Scripts and links out are off' : '', unnoted]),
-    )
+    textIn(meta, parts([(drawnAs(row.of.name) === 'page' && SCRIPTS_SAID[scripts]) || '', unnoted]))
     meta.hidden = meta.textContent === ''
+    runs.hidden = drawnAs(row.of.name) !== 'page' || !['on', 'stopped', 'stuck'].includes(scripts)
+    textIn(
+      runs.querySelector('.btn-words'),
+      scripts === 'on' ? 'Stop its scripts' : 'Run its scripts',
+    )
+    metaLine.hidden = meta.hidden && runs.hidden
     const asked = onDocOfCard(view.place) && answer?.update({ off: written() }) === true
     if (answer !== null) answer.node.hidden = !asked
     if (asked) decide.node.hidden = true
@@ -750,6 +807,7 @@ export function docsPaneOf(
         pages.replaceChildren()
         decide.reset()
         frameAt = 0
+        scripts = scriptsOf = ''
         vers?.update(row.of, null, view.now)
         reader.open(row.of)
         looks()

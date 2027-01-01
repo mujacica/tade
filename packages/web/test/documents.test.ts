@@ -17,7 +17,7 @@ import {
 } from '../src/documents.ts'
 import { CSP, framedHtml } from '../src/headers.ts'
 import { cleanPiece } from '../src/screen.ts'
-import { type Answer, ask, closeAll, pair, start } from './harness.ts'
+import { type Answer, ask, closeAll, pair, type Running, said, start } from './harness.ts'
 
 // What a page may ask of the documents, what one answer is, and what is passed
 // on of another machine's. Which file is read is the window's
@@ -431,6 +431,70 @@ describe('the routes', () => {
     )
     for (const same of ['<a href="#two">2</a>', "<a class=x href='#two'>2</a>", '<abbr>a</abbr>'])
       expect(framedHtml(same)).toBe(same)
+  })
+
+  describe('with its own scripts running', () => {
+    const over = (scripts?: 'on' | 'off' | 'keys'): WebDocuments => ({
+      ...windowOf([]),
+      html: async () => ({ html: '<script>hi()</script>', why: null, ...(scripts && { scripts }) }),
+    })
+    const QUERY = '?task=app/plan&name=plan.html'
+    const PAGE = `/api/document/page${QUERY}&notes=1&run=1`
+    const read = async (one: Running, path: string, host?: string) => {
+      const { cookie } = await pair(one)
+      return ask(one, path, { headers: { cookie, ...(host && { host }) } })
+    }
+
+    it('is a page round another address, which holds no login and is asked for once', async () => {
+      const one = await start({}, { documents: over('on') })
+      expect((await ask(one, PAGE)).status).toBe(401)
+      const got = await read(one, PAGE)
+      const at = /src="(http:\/\/127\.0\.0\.1:\d+\/[\w-]+)"/.exec(got.text)?.[1] ?? ''
+      expect(new URL(at).origin).not.toBe(one.origin)
+      expect(got.text).not.toContain('hi()')
+      const policy = String(got.headers['content-security-policy'])
+      expect(policy).toContain(`frame-src ${new URL(at).origin};`)
+      const page = await fetch(at)
+      expect(await page.text()).toContain('hi()')
+      expect(page.headers.get('set-cookie')).toBeNull()
+      expect(page.headers.get('content-security-policy')).toContain(
+        `frame-ancestors ${one.origin};`,
+      )
+      expect((await fetch(at)).status).toBe(404)
+      // None of the away view's is there.
+      expect((await fetch(new URL('/api/snapshot', at))).status).toBe(404)
+      await one.server.close()
+      await expect(fetch(at)).rejects.toThrow()
+    })
+
+    it('is not, where it is off, has a key in it, or the window does not say', async () => {
+      for (const scripts of ['off', 'keys', undefined] as const) {
+        const one = await start({}, { documents: over(scripts) })
+        const got = await read(one, PAGE)
+        expect(got.text).not.toContain('<iframe')
+        const policy = String(got.headers['content-security-policy'])
+        expect(policy).toMatch(/script-src 'nonce-[\w-]+';/)
+        expect(said(await read(one, `/api/document/scripts${QUERY}`))).toEqual({
+          scripts: scripts ?? 'off',
+        })
+      }
+    })
+
+    it('is not unless it is asked for: a small one in the gallery runs nothing', async () => {
+      const one = await start({}, { documents: over('on') })
+      const got = await read(one, `/api/document/page${QUERY}`)
+      expect(got.headers['content-security-policy']).toMatch(/; sandbox$/)
+      expect(said(await read(one, `/api/document/scripts${QUERY}`))).toEqual({ scripts: 'on' })
+      expect((await read(one, '/api/document/scripts')).status).toBe(400)
+    })
+
+    it('is not where the page came by a name that carries one port', async () => {
+      const one = await start({ trustedHosts: ['tade.example'] }, { documents: over('on') })
+      const { cookie } = await pair(one)
+      const headers = { cookie: cookie.replace(/./s, (c) => c), host: 'tade.example' }
+      const got = await ask(one, PAGE, { headers })
+      expect(got.text).not.toContain('<iframe')
+    })
   })
 
   it('say it where this window reads no documents', async () => {

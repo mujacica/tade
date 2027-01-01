@@ -852,6 +852,21 @@ describe('an .html one, as the page it is', () => {
     expect(await page('gone.html')).toEqual({ html: '', why: 'none' })
   })
 
+  it('runs its scripts unless they are off, or anything like a key is in it', async () => {
+    await wrote('plan.html', '<script>go()</script>')
+    await wrote('known.html', '<script>const k="s3cret-key-value-1234"</script>')
+    await wrote('shaped.html', `<script>const k="ghp_${'a1B2'.repeat(9)}"</script>`)
+    expect((await page('plan.html')).scripts).toBe('on')
+    expect((await page('known.html')).scripts).toBe('keys')
+    expect((await page('shaped.html')).scripts).toBe('keys')
+    config = ConfigSchema.parse({
+      projects: { app: { root: '/app' } },
+      documents: { scripts: false },
+    })
+    for (const name of ['plan.html', 'known.html'])
+      expect((await page(name)).scripts, name).toBe('off')
+  })
+
   it('is not drawn past what a page may be', async () => {
     await wrote('big.html', 'x'.repeat(2_000_001))
     expect((await page('big.html')).why).toBe('too long')

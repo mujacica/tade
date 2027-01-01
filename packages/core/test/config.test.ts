@@ -750,6 +750,7 @@ describe('how long decided documents are kept', () => {
       // Every one of them: a limit is somebody's to set.
       keep_versions: 0,
       refresh: true,
+      scripts: true,
     })
   })
 

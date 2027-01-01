@@ -19,6 +19,7 @@ export function docPath(kind, asked) {
     piece: '/api/document/read',
     picture: '/api/document/picture',
     page: '/api/document/page',
+    scripts: '/api/document/scripts',
     tile: '/api/document/tile',
     small: '/api/document/small',
     files: '/api/document/files',
@@ -45,6 +46,15 @@ export const drawnAs = (name) => DRAWN.find(([, is]) => is.test(name))?.[0] ?? '
 
 /** Its type as its name says it: `pdf`, or nothing. */
 export const extOf = (name) => /[^./]\.([a-z0-9]{1,12})$/i.exec(name)?.[1].toLowerCase() ?? ''
+
+/**
+ * The window an `.html` document is in, drawn in `pages`, or undefined: one that runs is in a page
+ * of its own inside the frame (`document-run.ts`'s `runningAround`).
+ */
+export function docWindow(pages) {
+  const frame = pages.querySelector('iframe')
+  return frame?.getAttribute('data-runs') === null ? frame.contentWindow : frame?.contentWindow?.[0]
+}
 
 /** The projects a list is over by its address: a scope's, `p:` and one project's, or null for every one. */
 export function projectsUnder(scopes, at) {
