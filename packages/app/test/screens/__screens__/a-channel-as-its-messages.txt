@@ -1,14 +1,14 @@
  ▄▀   T A D E    Threads  # general                                                        ! 1 waiting  ⠋ 1 working   in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-▖ ▄▄▄ │ THREADS  2                     / search  ▕│ # general                                            │ Thread  # general                       ⋯   wide   × 
+▖ ▄▄▄ │ THREADS                        / search  ▕│ # general                                            │ Thread  # general                       ⋯   wide   × 
 ▌  1  │                                          ▕│──────────────────────────────────────────────────────│──────────────────────────────────────────────────────
-▘ ▀▀▀ │  # general                             1 ▕│                                                      │                                                      
-  ▄▄▄ │  # releases                ? asks you  1 ▕│                                                      │                                                      
-   #  │  # incidents                             ▕│                                                      │                                                      
-  ▀▀▀ │                                          ▕│                                                      │                                                      
-──────│  + Add channel                           ▕│                                                      │                                                      
+▘ ▀▀▀ │  ↳ Threads                  Catch up   2 ▕│                                                      │                                                      
+  ▄▄▄ │                                          ▕│                                                      │                                                      
+   #  │  # general                             1 ▕│                                                      │                                                      
+  ▀▀▀ │  # releases                ? asks you  1 ▕│                                                      │                                                      
+──────│  # incidents                             ▕│                                                      │                                                      
 ▖ ▄▄▄ │                                          ▕│                                                      │  Y  You  Today at 13:00                              
-▌  M  │                                          ▕│                                                      │ login fails on Safari since this morning, can you    
+▌  M  │  + Add channel                           ▕│                                                      │ login fails on Safari since this morning, can you    
 ▘ ▀▀▀ │                                          ▕│                                                      │ get it fixed?                                        
       │                                          ▕│                                                      │──────────────────────────────────────────────────────
       │                                          ▕│                                                      │ 3 replies                                            
@@ -27,7 +27,7 @@
       │                                          ▕│  Y  You  13:00                                       │  T  Tade  13:52                                      
       │                                          ▕│     login fails on Safari since this morning, can    │     I would keep the old cookie for one release:     
       │                                          ▕│     you get it fixed?                                │     nobody notices.                                  
-──────│                                          ▕│      T  3 replies  ⠋ Tade is thinking… ●             │                                                      
+──────│                                          ▕│      T  3 replies  ⠋ Tade is thinking…  1 new        │                                                      
       │                                          ▕│                                                      │  Y  You  13:58                                       
    ▦  │                                          ▕│  Y  You  13:20                                       │     ok, do that                                      
    ≡  │                                          ▕│     @ci-cache how far is the cache work?             │                                                      

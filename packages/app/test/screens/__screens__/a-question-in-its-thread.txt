@@ -1,16 +1,16 @@
  ▄▀   T A D E    Threads  # releases                                                       ! 1 waiting  ⠋ 1 working   in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-▖ ▄▄▄ │ THREADS  1                     / search  ▕│ # releases                                           │ Thread  # releases                      ⋯   wide   × 
+▖ ▄▄▄ │ THREADS                        / search  ▕│ # releases                                           │ Thread  # releases                      ⋯   wide   × 
 ▌  1  │                                          ▕│ links tade-mobile, tade                              │──────────────────────────────────────────────────────
-▘ ▀▀▀ │  # general                               ▕│──────────────────────────────────────────────────────│                                                      
-  ▄▄▄ │  # releases                ? asks you  1 ▕│                                                      │                                                      
-   #  │  # incidents                             ▕│                                                      │                                                      
-  ▀▀▀ │                                          ▕│ Today                                                │                                                      
-──────│  + Add channel                           ▕│ ──────────────────────────────────────────────────── │                                                      
+▘ ▀▀▀ │  ↳ Threads                  Catch up   1 ▕│──────────────────────────────────────────────────────│                                                      
+  ▄▄▄ │                                          ▕│                                                      │                                                      
+   #  │  # general                               ▕│                                                      │                                                      
+  ▀▀▀ │  # releases                ? asks you  1 ▕│ Today                                                │                                                      
+──────│  # incidents                             ▕│ ──────────────────────────────────────────────────── │                                                      
 ▖ ▄▄▄ │                                          ▕│  Y  You  12:10  ★                                    │                                                      
-▌  M  │                                          ▕│     Cut 0.6.0 once the two agents land. Track it     │                                                      
+▌  M  │  + Add channel                           ▕│     Cut 0.6.0 once the two agents land. Track it     │                                                      
 ▘ ▀▀▀ │                                          ▕│     here.                                            │                                                      
-      ┃                                          ▕│      T  5 replies  ! Needs you ●                     │                                                      
+      ┃                                          ▕│      T  5 replies  ! Needs you  2 new                │                                                      
       │                                          ▕│                                                      │                                                      
       │                                          ▕│  T  Tade  12:20                                      │                                                      
       │                                          ▕│     Ship Tade Mobile 0.1.0 to TestFlight             │                                                      

@@ -1,14 +1,14 @@
  ▄▀   T A D E    Threads  # general                                                        ! 1 waiting  ⠋ 1 working   in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  ▄▄▄ │ THREADS  2                     / search  ▕│ # general                                            │ Thread  # general                       ⋯   wide   × 
+  ▄▄▄ │ THREADS                        / search  ▕│ # general                                            │ Thread  # general                       ⋯   wide   × 
    ✓  │                                          ▕│──────────────────────────────────────────────────────│──────────────────────────────────────────────────────
-  ▀▀▀ │  # general                             1 ▕│                                                      │                                                      
-  ▄▄▄ │  # releases                            1 ▕│                                                      │                                                      
-   #  │  # incidents                             ▕│                                                      │  Y  You  Today at 13:40                              
-  ▀▀▀ │                                          ▕│                                                      │ Why is CI slow since Tuesday? Fix it if it is the    
-──────│  + Add channel                           ▕│                                                      │ install.                                             
+  ▀▀▀ │  ↳ Threads                  Catch up   2 ▕│                                                      │                                                      
+  ▄▄▄ │                                          ▕│                                                      │                                                      
+   #  │  # general                             1 ▕│                                                      │  Y  You  Today at 13:40                              
+  ▀▀▀ │  # releases                            1 ▕│                                                      │ Why is CI slow since Tuesday? Fix it if it is the    
+──────│  # incidents                             ▕│                                                      │ install.                                             
 ▖ ▄▄▄ │                                          ▕│                                                      │  ✓ Done                                              
-▌  M  │                                          ▕│                                                      │──────────────────────────────────────────────────────
+▌  M  │  + Add channel                           ▕│                                                      │──────────────────────────────────────────────────────
 ▘ ▀▀▀ │                                          ▕│                                                      │ 2 replies                                            
       │                                          ▕│                                                      │──────────────────────────────────────────────────────
       │                                          ▕│                                                      │                                                      
@@ -31,7 +31,7 @@
       │                                          ▕│     Why is CI slow since Tuesday? Fix it if it is    │     ▌ CI takes three minutes now.                    
    ▦  │                                          ▕│     the install.                                     │                                                      
    ≡  │                                          ▕│      ✓ Done                                          │  T  Tade  13:52                                      
-   ○  │                                          ▕│      T  2 replies  Today at 13:52 ●                  │     CI takes three minutes now, down from nine.      
+   ○  │                                          ▕│      T  2 replies  Today at 13:52  3 new             │     CI takes three minutes now, down from nine.      
       │                                          ▕│ j/k · enter · J/K unread · n message · s sort · / s… │ o open agent · b close · w wide · n message the cha… 
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 

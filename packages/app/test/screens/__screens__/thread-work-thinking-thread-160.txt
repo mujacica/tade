@@ -1,14 +1,14 @@
  ▄▀   T A D E    Threads  # general                                                        ! 1 waiting  ⠋ 1 working   in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  ▄▄▄ │ THREADS  1                     / search  ▕│ # general                                            │ Thread  # general                       ⋯   wide   × 
+  ▄▄▄ │ THREADS                        / search  ▕│ # general                                            │ Thread  # general                       ⋯   wide   × 
    ✓  │                                          ▕│──────────────────────────────────────────────────────│──────────────────────────────────────────────────────
-  ▀▀▀ │  # general                               ▕│                                                      │                                                      
-  ▄▄▄ │  # releases                            1 ▕│                                                      │                                                      
-   #  │  # incidents                             ▕│                                                      │                                                      
-  ▀▀▀ │                                          ▕│                                                      │                                                      
-──────│  + Add channel                           ▕│                                                      │                                                      
+  ▀▀▀ │  ↳ Threads                  Catch up   1 ▕│                                                      │                                                      
+  ▄▄▄ │                                          ▕│                                                      │                                                      
+   #  │  # general                               ▕│                                                      │                                                      
+  ▀▀▀ │  # releases                            1 ▕│                                                      │                                                      
+──────│  # incidents                             ▕│                                                      │                                                      
 ▖ ▄▄▄ │                                          ▕│                                                      │                                                      
-▌  M  │                                          ▕│                                                      │                                                      
+▌  M  │  + Add channel                           ▕│                                                      │                                                      
 ▘ ▀▀▀ │                                          ▕│                                                      │                                                      
       │                                          ▕│                                                      │                                                      
       │                                          ▕│                                                      │                                                      

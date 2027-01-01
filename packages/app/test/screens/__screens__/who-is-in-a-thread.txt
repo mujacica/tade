@@ -1,21 +1,21 @@
  ▄▀   T A D E    Threads  # releases                                                       ! 1 waiting  ⠋ 1 working   in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-▖ ▄▄▄ │ THREADS  4                     / search  ▕│ # releases                                 T  Tade ▾ │ Thread  # releases   T                  ⋯   wide   × 
+▖ ▄▄▄ │ THREADS                        / search  ▕│ # releases                                 T  Tade ▾ │ Thread  # releases   T                  ⋯   wide   × 
 ▌  1  │                                          ▕│ links tade-mobile, tade                              │ Release 0.6.0                                        
-▘ ▀▀▀ │  T  Tade                             +   ▕│──────────────────────────────────────────────────────│  ★ unpin  p   unfollow  f   mute  m                  
-  ▄▄▄ │  # general                             2 ▕│                                                      │ 6 msgs · started Sun 13 Sep 12:10                    
-   #  │  # releases                ? asks you  1 ▕│                                                      │ @orch asks Tade                                      
-  ▀▀▀ │  # incidents                             ▕│ Today                                                │   tade/release-0-6-0  task                ? asks you 
-──────│                                          ▕│ ──────────────────────────────────────────────────── │──────────────────────────────────────────────────────
-▖ ▄▄▄ │  N  Northwind                        +   ▕│  Y  You  12:10  ★                                    │                                                     ▕
-▌  M  │  # northwind                           1 ▕│     Cut 0.6.0 once the two agents land. Track it     │  Y  You  12:44                                      ▕
-▘ ▀▀▀ │                                          ▕│     here.                                            │     /every fri 16:00 post merged PRs here           ▕
-      ┃  B  Bluefin                          +   ▕│      T  5 replies  ! Needs you ●                     │                                                     ▕
+▘ ▀▀▀ │  ↳ Threads                  Catch up   4 ▕│──────────────────────────────────────────────────────│  ★ unpin  p   unfollow  f   mute  m                  
+  ▄▄▄ │                                          ▕│                                                      │ 6 msgs · started Sun 13 Sep 12:10                    
+   #  │  T  Tade                             +   ▕│                                                      │ @orch asks Tade                                      
+  ▀▀▀ │  # general                             2 ▕│ Today                                                │   tade/release-0-6-0  task                ? asks you 
+──────│  # releases                ? asks you  1 ▕│ ──────────────────────────────────────────────────── │──────────────────────────────────────────────────────
+▖ ▄▄▄ │  # incidents                             ▕│  Y  You  12:10  ★                                    │                                                     ▕
+▌  M  │                                          ▕│     Cut 0.6.0 once the two agents land. Track it     │  Y  You  12:44                                      ▕
+▘ ▀▀▀ │  N  Northwind                        +   ▕│     here.                                            │     /every fri 16:00 post merged PRs here           ▕
+      ┃  # northwind                           1 ▕│      T  5 replies  ! Needs you  2 new                │                                                     ▕
       │                                          ▕│                                                      │  T  Tade  12:45                                     ▕
-      │  ?  Harbor · nobody answers              ▕│  T  Tade  12:20                                      │     Made Weekly release notes: posts a thread here  ▕
-      │  # harbor                                ▕│     Ship Tade Mobile 0.1.0 to TestFlight             │     each Friday.                                    ▕
-      │                                          ▕│     Reply in thread                                  │                                                     ▕
-──────│                                          ▕│                                                      │  R  release-0-6-0  AGENT   13:40                    █
+      │  B  Bluefin                          +   ▕│  T  Tade  12:20                                      │     Made Weekly release notes: posts a thread here  ▕
+      │                                          ▕│     Ship Tade Mobile 0.1.0 to TestFlight             │     each Friday.                                    ▕
+      │  ?  Harbor · nobody answers              ▕│     Reply in thread                                  │                                                     ▕
+──────│  # harbor                                ▕│                                                      │  R  release-0-6-0  AGENT   13:40                    █
       │                                          ▕│  W  Weekly release notes · 2026…  AUTOMATION   13:00 │     ▌ ? Wants to push to origin/main: git push      █
    ▦  │                                          ▕│     Weekly release notes                             │     ▌   --follow-tags origin main                   █
    ≡  │                                          ▕│     Reply in thread                                  │     ▌ 1   Allow   ★  2   Deny…    3   Always        █

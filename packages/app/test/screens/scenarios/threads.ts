@@ -23,7 +23,7 @@ import { INBOX, onThisMac } from './machines.ts'
 
 const MINUTE = 60_000
 let seq = 0
-const line = (
+export const line = (
   minute: number,
   type: string,
   task: string | null,
@@ -435,7 +435,7 @@ export function threadsFacts(
   return { area: threadArea(fold, places), fold, links: waitingThreads(waiting, fold), seen }
 }
 
-const PROJECTS = ['tade', 'tade-mobile', 'search']
+export const PROJECTS = ['tade', 'tade-mobile', 'search']
 
 /** What waits on the person in this morning: the release agent asking to push, which the Inbox holds. */
 export const RELEASE_WAITS: Waiting[] = [
@@ -452,7 +452,7 @@ export const RELEASE_WAITS: Waiting[] = [
 ]
 
 /** Schedules as AUTOMATIONS has them: two posting into #releases, one plain, one watch. */
-const AUTOMATIONS: ScheduleView[] = [
+export const AUTOMATIONS: ScheduleView[] = [
   {
     id: 'release-notes',
     name: 'Weekly release notes',
@@ -515,7 +515,7 @@ const AUTOMATIONS: ScheduleView[] = [
 const wide = (over: Partial<Frame> = {}): Frame => frame({ width: 160, height: 34, ...over })
 const tall = (over: Partial<Frame> = {}): Frame => frame({ width: 160, height: 46, ...over })
 const facts = () => threadsFacts(THREAD_LINES, PROJECTS, RELEASE_WAITS)
-const inThreads = (place: string | null, thread: string | null): AppState => ({
+export const inThreads = (place: string | null, thread: string | null): AppState => ({
   ...onThisMac(),
   side: 'threads',
   threads: { place, thread },

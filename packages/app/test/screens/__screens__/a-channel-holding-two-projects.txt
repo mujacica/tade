@@ -1,16 +1,16 @@
  ▄▀   T A D E    Threads  # releases                                                       ! 1 waiting  ⠋ 1 working   in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-▖ ▄▄▄ │ THREADS  1                     / search  ▕│ # releases                                           │ Thread  # releases                      ⋯   wide   × 
+▖ ▄▄▄ │ THREADS                        / search  ▕│ # releases                                           │ Thread  # releases                      ⋯   wide   × 
 ▌  1  │                                          ▕│ links tade-mobile, tade                              │──────────────────────────────────────────────────────
-▘ ▀▀▀ │  # general                               ▕│──────────────────────────────────────────────────────│  Y  You  12:40                                      ▕
-  ▄▄▄ │  # releases                ? asks you  1 ▕│                                                      │     @mobile-0-1-0-testflight is the build up?       ▕
-   #  │  # incidents                             ▕│                                                      │                                                     ▕
-  ▀▀▀ │                                          ▕│ Today                                                │  T  Tade  12:41                                     ▕
-──────│  + Add channel                           ▕│ ──────────────────────────────────────────────────── │     Yes: build 14 is in TestFlight.                 ▕
+▘ ▀▀▀ │  ↳ Threads                  Catch up   1 ▕│──────────────────────────────────────────────────────│  Y  You  12:40                                      ▕
+  ▄▄▄ │                                          ▕│                                                      │     @mobile-0-1-0-testflight is the build up?       ▕
+   #  │  # general                               ▕│                                                      │                                                     ▕
+  ▀▀▀ │  # releases                ? asks you  1 ▕│ Today                                                │  T  Tade  12:41                                     ▕
+──────│  # incidents                             ▕│ ──────────────────────────────────────────────────── │     Yes: build 14 is in TestFlight.                 ▕
 ▖ ▄▄▄ │                                          ▕│  Y  You  12:10  ★                                    │                                                     ▕
-▌  M  │                                          ▕│     Cut 0.6.0 once the two agents land. Track it     │  Y  You  12:44                                      ▕
+▌  M  │  + Add channel                           ▕│     Cut 0.6.0 once the two agents land. Track it     │  Y  You  12:44                                      ▕
 ▘ ▀▀▀ │                                          ▕│     here.                                            │     /every fri 16:00 post merged PRs here           ▕
-      ┃                                          ▕│      T  5 replies  ! Needs you ●                     │                                                     █
+      ┃                                          ▕│      T  5 replies  ! Needs you  2 new                │                                                     █
       │                                          ▕│                                                      │  T  Tade  12:45                                     █
       │                                          ▕│  T  Tade  12:20                                      │     Made Weekly release notes: posts a thread here  █
       │                                          ▕│     Ship Tade Mobile 0.1.0 to TestFlight             │     each Friday.                                    █

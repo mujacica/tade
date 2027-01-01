@@ -14,6 +14,7 @@ import { SETTINGS_SCREENS } from './scenarios/settings.ts'
 import { SPEND_SCREENS } from './scenarios/spend.ts'
 import { THREAD_WORK_SCREENS } from './scenarios/thread-work.ts'
 import { THREAD_SCREENS } from './scenarios/threads.ts'
+import { UNREAD_SCREENS } from './scenarios/unread-threads.ts'
 import { WINDOW_SCREENS } from './scenarios/window.ts'
 
 // The screens the window must keep looking like.
@@ -42,6 +43,7 @@ export const SCENARIOS: Scenario[] = [
   ...MACHINE_SCREENS,
   ...MACHINE_THERE_SCREENS,
   ...THREAD_SCREENS,
+  ...UNREAD_SCREENS,
   ...THREAD_WORK_SCREENS,
   ...EXTENSION_SCREENS,
   ...SETTINGS_SCREENS,

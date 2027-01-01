@@ -1,14 +1,14 @@
  ▄▀   T A D E    Threads  # general                                                        ! 1 waiting  ⠋ 1 working   in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  ▄▄▄ │ THREADS  2                     / search  ▕│ # general                                                                                                   
+  ▄▄▄ │ THREADS                        / search  ▕│ # general                                                                                                   
    ✓  │                                          ▕│─────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  ▀▀▀ │  # general                             1 ▕│                                                                                                             
-  ▄▄▄ │  # releases                            1 ▕│                                                                                                             
-   #  │  # incidents                             ▕│                                                                                                             
-  ▀▀▀ │                                          ▕│                                                                                                             
-──────│  + Add channel                           ▕│                                                                                                             
+  ▀▀▀ │  ↳ Threads                  Catch up   2 ▕│                                                                                                             
+  ▄▄▄ │                                          ▕│                                                                                                             
+   #  │  # general                             1 ▕│                                                                                                             
+  ▀▀▀ │  # releases                            1 ▕│                                                                                                             
+──────│  # incidents                             ▕│                                                                                                             
 ▖ ▄▄▄ │                                          ▕│                                                                                                             
-▌  M  │                                          ▕│                                                                                                             
+▌  M  │  + Add channel                           ▕│                                                                                                             
 ▘ ▀▀▀ │                                          ▕│                                                                                                             
       │                                          ▕│                                                                                                             
       │                                          ▕│                                                                                                             
@@ -31,8 +31,8 @@
       │                                          ▕│  Y  You  13:40                                                                                              
    ▦  │                                          ▕│     Why is CI slow since Tuesday? Fix it if it is the install.                                              
    ≡  │                                          ▕│      ⠋ Working                                                                                              
-   ○  │                                          ▕│      T  1 reply  ⠋ cache-ci · Running the tests ●                                                           
-      │                                          ▕│ j/k move · enter open · J/K unread · [ ] channel · n message · s sort · a automations · / search            
+   ○  │                                          ▕│      T  1 reply  ⠋ cache-ci · Running the tests  1 new                                                      
+      │                                          ▕│ j/k move · enter open · J/K unread · U threads · C catch up · [ ] channel · n message · s sort · a autos    
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 
                                                                                                                                                                ▕

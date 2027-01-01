@@ -1,14 +1,14 @@
  ▄▀   T A D E    Threads  # general                                                        ! 1 waiting  ⠋ 1 working   in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-▖ ▄▄▄ │ THREADS  3                     / search  ▕│ # general                                            │ Thread  # general                       ⋯   wide   × 
+▖ ▄▄▄ │ THREADS                        / search  ▕│ # general                                            │ Thread  # general                       ⋯   wide   × 
 ▌  1  │                                          ▕│──────────────────────────────────────────────────────│──────────────────────────────────────────────────────
-▘ ▀▀▀ │  # general                             2 ▕│                                                      │                                                      
-  ▄▄▄ │  # releases                ? asks you  1 ▕│                                                      │                                                      
-   #  │  # incidents                             ▕│                                                      │                                                      
-  ▀▀▀ │                                          ▕│                                                      │                                                      
-──────│  + Add channel                           ▕│                                                      │                                                      
+▘ ▀▀▀ │  ↳ Threads                  Catch up   3 ▕│                                                      │                                                      
+  ▄▄▄ │                                          ▕│                                                      │                                                      
+   #  │  # general                             2 ▕│                                                      │                                                      
+  ▀▀▀ │  # releases                ? asks you  1 ▕│                                                      │                                                      
+──────│  # incidents                             ▕│                                                      │                                                      
 ▖ ▄▄▄ │                                          ▕│                                                      │                                                      
-▌  M  │                                          ▕│                                                      │                                                      
+▌  M  │  + Add channel                           ▕│                                                      │                                                      
 ▘ ▀▀▀ │                                          ▕│                                                      │  Y  You  Today at 13:48                              
       │                                          ▕│                                                      │ why is my laptop’s fan going?                        
       │                                          ▕│                                                      │──────────────────────────────────────────────────────
@@ -27,11 +27,11 @@
       │                                          ▕│                                                      │     mds_stores at 180% for 20 min: Spotlight is      
       │                                          ▕│  Y  You  13:10                                       │     reindexing ~/Library/Developer. Exclude it?      
       │                                          ▕│     what is taking all the space in Downloads?       │                                                      
-──────│                                          ▕│      A  1 reply  Today at 13:11 ●                    │  A  k7f2  AGENT   13:50                              
+──────│                                          ▕│      A  1 reply  Today at 13:11  1 new               │  A  k7f2  AGENT   13:50                              
       │                                          ▕│                                                      │     asked you in the Inbox: Wants to run sudo mdutil 
    ▦  │                                          ▕│  Y  You  13:48                                       │     -i off ~/Library/Developer                       
    ≡  │                                          ▕│     why is my laptop’s fan going?                    │                                                      
-   ○  │                                          ▕│      T  1 reply  ⠋ Agent · Reading mds_stores.log ●  │ ⠋ Agent · Reading mds_stores.log                     
+   ○  │                                          ▕│      T  1 reply  ⠋ Agent · Reading mds_store…  1 new │ ⠋ Agent · Reading mds_stores.log                     
       │                                          ▕│ j/k · enter · J/K unread · n message · s sort · / s… │ b close · w wide · n message the channel · i about … 
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 

@@ -1,0 +1,30 @@
+ ▄▀   T A D E    Threads  every channel               ! 1  ⠋ 1   in checkout    
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  ▄▄▄ │ THREADS                        / search  ▕│ ‹ Catch up  1 of 4          
+   ✓  │                                          ▕│─────────────────────────────
+  ▀▀▀ │  ↳ Threads                  Catch up   3 ▕│ # general                  █
+  ▄▄▄ │                                          ▕│ Why does the search index  █
+   #  │  # general                             2 ▕│ rebuild on every start?    █
+  ▀▀▀ │  # releases                            1 ▕│                        NEW █
+──────│                                          ▕│ ────────────────────────── █
+▖ ▄▄▄ │  + Add channel                           ▕│  A  a11y  13:40            █
+▌  M  ┃                                          ▕│     Its version was        █
+▘ ▀▀▀ │                                          ▕│     written with the time  █
+      │                                          ▕│     it was built, so every ▕
+──────│                                          ▕│     start looked like a    ▕
+      │                                          ▕│     new one.               ▕
+   ▦  │                                          ▕│                             
+   ≡  │                                          ▕│  Open thread   Reply        
+   ○  │                                          ▕│  Keep unread   Mark as read 
+      │                                          ▕│ → read · ← keep · j/k       
+━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
+                                                                                
+                                                                               ▕
+                                                                               ▕
+                                                                               ▕
+                                                                               ▕
+ ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its tools          ▕
+─ ↳ # general › Why does the … ─ A note ────────────────────────────────────────
+ Write a note · @orch asks Tade · @name asks an agent · / commands              
+────────────────────────────────────────────────────────────────────────────────
+            claude-opus-5 ▾ │ high ▾ │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

@@ -1,0 +1,30 @@
+ ▄▀   T A D E    Threads  # general                                                        ! 1 waiting  ⠋ 1 working   in checkout      ctrl   +   k   search    
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  ▄▄▄ │ THREADS                        / search  ▕│ # general                                                                                                   
+   ✓  │                                          ▕│─────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ▀▀▀ │  ↳ Threads                  Catch up   3 ▕│                                                                                                             
+  ▄▄▄ │                                          ▕│                                                                                                             
+   #  │  # general                             2 ▕│                                                                                                             
+  ▀▀▀ │  # releases                            1 ▕│                                                                                                             
+──────│                                          ▕│                                                                                                             
+▖ ▄▄▄ │  + Add channel                           ▕│ Today                                                                                                       
+▌  M  ┃                                          ▕│ ─────────────────────────────────────────────────────────────────────────────────────────────────────────── 
+▘ ▀▀▀ │                                          ▕│  Y  You  12:10                                                                                              
+      │                                          ▕│     Why does the search index rebuild on every start?                                                       
+──────│                                          ▕│      A  2 replies  Today at 13:44  2 new                                                                    
+      │                                          ▕│                                                                                                             
+   ▦  │                                          ▕│  Y  You  12:14                                                                                              
+   ≡  │                                          ▕│     Which of our test files are slowest?                                                                    
+   ○  │                                          ▕│      A  1 reply  Today at 12:20  1 new                                                                      
+      │                                          ▕│ j/k move · enter open · J/K unread · U threads · C catch up · [ ] channel · n message · s sort · a autos    
+━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
+                                                                                                                                                                
+                                                                                                                                                               ▕
+                                                                                                                                                               ▕
+                                                                                                                                                               ▕
+                                                                                                                                                               ▕
+ ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its tools                                                                                          ▕
+─ ↳ # general ─ A note ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Write a note · @orch asks Tade · @name asks an agent · / commands                                                                                              
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ away off                                                           claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

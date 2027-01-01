@@ -840,6 +840,11 @@ export interface ThreadsFacts {
   owners?: { all: readonly ChannelOwner[]; of: ReadonlyMap<string, string> }
   /** The words of a channel's messages the journal keeps only by number, by their thread's key. */
   roots?: ReadonlyMap<string, string>
+  /**
+   * The words of the newest message in each thread of the list of every channel's, where the
+   * journal keeps only its number: by `beginsKey`.
+   */
+  begins?: ReadonlyMap<string, string>
   /** The work made in the drawn thread, by task, as its card says it. */
   jobs?: ReadonlyMap<string, ThreadJobShown>
   /** The live message of each piece of work made in the drawn thread, by its task (`liveOf`). */

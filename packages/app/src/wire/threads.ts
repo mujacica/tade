@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import {
   afterGates,
+  CATCH_UP_SAYS,
   type CatchUpAct,
   type ChannelOwner,
   catchUpWrites,
@@ -15,6 +16,7 @@ import {
   HERE,
   mayHearPlace,
   mayHearThread,
+  newestLine,
   type OldChatThread,
   orchestratorAbout,
   orchestratorOfThread,
@@ -48,6 +50,18 @@ import {
 } from '@tade/core'
 import type { SkillSaid } from '@tade/harnesses-core'
 import { NotThere } from '@tade/web'
+import {
+  answered,
+  type CardUp,
+  type CatchingUp,
+  cardInFront,
+  caughtFrom,
+  listed,
+  putUp,
+  settled,
+  type UnreadView,
+  undone,
+} from '../catch-up.ts'
 import { automationName, everyOf, parseCommand } from '../commands.ts'
 import type { AgentWord, Frame, ThreadsFacts } from '../frame.ts'
 import {
@@ -56,20 +70,24 @@ import {
   nextThreadSort,
   ORCHESTRATOR_TAB,
   openLine,
+  openSchedule,
   projects,
   streamed,
   threadTypedInto,
+  withoutFirst,
 } from '../model.ts'
 import { channelOwnerItems, type MenuSubject, menuPanel } from '../panels/menu/state.ts'
 import { ownerPicked, type PromptPanel, promptPanel } from '../panels/small/state.ts'
 import type { AskedLine, InThread } from '../transcript.ts'
 import { AUTOMATIONS_ACTIONS } from '../view/automations.ts'
 import { calledName } from '../view/channel-stream.ts'
-import { firstUnreadAt } from '../view/thread-list.ts'
+import { firstUnreadAt, newestSaid } from '../view/thread-list.ts'
 import { DRAFT_MODEL, placeOpen, sortOf, THREADS_ACTIONS } from '../view/threads.ts'
+import { beginsKey } from '../view/unread-threads.ts'
 import { type AgentWords, agentWordsThrough } from './agent-words.ts'
 import {
   type Actions,
+  flash,
   type Menus,
   notify,
   type Prompts,
@@ -296,6 +314,8 @@ export class Threads implements Subject {
   /** The words of messages the journal keeps only by number, by thread: read once, since a message never changes. */
   private roots: ReadonlyMap<string, string> = new Map()
   private readonly rootsAsked = new Set<string>()
+  private begins: ReadonlyMap<string, string> = new Map()
+  private readonly beginsAsked = new Set<string>()
   /** Every line read and heard, oldest first: what the places are folded from. */
   private lines: TadeEvent[] = []
   private folder: ThreadFolder | null = null
@@ -352,6 +372,7 @@ export class Threads implements Subject {
     if (this.lines[before]?.seq === event.seq) return
     this.lines.splice(before + 1, 0, event)
     this.folder.add(event)
+    this.settle()
     // Said in the thread somebody is looking at now: seen as it is drawn, never a dot beside it.
     if (event.type !== 'said_back' || event.detail.thread !== this.drawn()) return
     const { lastKeyAt } = this.wire.state
@@ -360,9 +381,10 @@ export class Threads implements Subject {
 
   /** The thread on screen, by its key: the one the line is in, or drawn beside its channel. */
   drawn(): string | null {
-    const typed = threadTypedInto(this.wire.state)
-    if (typed !== null) return typed
     const { side, threads } = this.wire.state
+    // A card is not its thread drawn: what is said there while it is in front is not seen on it.
+    const typed = threads.thread === null ? null : threadTypedInto(this.wire.state)
+    if (typed !== null) return typed
     return side === 'threads' && this.beside() && threads.wide !== true
       ? this.wire.state.threads.thread
       : null
@@ -665,7 +687,7 @@ export class Threads implements Subject {
     if (state.side !== 'threads' && state.side !== 'decisions') return {}
     const shown = this.shown()
     if (shown === null) return { threads: { loading: this.failed ?? 'reading the threads…' } }
-    const said = this.saidIn(shown)
+    const said = this.saidIn()
     const replies = this.repliesIn(shown)
     return {
       threads: {
@@ -708,7 +730,8 @@ export class Threads implements Subject {
     }
     const got = this.figures.got
     const roots = this.rootsIn(shown)
-    const open = this.wire.state.threads.thread
+    const begins = this.beginsIn(shown)
+    const open = drawnThread(this.wire.state)
     const thread = open === null ? undefined : shown.fold.byKey.get(open)
     if (got !== null && thread !== undefined && got.thread !== open) {
       got.thread = open
@@ -736,6 +759,7 @@ export class Threads implements Subject {
       ...shown,
       seen,
       ...(roots.size > 0 ? { roots } : {}),
+      ...(begins === null ? {} : { begins }),
       ...(turns ? { thinking: true as const } : {}),
       ...(ahead.size > 0 ? { ahead } : {}),
       ...(thread !== undefined ? (got?.beside ?? {}) : {}),
@@ -756,9 +780,11 @@ export class Threads implements Subject {
     const read = this.deps.wordsIn
     const place = placeOpen(this.wire.state) as PlaceKey
     if (read === undefined || this.wire.state.side !== 'threads') return this.roots
+    const all = this.wire.state.threads.all
+    const rows = new Set(all === undefined ? [] : listed(all, shown))
     const need = shown.fold.threads.filter(
       (one) =>
-        one.channels.includes(place) &&
+        (one.channels.includes(place) || rows.has(one)) &&
         one.root?.says === '' &&
         one.root.n !== undefined &&
         !this.rootsAsked.has(one.key),
@@ -783,6 +809,39 @@ export class Threads implements Subject {
     return this.roots
   }
 
+  /**
+   * How the newest message of each thread in the list of every channel's begins, where the journal
+   * keeps only its number: read from its file once for each message, and never in the frame.
+   */
+  private beginsIn(shown: ThreadsShown): ReadonlyMap<string, string> | null {
+    const read = this.deps.wordsIn
+    const { side, threads } = this.wire.state
+    if (read === undefined || side !== 'threads' || !threads.all || threads.all.catching)
+      return null
+    const need = listed(threads.all, shown).flatMap((one) => {
+      const last = newestSaid(one)
+      if (last === null || last.says !== '' || last.n === undefined) return []
+      const at = beginsKey(one.key, last.n)
+      return this.beginsAsked.has(at) ? [] : [{ at, thread: one.key, n: last.n }]
+    })
+    if (need.length === 0) return this.begins
+    const asked = need.slice(0, ROOTS_READ)
+    for (const one of asked) this.beginsAsked.add(one.at)
+    void Promise.all(
+      asked.map(async ({ at, thread, n }): Promise<[string, string]> => {
+        const words = await read(thread).catch((err: unknown) => {
+          this.wire.note(err)
+          return []
+        })
+        return [at, words.find((word) => word.n === n)?.text ?? '']
+      }),
+    ).then((found) => {
+      this.begins = new Map([...this.begins, ...found.filter(([, text]) => text !== '')])
+      this.wire.draw()
+    })
+    return this.begins
+  }
+
   private figures: {
     shown: ThreadsShown
     draft: string | null
@@ -803,8 +862,8 @@ export class Threads implements Subject {
    * What the open thread's agent said, as the last look at its record found it: only for the
    * thread somebody has open, and never a record read in the frame (`AgentWords.of`).
    */
-  private saidIn(shown: ThreadsShown): ThreadsShown['said'] | null {
-    const key = drawnThread(this.wire.state)
+  private saidIn(): ThreadsShown['said'] | null {
+    const key = this.wire.state.side === 'threads' ? this.wire.state.threads.thread : null
     if (this.words === null || key === null) return null
     const agent = agentOfThread(key)
     if (agent === null) return null
@@ -866,9 +925,143 @@ export class Threads implements Subject {
     return shown
   }
 
-  /** The thread drawn, else the channel open — `#general` where none was chosen. */
+  /**
+   * The thread drawn, else the channel open — `#general` where none was chosen. Over the list of
+   * every channel's threads it is the row the keys are on, or its card's: never the channel behind
+   * it, so '' where there is neither.
+   */
   private current(): string {
-    return this.drawn() ?? placeOpen(this.wire.state)
+    const { all } = this.wire.state.threads
+    const behind = all === undefined ? placeOpen(this.wire.state) : null
+    return (
+      this.drawn() ??
+      behind ??
+      cardInFront(this.wire.state.threads) ??
+      (all?.catching ? '' : (all?.pick ?? ''))
+    )
+  }
+
+  /** The list of every channel's threads, or a card, in front: nothing else of the place open. */
+  private look(all: UnreadView): void {
+    const { sorts, owned, wide, place } = this.wire.state.threads
+    this.wire.put({
+      ...this.wire.state,
+      side: 'threads',
+      threads: {
+        place,
+        thread: null,
+        ...(sorts ? { sorts } : {}),
+        ...(owned ? { owned } : {}),
+        ...(wide ? { wide } : {}),
+        all,
+      },
+    })
+    this.wire.draw()
+  }
+
+  /** One answer at a time: a second press before the first is written was at a card already answered. */
+  private answering = false
+
+  /** The card in front, moved on where its thread was read, muted or archived somewhere else. */
+  private settle(): void {
+    const { all } = this.wire.state.threads
+    if (this.answering || !all?.catching?.card) return
+    const shown = this.shown()
+    if (shown === null) return
+    const now = settled(all.catching, shown.fold)
+    if (now === all.catching) return
+    const { threads } = this.wire.state
+    this.wire.put({
+      ...this.wire.state,
+      threads: { ...threads, all: { ...all, catching: now } },
+    })
+  }
+
+  /**
+   * Catching up, `write` done and then where `next` says it goes — unless the person went
+   * somewhere else meanwhile.
+   */
+  private async go(
+    write: (catching: CatchingUp, card: CardUp | null) => Promise<string>,
+    next: (catching: CatchingUp, said: string) => CatchingUp,
+  ): Promise<void> {
+    const was = this.wire.state.threads.all?.catching
+    if (was === undefined || this.wire.state.threads.thread !== null || this.answering) return
+    this.answering = true
+    try {
+      const said = await write(was, was.card)
+      const { all, thread } = this.wire.state.threads
+      if (all?.catching === was && thread === null) this.look({ ...all, catching: next(was, said) })
+    } finally {
+      this.answering = false
+    }
+  }
+
+  /** A card's answer: only the card that was drawn where it was pressed, named by its last line. */
+  private answer(answer: 'read' | 'kept', pressed: string): Promise<void> {
+    return this.go(
+      async (_was, card) => {
+        if (card === null || (pressed !== '' && pressed !== `${card.upTo} ${card.thread}`))
+          return ''
+        const { thread, from, upTo } = card
+        const act: CatchUpAct =
+          answer === 'read' ? { act: 'read', thread, upTo } : { act: 'keep', thread, from }
+        return (await this.catchUp(act)).said
+      },
+      (was, said) => {
+        const fold = this.shown()?.fold
+        return said === '' || fold === undefined ? was : answered(was, answer, fold, said)
+      },
+    )
+  }
+
+  /** The last answer taken back, its card in front again; or *Mark all as read*. */
+  private async takeBack(): Promise<void> {
+    const { all, thread } = this.wire.state.threads
+    if (all === undefined || thread !== null) return
+    if (all.catching) {
+      const last = all.catching.done.at(-1)
+      if (last === undefined) return
+      return this.go(
+        async () => {
+          if (last.answer === 'read')
+            await this.catchUp({ act: 'keep', thread: last.thread, from: last.from })
+          return CATCH_UP_SAYS.undone
+        },
+        (was, said) => {
+          const fold = this.shown()?.fold
+          return fold === undefined ? was : undone(was, fold, said)
+        },
+      )
+    }
+    if (all.marked === undefined) return
+    const { said } = await this.catchUp({ act: 'undo', id: all.marked.id })
+    const now = this.wire.state.threads.all
+    flash(this.wire, said)
+    if (now === undefined) return
+    const { marked: _marked, ...rest } = now
+    this.wire.put({ ...this.wire.state, threads: { ...this.wire.state.threads, all: rest } })
+    this.wire.draw()
+  }
+
+  /**
+   * The list as a thread is opened over it, or the cards: the list keeps its rows where they stood,
+   * and a card whose thread is opened is read by that, so the next one waits behind it.
+   */
+  private under(all: UnreadView, thread: string): UnreadView {
+    const shown = this.shown()
+    if (shown === null) return all
+    const { catching } = all
+    if (catching)
+      return catching.card?.thread === thread
+        ? { ...all, catching: answered(catching, 'opened', shown.fold) }
+        : all
+    return {
+      ...all,
+      pick: thread,
+      follow: true,
+      held: all.held ?? listed(all, shown).map((one) => one.key),
+    }
   }
 
   private open(next: Partial<typeof this.wire.state.threads>): void {
@@ -883,6 +1076,8 @@ export class Threads implements Subject {
       owned: _owned,
       line: _line,
       reveal: _reveal,
+      first: _first,
+      all: list,
       ...kept
     } = state.threads
     const merged = { ...(moved ? kept : state.threads), ...next }
@@ -892,8 +1087,24 @@ export class Threads implements Subject {
     const opening =
       next.thread !== undefined && next.thread !== null && next.thread !== state.threads.thread
     const since = opening ? this.firstUnseen(next.thread as string) : undefined
+    // A channel chosen leaves the list of every channel's; a thread is opened over it.
+    const fold = list?.catching ? this.shown()?.fold : undefined
+    const all =
+      list === undefined || next.place !== undefined
+        ? undefined
+        : opening
+          ? this.under(list, next.thread as string)
+          : moved && next.thread === null && list.catching && fold
+            ? { ...list, catching: putUp(list.catching, fold) }
+            : list
+    // The same thread entered again, from beside it, is still at its first unread line.
+    const again = next.thread !== undefined && next.thread !== null && !opening
+    const { since: stood, first } = state.threads
     const threads = {
       ...rest,
+      ...(all ? { all } : {}),
+      ...(again && stood !== undefined ? { since: stood } : {}),
+      ...(since !== undefined || ((again || !moved) && first) ? { first: true as const } : {}),
       ...(automations === true ? { automations } : {}),
       ...(since !== undefined ? { since } : {}),
       ...(opening ? { reveal: true as const, opened: this.wire.now() } : {}),
@@ -905,6 +1116,8 @@ export class Threads implements Subject {
       ...state,
       side: 'threads',
       threads,
+      // Read before and opened again with something new: from there, not where it was left.
+      ...(since !== undefined ? { page: { of: '', offset: 0 } } : {}),
       scroll: next.place !== undefined ? 0 : state.scroll,
       // Another channel is read from its newest message.
       listScroll:
@@ -916,7 +1129,7 @@ export class Threads implements Subject {
 
   /** When the first line not yet seen in a thread was said, or undefined where all of it was. */
   private firstUnseen(key: string): number | undefined {
-    const thread = this.kept?.shown.fold.byKey.get(key)
+    const thread = this.shown()?.fold.byKey.get(key)
     return thread === undefined ? undefined : (firstUnreadAt(thread) ?? undefined)
   }
 
@@ -928,7 +1141,7 @@ export class Threads implements Subject {
     // A project is no channel: from its page a new thread goes in the one that project is drawn in.
     const into = place && place !== '' ? channelOf(place as PlaceKey) : placeOpen(this.wire.state)
     const state = this.wire.state
-    const { automations: _a, since: _s, draft, ...kept } = state.threads
+    const { automations: _a, since: _s, first: _f, all: _l, draft, ...kept } = state.threads
     const stays = into === placeOpen(state)
     this.wire.put(
       openLine({
@@ -1035,7 +1248,53 @@ export class Threads implements Subject {
       [THREADS_ACTIONS.place]: (place) =>
         this.open({ place: place === '' ? null : place, thread: null }),
       [THREADS_ACTIONS.thread]: (thread) => this.open({ thread }),
-      [THREADS_ACTIONS.back]: () => this.open({ thread: null }),
+      // From a thread to what it was opened from; from a card to the list; from the list to the channel.
+      [THREADS_ACTIONS.back]: () => {
+        const { thread, all } = this.wire.state.threads
+        if (thread !== null || all === undefined) this.open({ thread: null })
+        else if (all.catching) {
+          const { catching: _catching, ...list } = all
+          this.look(list)
+        } else this.open({ place: this.wire.state.threads.place, thread: null })
+      },
+      [THREADS_ACTIONS.all]: () => this.look({ pick: null, scroll: 0 }),
+      [THREADS_ACTIONS.pick]: (thread) => {
+        const { all } = this.wire.state.threads
+        if (all) this.look({ ...all, pick: thread, follow: true })
+      },
+      [THREADS_ACTIONS.catchUp]: () =>
+        act(async () => {
+          const shown = await this.ready()
+          const list = this.wire.state.threads.all ?? { pick: null, scroll: 0 }
+          const none: CatchingUp = { order: [], at: 0, card: null, done: [] }
+          this.look({ ...list, catching: caughtFrom(shown) ?? none })
+        }),
+      [THREADS_ACTIONS.read]: (card) => act(() => this.answer('read', card)),
+      [THREADS_ACTIONS.keep]: (card) => act(() => this.answer('kept', card)),
+      [THREADS_ACTIONS.undo]: () => act(() => this.takeBack()),
+      [THREADS_ACTIONS.readAll]: () =>
+        act(async () => {
+          const { all, thread } = this.wire.state.threads
+          if (all === undefined || thread !== null) return
+          const shown = await this.ready()
+          const id = randomUUID()
+          const { did, said } = await this.catchUp({ act: 'all', upTo: newestLine(shown.fold), id })
+          if (did) this.look({ pick: null, scroll: 0, marked: { id, said } })
+          else {
+            flash(this.wire, said)
+            this.wire.draw()
+          }
+        }),
+      [THREADS_ACTIONS.reply]: () => {
+        if (threadTypedInto(this.wire.state) === null) return
+        this.wire.put(openLine(lineInFront(this.wire.state)))
+        this.wire.draw()
+      },
+      // The automation a thread's tag names, among the schedules.
+      [THREADS_ACTIONS.automation]: (id) => {
+        this.wire.put({ ...openSchedule(this.wire.state, id), side: 'agents' })
+        this.wire.draw()
+      },
       // From an Inbox row: the thread its card is in.
       [THREADS_ACTIONS.fromItem]: (key) => {
         const link = this.shown()?.links.get(key)
@@ -1082,7 +1341,7 @@ export class Threads implements Subject {
         const { reveal: _reveal, ...threads } = state.threads
         this.wire.put(
           thread
-            ? { ...state, page: { of: '', offset: 0 } }
+            ? { ...withoutFirst(state), page: { of: '', offset: 0 } }
             : { ...state, threads, listScroll: streamed(state) ? 0 : state.listScroll },
         )
         this.wire.draw()
@@ -1201,12 +1460,14 @@ export class Threads implements Subject {
       [THREADS_ACTIONS.rename]: () => {
         const target = this.current()
         const place = this.wire.state.threads.place
-        if (this.wire.state.threads.thread === null && place?.startsWith('channel:')) {
+        // Over the list of every channel's threads, or a card, the channel behind is not in front.
+        const over = this.wire.state.threads.all !== undefined
+        if (!over && this.wire.state.threads.thread === null && place?.startsWith('channel:')) {
           const name = this.places?.channels.find((one) => one.key === place)?.name ?? ''
           this.ask('channel-rename', 'Rename channel', 'NAME', name, place)
           return
         }
-        if (target === null) return
+        if (target === '') return
         const title = this.kept?.shown.fold.byKey.get(target)?.title ?? ''
         this.ask('thread-rename', 'Rename thread', 'TITLE', title, target)
       },
@@ -1271,10 +1532,11 @@ export class Threads implements Subject {
       '/rename': (rest) => {
         if (rest.trim() === '') return press(THREADS_ACTIONS.rename)
         const place = this.wire.state.threads.place
-        if (threadTypedInto(this.wire.state) === null && place?.startsWith('channel:'))
+        const { all } = this.wire.state.threads
+        if (!all && threadTypedInto(this.wire.state) === null && place?.startsWith('channel:'))
           return answer('channel-rename', rest, place)
         const target = this.current()
-        return target === null ? undefined : answer('thread-rename', rest, target)
+        return target === '' ? undefined : answer('thread-rename', rest, target)
       },
       '/channel': (rest) =>
         rest.trim() === ''
@@ -1874,9 +2136,9 @@ function lineInFront(state: AppState): AppState {
   }
 }
 
-/** The thread drawn now, whose agent's words are worth reading: the one open in the Threads place. */
-function drawnThread(state: { side: string; threads: { thread: string | null } }): string | null {
-  return state.side === 'threads' ? state.threads.thread : null
+/** The thread whose replies' words are drawn now: the one open in the Threads place, or on a card. */
+function drawnThread(state: Pick<AppState, 'side' | 'threads'>): string | null {
+  return state.side === 'threads' ? (state.threads.thread ?? cardInFront(state.threads)) : null
 }
 
 /** Whether a line is one of what the person told about places. */

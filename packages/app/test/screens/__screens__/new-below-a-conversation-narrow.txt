@@ -1,14 +1,14 @@
  ▄▀   T A D E    Threads  # general            ! 1  ⠋ 1   in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-▖ ▄▄▄█│ THREADS  2                     / search  ▕│ ‹ Thread  # general                           ⋯ 
+▖ ▄▄▄█│ THREADS                        / search  ▕│ ‹ Thread  # general                           ⋯ 
 ▌  1 █│                                          ▕│─────────────────────────────────────────────────
-▘ ▀▀▀█│  # general                             1 ▕│  Y  You  Yesterday at 14:20                    █
-  ▄▄▄█│  # releases                ? asks you  1 ▕│ login fails on Safari since this morning, can  █
-   # ▕│  # incidents                             ▕│ you get it fixed? https://status.example/login ▕
-  ▀▀▀▕│                                          ▕│────────────────────────────────────────────────▕
-──────┃  + Add channel                           ▕│ 3 replies                                      ▕
+▘ ▀▀▀█│  ↳ Threads                  Catch up   2 ▕│  Y  You  Yesterday at 14:20                    █
+  ▄▄▄█│                                          ▕│ login fails on Safari since this morning, can  █
+   # ▕│  # general                             1 ▕│ you get it fixed? https://status.example/login ▕
+  ▀▀▀▕│  # releases                ? asks you  1 ▕│────────────────────────────────────────────────▕
+──────┃  # incidents                             ▕│ 3 replies                                      ▕
       │                                          ▕│────────────────────────────────────────────────▕
-   ▦  │                                          ▕│                                                ▕
+   ▦  │  + Add channel                           ▕│                                                ▕
    ≡  │                                          ▕│     ┌ login-safari ───────── Open agent › ─┐   ▕
    ○  │                                          ▕│     │ ✓ Finished                           │   ▕
       │                                          ▕│ o open agent · b close · w wide …    ↓ 1 new  G 

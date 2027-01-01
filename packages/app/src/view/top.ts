@@ -621,7 +621,12 @@ export function renderTop(
       else
         r.text('Threads', skin.you)
           .space(2)
-          .text(placeLabel(place ?? DEFAULT_PLACE, threadsArea(frame)), skin.hint)
+          .text(
+            state.threads.all === undefined
+              ? placeLabel(place ?? DEFAULT_PLACE, threadsArea(frame))
+              : 'every channel',
+            skin.hint,
+          )
     }
     const fitsInbox = (show: Fits): boolean => {
       const probe = new Row(width, skin)

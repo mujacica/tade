@@ -1,14 +1,14 @@
  ▄▀   T A D E    Threads  # general                                                        ! 1 waiting  ⠋ 1 working   in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-▖ ▄▄▄ │ THREADS  3                     / search  ▕│ # general                                                                                                   
+▖ ▄▄▄ │ THREADS                        / search  ▕│ # general                                                                                                   
 ▌  1  │                                          ▕│─────────────────────────────────────────────────────────────────────────────────────────────────────────────
-▘ ▀▀▀ │  # general                             2 ▕│                                                                                                             
-  ▄▄▄ │  # releases                ? asks you  1 ▕│                                                                                                             
-   #  │  # incidents                             ▕│                                                                                                             
-  ▀▀▀ │                                          ▕│                                                                                                             
-──────│  + Add channel                           ▕│                                                                                                             
+▘ ▀▀▀ │  ↳ Threads                  Catch up   3 ▕│                                                                                                             
+  ▄▄▄ │                                          ▕│                                                                                                             
+   #  │  # general                             2 ▕│                                                                                                             
+  ▀▀▀ │  # releases                ? asks you  1 ▕│                                                                                                             
+──────│  # incidents                             ▕│                                                                                                             
 ▖ ▄▄▄ │                                          ▕│                                                                                                             
-▌  M  │                                          ▕│                                                                                                             
+▌  M  │  + Add channel                           ▕│                                                                                                             
 ▘ ▀▀▀ │                                          ▕│                                                                                                             
       │                                          ▕│                                                                                                             
       │                                          ▕│                                                                                                             
@@ -27,12 +27,12 @@
       │                                          ▕│                                                                                                             
       │                                          ▕│  Y  You  13:10                                                                                              
       │                                          ▕│     what is taking all the space in Downloads?                                                              
-──────│                                          ▕│      A  1 reply  Today at 13:11 ●                                                                           
+──────│                                          ▕│      A  1 reply  Today at 13:11  1 new                                                                      
       │                                          ▕│                                                                                                             
    ▦  │                                          ▕│  Y  You  13:48                                                                                              
    ≡  │                                          ▕│     why is my laptop’s fan going?                                                                           
-   ○  │                                          ▕│      T  1 reply  ⠋ Agent · Reading mds_stores.log ●                                                         
-      │                                          ▕│ j/k move · enter open · J/K unread · [ ] channel · n message · s sort · a automations · / search            
+   ○  │                                          ▕│      T  1 reply  ⠋ Agent · Reading mds_stores.log  1 new                                                    
+      │                                          ▕│ j/k move · enter open · J/K unread · U threads · C catch up · [ ] channel · n message · s sort · a autos    
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 
                                                                                                                                                                ▕

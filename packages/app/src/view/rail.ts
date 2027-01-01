@@ -6,6 +6,7 @@ import {
   type RailLine,
   railText,
 } from '@tade/core/pure'
+import { newIn } from '../catch-up.ts'
 import type { Frame } from '../frame.ts'
 import { type Hit, sameTarget, type Target } from '../hits.ts'
 import { RAIL, RAIL_FOOT } from '../layout.ts'
@@ -202,7 +203,7 @@ function threadsTile(frame: Frame, skin: Skin): Pick<TileOf, 'label' | 'tone' | 
   const facts = frame.threads
   const area = facts === undefined || 'loading' in facts ? null : facts.area
   // Threads you follow with words new since you looked, never lines; what waits on you is the Inbox's count, never here.
-  const unread = area === null ? 0 : area.channels.reduce((sum, one) => sum + one.unreadFollowed, 0)
+  const unread = area === null ? 0 : newIn(area).followed
   return {
     label: '#',
     tone: THREADS_TONE,

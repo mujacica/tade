@@ -292,6 +292,8 @@ export function paged(
   skin: Skin,
   /** When its newest message was said, where the page is a conversation (`Reach.end`). */
   end?: number,
+  /** The row it starts on as it was last laid, where that is not the state's to say (`threads.first`). */
+  from: () => number | undefined = () => undefined,
 ): { text: string; hits: Hit[] }[] {
   const scrolls: Target = { kind: 'scroll', area }
   const under = (rows: readonly { text: string; hits: Hit[] }[]) =>
@@ -300,11 +302,16 @@ export function paged(
   if (whole.length <= room) return under(whole.map(built))
   const body = width - BAR
   const page = lay(body)
-  const offset = offsetOf(state, area, page.length, room)
+  const at = from()
+  const offset = offsetOf(state, area, page.length, room, at)
   const seen = page.slice(offset, offset + room).map(built)
   while (seen.length < room) seen.push(blank(body))
   const view = { total: page.length, shown: room, offset, rows: room }
-  return under(barBeside(seen, view, area, body, state, skin, end === undefined ? {} : { end }))
+  const said = {
+    ...(at === undefined ? {} : { at: offset }),
+    ...(end === undefined ? {} : { end }),
+  }
+  return under(barBeside(seen, view, area, body, state, skin, said))
 }
 
 /**

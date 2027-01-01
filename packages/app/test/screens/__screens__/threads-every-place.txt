@@ -1,14 +1,14 @@
  ▄▀   T A D E    Threads  # general                                                        ! 1 waiting  ⠋ 1 working   in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-▖ ▄▄▄ │ THREADS  1                     / search  ▕│ # general                                                                                                   
+▖ ▄▄▄ │ THREADS                        / search  ▕│ # general                                                                                                   
 ▌  1  │                                          ▕│─────────────────────────────────────────────────────────────────────────────────────────────────────────────
-▘ ▀▀▀ │  # general                               ▕│                                                                                                             
-  ▄▄▄ │  # releases                ? asks you  1 ▕│                                                                                                             
-   #  │  # incidents                             ▕│                                                                                                             
-  ▀▀▀ │                                          ▕│                                                                                                             
-──────│  + Add channel                           ▕│                                                                                                             
+▘ ▀▀▀ │  ↳ Threads                  Catch up   1 ▕│                                                                                                             
+  ▄▄▄ │                                          ▕│                                                                                                             
+   #  │  # general                               ▕│                                                                                                             
+  ▀▀▀ │  # releases                ? asks you  1 ▕│                                                                                                             
+──────│  # incidents                             ▕│                                                                                                             
 ▖ ▄▄▄ │                                          ▕│                                                                                                             
-▌  M  │                                          ▕│                                                                                                             
+▌  M  │  + Add channel                           ▕│                                                                                                             
 ▘ ▀▀▀ │                                          ▕│                                                                                                             
       ┃                                          ▕│                                                                                                             
       │                                          ▕│                                                                                                             
@@ -20,7 +20,7 @@
    ▦  │                                          ▕│                                                                                                             
    ≡  │                                          ▕│ Start the first thread                                                                                      
    ○  │                                          ▕│ Write in # general. The answer comes in a thread under it.                                                  
-      │                                          ▕│ j/k move · enter open · J/K unread · [ ] channel · n message · s sort · a automations · / search            
+      │                                          ▕│ j/k move · enter open · J/K unread · U threads · C catch up · [ ] channel · n message · s sort · a autos    
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 
                                                                                                                                                                ▕

@@ -284,8 +284,30 @@ export const THREADS_KEYS = {
   agents: 'o',
   /** The newest message of the open thread, else of the channel, once scrolled off it. */
   newest: 'G',
+  /** Every channel's threads as one list, what is new first; and catching up on them one by one. */
+  all: 'U',
+  catchUp: 'C',
+  /** There: everything marked as read, and the last answer, or that, taken back. */
+  readAll: 'R',
+  undo: 'u',
 } as const
 export type ThreadsKey = keyof typeof THREADS_KEYS
+
+/**
+ * What of the place's keys is for an open channel or thread, so does nothing over the list of every
+ * channel's threads or a card: the channel behind them is not in front, and must not be archived.
+ */
+export const NOT_OVER_THE_LIST: ReadonlySet<ThreadsKey> = new Set([
+  'archive',
+  'rename',
+  'model',
+  'sort',
+  'automations',
+  'info',
+  'wide',
+  'agents',
+  'newest',
+])
 
 /** What a key pressed in the Threads place does, or null where it is not one of its keys. */
 export function threadsKeyOf(key: string): ThreadsKey | null {

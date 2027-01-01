@@ -1,14 +1,14 @@
  ▄▀   T A D E    Threads  # general                   ! 1  ⠋ 1   in checkout    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  ▄▄▄ │ THREADS  2                     / search  ▕│ # general                   
+  ▄▄▄ │ THREADS                        / search  ▕│ # general                   
    ✓  │                                          ▕│─────────────────────────────
-  ▀▀▀ │  # general                             1 ▕│                             
-  ▄▄▄ │  # releases                            1 ▕│                             
-   #  │  # incidents                             ▕│                             
-  ▀▀▀ │                                          ▕│                             
-──────│  + Add channel                           ▕│                             
+  ▀▀▀ │  ↳ Threads                  Catch up   2 ▕│                             
+  ▄▄▄ │                                          ▕│                             
+   #  │  # general                             1 ▕│                             
+  ▀▀▀ │  # releases                            1 ▕│                             
+──────│  # incidents                             ▕│                             
 ▖ ▄▄▄ │                                          ▕│                             
-▌  M  │                                          ▕│                             
+▌  M  │  + Add channel                           ▕│                             
 ▘ ▀▀▀ │                                          ▕│                             
       │                                          ▕│                             
       │                                          ▕│                             
@@ -25,7 +25,7 @@
       │                                          ▕│     Tuesday? Fix it if it   
    ▦  │                                          ▕│     is the install.         
    ≡  │                                          ▕│      ✓ Done                 
-   ○  │                                          ▕│      T  2 replies  Today… ● 
+   ○  │                                          ▕│      T  2 replies    3 new  
       │                                          ▕│ j/k · enter · J/K unread ·… 
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                 

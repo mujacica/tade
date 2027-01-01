@@ -1,14 +1,14 @@
  ▄▀   T A D E    Threads  # general                   ! 1  ⠋ 1   in checkout    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  ▄▄▄ │ THREADS  2                     / search  ▕│ ‹ Thread  # gen…          ⋯ 
+  ▄▄▄ │ THREADS                        / search  ▕│ ‹ Thread  # gen…          ⋯ 
    ✓  │                                          ▕│─────────────────────────────
-  ▀▀▀ │  # general                             1 ▕│     started an agent on a  ▕
-  ▄▄▄ │  # releases                            1 ▕│     cache.                 ▕
-   #  │  # incidents                             ▕│                            ▕
-  ▀▀▀ │                                          ▕│     ┌ cache-ci ──────────┐ ▕
-──────│  + Add channel                           ▕│     │ Cache the install  │ ▕
+  ▀▀▀ │  ↳ Threads                  Catch up   2 ▕│     started an agent on a  ▕
+  ▄▄▄ │                                          ▕│     cache.                 ▕
+   #  │  # general                             1 ▕│                            ▕
+  ▀▀▀ │  # releases                            1 ▕│     ┌ cache-ci ──────────┐ ▕
+──────│  # incidents                             ▕│     │ Cache the install  │ ▕
 ▖ ▄▄▄ │                                          ▕│     │ in CI              │ ▕
-▌  M  │                                          ▕│     │ ✓ Finished         │ ▕
+▌  M  │  + Add channel                           ▕│     │ ✓ Finished         │ ▕
 ▘ ▀▀▀ │                                          ▕│     │   14m 00s · Opus … │ ▕
       │                                          ▕│     └────────────────────┘ █
       │                                          ▕│                            █

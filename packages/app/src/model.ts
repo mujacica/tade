@@ -23,6 +23,7 @@ import {
   startSearch,
 } from '@tade/core/pure'
 import { TADE } from '@tade/core/tade-id'
+import { cardInFront, type UnreadView } from './catch-up.ts'
 import { parseCommand } from './commands.ts'
 import type { Turn } from './grammar.ts'
 import type { ScrollArea, Target } from './hits.ts'
@@ -394,6 +395,10 @@ export interface AppState {
     wide?: true
     /** When the open thread was opened: what came in its channel since is counted from it. */
     opened?: number
+    /** The open thread is drawn from its first unread line until somebody scrolls it. */
+    first?: true
+    /** The threads of every channel as one list (`U`), or catching up on them, in the channel's place. */
+    all?: UnreadView
   }
   /** How far the Threads place's middle list is scrolled, from its top. */
   listScroll: number
@@ -1681,8 +1686,9 @@ export function offsetOf(
       return state.page.of === pageOf(state)
         ? Math.max(0, Math.min(state.page.offset, total - shown))
         : // A thread is a conversation: read from its newest line until somebody scrolls.
+          // One with something new, from the first of it, where the drawing put that.
           state.side === 'threads' && state.threads.thread !== null
-          ? Math.max(0, total - shown)
+          ? Math.max(0, Math.min((state.threads.first && drawn) ?? total, total - shown))
           : 0
     // The same, for the request its bar was drawn for.
     case 'card':
@@ -1691,6 +1697,10 @@ export function offsetOf(
     case 'list':
       // Where the drawing put it, round the thread just opened (`threads.reveal`).
       if (drawn !== undefined) return Math.max(0, Math.min(drawn, total - shown))
+      if (state.threads.all) {
+        const { scroll, follow } = state.threads.all
+        return Math.max(0, Math.min((follow && drawn) ?? scroll, total - shown))
+      }
       return streamed(state)
         ? back(state.listScroll)
         : Math.max(0, Math.min(state.listScroll, total - shown))
@@ -1703,7 +1713,10 @@ export function offsetOf(
  * where nothing is new. Round the thread just opened, it is when that was opened.
  */
 export function newestRead(state: AppState, area: 'list' | 'page'): number | undefined {
-  if (area === 'page') return state.page.of === pageOf(state) ? state.page.end : undefined
+  if (area === 'page') {
+    if (state.page.of === pageOf(state)) return state.page.end
+    return state.side === 'threads' && state.threads.first ? state.threads.opened : undefined
+  }
   if (state.threads.reveal) return state.threads.opened
   return state.listScroll > 0 ? state.listEnd : undefined
 }
@@ -1733,6 +1746,10 @@ export function pageOf(state: AppState): string {
     state.side === 'decisions' ? [state.decision, state.ticked.length > 1] : null,
     // So is a thread: another one starts at its newest line.
     state.side === 'threads' ? state.threads.thread : null,
+    // And each card of Catch up, which is read from its top.
+    ...(state.side === 'threads' && cardInFront(state.threads) !== null
+      ? [state.threads.all?.catching?.card]
+      : []),
   ])
 }
 
@@ -1923,14 +1940,18 @@ export function atOffset(
     case 'page':
       // At a conversation's end it is let go of again, so what is said next is still in view.
       return state.side === 'threads' && state.threads.thread !== null && back === 0
-        ? { ...state, page: { of: '', offset: 0 } }
+        ? { ...withoutFirst(state), page: { of: '', offset: 0 } }
         : {
-            ...state,
+            ...withoutFirst(state),
             page: { of: pageOf(state), offset, ...endKept(newestRead(state, area), reach) },
           }
     case 'card':
       return { ...state, card: { of: reach.of ?? '', offset } }
     case 'list': {
+      if (state.threads.all) {
+        const { follow: _follow, ...all } = state.threads.all
+        return { ...state, threads: { ...state.threads, all: { ...all, scroll: offset } } }
+      }
       const { reveal: _shown, ...threads } = state.threads
       const { listEnd: _end, ...rest } = state
       // Drawn round the thread just opened, it was off its foot only where the bar said so.
@@ -1944,6 +1965,13 @@ export function atOffset(
       }
     }
   }
+}
+
+/** The open thread, no longer held at its first unread line. */
+export function withoutFirst(state: AppState): AppState {
+  if (state.threads.first === undefined) return state
+  const { first: _first, ...threads } = state.threads
+  return { ...state, threads }
 }
 
 /**
@@ -2425,26 +2453,29 @@ export function escapeMeans(state: AppState): EscapeMeans {
 }
 
 /**
- * The thread the line goes into, by its key: the one open in the Threads place, or
+ * The thread the line goes into, by its key: the one open in the Threads place, else the one whose
+ * Catch up card is in front, or
  * null where the line is the orchestrator's. One answer for where a typed line
  * is sent (`threadTyping`), for the box saying so (`view/line.ts`), and for
  * which thread a slash command is about (`wire/threads.ts`).
  */
 export function threadTypedInto(state: {
   side: string
-  threads: { thread: string | null; line?: 'channel' }
+  threads: { thread: string | null; line?: 'channel'; all?: UnreadView }
 }): string | null {
-  return state.side === 'threads' && state.threads.line !== 'channel' ? state.threads.thread : null
+  if (state.side !== 'threads' || state.threads.line === 'channel') return null
+  return state.threads.thread ?? cardInFront(state.threads)
 }
 
 /**
  * The channel a line begins a thread in, by its key: the Threads place's open one where no thread
  * takes the line. Null where the line is a thread's
- * or the orchestrator's.
+ * or the orchestrator's, which it is over the list of every channel's threads: no channel is in
+ * front there.
  */
 export function channelTypedInto(state: Pick<AppState, 'side' | 'threads'>): string | null {
   if (threadTypedInto(state) !== null) return null
-  if (state.side !== 'threads') return null
+  if (state.side !== 'threads' || state.threads.all !== undefined) return null
   return channelOf((state.threads.place ?? DEFAULT_PLACE) as PlaceKey)
 }
 

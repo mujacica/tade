@@ -1,0 +1,30 @@
+ ▄▀   T A D E    Threads  every channel                                                    ! 1 waiting  ⠋ 1 working   in checkout      ctrl   +   k   search    
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  ▄▄▄ │ THREADS                        / search  ▕│ ‹ Catch up  1 of 4                                                                                          
+   ✓  │                                          ▕│─────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ▀▀▀ │  ↳ Threads                  Catch up   3 ▕│ # general                                                                                                   
+  ▄▄▄ │                                          ▕│ Why does the search index rebuild on every start?                                                           
+   #  │  # general                             2 ▕│                                                                                                         NEW 
+  ▀▀▀ │  # releases                            1 ▕│ ─────────────────────────────────────────────────────────────────────────────────────────────────────────── 
+──────│                                          ▕│  A  a11y  AGENT   13:40                                                                                     
+▖ ▄▄▄ │  + Add channel                           ▕│     Its version was written with the time it was built, so every start looked like a new one.               
+▌  M  ┃                                          ▕│     Fixed: the version is the schema’s now. A start takes 0.4 s, not 6 s.                                   
+▘ ▀▀▀ │                                          ▕│                                                                                                             
+      │                                          ▕│                                                                                                             
+──────│                                          ▕│                                                                                                             
+      │                                          ▕│                                                                                                             
+   ▦  │                                          ▕│                                                                                                             
+   ≡  │                                          ▕│                                                                                                             
+   ○  │                                          ▕│   ← Keep unread     Mark as read →     Open thread   Reply                                                  
+      │                                          ▕│ → mark as read · ← keep unread · enter open · T reply · u undo · j/k scroll · b back                        
+━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
+                                                                                                                                                                
+                                                                                                                                                               ▕
+                                                                                                                                                               ▕
+                                                                                                                                                               ▕
+                                                                                                                                                               ▕
+ ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its tools                                                                                          ▕
+─ ↳ # general › Why does the search index rebuild on eve… ─ A note ─────────────────────────────────────────────────────────────────────────────────────────────
+ Write a note · @orch asks Tade · @name asks an agent · / commands                                                                                              
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ away off                                                           claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

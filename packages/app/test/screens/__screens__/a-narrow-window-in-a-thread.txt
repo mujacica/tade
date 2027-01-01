@@ -1,14 +1,14 @@
  ▄▀   T A D E    Threads  # general      ! 1 waiting  ⠋ 1 working   in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-▖ ▄▄▄ │ THREADS  2                     / search  ▕│ ‹ Thread  # general                                     ⋯ 
+▖ ▄▄▄ │ THREADS                        / search  ▕│ ‹ Thread  # general                                     ⋯ 
 ▌  1  │                                          ▕│───────────────────────────────────────────────────────────
-▘ ▀▀▀ │  # general                             1 ▕│                                                           
-  ▄▄▄ │  # releases                ? asks you  1 ▕│  Y  You  Today at 13:00                                   
-   #  │  # incidents                             ▕│ login fails on Safari since this morning, can you get it  
-  ▀▀▀ │                                          ▕│ fixed?                                                    
-──────│  + Add channel                           ▕│───────────────────────────────────────────────────────────
+▘ ▀▀▀ │  ↳ Threads                  Catch up   2 ▕│                                                           
+  ▄▄▄ │                                          ▕│  Y  You  Today at 13:00                                   
+   #  │  # general                             1 ▕│ login fails on Safari since this morning, can you get it  
+  ▀▀▀ │  # releases                ? asks you  1 ▕│ fixed?                                                    
+──────│  # incidents                             ▕│───────────────────────────────────────────────────────────
 ▖ ▄▄▄ │                                          ▕│ 3 replies                                                 
-▌  M  │                                          ▕│───────────────────────────────────────────────────────────
+▌  M  │  + Add channel                           ▕│───────────────────────────────────────────────────────────
 ▘ ▀▀▀ │                                          ▕│                                                           
       │                                          ▕│     ┌ login-safari ──────────────────── Open agent › ─┐   
       │                                          ▕│     │ ⠋ Running the tests · Opus 5.5                  │   

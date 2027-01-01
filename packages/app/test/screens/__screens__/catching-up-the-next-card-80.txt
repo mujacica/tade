@@ -1,0 +1,30 @@
+ ▄▀   T A D E    Threads  every channel               ! 1  ⠋ 1   in checkout    
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  ▄▄▄ │ THREADS                        / search  ▕│ ‹ Catch up  2 of 4  Undo  u 
+   ✓  │                                          ▕│─────────────────────────────
+  ▀▀▀ │  ↳ Threads                  Catch up   3 ▕│ # releases                  
+  ▄▄▄ │                                          ▕│ Can 0.9 go out today?       
+   #  │  # general                             2 ▕│                         NEW 
+  ▀▀▀ │  # releases                            1 ▕│ ─────────────────────────── 
+──────│                                          ▕│  A  b22y  AGENT   13:20     
+▖ ▄▄▄ │  + Add channel                           ▕│     Almost: the changelog   
+▌  M  ┃                                          ▕│     is missing an entry for 
+▘ ▀▀▀ │                                          ▕│     the new queue.          
+      │                                          ▕│                             
+──────│                                          ▕│                             
+      │                                          ▕│                             
+   ▦  │                                          ▕│ Kept unread                 
+   ≡  │                                          ▕│  Open thread   Reply        
+   ○  │                                          ▕│  Keep unread   Mark as read 
+      │                                          ▕│ → read · ← keep · j/k       
+━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
+                                                                                
+                                                                               ▕
+                                                                               ▕
+                                                                               ▕
+                                                                               ▕
+ ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its tools          ▕
+─ ↳ # releases › Can 0.9 go o… ─ A note ────────────────────────────────────────
+ Write a note · @orch asks Tade · @name asks an agent · / commands              
+────────────────────────────────────────────────────────────────────────────────
+            claude-opus-5 ▾ │ high ▾ │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

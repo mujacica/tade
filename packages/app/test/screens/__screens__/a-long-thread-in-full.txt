@@ -1,14 +1,14 @@
  ▄▀   T A D E    Threads  # general                                                        ! 1 waiting  ⠋ 1 working   in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  ▄▄▄ │ THREADS  3                     / search  ▕│ # general                                            │ Thread  # general                       ⋯   wide   × 
+  ▄▄▄ │ THREADS                        / search  ▕│ # general                                            │ Thread  # general                       ⋯   wide   × 
    ✓  │                                          ▕│──────────────────────────────────────────────────────│──────────────────────────────────────────────────────
-  ▀▀▀ │  # general                             2 ▕│                                                      │                                                     ▕
-  ▄▄▄ │  # releases                ? asks you  1 ▕│                                                      │  Y  You  12:58                                      ▕
-   #  │  # incidents                             ▕│                                                      │     And check 7?                                    ▕
-  ▀▀▀ │                                          ▕│                                                      │                                                     ▕
-──────│  + Add channel                           ▕│                                                      │  T  Tade  12:59                                     ▕
+  ▀▀▀ │  ↳ Threads                  Catch up   3 ▕│                                                      │                                                     ▕
+  ▄▄▄ │                                          ▕│                                                      │  Y  You  12:58                                      ▕
+   #  │  # general                             2 ▕│                                                      │     And check 7?                                    ▕
+  ▀▀▀ │  # releases                ? asks you  1 ▕│                                                      │                                                     ▕
+──────│  # incidents                             ▕│                                                      │  T  Tade  12:59                                     ▕
 ▖ ▄▄▄ │                                          ▕│                                                      │     Check 8 passed on both.                         ▕
-▌  M  │                                          ▕│                                                      │                                                     ▕
+▌  M  │  + Add channel                           ▕│                                                      │                                                     ▕
 ▘ ▀▀▀ │                                          ▕│                                                      │  Y  You  13:00                                      ▕
       │                                          ▕│                                                      │     And check 9?                                    ▕
       │                                          ▕│                                                      │                                                     ▕
@@ -27,11 +27,11 @@
       │                                          ▕│                                                      │  T  Tade  13:05                                     █
       │                                          ▕│  Y  You  13:10                                       │     Check 14 passed on both.                        █
       │                                          ▕│     what is taking all the space in Downloads?       │                                                     █
-──────│                                          ▕│      A  1 reply  Today at 13:11 ●                    │  Y  You  13:06                                      █
+──────│                                          ▕│      A  1 reply  Today at 13:11  1 new               │  Y  You  13:06                                      █
       │                                          ▕│                                                      │     And check 15?                                   █
    ▦  │                                          ▕│  Y  You  13:48                                       │                                                     █
    ≡  │                                          ▕│     why is my laptop’s fan going?                    │  T  Tade  13:07                                     █
-   ○  │                                          ▕│      T  1 reply  Today at 13:48 ●                    │     Check 16 passed on both.                        █
+   ○  │                                          ▕│      T  1 reply  Today at 13:48  1 new               │     Check 16 passed on both.                        █
       │                                          ▕│ j/k · enter · J/K unread · n message · s sort · / s… │ b close · w wide · n message the channel · i about … 
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 

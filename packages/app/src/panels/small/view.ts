@@ -100,6 +100,14 @@ export function keysSheet(panel: KeysPanel, ctx: PanelContext): PanelDrawing {
       'in the conversation · again for only each stretch’s',
     ),
     means(
+      label('In Threads').keys(['U']).keys(['C']).space(2),
+      'what is new everywhere · catch up',
+    ),
+    means(
+      label('On a catch-up card').keys(['→']).keys(['←']).keys(['u']).space(2),
+      'mark as read · keep unread · undo',
+    ),
+    means(
       label('Stop the orchestrator').keys(['esc']).space(2),
       'stops the turn it is on · what you typed stays',
     ),

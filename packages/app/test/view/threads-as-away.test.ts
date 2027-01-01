@@ -129,14 +129,14 @@ describe('the row between a first message and its replies', () => {
   })
 })
 
-it('puts the unread dot last on a message’s foot, after when its last reply came', () => {
+it('says how many are new last on a message’s foot, after when its last reply came', () => {
   const drawn = draw(
     on({ place: 'channel:general', thread: null }),
     frame({ width: 150, height: 60, threads: facts(DAYS_LINES), waiting: RELEASE_WAITS }),
   )
   const feet = plain(drawn.rows).filter((row) => /\d+ repl(y|ies) /.test(row))
-  expect(feet.some((row) => /Today at \d\d:\d\d ●/.test(row))).toBe(true)
-  for (const row of feet) expect(row).not.toMatch(/●.*repl/)
+  expect(feet.some((row) => /Today at \d\d:\d\d {2}\d+ new/.test(row))).toBe(true)
+  for (const row of feet) expect(row).not.toMatch(/new.*repl/)
 })
 
 describe('the way to the newest, further up', () => {

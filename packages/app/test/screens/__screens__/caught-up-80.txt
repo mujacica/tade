@@ -1,0 +1,30 @@
+ ▄▀   T A D E    Threads  every channel               ! 1  ⠋ 1   in checkout    
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  ▄▄▄ │ THREADS                        / search  ▕│ ‹ Catch up          Undo  u 
+   ✓  │                                          ▕│─────────────────────────────
+  ▀▀▀ │  ↳ Threads                  Catch up   3 ▕│                             
+  ▄▄▄ │                                          ▕│ 3 threads read, 1 kept      
+   #  │  # general                             2 ▕│ unread                      
+  ▀▀▀ │  # releases                            1 ▕│                             
+──────│                                          ▕│  Threads  b                 
+▖ ▄▄▄ │  + Add channel                           ▕│                             
+▌  M  ┃                                          ▕│                             
+▘ ▀▀▀ │                                          ▕│                             
+      │                                          ▕│                             
+──────│                                          ▕│                             
+      │                                          ▕│                             
+   ▦  │                                          ▕│                             
+   ≡  │                                          ▕│                             
+   ○  │                                          ▕│                             
+      │                                          ▕│ u undo · b back             
+━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
+                                                                                
+                                                                               ▕
+                                                                               ▕
+                                                                               ▕
+                                                                               ▕
+ ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its tools          ▕
+────────────────────────────────────────────────────────────────────────────────
+ Ask Tade anything                                                              
+────────────────────────────────────────────────────────────────────────────────
+            claude-opus-5 ▾ │ high ▾ │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

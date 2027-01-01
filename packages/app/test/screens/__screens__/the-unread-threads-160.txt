@@ -1,0 +1,30 @@
+ ▄▀   T A D E    Threads  every channel                                                    ! 1 waiting  ⠋ 1 working   in checkout      ctrl   +   k   search    
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  ▄▄▄ │ THREADS                        / search  ▕│ Threads                                                                                                     
+   ✓  │                                          ▕│  Catch up  C  Mark all as read  R                                                                           
+  ▀▀▀ │  ↳ Threads                  Catch up   3 ▕│─────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ▄▄▄ │                                          ▕│                                                                                                             
+   #  │  # general                             2 ▕│  ● Why does the search index rebuild on every start?                                           2 new  16m   
+  ▀▀▀ │  # releases                            1 ▕│    # general  agent: Fixed: the version is the schema’s now. A start takes 0.4 s, not 6 s.                  
+──────│                                          ▕│                                                                                                             
+▖ ▄▄▄ │  + Add channel                           ▕│ ▌● Can 0.9 go out today?                                                                       1 new  40m   
+▌  M  ┃                                          ▕│ ▌  # releases  agent: Almost: the changelog is missing an entry for the new queue.                          
+▘ ▀▀▀ │                                          ▕│                                                                                                             
+      │                                          ▕│  ● Write this week’s release notes                                                           1 new  13:00   
+──────│                                          ▕│    # releases  agent: Three features and nine fixes since Monday. The draft is r…  ⏱ Weekly release notes   
+      │                                          ▕│                                                                                                             
+   ▦  │                                          ▕│  ● Which of our test files are slowest?                                                      1 new  12:20   
+   ≡  │                                          ▕│    # general  agent: heart.test.ts, at 41 seconds.                                                          
+   ○  │                                          ▕│                                                                                                             
+      │                                          ▕│ j/k move · enter open · C catch up · R all read · m mute · f follow · b back                                
+━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
+                                                                                                                                                                
+                                                                                                                                                               ▕
+                                                                                                                                                               ▕
+                                                                                                                                                               ▕
+                                                                                                                                                               ▕
+ ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its tools                                                                                          ▕
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Ask Tade anything                                                                                                                                              
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ away off                                                           claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

@@ -265,7 +265,7 @@ export function renderSidebar(
   // machine's. Which list this is was the tabs' to say; it is the rail's now,
   // whose first tile is the Inbox (`view/rail.ts`).
   if (state.side === 'decisions') out.push(...inboxHead(frame, width, skin, pointer))
-  if (state.side === 'threads') out.push(...threadsHead(frame, width, skin, pointer))
+  if (state.side === 'threads') out.push(...threadsHead(width, skin, pointer))
   let previousOpen = false
   let previousBanded = false
   sections.forEach((section, i) => {

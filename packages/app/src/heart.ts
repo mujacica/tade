@@ -67,6 +67,7 @@ import {
   onEvent,
   type TaskSnapshot,
   threadTypedInto,
+  withoutFirst,
   withProjects,
   withTasks,
   withTerminals,
@@ -2193,6 +2194,8 @@ export class Heart {
     // What was attached at the line goes with it (`Images.attach`), kept as a device's files are.
     const attached = [...this.wire.state.attached]
     if (attached.length > 0) this.wire.put({ ...this.wire.state, attached: [] })
+    // Answered: read from its newest line again, where what was said is.
+    if (this.wire.state.threads.thread === thread) this.wire.put(withoutFirst(this.wire.state))
     this.orchestrators
       .of(this.threads.whose(thread))
       .sayInThread(thread, said, async (key, line) => {

@@ -13,6 +13,7 @@ import {
   type Waiting,
   type WaitingInThread,
 } from '@tade/core/pure'
+import { cardInFront, listed, newIn } from '../catch-up.ts'
 import type { AgentWord, Frame, ThreadsFacts } from '../frame.ts'
 import { type Hit, pointingIn, rowHit, shift, type Target } from '../hits.ts'
 import {
@@ -130,6 +131,22 @@ export const THREADS_ACTIONS = {
   agents: 'threads-agents',
   /** Followed by `thread` or `channel`, or nothing for the one the keys are on: its newest message (`G`). */
   newest: 'threads-newest:',
+  /** Every channel's threads as one list, what is new first (`U`). */
+  all: 'threads-all',
+  /** Followed by a thread's key: the list's keys are on it. */
+  pick: 'threads-pick:',
+  /** Catching up on what is new, a thread at a time (`C`). */
+  catchUp: 'threads-catch-up',
+  /** Followed by the card's last line and its thread, or nothing for the one in front: its two answers. */
+  read: 'threads-read:',
+  keep: 'threads-keep:',
+  /** Everything new marked as read (`R`), and the last of these taken back (`u`). */
+  readAll: 'threads-read-all',
+  undo: 'threads-undo',
+  /** The line, on the thread whose card is in front. */
+  reply: 'threads-reply',
+  /** Followed by a schedule's id: the automation that made a thread. */
+  automation: 'threads-automation:',
 } as const
 
 /** A place's name as the list says it: `# releases`, as the mockup draws a channel. */
@@ -272,7 +289,10 @@ function channelRow(
   state: AppState,
 ): { text: string; hits: Hit[] } {
   const target: Target = { kind: 'action', name: `${THREADS_ACTIONS.place}${place.key}` }
-  const on = placeOpen(state) === place.key && state.threads.automations !== true
+  const on =
+    placeOpen(state) === place.key &&
+    state.threads.automations !== true &&
+    state.threads.all === undefined
   const loud = place.unread > 0
   const lit = pointingIn(pointer.hover, [target])
   const count = place.unreadFollowed > 0 ? String(Math.min(place.unreadFollowed, 99)) : ''
@@ -293,6 +313,56 @@ function channelRow(
   })
   const built = row.build()
   return on ? { ...built, text: skin.selected(built.text) } : built
+}
+
+/**
+ * Every channel's threads, above the channels: numbered as they are, by the followed threads with
+ * something new, and the way into catching up where anything is.
+ */
+function allRow(
+  width: number,
+  skin: Skin,
+  pointer: Pointer,
+  facts: ThreadsFacts,
+  state: AppState,
+): { text: string; hits: Hit[] } {
+  const target: Target = { kind: 'action', name: THREADS_ACTIONS.all }
+  const on = state.threads.all !== undefined
+  const { followed, unread } = newIn(facts.area)
+  const row = new Row(width, skin, pointer).space(2)
+  row.text('↳', on ? skin.you : skin.hint, target).space()
+  row.text(
+    'Threads',
+    on || unread > 0 ? skin.you : pointingIn(pointer.hover, [target]) ? skin.link : skin.tab,
+    target,
+  )
+  row.right((r) => {
+    if (unread > 0) r.chip('Catch up', { kind: 'action', name: THREADS_ACTIONS.catchUp }).space()
+    if (followed > 0)
+      r.space()
+        .text(String(Math.min(followed, 99)), skin.signal, target)
+        .space()
+  })
+  const built = row.build()
+  return {
+    text: on ? skin.selected(built.text) : built.text,
+    hits: [rowHit(0, width, target), ...built.hits],
+  }
+}
+
+/** The tag of a thread an automation made: its name, pressed to open it. Null on any other. */
+export function automationTag(
+  thread: Pick<Thread, 'automation'>,
+  frame: Pick<Frame, 'schedules'>,
+  room: number,
+): { label: string; target: Target } | null {
+  const id = thread.automation
+  if (id === undefined) return null
+  const name = frame.schedules?.find((one) => one.id === id)?.name ?? id
+  return {
+    label: shortened(`⏱ ${printable(name)}`, room),
+    target: { kind: 'action', name: `${THREADS_ACTIONS.automation}${id}` },
+  }
 }
 
 /** The channel open: the one chosen, else `#general` — the list is never of nothing. */
@@ -367,6 +437,7 @@ export function threadsStep(
   unread = false,
 ): string | null {
   if (facts === undefined || 'loading' in facts) return null
+  if (state.threads.all !== undefined) return allStep(state, facts, by, unread)
   const place = openPlace(state, facts)
   const all = unread
     ? sideOrder(state, facts)
@@ -393,6 +464,36 @@ export function threadsStep(
   }
   return action(at === -1 ? (by === 1 && !newest ? all[0] : all.at(-1)) : all[at + by])
 }
+
+/**
+ * What `j`, `k` and enter do in the list of every channel's threads: move the keys to the next row
+ * or the one before, or open the one they are on. With a thread open beside it, the next is opened,
+ * as `J` and `K` open the next with something unread. Over a card, enter opens its thread.
+ */
+function allStep(
+  state: AppState,
+  facts: ThreadsFacts,
+  by: -1 | 0 | 1,
+  unread: boolean,
+): string | null {
+  const view = state.threads.all
+  if (view === undefined) return null
+  const card = cardInFront(state.threads)
+  if (view.catching) return card && by === 0 ? `${THREADS_ACTIONS.thread}${card}` : null
+  const rows = listed(view, facts)
+  const open = state.threads.thread
+  const at = rows.findIndex((one) => one.key === (open ?? view.pick))
+  if (unread) {
+    const beyond = by === 1 ? rows.slice(at + 1) : rows.slice(0, at === -1 ? undefined : at)
+    const next = by === 1 ? beyond.find(isNew) : beyond.findLast(isNew)
+    return next ? `${THREADS_ACTIONS.thread}${next.key}` : null
+  }
+  const to = at === -1 ? (by === -1 ? rows.at(-1) : rows[0]) : rows[at + by]
+  if (to === undefined || (open !== null && by === 0)) return null
+  return `${open !== null || by === 0 ? THREADS_ACTIONS.thread : THREADS_ACTIONS.pick}${to.key}`
+}
+
+const isNew = (thread: Thread): boolean => thread.unread > 0 && !thread.muted
 
 /** The channel after the open one down the side (`]`, 1) or before it (`[`, -1), as its row's click. */
 export function channelStep(state: AppState, facts: Frame['threads'], by: -1 | 1): string | null {
@@ -430,7 +531,15 @@ export function threadSections(
     ]
   }
   const { area } = facts
-  const sections: Section[] = []
+  const sections: Section[] = [
+    {
+      id: 'threads-all',
+      label: '',
+      count: null,
+      bare: true,
+      rows: () => [allRow(width, skin, pointer, facts, state)],
+    },
+  ]
   const rowsOf = (places: readonly PlaceView[]) => () =>
     places.map((one) => channelRow(width, skin, pointer, one, state))
   const heads = ownersShown(facts)
@@ -503,20 +612,14 @@ export function threadSections(
   return sections
 }
 
-/** The side's head: THREADS, and `/` to search every thread's titles and words, archived ones too. */
+/** The side's head: THREADS — how many are new is its first row's to say — and `/` to search every thread's titles and words, archived ones too. */
 export function threadsHead(
-  frame: Frame,
   width: number,
   skin: Skin,
   pointer: Pointer,
 ): { text: string; hits: Hit[] }[] {
-  const facts = frame.threads
   const row = new Row(width, skin, pointer).space()
   row.text('THREADS', skin.label)
-  if (facts !== undefined && !('loading' in facts)) {
-    const unread = facts.area.channels.reduce((sum, one) => sum + one.unreadFollowed, 0)
-    if (unread > 0) row.space().badge(String(Math.min(unread, 99)))
-  }
   row.right((r) => {
     r.chip('/ search', { kind: 'action', name: THREADS_ACTIONS.search }).space()
   })
@@ -857,7 +960,7 @@ export function filedReply(line: Pick<ThreadLine, 'type' | 'by' | 'says'>): bool
 
 /** The keys under the channel page and a thread, as §10 says them. */
 const LIST_KEYS =
-  'j/k move · enter open · J/K unread · [ ] channel · n message · s sort · a automations · / search'
+  'j/k move · enter open · J/K unread · U threads · C catch up · [ ] channel · n message · s sort · a autos'
 /** The same, in half the room. */
 const HALF_KEYS = 'j/k · enter · J/K unread · n message · s sort · / search'
 const THREAD_KEYS =
@@ -869,8 +972,12 @@ const WORK_KEYS = `o open agent · ${THREAD_KEYS}`
 export const BESIDE = 140
 
 /** Whether a window this wide draws the open thread beside its channel: not where it was widened (`w`). */
-export const besideIn = (width: number, threads: Pick<AppState['threads'], 'wide'>): boolean =>
-  width >= BESIDE && threads.wide !== true
+export const besideIn = (
+  width: number,
+  threads: Pick<AppState['threads'], 'wide' | 'all'>,
+): boolean =>
+  // Opened from a card it stands in the card's place: the next one is not drawn beside it.
+  width >= BESIDE && threads.wide !== true && threads.all?.catching === undefined
 
 /**
  * The Threads place's pane: the open channel, its Automations (`a`), or a thread — beside its
@@ -885,11 +992,14 @@ export function renderThreadsPane(
   skin: Skin,
   pointer: Pointer,
   right: (width: number, height: number) => Drawn,
+  /** What is new across the channels, in the channel's place while it is open (`unread-threads.ts`). */
+  unread: (width: number, height: number) => Drawn | null = () => null,
 ): Drawn {
   const facts = frame.threads
   if (facts === undefined || 'loading' in facts) return right(width, height)
   if (state.threads.automations === true) return right(width, height)
-  const channel = (w: number) => renderChannel(state, frame, w, height, skin, pointer)
+  const channel = (w: number) =>
+    unread(w, height) ?? renderChannel(state, frame, w, height, skin, pointer)
   if (state.threads.thread === null) return channel(width)
   if (!besideIn(frame.width, state.threads))
     return state.threads.line === 'channel' ? channel(width) : right(width, height)
@@ -903,7 +1013,7 @@ export function renderThreadsPane(
 }
 
 /** A rule across, under a head. */
-function rule(width: number, skin: Skin): { text: string; hits: Hit[] } {
+export function rule(width: number, skin: Skin): { text: string; hits: Hit[] } {
   return { text: skin.chrome('─'.repeat(Math.max(0, width))), hits: [] }
 }
 
@@ -1170,10 +1280,15 @@ export function renderThread(
       skin.hint,
     )
   if (owner !== null) markOwner(head.space(2), owner)
+  const tag = automationTag(thread, frame, width - head.used - 20)
+  if (tag !== null && width - head.used > 30)
+    head
+      .space(2)
+      .text(tag.label, pointingIn(pointer.hover, [tag.target]) ? skin.link : skin.hint, tag.target)
   head.right((r) => {
     r.icon('⋯', { kind: 'action', name: THREADS_ACTIONS.info })
     // A word: no font Tade can count on has `⤢` (`foot.ts`).
-    if (frame.width >= BESIDE)
+    if (frame.width >= BESIDE && state.threads.all?.catching === undefined)
       r.space().chip(beside ? 'wide' : 'beside', { kind: 'action', name: THREADS_ACTIONS.wide })
     if (beside) r.space().icon('×', { kind: 'action', name: THREADS_ACTIONS.back })
   })
@@ -1192,6 +1307,8 @@ export function renderThread(
   const lines = root === null ? rest : [root, ...rest]
   const replies = facts.replies?.thread === thread.key ? facts.replies.words : undefined
   const since = state.threads.since
+  // Where its first unread line is, as last laid: what it is drawn from until somebody scrolls.
+  let firstNew: number | undefined
   const lay = (w: number): { text: string; hits: Hit[] }[] => {
     const rows: { text: string; hits: Hit[] }[] = []
     if (root !== null)
@@ -1203,6 +1320,7 @@ export function renderThread(
         blank(w),
       )
     let ruled = false
+    let over: { text: string; hits: Hit[] } | null = null
     let day = root === null || frame.date === undefined ? '' : dayOf(root.at, now, frame.date)
     const before = (line: ThreadLine): { text: string; hits: Hit[] }[] | null => {
       // A reply says its time alone, so a day after the first message's is said where it begins.
@@ -1211,8 +1329,12 @@ export function renderThread(
       day = on
       // The first thing said since you last looked, marked until you leave.
       const fresh = !ruled && since !== undefined && line.at >= since && line.by !== 'you'
-      if (fresh) ruled = true
-      return begun === null && !fresh ? null : dayRows(begun, fresh, w, skin)
+      const rule = begun === null && !fresh ? null : dayRows(begun, fresh, w, skin)
+      if (fresh) {
+        ruled = true
+        over = rule?.[0] ?? null
+      }
+      return rule
     }
     const messages = (some: readonly ThreadLine[]) =>
       messageRows(some, thread, w, skin, pointer, clock, cards, owners, replies, before, {
@@ -1221,6 +1343,9 @@ export function renderThread(
         spin,
       })
     rows.push(...messages(rest))
+    // Its first message itself not seen: from the top.
+    const unseen = root !== null && since !== undefined && root.at >= since && root.by !== 'you'
+    firstNew = unseen ? 0 : over === null ? undefined : rows.indexOf(over)
     if (said !== null && said.words === null)
       rows.push(
         new Row(w, skin, pointer).space().text('reading what its agent said…', skin.hint).build(),
@@ -1240,13 +1365,15 @@ export function renderThread(
   }
   const body = Math.max(1, height - top.length - 1)
   // Read from the foot, as a conversation is: the newest line is the point.
-  const paged_ = paged(lay, body, width, 'page', state, skin, lines.at(-1)?.at)
+  const from = () => (state.threads.first ? firstNew : undefined)
+  const paged_ = paged(lay, body, width, 'page', state, skin, lines.at(-1)?.at, from)
   const fill: { text: string; hits: Hit[] }[] = []
   for (let gap = body - paged_.length; gap > 0; gap--) fill.push(blank(width))
   const bar = paged_.flatMap((row) => row.hits).find((hit) => hit.target.kind === 'scrollbar')
   const reach = bar?.target.kind === 'scrollbar' ? bar.target : null
   const off =
-    reach !== null && offsetOf(state, 'page', reach.total, reach.shown) < reach.total - reach.shown
+    reach !== null &&
+    offsetOf(state, 'page', reach.total, reach.shown, reach.at) < reach.total - reach.shown
   const keys = keysRow(
     thread.jobs.length > 0 ? WORK_KEYS : THREAD_KEYS,
     off ? { which: 'thread', fresh: cameSince(lines, newestRead(state, 'page')) } : null,

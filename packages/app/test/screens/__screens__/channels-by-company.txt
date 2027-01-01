@@ -1,21 +1,21 @@
  ▄▀   T A D E    Threads  # northwind                                                      ! 1 waiting  ⠋ 1 working   in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-▖ ▄▄▄ │ THREADS  4                     / search  ▕│ # northwind                           N  Northwind ▾ │ Thread  # northwind   N                 ⋯   wide   × 
+▖ ▄▄▄ │ THREADS                        / search  ▕│ # northwind                           N  Northwind ▾ │ Thread  # northwind   N                 ⋯   wide   × 
 ▌  1  │                                          ▕│──────────────────────────────────────────────────────│──────────────────────────────────────────────────────
-▘ ▀▀▀ │  T  Tade                             +   ▕│                                                      │                                                      
-  ▄▄▄ │  # general                             2 ▕│                                                      │                                                      
-   #  │  # releases                ? asks you  1 ▕│                                                      │                                                      
-  ▀▀▀ │  # incidents                             ▕│                                                      │                                                      
-──────│                                          ▕│                                                      │                                                      
-▖ ▄▄▄ │  N  Northwind                        +   ▕│                                                      │                                                      
-▌  M  │  # northwind                           1 ▕│                                                      │                                                      
-▘ ▀▀▀ │                                          ▕│                                                      │                                                      
+▘ ▀▀▀ │  ↳ Threads                  Catch up   4 ▕│                                                      │                                                      
+  ▄▄▄ │                                          ▕│                                                      │                                                      
+   #  │  T  Tade                             +   ▕│                                                      │                                                      
+  ▀▀▀ │  # general                             2 ▕│                                                      │                                                      
+──────│  # releases                ? asks you  1 ▕│                                                      │                                                      
+▖ ▄▄▄ │  # incidents                             ▕│                                                      │                                                      
+▌  M  │                                          ▕│                                                      │                                                      
+▘ ▀▀▀ │  N  Northwind                        +   ▕│                                                      │                                                      
+      │  # northwind                           1 ▕│                                                      │                                                      
+      │                                          ▕│                                                      │                                                      
       │  B  Bluefin                          +   ▕│                                                      │                                                      
       │                                          ▕│                                                      │                                                      
       │  ?  Harbor · nobody answers              ▕│                                                      │                                                      
       │  # harbor                                ▕│                                                      │                                                      
-      │                                          ▕│                                                      │                                                      
-      │                                          ▕│                                                      │                                                      
       ┃                                          ▕│                                                      │                                                      
       │                                          ▕│                                                      │                                                      
       │                                          ▕│                                                      │  Y  You  Today at 13:53                              
@@ -31,7 +31,7 @@
       │                                          ▕│ ──────────────────────────────────────────────────── │                                                      
    ▦  │                                          ▕│  Y  You  13:53                                       │  N  Northwind  ORCHESTRATOR   13:55                  
    ≡  │                                          ▕│     where do you live                                │     With Northwind: I look after ledger, and hear of 
-   ○  │                                          ▕│      N  1 reply  Today at 13:55 ●                    │     nothing else.                                    
+   ○  │                                          ▕│      N  1 reply  Today at 13:55  1 new               │     nothing else.                                    
       │                                          ▕│ j/k · enter · J/K unread · n message · s sort · / s… │ b close · w wide · n message the channel · i about … 
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 

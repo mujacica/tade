@@ -49,6 +49,7 @@ description: Change what `tade app` shows, or which keys it claims — panes, th
 | `comments.ts` | A comment on a line of a diff, the hunk it carries, and what Tade and an agent are each told (`forTade`, `forAgent`) | a terminal |
 | `router.ts` | Whether a keystroke is for the agent or for Tade | a terminal |
 | `transcript.ts` | The conversation with the orchestrator as entries, folded from what it does | a terminal |
+| `catch-up.ts`, `view/unread-threads.ts` | The list of every channel's threads (`U`) and its catch-up cards (`C`), in the channel's place: which are new and in what order is core's (`unreadThreads`), never worked out here; a card reads only up to the line it was put up with, and looking at one reads nothing | a terminal |
 | `flash.ts` | What is said back where you are looking: an acknowledgement's flash (`acknowledge`, `flashing`), and whether the conversation has something unread (`unreadSince`) | a terminal |
 | `pending.ts` | A press answered before what it asked for: an approval's card gone at once (`answering`), and kept gone through a look that began before the answer (`stillAnswered`) | a terminal |
 | `transcript-view.ts` | That conversation laid out to a width: wrapped, formatted, spinning | a terminal |

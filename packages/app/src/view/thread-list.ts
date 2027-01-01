@@ -107,14 +107,15 @@ export function whoSaid(
  * words are only in its thread's file says `…` rather than nothing.
  */
 export function lastWords(thread: Thread, owners: readonly ChannelOwner[] = []): string {
-  for (let i = thread.lines.length - 1; i >= 0; i--) {
-    const line = thread.lines[i] as ThreadLine
-    if (line.kind !== 'said') continue
-    const says = printable(line.says.split('\n')[0] ?? '').trim() || '…'
-    return `${whoSaid(line, thread, owners)}: ${says}`
-  }
-  return ''
+  const line = newestSaid(thread)
+  if (line === null) return ''
+  const says = printable(line.says.split('\n')[0] ?? '').trim() || '…'
+  return `${whoSaid(line, thread, owners)}: ${says}`
 }
+
+/** The newest message in a thread: never a notice, a tool's output or a card. */
+export const newestSaid = (thread: Pick<Thread, 'lines'>): ThreadLine | null =>
+  thread.lines.findLast((line) => line.kind === 'said') ?? null
 
 /** How a thread's own agent stands, as its row and head say it. */
 export type ThreadAgentWord = 'working' | 'idle' | 'stopped' | 'asks you' | null

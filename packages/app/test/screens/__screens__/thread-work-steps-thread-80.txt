@@ -1,14 +1,14 @@
  ▄▀   T A D E    Threads  # general                   ! 1  ⠋ 1   in checkout    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  ▄▄▄ │ THREADS  2                     / search  ▕│ ‹ Thread  # gen…          ⋯ 
+  ▄▄▄ │ THREADS                        / search  ▕│ ‹ Thread  # gen…          ⋯ 
    ✓  │                                          ▕│─────────────────────────────
-  ▀▀▀ │  # general                             1 ▕│                            ▕
-  ▄▄▄ │  # releases                            1 ▕│  T  Tade  13:42            ▕
-   #  │  # incidents                             ▕│     The install takes six  ▕
-  ▀▀▀ │                                          ▕│     of its nine minutes. I ▕
-──────│  + Add channel                           ▕│     started an agent on a  ▕
+  ▀▀▀ │  ↳ Threads                  Catch up   2 ▕│                            ▕
+  ▄▄▄ │                                          ▕│  T  Tade  13:42            ▕
+   #  │  # general                             1 ▕│     The install takes six  ▕
+  ▀▀▀ │  # releases                            1 ▕│     of its nine minutes. I ▕
+──────│  # incidents                             ▕│     started an agent on a  ▕
 ▖ ▄▄▄ │                                          ▕│     cache.                 ▕
-▌  M  │                                          ▕│                            █
+▌  M  │  + Add channel                           ▕│                            █
 ▘ ▀▀▀ │                                          ▕│     ┌ cache-ci ──────────┐ █
       │                                          ▕│     │ Cache the install  │ █
       │                                          ▕│     │ in CI              │ █

@@ -4,6 +4,7 @@ import {
   CURSOR_MARKER,
   Editor,
   isKeyRelease,
+  isKeyRepeat,
   parseKey,
   renderFakeCursor,
   type TUI,
@@ -24,6 +25,7 @@ import {
   rowStarts,
   withSelection,
 } from '@tade/input'
+import { cardInFront } from '../catch-up.ts'
 import { type Action, isAction, matchActions } from '../commands.ts'
 import type { Frame } from '../frame.ts'
 import type { ScrollArea } from '../hits.ts'
@@ -35,6 +37,7 @@ import {
   forLane,
   INBOX_KEYS,
   inboxKeyOf,
+  NOT_OVER_THE_LIST,
   normalKey,
   pasteKey,
   sendsNow,
@@ -539,9 +542,28 @@ export class Keyboard implements Subject {
    */
   private threadsKey(data: string): boolean {
     if (isKeyRelease(data)) return false
-    const what = threadsKeyOf(parseKey(data) ?? '')
-    if (what === null) return false
+    const key = parseKey(data) ?? ''
     const state = this.wire.state
+    const what = threadsKeyOf(key)
+    if (cardInFront(state.threads) !== null) {
+      // The two answers, as a swipe is. Held down, a key answers one card and not every one.
+      const answer =
+        key === 'right' ? THREADS_ACTIONS.read : key === 'left' ? THREADS_ACTIONS.keep : null
+      if (answer !== null) {
+        if (!isKeyRepeat(data)) this.deps.run(answer)
+        return true
+      }
+      const by =
+        what === 'next' || key === 'down' ? 1 : what === 'previous' || key === 'up' ? -1 : 0
+      if (by !== 0) {
+        this.page(by, 1)
+        return true
+      }
+    }
+    if (what === null) return false
+    const over = state.threads.all !== undefined && state.threads.thread === null
+    if (over && NOT_OVER_THE_LIST.has(what)) return true
+    if (isKeyRepeat(data) && what === 'undo') return true
     const step = (by: -1 | 0 | 1, unread = false) => {
       const action = threadsStep(state, this.deps.threads(), by, unread)
       if (action !== null) this.deps.run(action)
@@ -563,6 +585,10 @@ export class Keyboard implements Subject {
       agents: THREADS_ACTIONS.agents,
       newest: THREADS_ACTIONS.newest,
       back: THREADS_ACTIONS.back,
+      all: THREADS_ACTIONS.all,
+      catchUp: THREADS_ACTIONS.catchUp,
+      readAll: THREADS_ACTIONS.readAll,
+      undo: THREADS_ACTIONS.undo,
     }
     const channel = (by: -1 | 1) => {
       const action = channelStep(state, this.deps.threads(), by)

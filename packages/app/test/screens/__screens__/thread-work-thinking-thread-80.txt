@@ -1,14 +1,14 @@
  ▄▀   T A D E    Threads  # general                   ! 1  ⠋ 1   in checkout    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  ▄▄▄ │ THREADS  1                     / search  ▕│ ‹ Thread  # gen…          ⋯ 
+  ▄▄▄ │ THREADS                        / search  ▕│ ‹ Thread  # gen…          ⋯ 
    ✓  │                                          ▕│─────────────────────────────
-  ▀▀▀ │  # general                               ▕│                             
-  ▄▄▄ │  # releases                            1 ▕│                             
-   #  │  # incidents                             ▕│                             
-  ▀▀▀ │                                          ▕│                             
-──────│  + Add channel                           ▕│                             
+  ▀▀▀ │  ↳ Threads                  Catch up   1 ▕│                             
+  ▄▄▄ │                                          ▕│                             
+   #  │  # general                               ▕│                             
+  ▀▀▀ │  # releases                            1 ▕│                             
+──────│  # incidents                             ▕│                             
 ▖ ▄▄▄ │                                          ▕│                             
-▌  M  │                                          ▕│                             
+▌  M  │  + Add channel                           ▕│                             
 ▘ ▀▀▀ │                                          ▕│                             
       │                                          ▕│                             
       │                                          ▕│                             

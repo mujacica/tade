@@ -3,6 +3,7 @@ import {
   isNewTo,
   mentionsIn,
   NEW_AGENT,
+  newReplies,
   printable,
   streamState,
   type Thread,
@@ -15,6 +16,7 @@ import { pointingIn } from '../hits.ts'
 import { type AppState, markGlyph, spinner } from '../model.ts'
 import type { Skin } from '../skin.ts'
 import { blank, type Pointer, Row } from '../ui.ts'
+import { widthOf } from '../width.ts'
 import {
   dayOf,
   dayRows,
@@ -204,11 +206,14 @@ function rootRows(
   const happening = happeningIn(thread, facts, spin, skin)
   const replies = thread.replies ?? 0
   const loud = thread.unread > 0 && !thread.muted
+  // How many are new; the dot alone where it is the message itself that is.
+  const fresh = loud ? newReplies(thread) : 0
+  const mark = fresh > 0 ? `${Math.min(fresh, 99)} new` : '●'
   if (replies === 0 && happening === null) {
     // A count nobody knows is not a thread nobody answered.
     const way = thread.replies === 0 ? 'Reply in thread' : 'View thread'
     const last = row().space(UNDER_NAME).text(way, skin.where, target)
-    if (loud) last.space().text('●', skin.signal, target)
+    if (loud) last.space(2).text(mark, skin.signal, target)
     rows.push(last.build())
   } else {
     const last = row().space(UNDER_NAME)
@@ -221,12 +226,15 @@ function rootRows(
       last.text(`${replies} ${replies === 1 ? 'reply' : 'replies'}`, skin.where, target).space(2)
     }
     const when = thread.replied === null ? '' : whenOf(thread.replied, now, clock, date)
-    last.text(
-      shortened(happening?.text ?? when, Math.max(4, width - last.used - (loud ? 3 : 1))),
-      happening?.tone ?? skin.hint,
-      target,
-    )
-    if (loud) last.space().text('●', skin.signal, target)
+    // How many are new is said before when the last came, where there is not room for both.
+    const room = width - last.used - (loud ? widthOf(mark) + 3 : 1)
+    if (room >= 6 || !loud)
+      last.text(
+        shortened(happening?.text ?? when, Math.max(4, room)),
+        happening?.tone ?? skin.hint,
+        target,
+      )
+    if (loud) last.space(2).text(mark, skin.signal, target)
     rows.push(last.build())
   }
   return open ? rows.map((row) => ({ ...row, text: skin.selected(row.text) })) : rows

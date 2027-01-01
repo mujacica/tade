@@ -1,14 +1,14 @@
  ▄▀   T A D E    Threads  # general                                                        ! 1 waiting  ⠋ 1 working   in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-▖ ▄▄▄ │ THREADS  4                     / search  ▕│ # general                                            │ Thread  # general                       ⋯   wide   × 
+▖ ▄▄▄ │ THREADS                        / search  ▕│ # general                                            │ Thread  # general                       ⋯   wide   × 
 ▌  1  │                                          ▕│──────────────────────────────────────────────────────│──────────────────────────────────────────────────────
-▘ ▀▀▀ │  # general                             3 ▕│                                                      │                                                      
-  ▄▄▄ │  # releases                ? asks you  1 ▕│                                                      │                                                      
-   #  │  # incidents                             ▕│                                                      │                                                      
-  ▀▀▀ │                                          ▕│                                                      │  Y  You  Today at 13:40                              
-──────│  + Add channel                           ▕│                                                      │ which of our test files are slowest?                 
+▘ ▀▀▀ │  ↳ Threads                  Catch up   4 ▕│                                                      │                                                      
+  ▄▄▄ │                                          ▕│                                                      │                                                      
+   #  │  # general                             3 ▕│                                                      │                                                      
+  ▀▀▀ │  # releases                ? asks you  1 ▕│                                                      │  Y  You  Today at 13:40                              
+──────│  # incidents                             ▕│                                                      │ which of our test files are slowest?                 
 ▖ ▄▄▄ │                                          ▕│                                                      │──────────────────────────────────────────────────────
-▌  M  │                                          ▕│                                                      │ 2 replies                                            
+▌  M  │  + Add channel                           ▕│                                                      │ 2 replies                                            
 ▘ ▀▀▀ │                                          ▕│                                                      │──────────────────────────────────────────────────────
       │                                          ▕│                                                      │                                                      
       │                                          ▕│                                                      │  A  s1ak  AGENT   13:44                              
@@ -23,15 +23,15 @@
       │                                          ▕│                                                      │     │ heart.test.ts   │ 41      │                    
       │                                          ▕│  Y  You  13:10                                       │     ├─────────────────┼─────────┤                    
       │                                          ▕│     what is taking all the space in Downloads?       │     │ screens.test.ts │ 18      │                    
-      │                                          ▕│      A  1 reply  Today at 13:11 ●                    │     ├─────────────────┼─────────┤                    
+      │                                          ▕│      A  1 reply  Today at 13:11  1 new               │     ├─────────────────┼─────────┤                    
       │                                          ▕│                                                      │     │ live.test.ts    │ 9       │                    
       │                                          ▕│  Y  You  13:40                                       │     └─────────────────┴─────────┘                    
       │                                          ▕│     which of our test files are slowest?             │                                                      
-──────│                                          ▕│      A  2 replies  ⠋ speed-up-heart-tests is thin… ● │  Y  You  13:46                                       
+──────│                                          ▕│      A  2 replies  ⠋ speed-up-heart-tests is…  1 new │  Y  You  13:46                                       
       │                                          ▕│                                                      │     @speed-up-heart-tests can you look at the first  
    ▦  │                                          ▕│  Y  You  13:48                                       │     one?                                             
    ≡  │                                          ▕│     why is my laptop’s fan going?                    │                                                      
-   ○  │                                          ▕│      T  1 reply  ⠋ Agent · Reading mds_stores.log ●  │ ⠋ speed-up-heart-tests is thinking…                  
+   ○  │                                          ▕│      T  1 reply  ⠋ Agent · Reading mds_store…  1 new │ ⠋ speed-up-heart-tests is thinking…                  
       │                                          ▕│ j/k · enter · J/K unread · n message · s sort · / s… │ b close · w wide · n message the channel · i about … 
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 
