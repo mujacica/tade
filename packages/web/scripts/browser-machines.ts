@@ -415,17 +415,18 @@ async function pressed(made: Engine, origin: string, state: object): Promise<voi
             )
             if (from.name === 'settings') await picture(`machine-${id}-${stand}`)
           }
-          await stood(from, stand)
+          const was = await stood(from, stand)
+          const open = stand === 'folded' ? 'docked' : stand
           await page.evaluate(
             `[...document.querySelectorAll('.rail a:has(.rail-letter)')].find((one) => one.closest('.rail-tades') && one.textContent.includes('Bluefin')).click()`,
           )
           await page.waitForTimeout(450)
           const got = await at(page)
           note(
-            'an orchestrator has the whole page',
+            'an orchestrator is its tab in the panel',
             where,
-            got.view === 'tade' &&
-              got.panel === 'full' &&
+            got.path === was.path &&
+              got.panel === open &&
               got.talk &&
               got.cursor &&
               got.tab.includes('Bluefin') &&
@@ -461,9 +462,12 @@ async function pressed(made: Engine, origin: string, state: object): Promise<voi
           const got = await at(page)
           // The stand has nobody on that machine to answer, so its box is not drawn to type in.
           note(
-            'a server’s orchestrator has the whole page',
+            'a server’s orchestrator is its tab',
             where,
-            got.machine === 'tade' && got.talk && got.panel === 'full',
+            got.machine === 'tade' &&
+              got.talk &&
+              got.panel === (stand === 'full' ? 'full' : 'docked') &&
+              (stand === 'full' || got.agents),
             JSON.stringify(got),
           )
           if (from.name === 'agents') await picture(`server-${stand}`)
@@ -479,7 +483,7 @@ async function pressed(made: Engine, origin: string, state: object): Promise<voi
             )
           }
         } catch (problem) {
-          note('a server’s orchestrator has the whole page', where, false, words(problem))
+          note('a server’s orchestrator is its tab', where, false, words(problem))
         }
       }
     // A terminal in front of the conversation is in its place, so the press is there then too.

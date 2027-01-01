@@ -2,10 +2,9 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { stillsOf, type Visit } from '../scripts/still.ts'
 
-// An orchestrator pressed on a desk's rail is its conversation on the whole page, with its own
-// projects along the top (Kenan, 2 Jan: "when clicked in sidebar only opens part of the window",
-// "I do not see projects we have for that orchestrator anymore", "we do not see ToDos or Documents
-// anywhere"). The page is the real `boot.js`.
+// Kenan's whole page stays: ⤢ gives the conversation the page, with its own projects along the
+// top and its To-do and Documents. A tile press opens the conversation in the panel instead,
+// leaving the page behind (Amir, 1 Jan). The page is the real `boot.js`.
 
 const AT = { module: new URL('./still-world.ts', import.meta.url).href, name: 'TALKS_WORLD' }
 const DESK: Visit = {
@@ -22,13 +21,17 @@ const projectsOn = (body: string) => {
   return [...row.matchAll(/class="ptab-name"[^>]*>([^<]*)</g)].map((one) => one[1])
 }
 
-describe('an orchestrator pressed on a desk’s rail', () => {
-  it('has the whole page, with its own projects and no other’s along the top', async () => {
+describe('the orchestrator’s whole page and its tile', () => {
+  it('has the whole page when ⤢ is pressed, with its own projects and no other’s along the top', async () => {
     const [before, tade, northwind, inbox] = await stillsOf(AT, [
       DESK,
-      { ...DESK, presses: [{ link: 'Tade ' }] },
-      { ...DESK, presses: [{ link: 'Northwind ' }] },
-      { ...DESK, paths: ['/'], presses: [{ link: 'Tade ' }] },
+      { ...DESK, presses: ['Tade on the whole page'] },
+      {
+        ...DESK,
+        // Select Northwind in the panel; ⤢, not that tile press, makes its page whole.
+        presses: [{ link: 'Northwind ' }, 'Northwind on the whole page'],
+      },
+      { ...DESK, paths: ['/'], presses: ['Tade on the whole page'] },
     ])
     expect(before?.bodyClass.split(' ')).not.toContain('on-talk')
     expect(projectsOn(before?.body ?? '').length).toBeGreaterThan(4)
@@ -37,6 +40,23 @@ describe('an orchestrator pressed on a desk’s rail', () => {
     for (const one of [tade, inbox])
       expect(projectsOn(one?.body ?? '').sort()).toEqual(['fieldnotes-ios', 'lumen-cli'])
     expect(projectsOn(northwind?.body ?? '').sort()).toEqual(['harbor-web', 'parcel-api'])
+  })
+
+  it('keeps the page behind when an orchestrator tile is pressed', async () => {
+    const [agents, inbox, agentsPressed, inboxPressed] = await stillsOf(AT, [
+      DESK,
+      { ...DESK, paths: ['/'] },
+      { ...DESK, presses: [{ link: 'Tade ' }] },
+      { ...DESK, paths: ['/'], presses: [{ link: 'Tade ' }] },
+    ])
+    for (const [before, after, mark] of [
+      [agents, agentsPressed, 'on-agents'],
+      [inbox, inboxPressed, 'on-inbox'],
+    ] as const) {
+      expect(after?.bodyClass.split(' ')).toContain(mark)
+      expect(after?.bodyClass.split(' ')).not.toContain('on-talk')
+      expect(projectsOn(after?.body ?? '')).toEqual(projectsOn(before?.body ?? ''))
+    }
   })
 
   it('draws its projects where there are several, and its To-do and Documents always', () => {

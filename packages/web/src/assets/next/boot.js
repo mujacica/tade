@@ -178,10 +178,10 @@ const ctx = {
     if (deskHere()) typeBy = Date.now() + TYPE_MS
   },
   /**
-   * An orchestrator's tile on the rail or in the drawer: its conversation on the whole page, on the
-   * machine it runs on, with its projects along the top (Kenan, 2 Jan). Where there is a panel the
-   * page it was pressed on is kept behind it, which ⤢ goes back to, as it does where ⤢ made it
-   * whole; another machine's has that machine's agents behind it.
+   * An orchestrator's tile on the rail or in the drawer: its conversation, on the machine it runs
+   * on. Where there is a panel that is its tab there, opened where it was folded, with the cursor
+   * in it and the page behind as it was — never a page of its own, which has no way back to the
+   * agents (Amir, 1 Jan). Another machine's brings that machine's agents behind it.
    */
   talkOn: (machine, id) => {
     const panel = panelHere()
@@ -193,15 +193,12 @@ const ctx = {
     if (machine === HERE) talk.choose(id)
     if (!panel) ctx.screen('tade')
     else {
-      shellsBeside?.leave()
-      // Already whole, what is behind it stays what it was.
-      if (whole) paint()
-      else ctx.screen('tade', true)
+      showTalk()
       typeBy = Date.now() + TYPE_MS
     }
     talk.toFoot()
   },
-  /** ⤢ on the whole page of the conversation: what was behind it, else the agents. */
+  /** Out of the whole page ⤢ gave the conversation: what was behind it, else the agents. */
   unfull: () => {
     const { behind, from } = history.state ?? {}
     if (behind !== undefined && behind === from) return history.back()
@@ -486,7 +483,7 @@ function go(asked, how, keeps = false) {
   // On a desk the terminals are beside the orchestrator, and where you are stays.
   if (besideTalk(next) && shellsBeside !== null) return shellsBeside.to(next)
   if (how === 'push') typeBy = 0
-  // Nor is the conversation a page there: only ⤢ and its own tile give it the whole of it (`keeps`).
+  // Nor is the conversation a page there: only ⤢ gives it the whole of it (`keeps`).
   if (next.view === 'tade' && next.task === null && !keeps && deskHere()) {
     if ((next.machine ?? HERE) !== (place.machine ?? HERE)) choose(next.machine ?? HERE)
     return showTalk()
@@ -509,7 +506,7 @@ function go(asked, how, keeps = false) {
     onTree(next) ||
     onShells(next) ||
     onPlain(next)
-  // `behind` is the page ⤢ or its tile was pressed on, so a reload keeps it whole and an old link does not.
+  // `behind` is the page ⤢ was pressed on, so a reload keeps it whole and an old link does not.
   const whole = keeps && next.view === 'tade' ? { behind: from } : {}
   if (how === 'push') history.pushState({ opened, from, ...whole }, '', path)
   else if (how === 'replace') history.replaceState(history.state, '', path)
