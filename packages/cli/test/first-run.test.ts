@@ -303,3 +303,107 @@ describe('whose the pipe is', () => {
     expect(streams(new Socket(), {})).toContain('standard output')
   })
 })
+
+describe('what a first run says of the rest', () => {
+  const asking = (answers: Record<string, ReturnType<typeof ran>>) =>
+    (async (command: string) => answers[command] ?? ran(127)) as unknown as Machine['run']
+
+  it('runs the Mac’s own git once Apple’s tools are there, and sends an old one to System Settings', async () => {
+    const at = (says: string) =>
+      by(
+        machine({
+          env: { PATH: '/usr/bin' },
+          run: asking({
+            '/usr/bin/xcode-select': ran(0, '/Library/Developer/CommandLineTools'),
+            '/usr/bin/git': ran(0, says),
+          }),
+        }),
+      )
+    expect(await at('git version 2.50.1 (Apple Git-155)')).toMatchObject({
+      git: { state: 'ok', version: '2.50.1', said: 'Git 2.50.1', fix: null },
+    })
+    expect(await at('git version 2.20.0 (Apple Git-117)')).toMatchObject({
+      git: {
+        state: 'too_old',
+        fix: { kind: 'tell', says: expect.stringContaining('System Settings') },
+      },
+    })
+  })
+
+  it('has no installer to run for a missing git off a Mac, and names the git to update', async () => {
+    expect(await by(machine({ platform: 'linux' }))).toMatchObject({
+      git: {
+        state: 'missing',
+        fix: { kind: 'tell', says: expect.stringContaining('package manager') },
+      },
+    })
+    const dir = programs({ git: '' })
+    const old = await by(
+      machine({
+        platform: 'linux',
+        env: { PATH: dir },
+        run: (async () => ran(0, 'git version 2.1.0')) as unknown as Machine['run'],
+      }),
+    )
+    expect(old).toMatchObject({
+      git: {
+        state: 'too_old',
+        fix: {
+          kind: 'tell',
+          says: `Update the git at ${join(dir, 'git')} the way it was installed.`,
+        },
+      },
+    })
+  })
+
+  it('says how Claude Code is got where it cannot be installed from here, or nothing says how', async () => {
+    const cannot = 'Claude Code is not made for this computer'
+    expect(await by(machine({}, { install: { cannot } as never }))).toMatchObject({
+      harness: { state: 'missing', fix: { kind: 'tell', says: cannot } },
+    })
+    expect(await by(machine({ harnesses: async () => [] }))).toMatchObject({
+      harness: {
+        state: 'missing',
+        fix: { kind: 'tell', says: expect.stringContaining('claude.com') },
+      },
+      'sign-in': { state: 'missing', fix: { kind: 'tell', says: 'Install Claude Code first.' } },
+    })
+  })
+
+  it('names the providers somebody is signed in to, and one it could not read with no words of its own', async () => {
+    const env = { PATH: programs({ git: '', claude: '' }) }
+    expect(
+      await by(machine({ env, providers: async () => ['openrouter', 'openai'] })),
+    ).toMatchObject({
+      'sign-in': { state: 'ok', said: 'Signed in to openrouter, openai.' },
+    })
+    const providers = () => Promise.reject('not an Error')
+    expect(await by(machine({ env, providers }))).toMatchObject({
+      'sign-in': {
+        state: 'unknown',
+        said: expect.stringMatching(/could not be read: \?$/),
+        fix: { kind: 'sign-in' },
+      },
+    })
+  })
+
+  it('says a Git for Windows that would not give its version is unknown, with nothing to run', async () => {
+    const all = ['C:\\Program Files\\Git\\cmd\\git.exe', 'C:\\Program Files\\Git\\bin\\bash.exe']
+    const found = await by(
+      machine({
+        platform: 'win32',
+        env: { Path: 'C:\\Windows\\System32', ProgramFiles: 'C:\\Program Files' },
+        exists: (path) => all.includes(path),
+        run: (async () => ran(1)) as unknown as Machine['run'],
+      }),
+    )
+    expect(found).toMatchObject({
+      git: {
+        state: 'unknown',
+        version: null,
+        fix: null,
+        said: expect.stringContaining(all[0] ?? ''),
+      },
+    })
+  })
+})
