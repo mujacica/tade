@@ -205,8 +205,12 @@ export const impeccableExtension: TadeExtension = {
 }
 
 /** The button beside the setup: the pinned download, where one is published for this machine. */
-function installOf(ctx: ExtensionContext): { title: string; command: string } | null {
-  const asset = assetFor(process.platform, process.arch)
+export function installOf(
+  ctx: ExtensionContext,
+  platform: NodeJS.Platform = process.platform,
+  arch: string = process.arch,
+): { title: string; command: string } | null {
+  const asset = assetFor(platform, arch)
   return asset === null
     ? null
     : { title: INSTALL_TITLE, command: installLine(enginePath(ctx), asset) }

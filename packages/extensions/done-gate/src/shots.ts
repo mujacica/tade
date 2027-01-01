@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { mkdir, readdir, readFile } from 'node:fs/promises'
-import { join } from 'node:path'
-import { isShotName, scriptShell } from '@tade/core'
+import { join, posix, win32 } from 'node:path'
+import { installLine, isShotName, scriptShell } from '@tade/core'
 import type { ExtensionContext } from '@tade/extensions-core'
 import { loadsIn, MOST, picked, screensSaid, sizeOf, TADE_SCREENS } from './screens.ts'
 
@@ -31,9 +31,25 @@ export function runnerDir(ctx: Pick<ExtensionContext, 'home' | 'settings'>): str
     : join(ctx.home, 'done-gate', 'runner')
 }
 
+/** The executable npm puts in the runner's bin folder for this shell. */
+function installBin(dir: string, name: string, platform: NodeJS.Platform): string {
+  const path = platform === 'win32' ? win32 : posix
+  return path.join(dir, 'node_modules', '.bin', platform === 'win32' ? `${name}.cmd` : name)
+}
+
 /** The line that installs the pinned Playwright there. */
-export function runnerInstall(dir: string): string {
-  return `npm install --prefix ${dir} playwright@${PLAYWRIGHT_AT} axe-core@${AXE_CORE} && ${dir}/node_modules/.bin/playwright install chromium`
+export function runnerInstall(dir: string, platform: NodeJS.Platform = process.platform): string {
+  return installLine(
+    [
+      {
+        command: 'npm',
+        args: ['install', '--prefix', dir, `playwright@${PLAYWRIGHT_AT}`, `axe-core@${AXE_CORE}`],
+      },
+      { command: installBin(dir, 'playwright', platform), args: ['install', 'chromium'] },
+    ],
+    platform,
+    shellWord,
+  )
 }
 
 /**
@@ -43,13 +59,33 @@ export function runnerInstall(dir: string): string {
  * the MCP starts, which is its own Playwright's and a different build. What
  * the Install Playwright button types, in front of somebody.
  */
-export function wholeInstall(dir: string, mcpAt: string): string {
-  const at = shellWord(dir)
-  return [
-    `npm install --prefix ${at} playwright@${PLAYWRIGHT_AT} axe-core@${AXE_CORE} @playwright/mcp@${mcpAt}`,
-    `${shellWord(join(dir, 'node_modules', '.bin', 'playwright'))} install chromium`,
-    `${shellWord(join(dir, 'node_modules', '.bin', 'playwright-mcp'))} install-browser --only-shell chromium`,
-  ].join(' && ')
+export function wholeInstall(
+  dir: string,
+  mcpAt: string,
+  platform: NodeJS.Platform = process.platform,
+): string {
+  return installLine(
+    [
+      {
+        command: 'npm',
+        args: [
+          'install',
+          '--prefix',
+          dir,
+          `playwright@${PLAYWRIGHT_AT}`,
+          `axe-core@${AXE_CORE}`,
+          `@playwright/mcp@${mcpAt}`,
+        ],
+      },
+      { command: installBin(dir, 'playwright', platform), args: ['install', 'chromium'] },
+      {
+        command: installBin(dir, 'playwright-mcp', platform),
+        args: ['install-browser', '--only-shell', 'chromium'],
+      },
+    ],
+    platform,
+    shellWord,
+  )
 }
 
 /** A path as one word in sh, bash, zsh and fish: as it is where it needs no quoting. */

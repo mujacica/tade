@@ -19,7 +19,7 @@ import type { ExtensionContext } from '@tade/extensions-core'
 import { claudeModelOn } from '@tade/workbench/claude-model'
 import { type Line, modelStood } from './record.ts'
 import { changesIn } from './screens.ts'
-import type { Shot } from './shots.ts'
+import { type Shot, shellWord } from './shots.ts'
 import { jsonIn, type Point, pointsOf } from './verdict.ts'
 
 // The checker: Claude Code, headless, with a browser, asked whether the work
@@ -292,7 +292,7 @@ export function mcpBin(runner: string): string {
 
 /** The line that installs it there. */
 export function mcpInstall(runner: string): string {
-  return `npm install --prefix ${runner} @playwright/mcp@${PLAYWRIGHT_MCP_AT}`
+  return `npm install --prefix ${shellWord(runner)} @playwright/mcp@${PLAYWRIGHT_MCP_AT}`
 }
 
 /**

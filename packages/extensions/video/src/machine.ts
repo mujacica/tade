@@ -2,7 +2,14 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { envNamed, type HowToInstall, installWith, resolveCommand, shellWord } from '@tade/core'
+import {
+  envNamed,
+  type HowToInstall,
+  installLine,
+  installWith,
+  resolveCommand,
+  shellWord,
+} from '@tade/core'
 import { runnerDir, runnerInstall } from '@tade/extension-done-gate'
 import type { ExtensionContext, ExtensionInstall } from '@tade/extensions-core'
 
@@ -29,6 +36,17 @@ const FFMPEG: HowToInstall = {
 const INSTALLER = fileURLToPath(new URL('./run/install.mjs', import.meta.url))
 
 export const toolsDir = (ctx: Pick<Ctx, 'home'>): string => join(ctx.home, 'video', 'tools')
+
+/** The line that installs the film tools with the Node running Tade. */
+export function filmToolsInstall(
+  node: string,
+  installer: string,
+  tools: string,
+  platform: NodeJS.Platform = process.platform,
+): string {
+  return installLine([{ command: node, args: [installer, tools, TOOLS] }], platform, shellWord)
+}
+
 export const pythonIn = (tools: string): string =>
   process.platform === 'win32'
     ? join(tools, 'python', 'Scripts', 'python.exe')
@@ -107,7 +125,7 @@ export function missing(ctx: Ctx): Missing[] {
       what: 'HyperFrames and the Kokoro voice',
       install: {
         title: 'Install the film tools',
-        command: `${shellWord(process.execPath)} ${shellWord(INSTALLER)} ${shellWord(toolsDir(ctx))} ${TOOLS}`,
+        command: filmToolsInstall(process.execPath, INSTALLER, toolsDir(ctx)),
       },
     })
   return out
