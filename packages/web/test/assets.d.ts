@@ -1466,7 +1466,13 @@ declare module '*/assets/next/agents.js' {
     node: any
     update(tabs: unknown[]): void
   }
-  export function agentsSideOf(): { node: any; update(view: unknown): void }
+  export function agentsSideOf(
+    ctx?: unknown,
+    pane?: unknown,
+  ): {
+    node: any
+    update(view: unknown): void
+  }
 }
 
 declare module '*/assets/next/agent-lifecycle.js' {

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { StillDocument, type StillElement, StillEvent } from '../scripts/still-dom.ts'
+import { agentsSideOf, agentsView } from '../src/assets/next/agents.js'
 import { HOME, pathOf, placeOf } from '../src/assets/next/place.js'
 import { backAt, standsSaid, wordsSplit } from '../src/assets/next/todo-words.js'
 import { projectsOfTalk, todoList, todosFor, todosScreen } from '../src/assets/next/todos.js'
@@ -55,16 +56,31 @@ const settled = async () => {
   for (let n = 0; n < 40; n += 1) await Promise.resolve()
 }
 
-function page(machine = 'here', place: object = {}, todos = TODOS, one?: object) {
+function page(
+  machine = 'here',
+  place: object = {},
+  todos = TODOS,
+  one?: object,
+  over: { left?: number; status?: number; why?: 'off' | null } = {},
+) {
   const asked: { method: string; path: string; body?: Record<string, unknown> }[] = []
+  let painted = 0
   const ctx = {
     ask: async (method: string, path: string, body?: Record<string, unknown>) => {
       asked.push({ method, path, ...(body ? { body } : {}) })
       if (method === 'POST') return { status: 200, body: { did: true, said: 'Ticked off.' } }
-      return { status: 200, body: { todos, parts: PARTS, left: 0, one, why: null } }
+      const status = over.status ?? 200
+      return status === 200
+        ? {
+            status,
+            body: { todos, parts: PARTS, left: over.left ?? 0, one, why: over.why ?? null },
+          }
+        : { status, body: null }
     },
     now: () => now,
-    paint: () => {},
+    paint: () => {
+      painted += 1
+    },
     revOf: () => 3,
     sentence: () => 'no',
     announce: vi.fn(),
@@ -72,12 +88,24 @@ function page(machine = 'here', place: object = {}, todos = TODOS, one?: object)
     place: () => ({ ...HOME, machine, ...place }),
     session: () => ({ acts: { steer: true } }),
   }
-  return { ctx, asked }
+  return { ctx, asked, painted: () => painted }
 }
 const words = (node: unknown) =>
   ((node as StillElement).querySelectorAll('.todo-w') as StillElement[]).map(
     (one) => one.children[0]?.textContent,
   )
+
+function sideOf(ctx: unknown) {
+  const side = agentsSideOf(ctx)
+  const view = agentsView(emptyStore(), [], 'ledger', HOME, now)
+  if (view === null) throw new Error('no project side')
+  side.update(view)
+  const node = side.node as StillElement
+  const section = node.querySelector('[data-section="todos"]')
+  const head = section?.querySelector('.sb-h')
+  if (section === null || head === null || head === undefined) throw new Error('no to-do heading')
+  return { side, view, section, head, count: () => head.children[2]?.textContent ?? '' }
+}
 
 describe('whose items a list holds', () => {
   it('is its projects’ alone, open ones apart from what is over', () => {
@@ -171,6 +199,110 @@ describe('the list', () => {
     expect(words(list.node)).toEqual([])
     expect((list.node as StillElement).textContent).toContain('is read on it')
     expect(asked).toEqual([])
+  })
+})
+
+describe('the open count beside the side heading', () => {
+  it('is there while folded, and opening the list shares its one read', async () => {
+    const { ctx, asked, painted } = page()
+    const { side, view, section, head, count } = sideOf(ctx)
+    const reads = () => asked.filter((one) => one.method === 'GET' && one.path === '/api/todos')
+    expect(head.getAttribute('aria-expanded')).toBe('false')
+    await expect.poll(painted).toBe(1)
+    side.update(view)
+    expect(count()).toBe('1')
+    expect(reads()).toHaveLength(1)
+    side.update(view)
+    expect(reads()).toHaveLength(1)
+
+    head.dispatchEvent(new StillEvent('click'))
+    await expect.poll(() => section.querySelector('.todos') !== null).toBe(true)
+    side.update(view)
+    expect(head.getAttribute('aria-expanded')).toBe('true')
+    expect(count()).toBe('1')
+    expect(reads()).toHaveLength(1)
+  })
+
+  it('drops the count when the open to-do is ticked', async () => {
+    const todos = [...TODOS]
+    const { ctx, asked, painted } = page('here', {}, todos)
+    const { side, view, section, head, count } = sideOf(ctx)
+    await expect.poll(painted).toBe(1)
+    side.update(view)
+    expect(count()).toBe('1')
+    head.dispatchEvent(new StillEvent('click'))
+    await expect.poll(() => section.querySelector('.todo input') !== null).toBe(true)
+    const box = section.querySelector('.todo input')
+    if (box === null) throw new Error('no open to-do to tick')
+    todos[0] = item('ledger/refunds', {
+      open: false,
+      confirmed: true,
+      marks: ['finished', 'confirmed'],
+    })
+    box.dispatchEvent(new StillEvent('change'))
+    await expect.poll(painted).toBe(2)
+    side.update(view)
+    expect(count()).toBe('')
+    expect(asked.filter((one) => one.method === 'POST')).toHaveLength(1)
+    expect(asked.filter((one) => one.method === 'GET' && one.path === '/api/todos')).toHaveLength(2)
+  })
+
+  it('counts one added since the last answer', async () => {
+    const todos = [...TODOS]
+    const { ctx, asked, painted } = page('here', {}, todos)
+    const { side, view, count } = sideOf(ctx)
+    await expect.poll(painted).toBe(1)
+    side.update(view)
+    expect(count()).toBe('1')
+    todos.push(item('ledger/new'))
+    now += 5_000
+    side.update(view)
+    await expect.poll(painted).toBe(2)
+    side.update(view)
+    expect(count()).toBe('2')
+    expect(asked.filter((one) => one.path === '/api/todos')).toHaveLength(2)
+  })
+
+  it('draws no nought when none is open', async () => {
+    const { ctx, painted } = page('here', {}, TODOS.slice(2))
+    const { side, view, count } = sideOf(ctx)
+    await expect.poll(painted).toBe(1)
+    side.update(view)
+    expect(count()).toBe('')
+  })
+
+  it('draws nothing when the list could not be read', async () => {
+    const { ctx, painted } = page('here', {}, TODOS, undefined, { status: 500 })
+    const { side, view, count } = sideOf(ctx)
+    await expect.poll(painted).toBe(1)
+    side.update(view)
+    expect(count()).toBe('')
+  })
+
+  it('draws nothing when this Tade keeps no to-do list', async () => {
+    const { ctx, painted } = page('here', {}, TODOS, undefined, { why: 'off' })
+    const { side, view, count } = sideOf(ctx)
+    await expect.poll(painted).toBe(1)
+    side.update(view)
+    expect(count()).toBe('')
+  })
+
+  it('never counts only the rows in an answer that left more', async () => {
+    const { ctx, asked, painted } = page('here', {}, TODOS.slice(0, 1), undefined, { left: 1 })
+    const { side, view, count } = sideOf(ctx)
+    await expect.poll(painted).toBe(1)
+    side.update(view)
+    expect(count()).toBe('')
+    expect(asked.filter((one) => one.path === '/api/todos')).toHaveLength(1)
+  })
+
+  it('draws nothing and reads nothing for another machine', () => {
+    const { ctx, asked, painted } = page('build-box')
+    const { side, view, count } = sideOf(ctx)
+    side.update(view)
+    expect(count()).toBe('')
+    expect(asked.filter((one) => one.path === '/api/todos')).toEqual([])
+    expect(painted()).toBe(0)
   })
 })
 

@@ -29,6 +29,7 @@ import {
   toldOf,
   waitsIn,
 } from './queue-tree.js'
+import { todoCount } from './todo-read.js'
 import { clocksOf, hostsOf, momentSaid } from './work.js'
 import { standingOn } from './work-acts.js'
 
@@ -832,7 +833,9 @@ export function agentsSideOf(ctx, pane) {
       )
       for (const one of view.links) {
         const part = parts.get(one.key)
-        part.count(one.n, one.said)
+        // The to-do heading is counted while folded too; its list shares the same read when open.
+        const n = one.key === 'todos' && ctx ? todoCount(ctx, view.project) : one.n
+        part.count(n, one.said)
         if (part.drawn !== null && part.drawn !== 'reading' && !part.shut()) part.drawn.update(view)
       }
       listsShown(view.project)

@@ -1,0 +1,72 @@
+// The one to-do read shared by a project side's heading, its open list and the whole to-do page.
+// The heading is drawn while its section is folded, so the read cannot wait for the list to open.
+
+import { askInTime, readSaid } from './in-time.js'
+
+const AGAIN_MS = 5_000
+/** Whose one about no project is where it names nobody: core's `TADE`. */
+export const TADE = '@tade'
+
+/** The last answer, for every list on the page: a tick in one is a tick in the other. */
+export const held = { body: null, at: 0, why: '', reading: false, item: null }
+
+/**
+ * The items with work in these projects, what is open apart from what is over; every one where
+ * null. One about no project is on `whose` list alone: null for a project's own list, which has none.
+ */
+export function todosFor(todos, projects, whose = null) {
+  const its =
+    projects === null
+      ? todos
+      : todos.filter((one) =>
+          one.projects.length === 0
+            ? whose !== null && (one.with ?? TADE) === whose
+            : one.projects.some((name) => projects.includes(name)),
+        )
+  return { open: its.filter((one) => one.open), over: its.filter((one) => !one.open) }
+}
+
+/** Read the list, and the opened one whole with it. */
+export async function readTodos(ctx, item) {
+  held.reading = true
+  held.at = ctx.now()
+  held.item = item
+  const answer = await askInTime(
+    ctx.ask,
+    item === null ? '/api/todos' : `/api/todos?${new URLSearchParams({ item })}`,
+  )
+  held.reading = false
+  if (answer.status === 200) held.body = answer.body
+  held.why = answer.status === 200 ? '' : readSaid(answer, ctx.sentence)
+  ctx.paint()
+}
+
+export const hereNow = (ctx) => (ctx.place().machine ?? 'here') === 'here'
+
+/** Read where it is due, or where another was opened since. */
+export function todosDue(ctx) {
+  const place = ctx.place()
+  const item = place.view === 'todos' ? place.item : null
+  if (held.reading || !hereNow(ctx)) return
+  if (ctx.now() - held.at >= AGAIN_MS || (item !== null && item !== held.item))
+    void readTodos(ctx, item)
+}
+
+/**
+ * A project's open to-dos beside its side's heading, or null where that number is not known.
+ * An answer with rows left over is only part of the list, so it is never counted as the whole.
+ */
+export function todoCount(ctx, project) {
+  todosDue(ctx)
+  const body = held.body
+  if (
+    !hereNow(ctx) ||
+    held.why !== '' ||
+    body === null ||
+    body.why !== null ||
+    body.left !== 0 ||
+    !Array.isArray(body.todos)
+  )
+    return null
+  return todosFor(body.todos, [project]).open.length
+}

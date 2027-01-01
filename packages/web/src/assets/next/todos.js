@@ -1,45 +1,25 @@
 // The to-do list: each instruction of the person's, in the words it was said in, how far its work
 // got, and the one box that is theirs (`src/todos.ts`). One is never one agent: it may have several,
-// or none. Drawn in two places by one read: a project's side (`side-sections.js`), and the page of
+// or none. Drawn in three places by one read: a project's side (`side-sections.js`), the page of
 // an orchestrator or a project, whose list is on the left and the opened one on the right
-// (`todo-page.js`). Read when one is first drawn, and again every few seconds while it is shown.
+// (`todo-page.js`), and the open count beside the side's heading even while it is folded
+// (`agents.js`), again every few seconds while one is shown.
 
 import { actsOf } from '../acts.js'
 import { keyOf } from '../controls.js'
 import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { projectsOf } from '../store.js'
 import { deliver } from './acts.js'
-import { askInTime, readSaid } from './in-time.js'
 import { button, confirmAct } from './make.js'
 import { sheetRead } from './pane-later.js'
 import { HOME, pathOf } from './place.js'
 import { talksOf } from './talks.js'
 import { todoForm } from './todo-form.js'
 import { todoPage } from './todo-page.js'
+import { held, hereNow, readTodos, TADE, todosDue, todosFor } from './todo-read.js'
 import { aboutSaid, standsSaid } from './todo-words.js'
 
-const AGAIN_MS = 5_000
-/** Whose one about no project is where it names nobody: core's `TADE`. */
-const TADE = '@tade'
-
-/** The last answer, for every list on the page: a tick in one is a tick in the other. */
-const held = { body: null, at: 0, why: '', reading: false, item: null }
-
-/**
- * The items with work in these projects, what is open apart from what is over; every one where
- * null. One about no project is on `whose` list alone: null for a project's own list, which has none.
- */
-export function todosFor(todos, projects, whose = null) {
-  const its =
-    projects === null
-      ? todos
-      : todos.filter((one) =>
-          one.projects.length === 0
-            ? whose !== null && (one.with ?? TADE) === whose
-            : one.projects.some((name) => projects.includes(name)),
-        )
-  return { open: its.filter((one) => one.open), over: its.filter((one) => !one.open) }
-}
+export { todosFor } from './todo-read.js'
 
 /** The projects that are an orchestrator's, by its id (`''` is Tade's): null, every one, where there is one. */
 export function projectsOfTalk(talks, id) {
@@ -56,31 +36,6 @@ export function todoScope(talks, at) {
   return { projects: projectsOfTalk(talks, at), whose, name }
 }
 
-/** Read the list, and the opened one whole with it. */
-async function read(ctx, item) {
-  held.reading = true
-  held.at = ctx.now()
-  held.item = item
-  const answer = await askInTime(
-    ctx.ask,
-    item === null ? '/api/todos' : `/api/todos?${new URLSearchParams({ item })}`,
-  )
-  held.reading = false
-  if (answer.status === 200) held.body = answer.body
-  held.why = answer.status === 200 ? '' : readSaid(answer, ctx.sentence)
-  ctx.paint()
-}
-
-const hereNow = (ctx) => (ctx.place().machine ?? 'here') === 'here'
-
-/** Read where it is due, or where another was opened since. */
-function due(ctx) {
-  const place = ctx.place()
-  const item = place.view === 'todos' ? place.item : null
-  if (held.reading || !hereNow(ctx)) return
-  if (ctx.now() - held.at >= AGAIN_MS || (item !== null && item !== held.item)) void read(ctx, item)
-}
-
 /** The opened one as it was last read whole; null before that, and undefined where the machine has none. */
 const oneHeld = (item) =>
   held.body?.one === undefined || held.item !== item ? null : (held.body.one ?? undefined)
@@ -95,7 +50,7 @@ export async function pressTodo(ctx, verb, typed) {
   })
   if (came.said) ctx.announce(came.said)
   const place = ctx.place()
-  await read(ctx, place.view === 'todos' ? place.item : null)
+  await readTodos(ctx, place.view === 'todos' ? place.item : null)
   return came
 }
 
@@ -177,7 +132,7 @@ export function todoList(ctx) {
   return {
     node: into(el('div'), list, none, all),
     update(project) {
-      due(ctx)
+      todosDue(ctx)
       const at = `p:${project}`
       const { open, over } = todosFor(hereNow(ctx) ? (held.body?.todos ?? []) : [], [project])
       const now = ctx.now()
@@ -251,7 +206,7 @@ export function todosScreen(ctx, shell) {
     node: shell.node,
     title: shell.title,
     update({ store, place, now }) {
-      due(ctx)
+      todosDue(ctx)
       const scope = todoScope(talksOf(store), place.at)
       const { open, over } = todosFor(
         hereNow(ctx) ? (held.body?.todos ?? []) : [],
