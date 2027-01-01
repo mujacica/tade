@@ -372,11 +372,27 @@ export class Decisions implements Subject {
    * answered as far as the person is concerned, and back if it is taken back.
    */
   waiting(): Waiting[] {
-    const all = this.folded()
+    return this.withoutHeld(this.folded())
+  }
+
+  /** The same effective rows for the list, the away projection and every count. */
+  private withoutHeld(all: Waiting[]): Waiting[] {
     const held = this.holding
-    if (held === null || held.timer === null) return all
-    const keys = new Set(held.items.map((one) => one.item.key))
-    return all.filter((one) => !keys.has(one.key))
+    // A sent answer stays out until a look says it went, or its say-and-undo
+    // window ends. While the send is in flight (`done` null), it stays out too.
+    const heldHere =
+      held !== null && (held.timer !== null || held.done === null || this.wire.now() <= held.until)
+    const keys = new Set(heldHere ? held.items.map((one) => one.item.key) : [])
+    // The agent pane's own approval press keeps its optimistic answer in
+    // `state.answered`, rather than in DECISIONS' `holding`. It is the same
+    // answer for the list and the title, and `unanswered` puts it back.
+    const answered = this.wire.state.answered
+    if (keys.size === 0 && Object.keys(answered).length === 0) return all
+    return all.filter(
+      (one) =>
+        !keys.has(one.key) &&
+        !(one.kind === 'approval' && one.task !== null && one.task in answered),
+    )
   }
 
   /** Everything that waits, folded once per beat and per minute (an age moves with the clock). */
@@ -658,8 +674,10 @@ export class Decisions implements Subject {
     const listed =
       there.length === 0
         ? here
-        : [...here, ...there].sort(
-            (a, b) => WAITING_GROUPS.indexOf(a.group) - WAITING_GROUPS.indexOf(b.group),
+        : this.withoutHeld(
+            [...here, ...there].sort(
+              (a, b) => WAITING_GROUPS.indexOf(a.group) - WAITING_GROUPS.indexOf(b.group),
+            ),
           )
     this.both = { here, machines, listed }
     return listed
@@ -668,6 +686,12 @@ export class Decisions implements Subject {
   /** What waits on the person here: this machine's tile on the rail, and the toggle's count. */
   count(): number {
     return waitingCounts(this.waiting()).total
+  }
+
+  /** What waits on the person on linked machines, through the same held-answer filter. */
+  countThere(machines?: Machines): number {
+    const there = machines ?? this.deps.machines?.()
+    return there === undefined ? 0 : waitingCounts(this.withoutHeld(waitingItemsThere(there))).total
   }
 
   /**
@@ -734,7 +758,7 @@ export class Decisions implements Subject {
             return [{ ...one, task: null, project }]
           })
     return {
-      waiting: [...this.waiting(), ...asked].map((one) => {
+      waiting: this.withoutHeld([...this.waiting(), ...asked]).map((one) => {
         const doc =
           one.kind === 'document'
             ? docs.findLast((each) => `doc:${each.task}:${each.path}` === one.key)
@@ -827,7 +851,7 @@ export class Decisions implements Subject {
   private heldNow(): Frame['inboxHeld'] {
     const held = this.holding
     if (held === null) return null
-    const sending = held.timer !== null
+    const sending = held.timer !== null || held.done === null
     if (!sending && this.wire.now() > held.until) return null
     return { said: held.done ?? held.said, sending, until: held.until }
   }
@@ -867,6 +891,8 @@ export class Decisions implements Subject {
     } catch (err) {
       done = `${held.said}: ${why(err)}`
       notify(this.wire, done)
+      // A refusal was not an answer: put the item back in every projection.
+      if (this.holding === held) this.holding = null
     }
     if (this.holding === held) {
       held.done = done
@@ -956,7 +982,16 @@ export class Decisions implements Subject {
   }
 
   private item(key: string): Waiting | undefined {
-    return this.listed().find((one) => one.key === key)
+    const shown = this.listed().find((one) => one.key === key)
+    if (shown !== undefined) return shown
+    // An action already pressed may still need its row to finish sending. That
+    // read is not the person's projection: the held answer stays out of lists.
+    const here = this.folded().find((one) => one.key === key)
+    if (here !== undefined) return here
+    const machines = this.deps.machines?.()
+    return machines === undefined
+      ? undefined
+      : waitingItemsThere(machines).find((one) => one.key === key)
   }
 
   /** The items not already handed at this revision, claimed before any await. */
@@ -1790,8 +1825,9 @@ export class Decisions implements Subject {
       return 'ticked off'
     }
     if (dismissable(item)) {
-      // Read again: an agent that moved while the press was held has something new to say.
-      const still = this.waiting().find((one) => one.key === item.key)
+      // Read the row itself, not the optimistic projection: this send is the
+      // reason it is hidden, and an agent that moved has something new to say.
+      const still = this.folded().find((one) => one.key === item.key)
       if (still === undefined) return `${task} is not waiting any more`
       if (dismissRev(still) !== dismissRev(item))
         throw new Error('it has changed since you pressed Dismiss: look again')

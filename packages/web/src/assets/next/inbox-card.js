@@ -308,10 +308,11 @@ export function inboxCardOf(ctx, opts) {
     const one = held
     if (one === null) return
     held = null
+    // Taken back, sent or not: the item is in every count again at once.
+    for (const each of one.rows) opts.unanswered?.(itemIdOf(each))
     if (one.timer !== null) {
       clearTimeout(one.timer)
       sayHeld()
-      for (const each of one.rows) opts.unanswered?.(itemIdOf(each))
       opts.step(itemIdOf(one.row), 'replace')
       draw()
       return

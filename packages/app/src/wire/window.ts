@@ -70,6 +70,8 @@ export interface WindowDeps {
   machines?(): Machines
   /** What waits on the person here (DECISIONS' count): while any does, the rail is drawn. */
   waiting?(): number
+  /** What waits on the linked machines passed here, through that same effective projection. */
+  waitingThere?(machines: Machines): number
 }
 
 /**
@@ -465,15 +467,19 @@ export class Window implements Subject {
       this.wire.state.panes.filter((pane) => markOf(pane) === mark).length
     // Every machine's agents, not only this one's: one asking for you on vps
     // is as much somebody waiting as one here, and the bar is what is seen
-    // from another tab. Counted as the top row's tabs count them, the
-    // projects hidden here left out as the top row leaves them out.
+    // from another tab. This machine's waiting figure is DECISIONS' effective
+    // count, so an answer held on its card leaves the title with the list.
     const machines = this.deps.machines?.()
-    const there = countedThere(
-      machines === undefined ? [] : withoutHidden(machines, this.wire.state.there).remotes,
-    )
+    const visible =
+      machines === undefined ? undefined : withoutHidden(machines, this.wire.state.there)
+    const there = countedThere(visible?.remotes ?? [])
     const facts: TitleFacts = {
       working: count('working') + there.working,
-      waiting: count('needs-you') + there.waiting,
+      waiting:
+        (this.deps.waiting?.() ?? count('needs-you')) +
+        (visible !== undefined && this.deps.waitingThere !== undefined
+          ? this.deps.waitingThere(visible)
+          : there.waiting),
       failed: count('failed') + there.failed,
       agents: this.wire.state.panes.length + there.agents,
       // The same rule the tab at the foot draws its mark from (`onATurn`), so

@@ -73,12 +73,13 @@ export function signInsOf(store) {
 }
 
 /** Everything the overview of the machine draws. */
-export function machineView(store, rows, live) {
+export function machineView(store, rows, live, inboxRows = rows) {
   const count = (group) => rows.filter((one) => one.group === group).length
-  const waits = rows.filter((one) => {
+  const waits = inboxRows.filter((one) => {
     const group = inboxGroupOf(one)
     return group !== null && group !== 'running'
   }).length
+  const needs = new Map(projectsIn(store, inboxRows).map((one) => [one.name, one.need]))
   return {
     name: 'This machine',
     up: live,
@@ -90,7 +91,10 @@ export function machineView(store, rows, live) {
     red: rows.filter((one) => one.task?.checks?.state === 'fail').length,
     health: healthOf(store.host),
     signIns: signInsOf(store),
-    projects: projectsIn(store, rows),
+    projects: projectsIn(store, rows).map((one) => ({
+      ...one,
+      need: needs.get(one.name) ?? 0,
+    })),
     sections: sectionsOf(rows, HOME),
   }
 }
@@ -138,8 +142,8 @@ export function machineScreen(ctx, shell) {
     node: shell.node,
     title: shell.title,
     close() {},
-    update({ store, rows, now }) {
-      const view = machineView(store, rows, ctx.live?.() ?? true)
+    update({ store, rows, inboxRows = rows, now }) {
+      const view = machineView(store, rows, ctx.live?.() ?? true, inboxRows)
       textIn(shell.title, view.name)
       textIn(said, `${view.said}. ${figuresSaid(view)}.`)
       textIn(inbox, view.waits === 0 ? 'Inbox here' : `Inbox here: ${view.waits}`)

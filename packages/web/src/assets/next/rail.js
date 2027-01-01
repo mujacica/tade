@@ -291,18 +291,19 @@ export const badgeSaid = (need) => (need === null || need <= 0 ? '' : need > 99 
 /**
  * The tiles, in the rail's order. This machine's badge is the page's own Inbox
  * count (`hereNeed`), so its tile and its Inbox never disagree; another's is
- * what that place said waits there. `hereAgents` is this machine's agents as
+ * what that place said waits there, unless `needThere` supplies the page's
+ * effective projection for it. `hereAgents` is this machine's agents as
  * `{ mark, stalled }` — `mark` `queued` for work the queue holds — or their
  * marks alone.
  */
-export function tilesOf(places, chosen, hereNeed, now, hereAgents = []) {
+export function tilesOf(places, chosen, hereNeed, now, hereAgents = [], needThere = null) {
   const all = placesIn(places)
   const badges = badgesOf(all)
   const agents = hereAgents.map((one) => (typeof one === 'string' ? { mark: one } : one))
   const hereMarks = agents.map((one) => one.mark)
   return all.map((place, at) => {
     const here = place.id === HERE
-    const need = here ? hereNeed : place.inbox
+    const need = here ? hereNeed : needThere === null ? place.inbox : needThere(place)
     const badge = badges[at] ?? { letter: '?', tone: 0 }
     const counts = countsOf(place, agents)
     const status = statusOf(counts)

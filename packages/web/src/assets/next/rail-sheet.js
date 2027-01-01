@@ -23,6 +23,9 @@ import {
  * and needs no extra wiring in the page's boot module.
  */
 export function sheetFace(ctx) {
+  // Boot hands the sheet the same held projection as the rail and the card.
+  const held = ctx.inboxHeld?.()
+  if (held != null) return inboxFace(held.face(held.need()), held.groups())
   const store = ctx.store?.() ?? {}
   const places = placesIn(store.places)
   const rows = [...(ctx.rows?.() ?? []), ...thereRows(places, (key) => key, monogramOf)]

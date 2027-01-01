@@ -56,9 +56,10 @@ export function inboxHeldOf(ctx, { place, go, replace, keyOf, monogramOf }) {
     skip: (id) => {
       answeredHere.set(id, Date.now())
     },
-    /** Taken back, or refused: in the card's turn again. */
+    /** Taken back, or refused: in the card's turn and every count again. */
     unanswered: (id) => {
       answeredHere.delete(id)
+      ctx.paint?.()
     },
     answered: (id) => {
       const queue = cardQueue(inboxOf(rows, place(), seen, Date.now()), skipped())
@@ -114,11 +115,26 @@ export function inboxHeldOf(ctx, { place, go, replace, keyOf, monogramOf }) {
       document.body.classList.remove('inbox-arrived', 'inbox-reminded')
     }, now.until - Date.now())
   }
-  const waiting = () =>
-    rows.filter((row) => {
+  /** The rows as this page has answered them, before the machine's next snapshot. */
+  const effective = (from = rows) => {
+    const skip = skipped()
+    return from.filter((row) => !skip.has(itemIdOf(row)))
+  }
+  /** What waits on the person in those rows: the one projection every count reads. */
+  const waiting = (from = rows) =>
+    effective(from).filter((row) => {
       const group = inboxGroupOf(row)
       return group !== null && group !== 'tade' && group !== 'later'
     })
+  /** The tile's unseen and Tade-decided figures from those same rows. */
+  const face = (total) => {
+    const all = effective()
+    const folded = all.map((row) => row.waiting).filter((one) => one != null)
+    const people = folded.filter((one) => one.owner === 'person')
+    const unseen = people.filter((one) => !one.seen).length + Math.max(0, total - people.length)
+    const tade = folded.filter((one) => one.owner === 'orchestrator').length
+    return { total, unseen: Math.min(total, unseen), tade }
+  }
 
   return {
     card,
@@ -159,6 +175,11 @@ export function inboxHeldOf(ctx, { place, go, replace, keyOf, monogramOf }) {
     /** This paint's rows: the page's own and every other place's, each first drawn where it was. */
     rows(own, places, now) {
       rows = [...own, ...thereRows(placesIn(places), keyOf, monogramOf)]
+      // Expire before any consumer reads this paint's rows, not later while
+      // the card advances: every count and list sees the same held set.
+      const still = new Set(rows.map((row) => itemIdOf(row)))
+      for (const [id, at] of answeredHere)
+        if (!still.has(id) || now - at > ANSWERED_HOLDS_MS) answeredHere.delete(id)
       seenIn(seen, rows, now)
       return rows
     },
@@ -167,19 +188,39 @@ export function inboxHeldOf(ctx, { place, go, replace, keyOf, monogramOf }) {
      * seen, as the window writes what is on its screen (`inbox_seen`).
      */
     look() {
-      void sayLooked(ctx, rows, looked)
+      void sayLooked(ctx, effective(), looked)
     },
+    /** The same rows without this page's held answers, for a screen's own figures. */
+    effectiveRows: (from = rows) => effective(from),
     /** How many wait on the person, inside the filter `at` or everywhere. */
-    need: (at = null) => needCount(rows, at),
+    need: (at = null, from = rows) => needCount(waiting(from), at),
+    /** One other machine's count, from its rows in this same projection. */
+    needThere: (place) =>
+      place.inbox == null
+        ? null
+        : needCount(
+            waiting(
+              rows.filter(
+                (row) =>
+                  row.there?.place?.id === place.id ||
+                  (row.machine != null && row.machine === place.name),
+              ),
+            ),
+          ),
     /** The groups of what is in it, as the tile counts them (`inboxGroupOf`). */
-    groups: () => rows.map((row) => ({ group: inboxGroupOf(row) })).filter((one) => one.group),
+    groups: () =>
+      effective()
+        .map((row) => ({ group: inboxGroupOf(row) }))
+        .filter((one) => one.group),
     /** What waits on the person, for the title and the pulse. */
     waiting,
+    /** The unseen and Tade-decided parts of the tile, over the same effective rows. */
+    face,
     /** The sections inside the place's filter, with what was answered at their foot. */
     sections(store, now) {
       had = store.had
       const done = answeredRows(store.inbox, keyOf, now)
-      return inboxOf(rows, place(), seen, now, done, store.inbox?.left ?? null)
+      return inboxOf(effective(), place(), seen, now, done, store.inbox?.left ?? null)
     },
     /**
      * The card, where the Inbox has the pane: the item the address names, or
@@ -187,9 +228,6 @@ export function inboxHeldOf(ctx, { place, go, replace, keyOf, monogramOf }) {
      * or anywhere — gives its place to the one after it, and the address follows.
      */
     front(sections, now, alone) {
-      const still = new Set(rows.map((row) => itemIdOf(row)))
-      for (const [id, at] of answeredHere)
-        if (!still.has(id) || now - at > ANSWERED_HOLDS_MS) answeredHere.delete(id)
       const queue = cardQueue(sections, skipped())
       const at = place()
       // A file opened from its card: that item and no other, as it can be answered over it. One

@@ -38,7 +38,7 @@ import {
 } from './folds.js'
 import { bytesSaid, liveSaid, todayOf } from './foot.js'
 import { frameOf, terminalsInDrawer } from './frame.js'
-import { emptySaid, foldedRows, needCount } from './inbox.js'
+import { emptySaid, foldedRows } from './inbox.js'
 import { inboxHeldOf } from './inbox-held.js'
 import { rowPress } from './inbox-press.js'
 import { heldKeys, wireKeys } from './keys.js'
@@ -151,6 +151,8 @@ const ctx = {
   now: () => Date.now(),
   live: () => live(),
   rows: () => rows,
+  /** The held Inbox projection, for a sheet read after this module has opened. */
+  inboxHeld: () => inbox,
   go: (next, how) => go(next, how),
   filter: (part) => go({ ...place, ...part, task: null }, 'replace'),
   byProject: () => go({ ...place, byProject: !place.byProject }, 'replace'),
@@ -716,6 +718,7 @@ function draw() {
   reconcileRemovals(rows)
   if (here !== rows) reconcileRemovals(here)
   inbox.rows(here, held.own.places, now)
+  const effectiveRows = inbox.effectiveRows(rows)
   const open = opened()
   const gone = goneTo(place, open, held.store.had)
   if (gone !== null) return void go(gone, 'replace')
@@ -733,15 +736,19 @@ function draw() {
     docs: docsIn(rows, HOME),
   }
   const limits = limitsOf(held.store)
-  // What needs you in each is the Inbox's count, so a badge never says less than it.
-  const needIn = (key, name) => needCount(rows.filter((row) => row[key] === name))
+  // What needs you in each is the Inbox's effective count, so a badge never says less than it.
+  const needIn = (key, name) =>
+    inbox.need(
+      null,
+      rows.filter((row) => row[key] === name),
+    )
   const projects = projectsIn(held.store, rows).map((one) => ({
     ...one,
     need: needIn('project', one.name),
   }))
   // This machine's tile counts its own: every other place's tile counts its.
   const alone = narrow()
-  railIn(needCount(rows), now, all.need, {
+  railIn(inbox.need(null, here), now, all.need, {
     count: terminalCount,
     shown: drawerTerminals,
   })
@@ -773,7 +780,7 @@ function draw() {
   document.body.classList.toggle('held', how === 'unreachable' || how === 'closed')
   const names = projectNames(projects)
   const project = projectNow(place, rows, names)
-  const tabs = tabsView(names, rows, cross ? null : project, place, projectAt)
+  const tabs = tabsView(names, effectiveRows, cross ? null : project, place, projectAt)
   projectTabs.update(its?.length ? tabs.filter((one) => its.includes(one.key)) : tabs)
   side.update(
     agentsView(held.store, rows, project, place, now, side.hidesFinished(), side.scope(project)),
@@ -839,7 +846,8 @@ function draw() {
   if (empty) emptyPane.update({ inbox: shownEmpty.inbox, project })
   else emptyPane.rest()
   pane.node.hidden = screen || onTalk() || read !== null || empty || !card.node.hidden
-  if (screen) screens.update({ store: held.store, rows, place, now, alone })
+  if (screen)
+    screens.update({ store: held.store, rows, inboxRows: effectiveRows, place, now, alone })
   else screens.rest()
   if (!screen && !pane.node.hidden)
     pane.update({ row: open, now, none: noPaneSaid(), alone: heads })
@@ -893,25 +901,22 @@ function railIn(need, now, total, terminalView) {
     onTalk() ||
     (panelHere() && !document.body.classList.contains('tade-folded') && shellsBeside?.on() !== true)
   const grouped = (all) => machineTades(all, tades, chosen, talking)
-  const tiles = grouped(tilesOf(places, onInbox ? '' : chosen, need, now, ownAgents))
+  const tiles = grouped(
+    tilesOf(places, onInbox ? '' : chosen, need, now, ownAgents, inbox.needThere),
+  )
   // One machine alone is still named above the screens in the phone's drawer, and on the rail where
   // it has several orchestrators to stand under it.
   const drawerTiles =
     tiles.length > 0
       ? tiles
-      : grouped(tilesOf([alone(need)], onInbox ? '' : chosen, need, now, ownAgents))
+      : grouped(
+          tilesOf([alone(need)], onInbox ? '' : chosen, need, now, ownAgents, inbox.needThere),
+        )
   document.body.classList.toggle('has-rail', shown)
   // What waits on you on every machine, the window's tile's own face (`inboxFace`).
-  const waiting = held.own.inbox?.waiting ?? null
-  const unseen =
-    waiting === null
-      ? total
-      : waiting.filter((one) => one.owner === 'person' && !one.seen).length +
-        Math.max(0, total - waiting.filter((one) => one.owner === 'person').length)
-  const tade = (waiting ?? []).filter((one) => one.owner === 'orchestrator').length
-  // What is in it, by kind, as the window's tile says it: every machine's rows (`inboxGroupOf`).
+  // What is in it, by kind, as the window's tile says it: every machine's effective rows.
   const groups = inbox.groups()
-  const face = inboxFace({ total, unseen: Math.min(total, unseen), tade }, groups)
+  const face = inboxFace(inbox.face(total), groups)
   rail.update(tades.length > 1 ? drawerTiles : tiles, face, onInbox, view === 'threads')
   // On this machine's Inbox the pill says every machine, as the Inbox is.
   pill.update(tiles, place.view === 'you' && place.task === null)

@@ -83,6 +83,8 @@ function windowWith(
     holdMs?: number
     /** A verb carried to a linked machine (`placeAct`), as that machine answers it. */
     actThere?: (machine: string, verb: string, body: Record<string, unknown>) => Promise<PlaceActed>
+    /** The answer door refuses with this sentence. */
+    answerError?: string
     /** The supervisor's pending approvals, as the window's last look has them. */
     pending?: readonly { requestId: string; task: string; tool: string; tier: string }[]
     /** What applying a press's setting changes goes through. */
@@ -110,6 +112,8 @@ function windowWith(
       client: {
         log: {
           append: async (line: EventInput) => {
+            if (linked.answerError !== undefined && line.type === 'question_answered')
+              throw new Error(linked.answerError)
             appended.push(line)
           },
           // The journal as read back: what it held, and what was written since.
@@ -225,6 +229,24 @@ describe('what the window holds of what waits', () => {
     expect(decisions.waiting().map((one) => one.kind)).toEqual(['approval', 'red'])
     // Not only what asks and what failed: red checks are the Inbox's too.
     expect(decisions.count()).toBe(2)
+  })
+
+  it('keeps an approval answered from the agent pane out of the count, and puts a refusal back', () => {
+    const approval = task({
+      id: 'sentry/spacing',
+      state: 'blocked',
+      reason: { kind: 'approval', tool: 'Bash', also: 0 },
+      approval: { id: 'r1', tool: 'Bash', sinceAt: NOW, command: 'npm i' },
+    })
+    const w = windowWith([approval])
+    expect(w.decisions.count()).toBe(1)
+
+    w.set({ answered: { 'sentry/spacing': 'r1' } })
+    expect(w.decisions.count()).toBe(0)
+    expect(w.decisions.waiting()).toEqual([])
+
+    w.set({ answered: {} })
+    expect(w.decisions.count()).toBe(1)
   })
 
   it('writes down what DECISIONS showed as seen once, and never a line a frame', () => {
@@ -378,12 +400,14 @@ describe('a question a linked server put', () => {
     expect(wordsFor(item!.key)).toBe('answer')
     // Never this machine's own count, nor written down as seen here.
     expect(w.decisions.count()).toBe(0)
+    expect(w.decisions.countThere()).toBe(1)
     // And on Away, with the server in front of where it is from.
     expect(w.decisions.forAway([]).waiting).toEqual([
       expect.objectContaining({ key: 'there:ipax:asked:q-route', project: 'ipax', task: null }),
     ])
     // Its option, by number: carried to ipax as the away view's `question` verb.
     await w.decisions.actions()[DECISIONS_ACTIONS.pick]?.(`0 ${item!.key}`)
+    expect(w.decisions.countThere()).toBe(0)
     expect(carried).toEqual([
       [
         'ipax',
@@ -1317,12 +1341,52 @@ describe('undo, and the thread of one agent', () => {
       expect(wrote(w)).toEqual([])
       expect(w.state.decision).toBe('asked:q2')
       expect(w.decisions.waiting().map((one) => one.key)).toEqual(['asked:q2'])
+      expect(w.decisions.count()).toBe(1)
       expect(w.decisions.facts().inboxHeld).toMatchObject({ said: 'first', sending: true })
       w.decisions.actions()[DECISIONS_ACTIONS.undo]?.('')
       await vi.advanceTimersByTimeAsync(10_000)
       expect(wrote(w)).toEqual([])
       expect(w.state.decision).toBe('asked:q1')
+      expect(w.decisions.count()).toBe(2)
       expect(w.decisions.facts().inboxHeld).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('keeps a sent answer out of the count until a look says it went', async () => {
+    vi.useFakeTimers({ now: NOW, toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const w = windowWith([], [ask(1, 'q1', null), ask(2, 'q2', null)], '/nowhere', {
+        holdMs: 5_000,
+      })
+      w.set({ side: 'decisions', decision: 'asked:q1' })
+      await w.decisions.actions()[DECISIONS_ACTIONS.pick]?.('0 asked:q1')
+      expect(w.decisions.count()).toBe(1)
+      await vi.advanceTimersByTimeAsync(5_000)
+      // The journal still has the old look: the answer is not back merely because it was sent.
+      expect(w.decisions.count()).toBe(1)
+      w.decisions.actions()[DECISIONS_ACTIONS.undo]?.('')
+      expect(w.decisions.count()).toBe(2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('puts a refused answer back in the list and the count', async () => {
+    vi.useFakeTimers({ now: NOW, toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const w = windowWith([], [ask(1, 'q1', null), ask(2, 'q2', null)], '/nowhere', {
+        holdMs: 5_000,
+        answerError: 'the machine refused it',
+      })
+      w.set({ side: 'decisions', decision: 'asked:q1' })
+      await w.decisions.actions()[DECISIONS_ACTIONS.pick]?.('0 asked:q1')
+      expect(w.decisions.count()).toBe(1)
+      await vi.advanceTimersByTimeAsync(5_000)
+      expect(w.decisions.waiting().map((one) => one.key)).toEqual(['asked:q1', 'asked:q2'])
+      expect(w.decisions.count()).toBe(2)
+      expect(w.state.notice).toContain('the machine refused it')
     } finally {
       vi.useRealTimers()
     }

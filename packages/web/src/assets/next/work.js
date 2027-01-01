@@ -414,7 +414,7 @@ export function projectView(store, rows, name, place, now) {
 }
 
 /** The Projects list: what needs a person first, then by name. */
-export function projectsView(store, rows, place, now) {
+export function projectsView(store, rows, place, now, inboxRows = rows) {
   const held = new Map()
   for (const host of hostsOf(store, place)) {
     const list = held.get(host.project) ?? []
@@ -424,12 +424,13 @@ export function projectsView(store, rows, place, now) {
   return [...held]
     .map(([name, hosts]) => {
       const mine = rows.filter((row) => row.project === name && inFilter(place, row))
+      const counted = inboxRows.filter((row) => row.project === name && inFilter(place, row))
       const views = hosts.map((host) => queueView(host, rows, now))
       const of = (group) => mine.filter((row) => row.group === group).length
       const sum = (pick) => views.reduce((n, view) => n + view[pick].length, 0)
       const red = hosts.filter((host) => checksOf(host, now).bad)
       const today = hosts.map((host) => host.desk?.today ?? null)
-      const need = of('need')
+      const need = counted.filter((row) => row.group === 'need').length
       const said = parts([
         some(of('work'), 'working'),
         some(sum('items'), 'queued'),

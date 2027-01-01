@@ -384,6 +384,7 @@ export class App {
       background: () => this.heart.background.running(),
       machines: () => this.servers.machines(),
       waiting: () => this.heart.decisions.count(),
+      waitingThere: (machines) => this.heart.decisions.countThere(machines),
     })
     this.machine = new Machine(this.wire, {
       reload: () => this.window.reload(),

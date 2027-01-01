@@ -294,8 +294,8 @@ function projectsScreen(ctx) {
   return {
     node: shell.node,
     title: shell.title,
-    update({ store, rows, place, now }) {
-      const all = projectsView(store, rows, place, now)
+    update({ store, rows, inboxRows = rows, place, now }) {
+      const all = projectsView(store, rows, place, now, inboxRows)
       bar.update(place)
       const need = all.reduce((sum, one) => sum + one.need, 0)
       // The place is already named Projects: its head does not repeat that word.

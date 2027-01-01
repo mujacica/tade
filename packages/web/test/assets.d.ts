@@ -1108,6 +1108,7 @@ declare module '*/assets/next/work.js' {
     rows: readonly Row[],
     place: Place,
     now: number,
+    inboxRows?: readonly Row[],
   ): {
     key: string
     name: string
@@ -2075,6 +2076,7 @@ declare module '*/assets/next/machine-screen.js' {
     store: Store,
     rows: readonly Row[],
     live: boolean,
+    inboxRows?: readonly Row[],
   ): {
     name: string
     up: boolean
@@ -3612,6 +3614,7 @@ declare module '*/assets/next/rail.js' {
     hereNeed: number | null,
     now: number,
     hereAgents?: readonly (string | { mark: string | null; stalled?: boolean })[],
+    needThere?: ((place: PlaceRow) => number | null) | null,
   ): Tile[]
   export const MACHINE_TONE_COUNT: number
   export function hashOf(name: string): number

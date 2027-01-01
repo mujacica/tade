@@ -7,7 +7,13 @@ import { mkrepo, tmp } from '../../../../test/fixtures/mkrepo.ts'
 import { ON_THIS_MACHINE } from '../../src/faces.ts'
 import { acknowledge, FLASH_MS } from '../../src/flash.ts'
 import { type Machine, NO_DETAIL, type RemoteAgent } from '../../src/machines.ts'
-import { type AppState, initialState, ORCHESTRATOR_TAB, withTranscript } from '../../src/model.ts'
+import {
+  type AppState,
+  initialState,
+  ORCHESTRATOR_TAB,
+  withTasks,
+  withTranscript,
+} from '../../src/model.ts'
 import { fromThinker, type ThinkerEvent } from '../../src/transcript.ts'
 import type { Wiring } from '../../src/wire/context.ts'
 import { Window } from '../../src/wire/window.ts'
@@ -515,6 +521,49 @@ describe('the frame the window owes', () => {
 // tab any more (`OSC 9;4`): Ghostty drew it as a line across the top of the
 // whole window, and the title says what it said.
 describe("the window's title", () => {
+  it('uses DECISIONS’ effective count while an answer is held, undone, refused or last', () => {
+    let waiting = 6
+    const state = {
+      now: withTasks(
+        initialState(),
+        Array.from({ length: 6 }, (_, n) => ({
+          task: `app/q${n + 1}`,
+          state: 'blocked' as const,
+          waiting: true,
+        })),
+      ),
+    }
+    const titles: string[] = []
+    const wire = {
+      opts: { config: ConfigSchema.parse({}), home: '/tmp/tade-home' },
+      get state() {
+        return state.now
+      },
+      now: () => 10_000,
+      face: ON_THIS_MACHINE,
+      live: { hasLooked: true },
+    } as unknown as Wiring
+    const window = new Window(wire, {
+      setTitle: (title) => titles.push(title),
+      stop: async () => {},
+      news: () => {},
+      waiting: () => waiting,
+    })
+
+    window.title(null)
+    expect(titles.at(-1)).toContain('6 waiting')
+    waiting = 5 // one answered
+    window.title(null)
+    expect(titles.at(-1)).toContain('5 waiting')
+    expect(titles.at(-1)).not.toContain('6 waiting')
+    waiting = 6 // Undo, or the machine refused the answer
+    window.title(null)
+    expect(titles.at(-1)).toContain('6 waiting')
+    waiting = 0 // the last one answered
+    window.title(null)
+    expect(titles.at(-1)).not.toMatch(/waiting|\b0\b/)
+  })
+
   it('counts every linked machine’s agents, as the top row does, and not a project hidden here', () => {
     const now = { at: 10_000 }
     const agent = (id: string, mark: RemoteAgent['mark']): RemoteAgent => ({
@@ -552,6 +601,8 @@ describe("the window's title", () => {
       detail: NO_DETAIL,
     }
     const machines = { now: { here: 'this Mac', remotes: [vps] } }
+    let thereWaiting = 0
+    let visibleProjects: string[] = []
     const state = { now: initialState() }
     const titles: string[] = []
     const wire = {
@@ -569,6 +620,12 @@ describe("the window's title", () => {
       stop: async () => {},
       news: () => {},
       machines: () => machines.now,
+      waitingThere: (visible) => {
+        visibleProjects = visible.remotes.flatMap((machine) =>
+          machine.projects.map((project) => project.name),
+        )
+        return thereWaiting
+      },
     })
     // Nothing here at all, and an agent working on vps.
     window.title(null)
@@ -584,12 +641,19 @@ describe("the window's title", () => {
         },
       ],
     }
+    thereWaiting = 1
     window.title(null)
     expect(titles.at(-1)).toContain('1 waiting')
+
+    // The same remote row answered here is out of the title before its look catches up.
+    thereWaiting = 0
+    window.title(null)
+    expect(titles.at(-1)).not.toContain('1 waiting')
 
     // A project put out of this window is out of its counts too.
     state.now = { ...initialState(), there: { vps: { projects: ['tade'] } } }
     window.title(null)
+    expect(visibleProjects).toEqual([])
     expect(titles.at(-1)).toContain('nothing running')
   })
 })
