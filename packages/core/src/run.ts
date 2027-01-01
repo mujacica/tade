@@ -102,10 +102,20 @@ let asked = Number.NEGATIVE_INFINITY
  * In .NET's own words, for a cmdlet fails where another PowerShell's modules are named; and as
  * base64, for a folder may have letters in it that a console's code page has not.
  */
-const ASK_REGISTRY = `$all = foreach ($at in 'HKEY_CURRENT_USER\\Software', 'HKEY_LOCAL_MACHINE\\Software', 'HKEY_LOCAL_MACHINE\\Software\\WOW6432Node') {
+const ASK_REGISTRY = `$ErrorActionPreference = 'Stop'
+$all = foreach ($at in 'HKEY_CURRENT_USER\\Software', 'HKEY_LOCAL_MACHINE\\Software', 'HKEY_LOCAL_MACHINE\\Software\\WOW6432Node') {
   [Microsoft.Win32.Registry]::GetValue($at + '\\GitForWindows', 'InstallPath', $null)
 }
 [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($all -join [char]10))`
+
+/** A first PowerShell on a busy PC: past 3 s on GitHub's, and nobody waits here with a Git in reach. */
+const REGISTRY_MS = 15_000
+
+/** Where the registry says Git is, and why it could not be asked where it could not. */
+export interface GitAsked {
+  folders: readonly string[]
+  failed: string | null
+}
 
 /**
  * Ask the registry where Git for Windows is, for one person and for everybody,
@@ -116,18 +126,23 @@ export async function askForGit(
   env: Readonly<Record<string, string | undefined>> = process.env,
   run: typeof runProgram = runProgram,
   platform: NodeJS.Platform = process.platform,
-): Promise<readonly string[]> {
-  if (platform !== 'win32') return []
+): Promise<GitAsked> {
+  if (platform !== 'win32') return { folders: [], failed: null }
   asked = Date.now()
   const args = ['-NoProfile', '-NonInteractive', '-Command', ASK_REGISTRY]
-  const ran = await run(windowsPowerShell(env), args, { env, timeoutMs: 3_000 })
+  const ran = await run(windowsPowerShell(env), args, { env, timeoutMs: REGISTRY_MS })
+  if (ran.code !== 0) {
+    const how = ran.timedOut ? 'PowerShell took too long' : `PowerShell ended with ${ran.code}`
+    const said = ran.stderr.replace(/\s+/g, ' ').trim().slice(0, 400)
+    return { folders: [], failed: said ? `${how}: ${said}` : how }
+  }
   const folders = Buffer.from(ran.stdout.trim(), 'base64')
     .toString('utf8')
     .split('\n')
     .map((line) => line.trim())
     .filter((line) => win32.isAbsolute(line))
-  if (ran.code === 0) gitToldAt(folders)
-  return folders
+  gitToldAt(folders)
+  return { folders, failed: null }
 }
 
 /** Process groups started and not yet finished, so leaving never leaves one behind. */
