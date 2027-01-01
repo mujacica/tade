@@ -94,11 +94,11 @@ it('makes none while shares are off, past the most, or of what is not that taskâ
   expect(await said(make, 'a')).toMatch(/off|Settings/i)
   standing.enabled = true
   expect(await said({ ...make, document: 'theirs.md' }, 'b')).toContain('no document called')
-  expect(await said({ ...make, document: '../plan.md' }, 'c')).toContain('no document called')
   expect(await said({ key: '', press: 'revoke', id: '0'.repeat(16) }, 'd')).toBeTruthy()
   expect(store.live()).toEqual([])
   for (const body of [
     { ...make, task: 'plan' },
+    { ...make, document: '../plan.md' },
     { ...make, changes: true },
     { ...make, press: 'send' },
   ])

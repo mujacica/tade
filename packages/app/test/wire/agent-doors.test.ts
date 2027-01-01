@@ -50,7 +50,11 @@ function windowOf(kept: KeptWork | null = null) {
         },
       },
     },
-    live: { worktreeOf: () => '/work', refresh: () => Promise.resolve() },
+    live: {
+      worktreeOf: () => '/work',
+      factsOf: () => ({ workspace: 'worktree' }),
+      refresh: () => Promise.resolve(),
+    },
     draw: () => {},
     note: () => {},
     put: () => {},
