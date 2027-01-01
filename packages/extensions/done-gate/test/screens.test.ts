@@ -140,6 +140,22 @@ describe('picking the shots', () => {
     )
   })
 
+  it('hands over the folded project TO-DO count first for the files that draw it', () => {
+    const files = ['phone', 'desk'].map((size) => `project-todos-${size}-light.png`)
+    for (const one of ['agents.js', 'todo-read.js', 'todos.js']) {
+      const got = picked([...FILES, ...files], {
+        changed: [`${NEXT}/${one}`],
+        screens: TADE_SCREENS,
+        loads: LOADS,
+      })
+      expect(
+        got.shots.slice(0, 2).map((shot) => shot.file),
+        one,
+      ).toEqual(files)
+      expect(got.said).toContain(`${NEXT}/${one} is drawn on project-todos (the project's map)`)
+    }
+  })
+
   it('hands over a gate’s own looks first, ahead of every screen that only loads another changed file', () => {
     const gates = ['gate-going', 'gate-clear', 'gate-red', 'gate-list-narrow']
     const files = gates.flatMap((look) =>

@@ -10,6 +10,7 @@ import { webServer } from '../src/server.ts'
 import { OFF } from '../src/surface.ts'
 import type { TalkListed } from '../src/talks.ts'
 import { Tickets } from '../src/tickets.ts'
+import type { TodoOut } from '../src/todos.ts'
 import { exitFor, said, sayReport, worstOf } from '../test/browser-plan.ts'
 import { aDocument, docsInput, documentsWorld, WORDS_MORE } from '../test/desk-docs-world.ts'
 import { deskTalk } from '../test/desk-talk-world.ts'
@@ -30,7 +31,7 @@ import {
   uncut,
 } from './desk-harness.ts'
 
-// Three screens `browser-desk.ts` has no world for, at a phone's width and a
+// Four screens `browser-desk.ts` has no world for, at a phone's width and a
 // desk's: what the done-gate is shown when one of them is the work.
 //
 // 1. `machine-several`: a machine with three orchestrators, listed inside its
@@ -38,6 +39,8 @@ import {
 // 2. `inbox-files`: an Inbox item about a document, with what was handed over
 //    with it.
 // 3. `job-opened`: a background job opened: its command and what it printed.
+// 4. `project-todos`: a project's side, its folded TO-DO heading counting the
+//    open to-dos in the made-up data.
 //
 // Each shot's entry in `loads.json` says what is on it, so nobody judging the
 // picture takes one thing for another. Run by hand, never in CI:
@@ -93,6 +96,35 @@ const PRINTED = [
   '',
 ].join('\n')
 
+const todo = (task: string, asked: string, open = true): TodoOut => {
+  const project = task.split('/')[0] ?? ''
+  return {
+    task,
+    project,
+    asked,
+    at: new Date(NOW - 5 * MINUTE).toISOString(),
+    marks: open ? ['working'] : ['finished'],
+    open,
+    confirmed: !open,
+    rev: `r-${task}`,
+    kind: 'asked',
+    part: open ? 'working' : 'done',
+    projects: [project],
+    with: null,
+    until: null,
+    asks: null,
+  }
+}
+const TODOS = [
+  todo(
+    'atlas-docs/search-plan',
+    'Choose whether the search index is built with the site or refreshed by a job.',
+  ),
+  todo('atlas-docs/search-build', 'Refresh the search document once the indexing way is chosen.'),
+  todo('atlas-docs/old-search', 'Remove the old search page.', false),
+  todo('harbor-web/checkout-form', 'Fix the checkout form.'),
+]
+
 const documents = documentsWorld(6_000)
 for (const [name, words] of [
   ['measured.csv', 'way,fresh,minutes\nwith the site,last build,0.7\nevery hour,1 h,2.1\n'],
@@ -114,6 +146,7 @@ async function serve(home: string) {
     surface: { ...OFF, enabled: true, port: 0, talking: true, installing: false },
     documents,
     talks: () => TALKS,
+    todos: async () => ({ todos: TODOS, parts: [], left: 0, why: null }),
     job: async ({ id, from }) =>
       id !== JOB.id
         ? null
@@ -206,6 +239,23 @@ const SCENES: Scene[] = [
       await page.waitForSelector('.jobs-sheet .job-one .job-meta:not(:empty)')
     },
     has: `document.querySelector('.jobs-sheet').textContent.includes('tests running')`,
+  },
+  {
+    name: 'project-todos',
+    shows:
+      'atlas-docs’s project side with its TO-DO section folded and its heading counting 2 open to-dos: “Choose whether the search index is built with the site or refreshed by a job.” and “Refresh the search document once the indexing way is chosen.” The data also holds a finished atlas-docs to-do, “Remove the old search page.”, and an open harbor-web to-do, “Fix the checkout form.”, neither counted here',
+    loads: [`${NEXT}/agents.js`, `${NEXT}/todo-read.js`],
+    open: async (page, origin) => {
+      await page.goto(`${origin}/?v=agents&j=atlas-docs`)
+      await page.waitForSelector(
+        '.side [data-section="todos"] .sb-h[aria-expanded="false"] .sb-n:text-is("2")',
+        { state: 'visible', timeout: 8_000 },
+      )
+      await page.evaluate(
+        `document.querySelector('.side [data-section="todos"]')?.scrollIntoView({ block: 'center' })`,
+      )
+    },
+    has: `(() => { const one = document.querySelector('.side [data-section="todos"]'); return one?.checkVisibility() && one.classList.contains('is-shut') && one.querySelector('.sb-h')?.getAttribute('aria-expanded') === 'false' && one.querySelector('.sb-w')?.textContent === 'To-do' && one.querySelector('.sb-n')?.textContent === '2' })()`,
   },
 ]
 
