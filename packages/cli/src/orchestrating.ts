@@ -887,6 +887,7 @@ async function seat(o: OrchestratingOptions, id: string): Promise<Seat> {
                   opts,
                 ),
               tell: (text) => freshly.tell(started, text),
+              tellWhenFree: (telling) => freshly.tell(started, telling),
               // Its thinking level, moved without restarting it: the
               // conversation carries on at the new level.
               setThinking: (level) => started.setThinking(level as ThinkingLevel),

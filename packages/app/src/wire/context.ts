@@ -12,6 +12,7 @@ import type {
   ToldPrint,
 } from '@tade/core'
 import { THEIR_WORDS_TYPES, theirWords } from '@tade/core'
+import type { Telling } from '@tade/core/telling'
 import type { ExtensionHost, ExtensionWorkbench } from '@tade/extensions-core'
 import type {
   HarnessModels,
@@ -106,6 +107,12 @@ export interface Thinker {
   ): Promise<string>
   /** Tell it something without cutting across what it is doing: after its turn, if it is on one. */
   tell?(text: string): Promise<void>
+  /**
+   * The same, in words made as they are sent (`Notices`): kept until no turn is in flight and the
+   * person's words are not waiting, so what is told is true when it is read. Settles once it is
+   * sent or held. Absent where nothing can hold it, and `tell` or `ask` is handed the words.
+   */
+  tellWhenFree?(telling: Telling): Promise<void>
   /**
    * How hard it thinks, from its next reply on. Its conversation carries on:
    * the level is asked of the process it is already in, never a restart.

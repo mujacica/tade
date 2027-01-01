@@ -1140,6 +1140,7 @@ export class Schedules implements Subject {
           left,
         }),
         `${one.name} found something`,
+        { about: acting.map((finding) => ({ kind: 'finding', key: finding.key })) },
       )
       const said = `${one.name} ${news}: the orchestrator is told${waits}`
       this.drawn(said, one.project)

@@ -14,7 +14,7 @@ export interface SteersUnreadDeps {
   /** Plain steers unread past `UNREAD_TOLD_MS`, each once (`Workbench.steersUnread`). */
   unread(now: number): readonly SteerUnread[]
   /** Tell the orchestrator a task's words go to, or keep it as news (`tellOrKeep`). */
-  tell(task: string, text: string): void
+  tell(task: string, text: string, steer: SteerUnread): void
 }
 
 export class SteersUnread {
@@ -28,7 +28,7 @@ export class SteersUnread {
   beat(now: number): void {
     for (const one of this.deps.unread(now)) {
       const task = String(one.task ?? one.run)
-      this.deps.tell(task, steerUnreadSaid(task, one.at, one.behind, now))
+      this.deps.tell(task, steerUnreadSaid(task, one.at, one.behind, now), one)
     }
   }
 }

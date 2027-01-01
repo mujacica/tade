@@ -10,6 +10,7 @@ import {
 } from '@tade/core'
 import { eventNews, eventTell } from '../inbox.ts'
 import { withTranscript } from '../model.ts'
+import { aboutEvent } from '../notices.ts'
 import { problem, tadeDid } from '../transcript.ts'
 import { type Wiring, why } from './context.ts'
 import type { Tellable } from './handed.ts'
@@ -246,7 +247,7 @@ export class CloseWhenDone {
     if (!this.due(key)) return
     this.telling.add(done.seq)
     try {
-      await orchestrator.tell(reportOf(this.wire, done))
+      await orchestrator.tell(reportOf(this.wire, done), aboutEvent(done))
       this.told.add(done.seq)
       this.held.delete(task)
       this.notBefore.delete(key)
@@ -271,7 +272,7 @@ export class CloseWhenDone {
     for (const [task, done] of this.held) {
       if (this.closes(task) || this.telling.has(done.seq)) continue
       this.held.delete(task)
-      this.deps.orchestrator(task).note(eventNews(done) ?? `${task} finished`)
+      this.deps.orchestrator(task).note(eventNews(done) ?? `${task} finished`, aboutEvent(done))
     }
   }
 

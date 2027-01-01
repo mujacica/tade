@@ -39,7 +39,6 @@ import {
   freshThreadAgent,
   oldChats,
   stopThreadAgent as stopThreadAgentOp,
-  ThreadAgentNotStarted,
   threadAgentIn,
   threadAgentsKnown,
   threadKnowsOf,
@@ -81,6 +80,7 @@ import {
   withTranscript,
   wordsBack,
 } from './model.ts'
+import { aboutEvent } from './notices.ts'
 import { talkingWith, talkOf } from './talks.ts'
 import { type Entry, REPEAT_MS, tadeDid } from './transcript.ts'
 import { THREADS_ACTIONS } from './view/threads.ts'
@@ -392,13 +392,15 @@ function toldOrSaid(orchestrator: Tellable, said: ((text: string) => void) | nul
     get started() {
       return orchestrator.started
     },
-    tell: async (text) => {
-      if (orchestrator.started) return orchestrator.tell(text)
-      orchestrator.note(text)
-      said?.(text)
+    tell: async (text, facts) => {
+      if (orchestrator.started) return orchestrator.tell(text, facts)
+      const now = typeof text === 'string' ? text : text()
+      if (now === null) return
+      orchestrator.note(now, facts)
+      said?.(now)
     },
-    note: (text) => {
-      orchestrator.note(text)
+    note: (text, facts) => {
+      orchestrator.note(text, facts)
       if (!orchestrator.started) said?.(text)
     },
   }
@@ -923,12 +925,13 @@ export class Heart {
     this.turnsEnded = new TurnsEnded(this.wire, this.orchestrators.about)
     this.steersUnread = new SteersUnread({
       unread: (now) => this.wire.opts.client.steersUnread(now),
-      tell: (task, text) =>
+      tell: (task, text, { at, words }) =>
         tellOrKeep(
           wireAbout(this.wire, task),
           this.orchestrators.about(task),
           text,
           `${task} has a message unread`,
+          { about: [{ kind: 'message', task, words, at }] },
         ),
     })
     this.stucks = new Stucks(this.wire, {
@@ -1060,7 +1063,7 @@ export class Heart {
       decideLeftovers: (req) => this.queue.tools().leftovers(req),
       idFor: (about) => this.orchestrators.idFor(about),
       note: (text, id) => this.orchestrators.tellable(id).note(text),
-      tell: (text, id) => this.orchestrators.tellable(id).tell(text),
+      tell: (text, id, facts) => this.orchestrators.tellable(id).tell(text, facts),
       front: (id) => void this.orchestrators.show(id),
       say: (text, id) => this.orchestrators.of(id).hand(text),
       ask: (call, from) => this.away.serverAsking().ask(call, from),
@@ -1894,7 +1897,7 @@ export class Heart {
     const wire = perCompany(this.opts.config) ? talkWire(this.wire, id) : this.wire
     const heard = this.closing.heard(event) || tellNow(wire, told, event)
     const news = heard ? null : eventNews(event, () => knownHere(this.wire, this.wire.opts.config))
-    if (news) this.orchestrators.of(id).note(news)
+    if (news) this.orchestrators.of(id).note(news, aboutEvent(event))
     // Gone only where its lane is: an agent whose lane is alive again — reopened before this line
     // was heard, as roam-search was 24s after its close on ipax — is not told gone (`stillUp`).
     const ended = agentEnded(event)

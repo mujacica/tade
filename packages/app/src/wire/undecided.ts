@@ -15,8 +15,9 @@ import type { Tellable } from './handed.ts'
 // it again after every compaction, and an item again whenever it has waited
 // `AGAIN_MS` since it was last said.
 //
-// Told (`Tellable.tell`), so it waits behind the person's own words and goes
-// with whatever else Tade held back meanwhile (`Orchestrator.flushHeld`).
+// Told (`Tellable.tell`) as something to make when it is sent, since it waits
+// behind the person's own words and any turn in flight: on 1 January a list of
+// ten, written before the turn that decided all ten, arrived after it.
 
 /** How long an item put to the orchestrator may sit undecided before it is said again. */
 export const AGAIN_MS = 5 * 60_000
@@ -103,20 +104,25 @@ export class Undecided {
     this.send(due, 'waiting')
   }
 
+  /**
+   * Made as it is sent and never before: what was decided while it waited for
+   * a turn to end is not on it, and nothing is sent where nothing is left.
+   */
   private send(items: readonly Waiting[], because: 'compacted' | 'waiting'): void {
-    const text = undecidedSays(items, because, clockOf)
-    if (text === null) return
-    const now = this.wire.now()
-    for (const item of items) this.toldAt.set(item.key, now)
     const orchestrator = this.deps.orchestrator()
-    if (!orchestrator.started) {
-      orchestrator.note(text)
-      return
+    if (items.length === 0 || !orchestrator.started) return
+    const due = new Set(items.map((item) => item.key))
+    const say = () => {
+      const now = this.wire.now()
+      const left = this.mine().filter((item) => because === 'compacted' || due.has(item.key))
+      for (const item of left) this.toldAt.set(item.key, now)
+      return undecidedSays(left, because, clockOf)
     }
-    void orchestrator.tell(text).catch((err: unknown) => {
-      // Kept as news, and said: the clock says it again in `AGAIN_MS` either way.
-      orchestrator.note(text)
-      const said = `Could not tell the orchestrator what still waits on it (${why(err)}), so it goes with the next thing you say.`
+    const now = this.wire.now()
+    for (const key of due) this.toldAt.set(key, now)
+    void orchestrator.tell(say, { key: `undecided:${because}` }).catch((err: unknown) => {
+      // Never kept as news, which would be this list as it is now: the clock makes it again.
+      const said = `Could not tell the orchestrator what still waits on it (${why(err)}), so it is tried again in a few minutes.`
       this.wire.put(withTranscript(this.wire.state, problem(this.wire.state.transcript, said, now)))
       this.wire.draw()
     })

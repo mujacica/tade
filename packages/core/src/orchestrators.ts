@@ -725,6 +725,7 @@ export function forOrchestrator(config: Orchestrated, id: string): { with?: stri
 const HOW_IT_RUNS: ReadonlySet<string> = new Set([
   'orchestrator_started',
   'orchestrator_heard',
+  'orchestrator_untold',
   'orchestrator_told',
   'orchestrator_compacted',
   'orchestrator_fresh',

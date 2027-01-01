@@ -58,6 +58,7 @@ import {
   type TaskSnapshot,
   withTranscript,
 } from '../model.ts'
+import { type NoticeFacts, type NoticeText, standingOf } from '../notices.ts'
 import { ownTalkInFront } from '../talk-tab.ts'
 import {
   type AskedLine,
@@ -88,6 +89,7 @@ import {
   why,
 } from './context.ts'
 import { Keeping } from './keeping.ts'
+import { Notices } from './notices.ts'
 import { armOfThinker, cannotTalk, stopTurn, whoseTurn } from './orchestrator-away.ts'
 import { describeLive } from './orchestrator-status.ts'
 import { sayingTo } from './talk-wire.ts'
@@ -215,6 +217,10 @@ export class Orchestrator implements Subject {
   private theirsAt: number | null = null
   /** What happened that the orchestrator has not heard yet: it goes with the next thing said to it. */
   private newsWaiting: News[] = []
+  /** The news that went with what it is being told now, until that is known to have reached it. */
+  private carried: News[] = []
+  /** What is told it now rather than with the next thing said, held until it can be read (`notices.ts`). */
+  private readonly notices: Notices
   /** Whoever waits for it to be there (`arrives`): told null once it is, or why it is not. */
   private arriving: ((failed: string | null) => void)[] = []
   /** The tasks as last seen, so what changed between two looks is news. */
@@ -227,6 +233,12 @@ export class Orchestrator implements Subject {
     this.deps = deps
     this.id = deps.id ?? TADE
     this.keeping = new Keeping(wire, this.id)
+    this.notices = new Notices(wire, {
+      id: this.id,
+      may: (text) => this.mayBeTold(text),
+      says: (text, alone) => this.toldAs(text, alone),
+      sent: (sent) => this.carriedOver(sent),
+    })
     // Where the window was opened with one, it is taken up here and nothing is
     // said about it: it was there before you looked. `attach` is the other
     // path — one that arrived while you waited — and that one says so.
@@ -284,14 +296,12 @@ export class Orchestrator implements Subject {
     if (!this.thinker && this.deps.need) await this.deps.need()
   }
 
-  /** Its conversation is another one now (`Orchestrating`): nothing that waited for the one before goes to it. */
+  /** Its conversation is another one now (`Orchestrating`): no news that waited for the one before goes to it. */
   apart(): void {
     this.newsWaiting = []
     this.seenTasks = null
     this.machinesLast = null
-    this.unheard?.()
-    this.unheard = null
-    this.thinker = null
+    this.stopped()
   }
 
   /** It was stopped, there being no more of it: what comes for it waits. */
@@ -299,6 +309,7 @@ export class Orchestrator implements Subject {
     this.unheard?.()
     this.unheard = null
     this.thinker = null
+    this.notices.attached(null)
   }
 
   actions(): Actions {
@@ -372,9 +383,20 @@ export class Orchestrator implements Subject {
       : null
 
   /** Something happened it has not heard yet: it goes with the next thing you say. */
-  note(text: string): void {
+  note(text: string, facts: NoticeFacts = {}): void {
     if (!this.mayBeTold(text)) return
-    this.newsWaiting = addNews(this.newsWaiting, text, this.wire.now())
+    const about = facts.theirs ? undefined : facts.about
+    this.newsWaiting = addNews(this.newsWaiting, text, facts.at ?? this.wire.now(), about)
+  }
+
+  /** What waited and may still be said: nothing settled since, nothing it may not hear of. */
+  private newsNow(): News[] {
+    const lines = this.newsWaiting.some((one) => one.about?.length) ? this.notices.lines() : []
+    return this.newsWaiting.filter((one) => {
+      const { gone, settled } = standingOf(one, lines)
+      if (gone) this.notices.dropped(one, settled)
+      return !gone && this.mayBeTold(one.text)
+    })
   }
 
   /** What changed between two looks at the tasks is news, and the first look is not. */
@@ -386,6 +408,7 @@ export class Orchestrator implements Subject {
     }
     this.seenTasks = tasks
     void this.keeping.beat()
+    this.notices.beat()
   }
 
   /**
@@ -422,6 +445,7 @@ export class Orchestrator implements Subject {
     this.thinker = thinker
     for (const hears of [...this.arriving]) hears(null)
     this.keeping.attached(thinker)
+    this.notices.attached(thinker)
     this.unheard =
       thinker.onEvent?.((event) => {
         // Answered: what came with a device's words goes to no agent started after.
@@ -736,7 +760,7 @@ export class Orchestrator implements Subject {
   private framed(text: string, about: string | null): { message: string; unsaid: () => void } {
     // What happened since it last heard goes with what you said, so what
     // answers you knows it — and is shown, since it is part of what was asked.
-    this.newsWaiting = this.newsWaiting.filter((one) => this.mayBeTold(one.text))
+    this.newsWaiting = this.newsNow()
     if (this.newsWaiting.length > 0) {
       const told = this.newsWaiting.map((one) => one.text).join('; ')
       this.wire.put(
@@ -1291,34 +1315,36 @@ export class Orchestrator implements Subject {
 
   /**
    * Tell the orchestrator something now rather than with the next thing you
-   * say: after the turn it is on, never across it. Sent in the middle of your
-   * question, it used to be refused, and was lost. With nobody there it fails:
-   * only whoever called can keep what it was telling.
+   * say: once it is on no turn, never across one, and only if it still holds
+   * by then (`Notices`). Settles once it is sent or held for it. With nobody
+   * there it fails: only whoever called can keep what it was telling.
    */
-  async tell(text: string): Promise<void> {
+  async tell(text: NoticeText, facts?: NoticeFacts): Promise<void> {
     if (!this.thinker && !this.deps.need) throw new Error('no orchestrator is running')
-    if (!this.mayBeTold(text)) return
+    if (typeof text === 'string' && !this.mayBeTold(text)) return
     await this.needed()
-    const thinker = this.thinker
-    if (!thinker) throw new Error('no orchestrator is running')
+    if (!this.thinker) throw new Error('no orchestrator is running')
+    await this.notices.tell(this.thinker, text, facts)
+  }
+
+  /** What it is told, as the message it goes as: with the news that waited, unless it is the person's own. */
+  private toldAs(text: string, alone: boolean): string {
     // Whether anybody is here goes above Tade's words as where they stand goes
     // above theirs: a fact of this turn, derived now and never remembered. Their
     // own words from a device of theirs, lately, are somebody here too.
     const lately = this.theirsAt !== null && this.wire.now() - this.theirsAt < AWAY_MS
     const above = lately ? null : (this.deps.nobodyHere?.() ?? null)
-    this.newsWaiting = this.newsWaiting.filter((one) => this.mayBeTold(one.text))
-    const message = withNews(text, this.newsWaiting, clockOf, TADE_WORDS, above, this.linkOf)
-    const carried = this.newsWaiting
-    this.newsWaiting = []
-    try {
-      if (thinker.tell) await thinker.tell(message)
-      else await thinker.ask(message)
-    } catch (err) {
-      // Never heard, so it still waits: whoever called is told about `text`, not about this.
-      this.newsWaiting = [...carried, ...this.newsWaiting].slice(-NEWS_MAX)
-      throw err
-    }
+    this.carried = alone ? [] : this.newsNow()
+    if (!alone) this.newsWaiting = []
+    return withNews(text, this.carried, clockOf, TADE_WORDS, above, this.linkOf)
   }
+
+  /** What went with it was heard, or still waits. */
+  private carriedOver(sent: boolean): void {
+    if (!sent) this.newsWaiting = [...this.carried, ...this.newsWaiting].slice(-NEWS_MAX)
+    this.carried = []
+  }
+
   /** What `status` answers: one agent's work, or the shape of everything (`orchestrator-status.ts`). */
   describe(scope: string | null): string {
     return describeLive(this.wire, scope)

@@ -72,7 +72,13 @@ export function offerLeftovers(wire: Wiring, orchestrator: Tellable, event: Tade
           related: (item) => leftoverRelated(list, item, work),
           now: wire.now(),
         })
-        where = putToOrchestrator(wire, orchestrator, text, [`${from}'s list`])
+        where = putToOrchestrator(
+          wire,
+          orchestrator,
+          text,
+          [`${from}'s list`],
+          deciding.map((one) => ({ kind: 'leftover', from, item: one.n })),
+        )
       }
       const said = `The agent on ${from} left ${things} it found and did not fix: ${where}.`
       wire.put(withTranscript(wire.state, tadeDid(wire.state.transcript, said, wire.now())))

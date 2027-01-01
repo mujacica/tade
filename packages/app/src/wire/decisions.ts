@@ -94,6 +94,7 @@ import { handedLine, handedSays, proposalsStanding, waitingTasksOf } from '../de
 import type { Frame } from '../frame.ts'
 import type { Machines } from '../machines.ts'
 import { type AppState, leaveLine } from '../model.ts'
+import type { NoticeFacts } from '../notices.ts'
 import { orchestratorTabOf, showTalk } from '../talk-tab.ts'
 import { askedThere, isAskedThere, isThere, itemThere, waitingItemsThere } from '../there.ts'
 import {
@@ -190,7 +191,7 @@ export interface DecisionsDeps {
   /** Something an orchestrator has not heard yet: it goes with the next thing said to it. */
   note(text: string, id: string): void
   /** Tell an orchestrator now, after whatever turn it is on. */
-  tell(text: string, id: string): Promise<void>
+  tell(text: string, id: string, facts?: NoticeFacts): Promise<void>
   /** Put an orchestrator's conversation in front, for words that go to it. */
   front?(id: string): void
   /** Send an Inbox hand-over as the person's own line, leaving the composer alone. */
@@ -2210,7 +2211,7 @@ export class Decisions implements Subject {
         )
     } else {
       // The orchestrator asked, or passed it on: it is waiting on this, so now.
-      await this.deps.tell(`${said}${also}`, to)
+      await this.deps.tell(`${said}${also}`, to, { theirs: true })
     }
     // What the press changed, said back with it: the setting, was → now.
     return `${item.task ?? 'Tade'}: ${answer}${applied ? ` · ${applied}` : ''}`

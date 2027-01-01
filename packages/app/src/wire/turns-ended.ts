@@ -78,6 +78,7 @@ export class TurnsEnded {
       this.told(turn.task),
       turnEndedTell(turn.task, words),
       `${turn.task} ended its turn without telling anybody`,
+      { about: [{ kind: 'task', task: turn.task }] },
     )
   }
 

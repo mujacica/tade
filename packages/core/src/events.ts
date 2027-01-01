@@ -926,6 +926,12 @@ export const EventType = z.enum([
    */
   'orchestrator_heard',
   /**
+   * Something Tade had to tell the orchestrator and did not, because it was
+   * settled before it could be (`why`, `about`): the only record of a message
+   * nobody saw, with how long it had waited.
+   */
+  'orchestrator_untold',
+  /**
    * Tade began starting the orchestrator: as a window opened, or again inside
    * one — a model chosen, an account moved, its tools missing (`again`).
    * Written as the start begins, so what that start finds is said after it,
@@ -1779,6 +1785,7 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   orchestrator_told: 'routine',
   orchestrator_compacted: 'routine',
   orchestrator_heard: 'routine',
+  orchestrator_untold: 'routine',
   // Routine: kept for the record and read back, never news — the window
   // already says the orchestrator is starting.
   orchestrator_started: 'routine',

@@ -41,6 +41,7 @@ import {
   whoOf,
   wordsHeading,
 } from '@tade/core'
+import type { Told } from '@tade/core/telling'
 import {
   type HarnessModels,
   type HistoryAsk,
@@ -624,11 +625,11 @@ export function unansweredSays(
   ].join('\n')
 }
 
-/** What Tade told it while the person's words went first, as the one message it goes as. */
+/** What Tade told it while it was on a turn or the person's words went first, as the one message it goes as. */
 export function heldSays(texts: readonly string[]): string {
   if (texts.length === 1) return texts[0] ?? ''
   return [
-    `Tade held these ${texts.length} messages back while the person's words went first, and sends them together now:`,
+    `Tade held these ${texts.length} messages back while you were on a turn, and sends them together now:`,
     ...texts,
   ].join('\n\n— — —\n\n')
 }
@@ -769,9 +770,9 @@ export class Orchestrator {
   private reminding = false
   /** How many of the person's messages are waiting to be said: Tade's own wait behind them (`held`). */
   private personWaiting = 0
-  /** What Tade told it while the person's words went first (`personFirst`), sent after them as one message. */
-  private held: string[] = []
-  /** That message is on its way. */
+  /** What Tade has to tell it, until it is free (`freeToTell`): sent then as one message. */
+  private held: Told[] = []
+  /** That message is being made, or is on its way. */
   private flushing = false
 
   private constructor(adapter: WorkerAdapter) {
@@ -1240,17 +1241,16 @@ export class Orchestrator {
     if (one) this.unanswered = this.unanswered.filter((each) => each !== one)
   }
 
-  /** It said a whole message: a reply to the person's words it had read, and what Tade held may go. */
+  /** It said a whole message: a reply to the person's words it had read. */
   private spoke(): void {
     for (const one of this.owing() as Unanswered[]) {
       if ((one.skip ?? 0) > 0) one.skip = (one.skip ?? 0) - 1
       else one.spokenSince = true
     }
-    this.flushHeld()
   }
 
-  /** What Tade held back behind the person's words and has not sent, for the one taking over (`after`). */
-  get heldBack(): readonly string[] {
+  /** What Tade has to tell it and has not sent, for the one taking over (`after`). */
+  get heldBack(): readonly Told[] {
     return this.held
   }
 
@@ -1272,36 +1272,79 @@ export class Orchestrator {
     )
   }
 
-  /** What Tade held while the person went first, sent as one message once they no longer do. */
+  /**
+   * Whether what Tade has to tell it may go now: no turn in flight, none of the person's words
+   * ahead of it. **Never into a turn**: a harness takes what is queued behind one a turn at a
+   * time, so ten messages were ten turns, the last read half an hour after it was true.
+   */
+  private get freeToTell(): boolean {
+    return (
+      !this.working &&
+      !this.personFirst &&
+      !this.reminding &&
+      this.compacting === null &&
+      this.gone === null
+    )
+  }
+
+  /** What Tade held, sent as one message once it may be (`freeToTell`). */
   private flushHeld(): void {
-    if (this.held.length === 0 || this.personFirst || this.gone || this.flushing) return
-    const texts = this.held
-    this.held = []
+    if (this.held.length === 0 || this.flushing || !this.freeToTell) return
+    void this.sendHeld().catch((err: unknown) =>
+      // Never dropped: kept, and sent at the next chance, which an `idle` is.
+      this.emitEvent({
+        type: 'problem',
+        text: `What Tade held back could not be sent yet, and is kept for the next chance: ${err instanceof Error ? err.message : String(err)}`,
+      }),
+    )
+  }
+
+  /** `flushHeld`'s sending. What could not be sent is held again, and thrown. */
+  private async sendHeld(): Promise<void> {
+    // The person's words a summary swallowed are said on their own first, never above Tade's.
+    if (this.unansweredOwed && this.owing().length > 0) return this.summarised()
     this.flushing = true
-    void (async () => {
+    let went = false
+    try {
+      // Looked at before its place in the line is taken, so nobody waits behind the looking.
+      await Promise.all(this.held.map((one) => (typeof one === 'string' ? null : one.ready())))
+      const pass = await this.opened()
+      const sending = this.held
+      let texts: string[] = []
       try {
-        await this.afterCompacting()
-        const pass = await this.opened()
-        const was = this.working
-        this.working = true
+        // Somebody spoke meanwhile: still held, and looked at again after them.
+        if (!this.freeToTell) return
+        this.held = []
+        texts = sending.flatMap((one) => (typeof one === 'string' ? one : (one.take() ?? [])))
+        if (texts.length > 0) this.working = true
+      } catch (err) {
+        this.held = [...sending, ...this.held]
+        throw err
+      } finally {
         pass()
+      }
+      const over = (sent: boolean) => {
+        for (const one of sending) if (typeof one !== 'string') one.settled(sent)
+      }
+      if (texts.length > 0) {
         try {
           await this.say(heldSays(texts), [], { whenBusy: 'queue' })
         } catch (err) {
-          this.working = was
+          // Never started, so no `idle` will end it.
+          this.working = false
+          this.held = [...sending, ...this.held.filter((one) => !sending.includes(one))]
+          over(false)
+          this.free()
           throw err
         }
-      } catch (err) {
-        // Never dropped: kept, and sent at the next chance, which an `idle` is.
-        this.held = [...texts, ...this.held]
-        this.emitEvent({
-          type: 'problem',
-          text: `What Tade held back while the person's words went first could not be sent yet, and is kept for the next chance: ${err instanceof Error ? err.message : String(err)}`,
-        })
-      } finally {
-        this.flushing = false
       }
-    })()
+      over(true)
+      went = true
+    } finally {
+      this.flushing = false
+      // Told while this was going, or its turn was over before the sending was.
+      if (went) this.flushHeld()
+    }
   }
 
   /**
@@ -1324,6 +1367,8 @@ export class Orchestrator {
       )
       .finally(() => {
         this.reminding = false
+        // What Tade held behind them, unless they are still to be said: the next chance tries again.
+        if (!this.unansweredOwed) this.flushHeld()
       })
   }
 
@@ -1404,6 +1449,7 @@ export class Orchestrator {
     this.compacting = new Promise<void>((resolve) => {
       handed = resolve
     })
+    let carried = false
     const said: string[] = []
     const failed: string[] = []
     const offMessage = this.onMessage((text) => {
@@ -1438,12 +1484,15 @@ export class Orchestrator {
       if (failed.length > 0) throw new Error(`it could not: ${failed.at(-1)}`)
       const summary = said.at(-1)?.trim()
       if (!summary) throw new Error('it said nothing')
+      carried = true
       return summary
     } finally {
       this.compacting = null
       handed()
       // A thread's words that waited for it have a turn now (`askAlone`).
       if (!this.inFlight) this.free()
+      // One that wrote it is about to be stopped, and hands on what is held (`heldBack`).
+      if (!carried) this.flushHeld()
       clearTimeout(timer)
       offIdle()
       offError()
@@ -1494,6 +1543,8 @@ export class Orchestrator {
         this.working = false
         this.compacting = null
         this.free()
+        // No `idle` ends a compaction, so what was told meanwhile goes now.
+        this.flushHeld()
       }
     })()
     this.compacting = compacting
@@ -1531,7 +1582,8 @@ export class Orchestrator {
       await this.afterCompacting()
       const pass = await this.opened()
       // Kept before it is sent, so a reply quicker than the send is counted.
-      const heard = this.heardFromPerson(text, null, this.working)
+      const was = this.working
+      const heard = this.heardFromPerson(text, null, was)
       this.working = true
       pass()
       opts.began?.()
@@ -1539,6 +1591,11 @@ export class Orchestrator {
         await this.say(text, images, opts.skill ? { skill: opts.skill } : undefined)
       } catch (err) {
         this.unheard(heard)
+        // Never started, so no `idle` will end it, and everything Tade holds would wait for one.
+        if (!was) {
+          this.working = false
+          this.free()
+        }
         throw err
       }
     } finally {
@@ -1891,29 +1948,31 @@ export class Orchestrator {
       // own tools are refused until Tade is restarted.
       this.leased = null
       this.working = false
+      this.free()
+      this.flushHeld()
       throw error
     }
   }
 
   /**
    * Say something that is not an interruption: a turn of its own when it is
-   * free, and after the turn it is on when it is not. What Tade tells it
-   * unasked arrives this way, so it never cuts across what you asked.
+   * free, and held until it is when it is not (`freeToTell`), with everything
+   * else told meanwhile, as one message. What Tade tells it unasked arrives
+   * this way, so it never cuts across what you asked. Settles once it is sent
+   * or held: whoever told it is not kept waiting on somebody else's turn.
    */
-  async tell(text: string): Promise<void> {
+  async tell(told: Told): Promise<void> {
     if (this.gone) throw new Error(`The orchestrator is not running: ${this.gone}`)
-    // Behind the person's words, and with everything else held meanwhile, as
-    // one message (`flushHeld`): taken now, so whoever told it is not kept
-    // waiting on somebody else's turn.
-    if (this.personFirst) {
-      this.held.push(text)
-      return
+    if (typeof told === 'string' || !this.held.includes(told)) this.held.push(told)
+    if (this.flushing || !this.freeToTell) return
+    try {
+      await this.sendHeld()
+    } catch (err) {
+      // Whoever told it hears that, and keeps it.
+      const at = this.held.indexOf(told)
+      if (at >= 0) this.held.splice(at, 1)
+      throw err
     }
-    await this.afterCompacting()
-    const pass = await this.opened()
-    this.working = true
-    pass()
-    await this.say(text, [], { whenBusy: 'queue' })
   }
 
   /**

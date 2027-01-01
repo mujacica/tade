@@ -208,8 +208,11 @@ describe('the orchestrator going on in a fresh conversation', () => {
     await freshly.askFrom(before, 'is the deploy green?', { how: 'owner', device: 'phone' })
     await going
     await told
-    while (!it.adapter.prompted.some((one) => one.message.includes('is the deploy green?'))) {
-      await new Promise((r) => setImmediate(r))
+    // Held for the turn it is on, so each is waited for.
+    for (const words of ['is the deploy green?', 'an agent finished tade/payments']) {
+      while (!it.adapter.prompted.some((one) => one.message.includes(words))) {
+        await new Promise((r) => setImmediate(r))
+      }
     }
     expect(unsent).toEqual([])
     expect(it.current()?.session).toBe('tade/orchestrator/2')

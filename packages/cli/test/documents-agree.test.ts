@@ -81,7 +81,10 @@ async function window(home: string) {
     waiting: () => decisions.forOrchestrator(),
     orchestrator: () => ({
       started: true,
-      tell: async (text) => void told.push(text),
+      tell: async (text) => {
+        const words = typeof text === 'string' ? text : text()
+        if (words !== null) told.push(words)
+      },
       note: (text) => void told.push(text),
     }),
     busy: () => false,

@@ -15,6 +15,7 @@ import {
 import { withoutCredentials } from '@tade/web'
 import { listedThere, type Machine, type Machines } from './machines.ts'
 import type { TaskSnapshot } from './model.ts'
+import type { Subject } from './notices.ts'
 
 // What Tade tells the orchestrator without being asked.
 //
@@ -35,6 +36,8 @@ export interface News {
    * said as one line with a count, rather than six lines to read.
    */
   ended?: Ended
+  /** What it is about: it is not said once all of it is settled (`standingOf`). */
+  about?: readonly Subject[]
 }
 
 /** An agent that is no longer there, and why, in the words the orchestrator is told. */
@@ -54,9 +57,14 @@ export interface Ended {
 export const NEWS_MAX = 40
 
 /** Kept once: the same thing said twice in a row is one thing. */
-export function addNews(news: readonly News[], text: string, at: number): News[] {
+export function addNews(
+  news: readonly News[],
+  text: string,
+  at: number,
+  about?: readonly Subject[],
+): News[] {
   if (news.at(-1)?.text === text) return [...news]
-  return [...news, { at, text }].slice(-NEWS_MAX)
+  return [...news, { at, text, ...(about ? { about } : {}) }].slice(-NEWS_MAX)
 }
 
 /**

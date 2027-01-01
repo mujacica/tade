@@ -79,8 +79,12 @@ describe('the person’s words, first', () => {
     await one.tell('app/refunds left 2 things it did not fix.')
     await one.tell('A done-gate looked at app/web.')
     expect(said(adapter)).toHaveLength(1)
-    // Their words were answered: the three go now, as one message.
+    // Answered, and the turn still going: a harness would take them one a turn after it.
     reply(adapter, 'Opened a terminal.')
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(said(adapter)).toHaveLength(1)
+    // The turn is over: the three go now, as one message.
+    idle(adapter)
     await vi.waitFor(() => expect(said(adapter)).toHaveLength(2))
     const batch = said(adapter)[1] ?? ''
     expect(batch).toContain('held these 3 messages back')
@@ -195,5 +199,54 @@ describe('the person’s words, first', () => {
     started.push(after)
     await after.ask('hello again')
     expect(said(adapter).at(-1)).toContain('"the keywords request"')
+  })
+
+  it('holds what Tade tells it during any turn, and makes its words only as they are sent', async () => {
+    const adapter = harness()
+    const one = await start(adapter)
+    await one.tell('A watch found a red check on main.')
+    let words: string | null = 'ten things wait on you'
+    const sent: boolean[] = []
+    const list = {
+      ready: async () => {},
+      take: () => words,
+      settled: (ok: boolean) => sent.push(ok),
+    }
+    await one.tell(list)
+    await one.tell('An agent finished app/web.')
+    expect(said(adapter)).toHaveLength(1)
+    words = 'one thing waits on you'
+    idle(adapter)
+    await vi.waitFor(() => expect(said(adapter)).toHaveLength(2))
+    expect(said(adapter)[1]).toContain('one thing waits on you')
+    expect(said(adapter)[1]).toContain('An agent finished app/web.')
+    expect(said(adapter)[1]).not.toContain('ten things')
+    await vi.waitFor(() => expect(sent).toEqual([true]))
+    // Nothing left to say when its turn comes: nothing is sent, and it is free.
+    await one.tell(list)
+    words = null
+    idle(adapter)
+    await vi.waitFor(() => expect(sent).toEqual([true, true]))
+    expect(said(adapter)).toHaveLength(2)
+    expect(one.busy).toBe(false)
+  })
+
+  it('is free again after words that never reached its harness, so what Tade holds still goes', async () => {
+    const adapter = harness()
+    const one = await start(adapter)
+    const prompt = adapter.prompt.bind(adapter)
+    adapter.prompt = async () => {
+      throw new Error('the harness is away')
+    }
+    await expect(one.ask('are you there?')).rejects.toThrow('the harness is away')
+    expect(one.busy).toBe(false)
+    await expect(one.tell('A watch found a red check.')).rejects.toThrow('the harness is away')
+    expect(one.busy).toBe(false)
+    adapter.prompt = prompt
+    await one.tell('The disk is low.')
+    expect(said(adapter)).toHaveLength(1)
+    expect(said(adapter)[0]).toContain('The disk is low.')
+    // Whoever told the one that failed heard so, and has it: never said twice.
+    expect(said(adapter)[0]).not.toContain('red check')
   })
 })

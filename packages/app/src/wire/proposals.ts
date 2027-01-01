@@ -20,6 +20,7 @@ import { addToContext, readTaskFile, taskContextPath, theirLine } from '@tade/wo
 import { oneAtATime } from '@tade/workbench/one-at-a-time'
 import { setTaskStartSize } from '@tade/workbench/tasks'
 import { withTranscript } from '../model.ts'
+import type { Subject } from '../notices.ts'
 import { nowSays } from '../queue.ts'
 import { problem, tadeDid } from '../transcript.ts'
 import { clockOf, type Wiring, why } from './context.ts'
@@ -346,11 +347,13 @@ export function putToOrchestrator(
   orchestrator: Tellable,
   text: string,
   tasks: readonly string[],
+  /** What it is about, where that is not these tasks waiting to be started. */
+  about: readonly Subject[] = tasks.map((task) => ({ kind: 'parked', task })),
 ): string {
   const names = joined(tasks)
   const waits = tasks.length === 1 ? 'waits' : 'wait'
   const kept = (because: string) => {
-    orchestrator.note(text)
+    orchestrator.note(text, { about })
     const it = tasks.length === 1 ? { goes: 'it goes', it: 'it' } : { goes: 'they go', it: 'one' }
     const said = `${names} ${waits} parked: ${because}, so ${it.goes} to the orchestrator with the next thing you say. Nothing has started — pick ${it.it} up in the queue to start ${it.it} yourself.`
     const on = wireAbout(wire, tasks[0] ?? null)
@@ -362,7 +365,7 @@ export function putToOrchestrator(
     return `${names} ${waits} parked for the orchestrator, which is not running yet`
   }
   void orchestrator
-    .tell(text)
+    .tell(text, { about })
     .catch((err) => kept(`the orchestrator could not be told (${why(err)})`))
   return `${names} ${waits} for the orchestrator to decide`
 }

@@ -246,12 +246,13 @@ export class OverrunWire {
       known,
     )
     if (was && !same) await this.withdraw(task, one, 'it has reached its limit')
+    const id = was && same ? was.id : overrunId(randomUUID().slice(0, 8))
     await client.log.append({
       type: 'question_asked',
       task,
       ...(same ? { urgency: 'routine' as const } : {}),
       detail: {
-        id: was && same ? was.id : overrunId(randomUUID().slice(0, 8)),
+        id,
         question: words,
         options: overrunOptions(limits),
         to: 'person',
@@ -269,6 +270,7 @@ export class OverrunWire {
       this.deps.orchestrator(task),
       `${words} The person has this in their Inbox, to keep it going or stop it: that is theirs to say. Look at what it is doing and tell them what you make of it; do not steer it on past a pause.`,
       `${task} is running long`,
+      { about: [{ kind: 'question', id }] },
     )
   }
 

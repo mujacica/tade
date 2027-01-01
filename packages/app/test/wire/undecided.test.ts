@@ -41,12 +41,20 @@ function undecided(items: Waiting[]) {
     draw: () => {},
   } as unknown as Wiring
   let busy = false
+  /** On a turn: what it is told waits for `free`. */
+  let holding = false
+  const held: (() => void)[] = []
   const one = new Undecided(wire, {
     waiting: () => items,
     orchestrator: () => ({
       started: true,
       tell: async (text) => {
-        told.push(text)
+        const send = () => {
+          const words = typeof text === 'string' ? text : text()
+          if (words !== null) told.push(words)
+        }
+        if (holding) held.push(send)
+        else send()
       },
       note: (text) => noted.push(text),
     }),
@@ -63,6 +71,13 @@ function undecided(items: Waiting[]) {
       busy = is
     },
     now: () => now,
+    hold: () => {
+      holding = true
+    },
+    free: () => {
+      holding = false
+      for (const send of held.splice(0)) send()
+    },
   }
 }
 
@@ -118,5 +133,23 @@ describe('what waits on the orchestrator, said again until decided', () => {
     t.one.beat(t.now())
     expect(t.told).toEqual([])
     expect(undecidedSays([], 'compacted', String)).toBeNull()
+  })
+
+  it('makes the list as it is sent: without what was decided meanwhile, and not at all once all of it was', () => {
+    const items = [proposal('app/ledger', 1), proposal('app/readme', 2)]
+    const t = undecided(items)
+    t.hold()
+    t.one.compacted()
+    items.shift()
+    t.free()
+    expect(t.told).toHaveLength(1)
+    expect(t.told[0]).toContain('everything still waiting on you to decide (1)')
+    expect(t.told[0]).not.toContain('app/ledger')
+    t.hold()
+    t.one.compacted()
+    items.length = 0
+    t.free()
+    expect(t.told).toHaveLength(1)
+    expect(t.noted).toEqual([])
   })
 })

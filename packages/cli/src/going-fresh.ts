@@ -7,6 +7,7 @@ import {
   nextConversation,
   writeFreshStart,
 } from '@tade/core'
+import type { Told } from '@tade/core/telling'
 import { type Alone, NotAsked, type Orchestrator } from '@tade/orchestrator'
 
 // The orchestrator going on in a fresh conversation (`@tade/core`'s
@@ -163,7 +164,7 @@ export class Fresh {
    * words are: told to the one stopping after its summary was taken, it would
    * never be carried over.
    */
-  async tell(started: Orchestrator, text: string): Promise<void> {
+  async tell(started: Orchestrator, text: Told): Promise<void> {
     await this.settled()
     return (this.g.current() ?? started).tell(text)
   }

@@ -95,6 +95,7 @@ export class Stucks {
         this.deps.orchestrator(task),
         `${said} A fresh conversation would be stopped the same way, so do not start it over: ${stuck.cap.kind === 'calls' ? 'raise its cap if the person asks (tade_agent_calls), or' : ''} make a new task for what is left.`,
         `${task} is stopped at a cap`,
+        { about: [{ kind: 'task', task }] },
       )
       return
     }
@@ -108,6 +109,7 @@ export class Stucks {
         this.deps.orchestrator(task),
         `${said} Ask the person.`,
         `${task} needs a person`,
+        { about: [{ kind: 'task', task }] },
       )
       return
     }
@@ -122,6 +124,7 @@ export class Stucks {
         this.deps.orchestrator(task),
         said,
         `${task} was started fresh`,
+        { about: [{ kind: 'task', task }] },
       )
     } catch (err) {
       const said = `${task}: ${says}, and starting it fresh failed: ${why(err)}. It needs a person.`
@@ -131,6 +134,7 @@ export class Stucks {
         this.deps.orchestrator(task),
         said,
         `${task} could not be started fresh`,
+        { about: [{ kind: 'task', task }] },
       )
     } finally {
       this.healing.delete(task)

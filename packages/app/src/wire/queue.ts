@@ -340,7 +340,9 @@ export class Queue implements Subject {
     if (this.needsSaid.get(item.task) === because) return
     this.needsSaid.set(item.task, because)
     this.said(`${item.task} waits: ${because}`, item.task)
-    this.deps.orchestrator(item.task).note(`${item.task} waits for a machine: ${because}`)
+    this.deps.orchestrator(item.task).note(`${item.task} waits for a machine: ${because}`, {
+      about: [{ kind: 'parked', task: item.task }],
+    })
   }
 
   private async doAdvance(): Promise<string[]> {
@@ -407,6 +409,7 @@ export class Queue implements Subject {
               this.deps.orchestrator(item.task),
               advice.lines.join('\n'),
               `what Jev read about ${item.task}`,
+              { about: [{ kind: 'parked', task: item.task }] },
             )
           }
         })
@@ -459,7 +462,9 @@ export class Queue implements Subject {
         if (this.waitSaid.get(task) !== because) {
           this.waitSaid.set(task, because)
           this.said(`${task} waits: ${because}`, task)
-          this.deps.orchestrator(task).note(`${task} waits: ${because}`)
+          this.deps
+            .orchestrator(task)
+            .note(`${task} waits: ${because}`, { about: [{ kind: 'parked', task }] })
         }
         continue
       }
@@ -475,7 +480,9 @@ export class Queue implements Subject {
         if (this.waitSaid.get(task) !== says.because) {
           this.waitSaid.set(task, says.because)
           this.said(`${task} waits: ${says.because}`, task)
-          this.deps.orchestrator(task).note(`${task} waits: ${says.because}`)
+          this.deps
+            .orchestrator(task)
+            .note(`${task} waits: ${says.because}`, { about: [{ kind: 'parked', task }] })
         }
         continue
       }
@@ -1251,7 +1258,9 @@ export class Queue implements Subject {
    * look tells it again (`holdSaid`): lost here, nobody would ever hear it.
    */
   private tellHeld(task: string, text: string): void {
-    tellOrKeep(wireAbout(this.wire, task), this.deps.orchestrator(task), text, `${task} is held`)
+    tellOrKeep(wireAbout(this.wire, task), this.deps.orchestrator(task), text, `${task} is held`, {
+      about: [{ kind: 'parked', task }],
+    })
   }
 
   /** Something the queue did, where you would look for it. */
