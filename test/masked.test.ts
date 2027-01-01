@@ -149,6 +149,9 @@ const ALLOWED: Record<string, number> = {
   'packages/checks/core/src/run.ts': 1,
   // Loading what explains a dependency that did not install.
   'packages/cli/src/bin.ts': 1,
+  // Putting back a removal that failed: `allSettled` never rejects, and what would not go back is
+  // thrown beside the first error, which stays first.
+  'packages/mcp/broker/src/removal.ts': 1,
   // Ending a server that would not start.
   'packages/mcp/stdio/src/index.ts': 1,
   // Writing down that a watch's finding could not be made into work: the
