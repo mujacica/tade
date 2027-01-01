@@ -56,11 +56,16 @@ body:not(.on-talk) .top-team {
 body.on-talk:has(.top-team:not([hidden])) .top-inbox {
   display: none;
 }
-/* Tade's bar is the orchestrator switcher at the left and Find at the right. The project row and
-   the selected orchestrator's lists stay on their own screens; narrow layouts move those lists into
-   the panel (`team-screen.js`). The flexible slot above keeps Find at the bar's right edge. */
-body.on-talk:has(.top-team:not([hidden])) :is(.top-tabs, .top-team .team-todos) {
+/* Tade's bar is the orchestrator switcher at the left with the To-do and Documents of the one in
+   front, its projects after them where there are several (`on-tades`), and Find at the right; narrow
+   layouts move the two lists into the panel (`team-screen.js`). The slot above, or the project row,
+   takes the room between and keeps Find at the bar's right edge. */
+body.on-talk:not(.on-tades):has(.top-team:not([hidden])) .top-tabs {
   display: none;
+}
+body.on-tades .top-team {
+  flex: none;
+  max-width: 50%;
 }
 /* A phone hides Find with its other top-bar controls. An open Duo keeps it, including upright,
    where the phone width rule would otherwise hide it; the horizontal fold's icon rule is frame.css. */

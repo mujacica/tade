@@ -335,7 +335,9 @@ export async function stillsInBrowser(
             if (typeof press === 'string') {
               const name = { name: press, exact: true }
               await page.getByRole('button', name).or(page.getByRole('menuitem', name)).click()
-            } else await page.keyboard.insertText(press.type)
+            } else if ('link' in press)
+              await page.click(`a:visible:has-text(${JSON.stringify(press.link.trim())})`)
+            else await page.keyboard.insertText(press.type)
           }
           const built = await settled(page)
           const still = stills[n] as Still

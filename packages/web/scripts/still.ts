@@ -76,8 +76,8 @@ export interface Visit {
   outside?: 'login'
 }
 
-/** One thing a person does: press a button by its name, or type into what has focus. */
-export type Press = string | { type: string }
+/** One thing a person does: press a button or a link by its name, or type into what has focus. */
+export type Press = string | { type: string } | { link: string }
 
 /** The made-up world a visit is drawn against. */
 export interface World {

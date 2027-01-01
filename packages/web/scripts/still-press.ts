@@ -37,9 +37,18 @@ export function shown(node: StillElement): boolean {
 /**
  * One thing a person does: the first button shown that is called the name, pressed —
  * inside an open dialog where one is up, as a modal leaves nothing under it to press —
- * or the words typed into what has focus.
+ * the first link shown whose name starts so, or the words typed into what has focus.
  */
 export function pressed(doc: StillDocument, press: Press, path: string): void {
+  if (typeof press !== 'string' && 'link' in press) {
+    const link = doc
+      .querySelectorAll('a')
+      .find((one) => shown(one) && nameOf(one).startsWith(press.link))
+    if (link === undefined)
+      throw new Error(`the page at ${path} has no link called “${press.link}”`)
+    link.click()
+    return
+  }
   if (typeof press !== 'string') {
     const field = doc.activeElement
     if (!(field instanceof StillElement) || !['input', 'textarea'].includes(field.localName))
