@@ -728,7 +728,7 @@ process.stdin.on('data', (bytes) => {
     expect(said).toEqual(['last-answer'])
   })
 
-  it('takes the Threads place’s keys: n and T open the line on the channel, with nothing typed in it', async () => {
+  it('takes the Threads place’s keys: n writes in the channel, T to Tade, with nothing typed in it', async () => {
     await start()
     await until('the first frame', () => terminal.written.includes('refunds'))
     // Into the place by its command, as anybody without a mouse gets there.
@@ -744,10 +744,10 @@ process.stdin.on('data', (bytes) => {
       'the line left',
       () => !screenOf(terminal.written).some((row) => row.includes('enter sends')),
     )
-    // n is the place's, never the first letter of a line: the channel's line, open and empty.
+    // n is the place's, never the first letter of a line: the channel's own box, open and empty.
     terminal.press('n')
-    await until('the channel’s line', () =>
-      screenOf(terminal.written).some((row) => /↳ # general ─ A note.*enter sends/.test(row)),
+    await until('the channel’s box', () =>
+      screenOf(terminal.written).some((row) => /╭─ New thread ─ A note/.test(row)),
     )
     expect(screenOf(terminal.written).some((row) => /❯\s*n\s*$/.test(row))).toBe(false)
     // Put away unsent: nothing was written, and the line is left.

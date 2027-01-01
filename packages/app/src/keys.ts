@@ -238,7 +238,7 @@ export type InboxKey = keyof typeof INBOX_KEYS
 /**
  * The Threads place's keys (THREADS.md §8 row 1.5), while it is in front and
  * the window has the keyboard: one key each, by what it does. Any other letter
- * starts a line to Tade, as it does at the Inbox.
+ * is typed in the box in front: the open thread's, or the channel's.
  */
 export const THREADS_KEYS = {
   /**
@@ -250,14 +250,14 @@ export const THREADS_KEYS = {
   /** The next and the one before with something unread (design §10). */
   nextUnread: 'J',
   previousUnread: 'K',
-  /** The first thread, where none is open. */
+  /** The open thread's own box; the first thread, where none is open. */
   open: 'enter',
   /** The channel before and after the open one down the side, as Slack's alt+up and down. */
   previousChannel: '[',
   nextChannel: ']',
   /** Close the open thread, back to its channel. */
   back: 'b',
-  /** The line, on the open channel, whose every message begins a thread; or on one you name. */
+  /** The open channel's own box, whose every message begins a thread; or that of one you name. */
   new: 'n',
   newIn: 'N',
   /** Talk about this: the line to Tade, opened. */

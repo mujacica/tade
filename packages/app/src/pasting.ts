@@ -55,7 +55,8 @@ export function pasteGoes(state: AppState, asked: PasteAsk | null): PasteGoes | 
  * typed only where it was asked for, and the keyboard can move in between.
  */
 export function typingAt(state: AppState): string {
-  const { panel, dictation, focused, keyboard, bottom } = state
+  const { panel, dictation, typingIn, focused, keyboard, bottom } = state
   const box = inboxBoxIn(state) ?? ''
-  return [panel?.kind ?? '', dictation !== null, focused ?? '', keyboard, bottom, box].join('\0')
+  const line = dictation === null ? '' : (typingIn ?? 'line')
+  return [panel?.kind ?? '', line, focused ?? '', keyboard, bottom, box].join('\0')
 }

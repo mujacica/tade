@@ -40,6 +40,7 @@ import { barBeside, gutterBeside, paged } from './rows.ts'
 import { renderSchedule } from './schedule.ts'
 import { belowFirst, besideFirst, splitView } from './split.ts'
 import { shortened, shortModel } from './text.ts'
+import { overBox } from './thread-box.ts'
 import { automationsTitle, renderNoThread, renderThread, renderThreadsPane } from './threads.ts'
 import { renderUnread } from './unread-threads.ts'
 
@@ -91,6 +92,7 @@ export function renderMain(
           : (renderThread(state, frame, w, h, skin, pointer) ??
             renderNoThread(w, h, skin, pointer)),
       (w, h) => renderUnread(state, frame, w, h, skin, pointer),
+      (key, w, h, above) => overBox(key, state, frame, w, h, skin, pointer, above),
     )
   }
   const pane = state.panes.find((p) => p.task === state.focused)

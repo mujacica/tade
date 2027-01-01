@@ -18,15 +18,15 @@
       │                                          ▕│                             
       │                                          ▕│                             
       │                                          ▕│                             
-      │                                          ▕│                             
-      │                                          ▕│                             
-      │                                          ▕│                             
-──────│                                          ▕│  Y  You  Today at 13:40     
+      │                                          ▕│  Y  You  Today at 13:40     
       │                                          ▕│ Why is CI slow since        
-   ▦  │                                          ▕│ Tuesday? Fix it if it is    
-   ≡  │                                          ▕│ the install.                
-   ○  │                                          ▕│                             
-      │                                          ▕│ b close · w wide · n messa… 
+      │                                          ▕│ Tuesday? Fix it if it is    
+──────│                                          ▕│ the install.                
+      │                                          ▕│                             
+   ▦  │                                          ▕│ enter reply · b close · w … 
+   ≡  │                                          ▕│╭─ Reply in this thread ────╮
+   ○  │                                          ▕││ Write a note              │
+      │                                          ▕│╰─ click or enter to reply ─╯
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                 
                                                                                ▕
@@ -34,7 +34,7 @@
                                                                                ▕
                                                                                ▕
  ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its tools          ▕
-─ ↳ # general › CI ─ A note ────────────────────────────────────────────────────
- Write a note · @orch asks Tade · @name asks an agent · / commands              
+─ ↳ Tade ────────────────────────────────────────────────  click or T to write ─
+ Ask Tade anything                                                              
 ────────────────────────────────────────────────────────────────────────────────
             claude-opus-5 ▾ │ high ▾ │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

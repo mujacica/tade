@@ -117,6 +117,7 @@ export const FACE_SHARED = [
   'presses',
   'question',
   'dictation',
+  'typingIn',
   'held',
   'notice',
   'flash',
@@ -128,6 +129,7 @@ export const FACE_SHARED = [
   'terminalSplit',
   'order',
   'orchestratorDraft',
+  'boxes',
   'talkBusy',
   'turnThere',
   'removing',
@@ -148,7 +150,7 @@ export function seenBy(heart: AppState, own: FaceOwn): AppState {
   // Another conversation in front of it than of the machine's window: the line open there
   // is the machine's keyboard's, and none is open here.
   if (own.talking !== heart.talking)
-    return { ...talkingWith(heart, own.talking), ...own, dictation: null }
+    return { ...talkingWith(heart, own.talking), ...own, dictation: null, typingIn: null }
   return { ...heart, ...own }
 }
 

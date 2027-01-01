@@ -653,11 +653,13 @@ export interface Frame {
   splitTerminal?: Frame['terminal']
   /** The window's own keys as set, for the shortcuts sheet. */
   bindings?: Readonly<Record<string, string>>
-  /** The orchestrator's input, as its editor draws it, rules included, while it is being typed in. */
+  /** The box with the cursor, as its editor draws it, rules included, while it is being typed in. */
   input?: {
     lines: string[]
     /** Where the pasted `@`s in the words on it are: they ask nobody (`quotedAfter`). */
     quoted?: readonly number[]
+    /** Which of its rows of text the caret is on: what a box too short for them all shows. */
+    caret?: number
   }
   /**
    * The Inbox card's answer box, as its editor draws it, for the item `key`:

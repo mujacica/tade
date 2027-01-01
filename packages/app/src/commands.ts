@@ -36,7 +36,8 @@ export interface Action {
 export function actions(state: AppState): Action[] {
   const focused = state.panes.find((pane) => pane.task === state.focused)
   const running = state.panes.filter((pane) => pane.lane !== null)
-  const there = talkingTo(state)
+  // Typed in a channel's or a thread's box, a command is this machine's whatever tab is below.
+  const there = state.typingIn === null ? talkingTo(state) : null
   const open = threadTypedInto(state)
   const topic = open !== null && threadAgentOf(open) !== null ? open : null
   return [...windowActions(state, focused, running, there, topic), ...threadActions(state, topic)]

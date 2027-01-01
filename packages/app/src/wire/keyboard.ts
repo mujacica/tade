@@ -48,6 +48,7 @@ import { resolveLayout } from '../layout.ts'
 import {
   type AppState,
   activeTerminal,
+  boxBy,
   inboxBoxIn,
   inboxInFront,
   inboxKeysIn,
@@ -57,13 +58,15 @@ import {
   leaveLine,
   menuPicked,
   notSeen,
-  openLine,
+  openBox,
+  openFront,
   panelMoved,
   scrollBy,
   searchKey,
   setDictation,
   somethingTyped,
   startHistorySearch,
+  withAttached,
 } from '../model.ts'
 import type { PanelOutcome } from '../panels/outcome.ts'
 import { type PanelInputs, panelKey } from '../panels.ts'
@@ -76,7 +79,8 @@ import { AUTOMATIONS_ACTIONS } from '../view/automations.ts'
 import { boxWidth, cardWidth, DECISIONS_ACTIONS } from '../view/decisions.ts'
 import { mentionTyped, withMention } from '../view/mentions.ts'
 import { besideFirst } from '../view/split.ts'
-import { channelStep, THREADS_ACTIONS, threadsStep } from '../view/threads.ts'
+import { boxInner } from '../view/thread-box.ts'
+import { besideIn, channelStep, paneOf, THREADS_ACTIONS, threadsStep } from '../view/threads.ts'
 import { type Subject, saidDetail, type Wiring } from './context.ts'
 import { doIntent, type IntentTargets, type SearchOr } from './intents.ts'
 
@@ -103,6 +107,26 @@ const HISTORY_MAX = SAID_MOST
  * them has to be the same number it was given.
  */
 const INPUT_PAD = 1
+
+/** How much of it an editor is given for its own up. */
+const HISTORY_BEFORE = 100
+
+/** How many boxes' editors are kept before the empty ones are let go. */
+const BOXES_KEPT = 32
+
+/** One box you type in. */
+interface Line {
+  /** pi's own editor. */
+  readonly editor: Editor
+  /**
+   * What is selected in it (`@tade/input`'s `LineSelection`, the durable lane's box's too): where
+   * the selection was started, and the rows it was last drawn as. The editor holds the text and
+   * the caret — this is the one thing it has no idea about, so the head is read back out of it.
+   */
+  readonly selection: LineSelection
+  /** Where the pasted `@`s are in the words last in it. */
+  quoted: { of: string; at: readonly number[] }
+}
 
 /** What this subject needs from the rest of the window. */
 export interface KeyboardDeps {
@@ -166,19 +190,14 @@ export interface KeyboardDeps {
 export class Keyboard implements Subject {
   private readonly wire: Wiring
   private readonly deps: KeyboardDeps
-  /** pi's own editor, for the orchestrator's line. */
-  private readonly editor: Editor
-  /** Where the pasted `@`s are in the words last on the line. */
-  private quoted: { of: string; at: readonly number[] } = { of: '', at: [] }
+  /**
+   * The orchestrator's line (`''`), and each channel's and thread's own box by its key: an editor
+   * each, so the caret, a long paste folded to its marker, undo and what is selected stay in the
+   * box they are in while the cursor is in another.
+   */
+  private readonly lines = new Map<string, Line>()
   /** Those of words sent, or left on another line, for when they are put back (`quotedNow`). */
   private readonly quotedIn = new Map<string, readonly number[]>()
-  /**
-   * What is selected on that line (`@tade/input`'s `LineSelection`, the
-   * durable lane's box's too): where the selection was started, and the rows
-   * it was last drawn as. The editor holds the text and the caret — this is
-   * the one thing it has no idea about, so the head is read back out of it.
-   */
-  private readonly selection: LineSelection
   /** What you said to Tade, oldest first. */
   private history: string[] = []
   /**
@@ -195,21 +214,6 @@ export class Keyboard implements Subject {
     this.wire = wire
     this.deps = deps
     const plain = (text: string) => text
-    this.editor = new Editor(
-      deps.tui,
-      {
-        borderColor: plain,
-        selectList: {
-          selectedPrefix: plain,
-          selectedText: plain,
-          description: plain,
-          scrollInfo: plain,
-          noMatch: plain,
-        },
-      },
-      { paddingX: INPUT_PAD },
-    )
-    this.selection = new LineSelection(this.editor)
     // The box grows to a third of the pane and then scrolls. The editor caps
     // itself at three tenths of the terminal's rows, so it is handed rows
     // that come to the cap wanted (`boxMost`).
@@ -236,6 +240,52 @@ export class Keyboard implements Subject {
       },
       { paddingX: INPUT_PAD },
     )
+  }
+
+  /** The line being typed on: the orchestrator's, or the box with the cursor. */
+  private get at(): Line {
+    const key = this.wire.state.typingIn ?? ''
+    const known = this.lines.get(key)
+    if (known) return known
+    // Boxes with nothing in them are as good new: only so many are kept.
+    if (this.lines.size > BOXES_KEPT)
+      for (const [one, { editor }] of this.lines)
+        if (one !== '' && editor.getText() === '') this.lines.delete(one)
+    const plain = (text: string) => text
+    const editor = new Editor(
+      this.deps.tui,
+      {
+        borderColor: plain,
+        selectList: {
+          selectedPrefix: plain,
+          selectedText: plain,
+          description: plain,
+          scrollInfo: plain,
+          noMatch: plain,
+        },
+      },
+      { paddingX: INPUT_PAD },
+    )
+    for (const said of this.history.slice(-HISTORY_BEFORE)) editor.addToHistory(said)
+    const made = { editor, selection: new LineSelection(editor), quoted: { of: '', at: [] } }
+    this.lines.set(key, made)
+    return made
+  }
+
+  private get editor(): Editor {
+    return this.at.editor
+  }
+
+  private get selection(): LineSelection {
+    return this.at.selection
+  }
+
+  private get quoted(): Line['quoted'] {
+    return this.at.quoted
+  }
+
+  private set quoted(quoted: Line['quoted']) {
+    this.at.quoted = quoted
   }
 
   /**
@@ -317,12 +367,14 @@ export class Keyboard implements Subject {
         this.deps.askWhereImagesGo(paths.length > 0 ? paths : files)
         return { consume: true }
       }
-      // Words pasted at the orchestrator's line are typed into it, on one line.
+      // Words pasted at the orchestrator's line are typed into it, on one line; in the Threads
+      // place, at the box with the cursor or in front.
       if (
         this.wire.state.dictation !== null ||
-        (this.wire.state.focused === null && !activeTerminal(this.wire.state))
+        ((this.wire.state.focused === null || this.wire.state.side === 'threads') &&
+          !activeTerminal(this.wire.state))
       ) {
-        this.wire.put(openLine(this.wire.state))
+        this.wire.put(openFront(this.wire.state))
         this.sync()
         // Pasted over a selection, as typing over one: it replaces it.
         this.removeSelection()
@@ -353,6 +405,17 @@ export class Keyboard implements Subject {
     // A name being typed after an `@`: tab picks it, as enter does, rather than moving on.
     if (this.wire.state.dictation !== null && key === 'tab' && this.pickName(false))
       return { consume: true }
+    // In the Threads place, tab goes round its boxes and the orchestrator's: which are drawn is
+    // the window's width, which the keymap is not told.
+    if (
+      this.wire.state.side === 'threads' &&
+      (action.kind === 'focus-next' || action.kind === 'focus-previous')
+    ) {
+      const by = action.kind === 'focus-next' ? 1 : -1
+      this.wire.put(boxBy(this.wire.state, by, this.beside()))
+      this.wire.draw()
+      return { consume: true }
+    }
     // What the key does is the keymap's (`keymap.ts`), which a phone drawing
     // its own copy of the window runs too; what it asks done is carried out by
     // the one path a phone's act reaches as well (`wire/intents.ts`).
@@ -388,7 +451,7 @@ export class Keyboard implements Subject {
         return { consume: true }
       }
       case 'leave-line':
-        // Only ever reached with nothing on the line, so nothing is lost.
+        // The line with nothing on it, or a box that keeps what is in it: nothing is lost.
         this.selection.letGo()
         this.wire.put(leaveLine(this.wire.state))
         this.wire.draw()
@@ -445,7 +508,7 @@ export class Keyboard implements Subject {
     // Nothing focused means the orchestrator is, and it is a thing you type
     // at: a window with no agents used to swallow every keystroke.
     // The Threads place in front: its keys (`THREADS_KEYS`) move down its list
-    // and act on what is open; any other letter is a line to Tade, below.
+    // and act on what is open; any other letter is typed in the box in front, below.
     if (this.wire.state.side === 'threads' && this.threadsKey(data)) return { consume: true }
     // `u` with the Inbox in front and no card: the last answer, taken back or handed to Tade.
     if (
@@ -461,7 +524,7 @@ export class Keyboard implements Subject {
       (this.wire.state.focused === null || inboxInFront(this.wire.state)) &&
       (printable(data) || ['up', 'ctrl+r'].includes(parseKey(data) ?? ''))
     ) {
-      this.wire.put(openLine(this.wire.state))
+      this.wire.put(openFront(this.wire.state))
       this.sync()
       this.type(data)
       return { consume: true }
@@ -536,9 +599,10 @@ export class Keyboard implements Subject {
   /**
    * A key in the Threads place, with the window holding the keyboard: whether
    * it was one of the place's (`threadsKeyOf`). Each runs what its row or
-   * button runs, so a key and a click are the one act; `T` opens the line to
-   * Tade, as `ctrl+/` does. One with nothing to do here is still spent, never
-   * typed as a letter on the line.
+   * button runs, so a key and a click are the one act; enter on the open thread
+   * puts the cursor in its box, and `T` in the line to Tade, as `ctrl+/` does.
+   * One with nothing to do here is still spent, never typed as a letter on the
+   * line.
    */
   private threadsKey(data: string): boolean {
     if (isKeyRelease(data)) return false
@@ -599,7 +663,7 @@ export class Keyboard implements Subject {
     else if (what === 'previous') step(-1)
     else if (what === 'nextUnread') step(1, true)
     else if (what === 'previousUnread') step(-1, true)
-    else if (what === 'open') step(0)
+    else if (what === 'open') this.enter(() => step(0))
     else if (what === 'nextChannel') channel(1)
     else if (what === 'previousChannel') channel(-1)
     else if (action !== undefined) this.deps.run(action)
@@ -610,6 +674,25 @@ export class Keyboard implements Subject {
       this.wire.draw()
     }
     return true
+  }
+
+  /**
+   * Enter in the Threads place: the cursor in the open thread's box where that thread is drawn,
+   * and otherwise what the list or the channel opens (`threadsStep`).
+   */
+  private enter(open: () => void): void {
+    const { thread, all, line } = this.wire.state.threads
+    const drawn = thread !== null && all === undefined && (line !== 'channel' || this.beside())
+    const was = this.wire.state
+    if (!drawn) open()
+    if (thread === null || (!drawn && this.wire.state !== was)) return
+    this.wire.put(openBox(this.wire.state, thread))
+    this.wire.draw()
+  }
+
+  /** Whether the open thread is drawn beside its channel. */
+  private beside(): boolean {
+    return besideIn(this.deps.size().columns, this.wire.state.threads)
   }
 
   /** What is in the answer box for `key`, as the state keeps it. */
@@ -967,7 +1050,7 @@ export class Keyboard implements Subject {
    */
   remember(said: string, at?: number, whose: { with?: string } = {}): void {
     this.history = remembered(this.history, said, HISTORY_MAX)
-    this.editor.addToHistory(said)
+    for (const { editor } of this.lines.values()) editor.addToHistory(said)
     void this.wire.opts.client.log
       .append({ type: 'said', task: null, detail: saidDetail(said, at, whose) })
       .catch(() => {})
@@ -990,7 +1073,8 @@ export class Keyboard implements Subject {
         keep(text)
     // Anything said while this was loading is newer than all of it.
     this.history = [...before, ...this.history]
-    for (const line of this.history.slice(-100)) this.editor.addToHistory(line)
+    for (const { editor } of this.lines.values())
+      for (const line of this.history.slice(-HISTORY_BEFORE)) editor.addToHistory(line)
   }
 
   /**
@@ -1008,7 +1092,8 @@ export class Keyboard implements Subject {
     this.editor.setText('')
     // Emptied, never closed: only ever reached with the line open, and the
     // keyboard stays on it.
-    this.wire.put(setDictation({ ...this.wire.state, attached: [], historySearch: null }, ''))
+    const bare = withAttached(this.wire.state, this.wire.state.typingIn, [])
+    this.wire.put(setDictation({ ...bare, historySearch: null }, ''))
     // Nothing is said about it: the line says what ctrl+c does next, and
     // clearing your own line is not something the conversation should record.
     this.wire.draw()
@@ -1081,7 +1166,12 @@ export class Keyboard implements Subject {
    * characters typed are off the right edge.
    */
   private lineWidth(terminal: number): number {
-    return resolveLayout(this.wire.layout(), { width: terminal, height: 0 }).stripWidth
+    const { stripWidth, mainWidth } = resolveLayout(this.wire.layout(), {
+      width: terminal,
+      height: 0,
+    })
+    const { typingIn, threads } = this.wire.state
+    return typingIn === null ? stripWidth : boxInner(paneOf(typingIn, threads, terminal, mainWidth))
   }
 
   input(width: number): Pick<Frame, 'input'> {
@@ -1098,15 +1188,21 @@ export class Keyboard implements Subject {
     // between them are what a selection is in, and what a click counts in.
     const body = drawn.slice(1, -1)
     const text = this.editor.getText()
+    const caret = Math.max(
+      0,
+      body.findIndex((row) => row.includes(CURSOR_MARKER)),
+    )
     // Where the line's rows are, for a click on it: the machine's own window's,
     // which is the one this keyboard and mouse are. Another face's frame at
     // another width would move them under a click here (`FaceCapabilities.fronts`).
     if (this.wire.face.fronts) this.selection.rows = rowStarts(body, text, INPUT_PAD)
     const selected = this.selection.span()
     const quoted = this.quotedNow()
-    if (!selected) return { input: { lines: drawn, quoted } }
+    if (!selected) return { input: { lines: drawn, quoted, caret } }
     const lit = withSelection(body, text, selected, this.deps.skin, INPUT_PAD, width)
-    return { input: { lines: [drawn[0] ?? '', ...lit, ...drawn.slice(body.length + 1)], quoted } }
+    return {
+      input: { lines: [drawn[0] ?? '', ...lit, ...drawn.slice(body.length + 1)], quoted, caret },
+    }
   }
 
   /** The editor holds what an open line says it holds; a closed one is left alone. */

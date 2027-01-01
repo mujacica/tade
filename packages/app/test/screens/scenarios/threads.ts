@@ -733,10 +733,14 @@ export const THREAD_SCREENS: Scenario[] = [
   {
     name: 'a-name-picked-after-an-at',
     about:
-      'An @ on a thread’s line: who can be asked there, those in the thread first, then ' +
+      'An @ in a thread’s own box: who can be asked there, those in the thread first, then ' +
       'orchestrators, then agents. Northwind answers only in its own channels, so it is listed with ' +
-      'why and cannot be picked. The rule above the line says who the words go to as they stand.',
-    state: { ...inThreads('channel:general', 'topic:l0gin'), dictation: 'is this right, @' },
+      'why and cannot be picked. The box’s border says who the words go to as they stand.',
+    state: {
+      ...inThreads('channel:general', 'topic:l0gin'),
+      typingIn: 'topic:l0gin',
+      dictation: 'is this right, @',
+    },
     frame: tall({
       threads: streamFacts(),
       waiting: RELEASE_WAITS,
@@ -881,9 +885,38 @@ export const THREAD_SCREENS: Scenario[] = [
         thread: null,
         line: 'channel',
       },
+      typingIn: 'channel:general',
       dictation: '@agent why is my fan so loud?',
     },
     frame: tall({ threads: generalFacts(), waiting: RELEASE_WAITS, askable: ASKABLE }),
+  },
+  {
+    name: 'a-thread-written-in-a-narrow-window',
+    about:
+      'Eighty by twenty-four, the cursor in the channel’s own box at its foot: its border is lit ' +
+      'and says a note is one. The line below is Tade’s, with what was left half written on it.',
+    state: {
+      ...inThreads('channel:general', null),
+      typingIn: 'channel:general',
+      dictation: 'ask Regal about the price',
+      orchestratorDraft: 'what is left for today?',
+    },
+    frame: frame({ width: 80, height: 24, threads: generalFacts(), waiting: RELEASE_WAITS }),
+  },
+  {
+    name: 'tade-asked-beside-a-thread',
+    about:
+      'The cursor in Tade’s line with a thread open: its rule is lit, and the channel’s and the ' +
+      'thread’s boxes each keep what is half written in them.',
+    state: {
+      ...inThreads('channel:general', 'topic:l0gin'),
+      dictation: 'what is left for today?',
+      boxes: {
+        'channel:general': { text: 'ask Regal about the price', attached: [] },
+        'topic:l0gin': { text: 'and on Firefox?', attached: ['/tmp/login.png'] },
+      },
+    },
+    frame: tall({ threads: streamFacts(), waiting: RELEASE_WAITS }),
   },
   {
     name: 'a-channel-page-sorted',

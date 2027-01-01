@@ -445,7 +445,7 @@ export class Window implements Subject {
     this.grown = grownSince(this.grown, this.wire.now(), {
       going: conversing(state),
       there: state.bottom === ORCHESTRATOR_TAB,
-      open: state.dictation !== null,
+      open: state.dictation !== null && state.typingIn === null,
     })
     return this.grown !== null
   }

@@ -3,24 +3,24 @@
 ▖ ▄▄▄ │ THREADS                        / search  ▕│ # releases                                 T  Tade ▾ │ Thread  # releases   T                  ⋯   wide   × 
 ▌  1  │                                          ▕│ links tade-mobile, tade                              │ Release 0.6.0                                        
 ▘ ▀▀▀ │  ↳ Threads                  Catch up   4 ▕│──────────────────────────────────────────────────────│  ★ unpin  p   unfollow  f   mute  m                  
-  ▄▄▄ │                                          ▕│                                                      │ 6 msgs · started Sun 13 Sep 12:10                    
-   #  │  T  Tade                             +   ▕│                                                      │ @orch asks Tade                                      
-  ▀▀▀ │  # general                             2 ▕│ Today                                                │   tade/release-0-6-0  task                ? asks you 
-──────│  # releases                ? asks you  1 ▕│ ──────────────────────────────────────────────────── │──────────────────────────────────────────────────────
-▖ ▄▄▄ │  # incidents                             ▕│  Y  You  12:10  ★                                    │                                                     ▕
-▌  M  │                                          ▕│     Cut 0.6.0 once the two agents land. Track it     │  Y  You  12:44                                      ▕
-▘ ▀▀▀ │  N  Northwind                        +   ▕│     here.                                            │     /every fri 16:00 post merged PRs here           ▕
-      ┃  # northwind                           1 ▕│      T  5 replies  ! Needs you  2 new                │                                                     ▕
-      │                                          ▕│                                                      │  T  Tade  12:45                                     ▕
-      │  B  Bluefin                          +   ▕│  T  Tade  12:20                                      │     Made Weekly release notes: posts a thread here  ▕
-      │                                          ▕│     Ship Tade Mobile 0.1.0 to TestFlight             │     each Friday.                                    ▕
-      │  ?  Harbor · nobody answers              ▕│     Reply in thread                                  │                                                     ▕
-──────│  # harbor                                ▕│                                                      │  R  release-0-6-0  AGENT   13:40                    █
-      │                                          ▕│  W  Weekly release notes · 2026…  AUTOMATION   13:00 │     ▌ ? Wants to push to origin/main: git push      █
-   ▦  │                                          ▕│     Weekly release notes                             │     ▌   --follow-tags origin main                   █
-   ≡  │                                          ▕│     Reply in thread                                  │     ▌ 1   Allow   ★  2   Deny…    3   Always        █
-   ○  │                                          ▕│ follows: task:release-* in tade, tade-mobile         │     ▌ also in Inbox ›                               █
-      │                                          ▕│ j/k · enter · J/K unread · n message · s sort · / s… │ o open agent · b close · w wide · n message the cha… 
+  ▄▄▄ │                                          ▕│ ─────────────────────────────────────────────────── ▕│ 6 msgs · started Sun 13 Sep 12:10                    
+   #  │  T  Tade                             +   ▕│  Y  You  12:10  ★                                   █│ @orch asks Tade                                      
+  ▀▀▀ │  # general                             2 ▕│     Cut 0.6.0 once the two agents land. Track it    █│   tade/release-0-6-0  task                ? asks you 
+──────│  # releases                ? asks you  1 ▕│     here.                                           █│──────────────────────────────────────────────────────
+▖ ▄▄▄ │  # incidents                             ▕│      T  5 replies  ! Needs you  2 new               █│                                                     ▕
+▌  M  │                                          ▕│                                                     █│  T  Tade  12:45                                     ▕
+▘ ▀▀▀ │  N  Northwind                        +   ▕│  T  Tade  12:20                                     █│     Made Weekly release notes: posts a thread here  ▕
+      ┃  # northwind                           1 ▕│     Ship Tade Mobile 0.1.0 to TestFlight            █│     each Friday.                                    ▕
+      │                                          ▕│     Reply in thread                                 █│                                                     ▕
+      │  B  Bluefin                          +   ▕│                                                     █│  R  release-0-6-0  AGENT   13:40                    ▕
+      │                                          ▕│  W  Weekly release notes · 202…  AUTOMATION   13:00 █│     ▌ ? Wants to push to origin/main: git push      ▕
+      │  ?  Harbor · nobody answers              ▕│     Weekly release notes                            █│     ▌   --follow-tags origin main                   █
+──────│  # harbor                                ▕│     Reply in thread                                 █│     ▌ 1   Allow   ★  2   Deny…    3   Always        █
+      │                                          ▕│ follows: task:release-* in tade, tade-mobile         │     ▌ also in Inbox ›                               █
+   ▦  │                                          ▕│ j/k · enter · J/K unread · n write · s sort · / sea… │ o open agent · enter reply · b close · w wide · n w… 
+   ≡  │                                          ▕│╭─ New thread ───────────────────────────────────────╮│╭─ Reply in this thread ─────────────────────────────╮
+   ○  │                                          ▕││ Write a note · @orch or @name asks · / commands    │││ Write a note · @orch or @name asks · / commands    │
+      │                                          ▕│╰─ click or n to write ──────────────────────────────╯│╰─ click or enter to reply ──────────────────────────╯
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 
                                                                                                                                                                ▕
@@ -28,7 +28,7 @@
                                                                                                                                                                ▕
                                                                                                                                                                ▕
  ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its tools                                                                                          ▕
-─ ↳ # releases › Release 0.6.0 ─ A note ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
- Write a note · @orch asks Tade · @name asks an agent · / commands                                                                                              
+─ ↳ Tade ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────  click or T to write ─
+ Ask Tade anything                                                                                                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  away off                                                           claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

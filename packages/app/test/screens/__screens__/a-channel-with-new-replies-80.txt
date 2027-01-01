@@ -2,21 +2,21 @@
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   ▄▄▄ │ THREADS                        / search  ▕│ # general                   
    ✓  │                                          ▕│─────────────────────────────
-  ▀▀▀ │  ↳ Threads                  Catch up   3 ▕│                             
-  ▄▄▄ │                                          ▕│                             
-   #  │  # general                             2 ▕│ Today                       
-  ▀▀▀ │  # releases                            1 ▕│ ─────────────────────────── 
-──────│                                          ▕│  Y  You  12:10              
-▖ ▄▄▄ │  + Add channel                           ▕│     Why does the search     
-▌  M  ┃                                          ▕│     index rebuild on every  
-▘ ▀▀▀ │                                          ▕│     start?                  
-      │                                          ▕│      A  2 replies    2 new  
-──────│                                          ▕│                             
-      │                                          ▕│  Y  You  12:14              
-   ▦  │                                          ▕│     Which of our test files 
-   ≡  │                                          ▕│     are slowest?            
-   ○  │                                          ▕│      A  1 reply    1 new    
-      │                                          ▕│ j/k · enter · J/K unread ·… 
+  ▀▀▀ │  ↳ Threads                  Catch up   3 ▕│ ────────────────────────── ▕
+  ▄▄▄ │                                          ▕│  Y  You  12:10             █
+   #  │  # general                             2 ▕│     Why does the search    █
+  ▀▀▀ │  # releases                            1 ▕│     index rebuild on every █
+──────│                                          ▕│     start?                 █
+▖ ▄▄▄ │  + Add channel                           ▕│      A  2 replies    2 new █
+▌  M  ┃                                          ▕│                            █
+▘ ▀▀▀ │                                          ▕│  Y  You  12:14             █
+      │                                          ▕│     Which of our test      █
+──────│                                          ▕│     files are slowest?     █
+      │                                          ▕│      A  1 reply    1 new   █
+   ▦  │                                          ▕│ j/k · enter · J/K unread ·… 
+   ≡  │                                          ▕│╭─ New thread ──────────────╮
+   ○  │                                          ▕││ Write a note              │
+      │                                          ▕│╰─ click or n to write ─────╯
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                 
                                                                                ▕
@@ -24,7 +24,7 @@
                                                                                ▕
                                                                                ▕
  ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its tools          ▕
-─ ↳ # general ─ A note ─────────────────────────────────────────────────────────
- Write a note · @orch asks Tade · @name asks an agent · / commands              
+─ ↳ Tade ────────────────────────────────────────────────  click or T to write ─
+ Ask Tade anything                                                              
 ────────────────────────────────────────────────────────────────────────────────
             claude-opus-5 ▾ │ high ▾ │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

@@ -2,31 +2,31 @@
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   ▄▄▄ │ THREADS                        / search  ▕│ ‹ Thread  # gen…          ⋯ 
    ✓  │                                          ▕│─────────────────────────────
-  ▀▀▀ │  ↳ Threads                  Catch up   2 ▕│                            ▕
-  ▄▄▄ │                                          ▕│  T  Tade  13:42            ▕
-   #  │  # general                             1 ▕│     The install takes six  ▕
-  ▀▀▀ │  # releases                            1 ▕│     of its nine minutes. I ▕
-──────│  # incidents                             ▕│     started an agent on a  ▕
-▖ ▄▄▄ │                                          ▕│     cache.                 ▕
-▌  M  │  + Add channel                           ▕│                            █
-▘ ▀▀▀ │                                          ▕│     ┌ cache-ci ──────────┐ █
-      │                                          ▕│     │ Cache the install  │ █
-      │                                          ▕│     │ in CI              │ █
-      │                                          ▕│     │ ⠋ Running the tes… │ █
-      ┃                                          ▕│     │   11m 00s · Opus … │ █
+  ▀▀▀ │  ↳ Threads                  Catch up   2 ▕│     of its nine minutes. I ▕
+  ▄▄▄ │                                          ▕│     started an agent on a  ▕
+   #  │  # general                             1 ▕│     cache.                 ▕
+  ▀▀▀ │  # releases                            1 ▕│                            ▕
+──────│  # incidents                             ▕│     ┌ cache-ci ──────────┐ ▕
+▖ ▄▄▄ │                                          ▕│     │ Cache the install  │ ▕
+▌  M  │  + Add channel                           ▕│     │ in CI              │ ▕
+▘ ▀▀▀ │                                          ▕│     │ ⠋ Running the tes… │ █
+      │                                          ▕│     │   11m 00s · Opus … │ █
       │                                          ▕│     │ 1 of 3 steps       │ █
       │                                          ▕│     │ ✓ Read the         │ █
-      │                                          ▕│     │   workflow         │ █
+      ┃                                          ▕│     │   workflow         │ █
       │                                          ▕│     │ ⠋ Cache the        │ █
       │                                          ▕│     │   install          │ █
       │                                          ▕│     │ ○ Measure three    │ █
       │                                          ▕│     │   runs             │ █
-──────│                                          ▕│     └────────────────────┘ █
+      │                                          ▕│     └────────────────────┘ █
       │                                          ▕│                            █
-   ▦  │                                          ▕│     ┌ split-tests ───────┐ █
-   ≡  │                                          ▕│     │ ◌ Waiting to start │ █
-   ○  │                                          ▕│     └────────────────────┘ █
-      │                                          ▕│ o open agent · b close · w… 
+      │                                          ▕│     ┌ split-tests ───────┐ █
+──────│                                          ▕│     │ ◌ Waiting to start │ █
+      │                                          ▕│     └────────────────────┘ █
+   ▦  │                                          ▕│ o open agent · enter reply… 
+   ≡  │                                          ▕│╭─ Reply in this thread ────╮
+   ○  │                                          ▕││ Write a note              │
+      │                                          ▕│╰─ click or enter to reply ─╯
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                 
                                                                                ▕
@@ -34,7 +34,7 @@
                                                                                ▕
                                                                                ▕
  ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its tools          ▕
-─ ↳ # general › CI ─ A note ────────────────────────────────────────────────────
- Write a note · @orch asks Tade · @name asks an agent · / commands              
+─ ↳ Tade ────────────────────────────────────────────────  click or T to write ─
+ Ask Tade anything                                                              
 ────────────────────────────────────────────────────────────────────────────────
             claude-opus-5 ▾ │ high ▾ │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

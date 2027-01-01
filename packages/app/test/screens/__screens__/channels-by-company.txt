@@ -15,11 +15,8 @@
       │  B  Bluefin                          +   ▕│                                                      │                                                      
       │                                          ▕│                                                      │                                                      
       │  ?  Harbor · nobody answers              ▕│                                                      │                                                      
-      │  # harbor                                ▕│                                                      │                                                      
-      ┃                                          ▕│                                                      │                                                      
-      │                                          ▕│                                                      │                                                      
-      │                                          ▕│                                                      │  Y  You  Today at 13:53                              
-      │                                          ▕│                                                      │ where do you live                                    
+      │  # harbor                                ▕│                                                      │  Y  You  Today at 13:53                              
+      ┃                                          ▕│                                                      │ where do you live                                    
       │                                          ▕│                                                      │──────────────────────────────────────────────────────
       │                                          ▕│                                                      │ 1 reply                                              
       │                                          ▕│                                                      │──────────────────────────────────────────────────────
@@ -27,12 +24,15 @@
       │                                          ▕│                                                      │  T  Tade  13:54                                      
       │                                          ▕│                                                      │     ▌ This thread’s own agent could not start:       
       │                                          ▕│                                                      │     ▌ nw-team is signed out. Northwind is answering  
-──────│                                          ▕│ Today                                                │     ▌ instead.                                       
+      │                                          ▕│ Today                                                │     ▌ instead.                                       
       │                                          ▕│ ──────────────────────────────────────────────────── │                                                      
-   ▦  │                                          ▕│  Y  You  13:53                                       │  N  Northwind  ORCHESTRATOR   13:55                  
-   ≡  │                                          ▕│     where do you live                                │     With Northwind: I look after ledger, and hear of 
-   ○  │                                          ▕│      N  1 reply  Today at 13:55  1 new               │     nothing else.                                    
-      │                                          ▕│ j/k · enter · J/K unread · n message · s sort · / s… │ b close · w wide · n message the channel · i about … 
+      │                                          ▕│  Y  You  13:53                                       │  N  Northwind  ORCHESTRATOR   13:55                  
+──────│                                          ▕│     where do you live                                │     With Northwind: I look after ledger, and hear of 
+      │                                          ▕│      N  1 reply  Today at 13:55  1 new               │     nothing else.                                    
+   ▦  │                                          ▕│ j/k · enter · J/K unread · n write · s sort · / sea… │ enter reply · b close · w wide · n write in the cha… 
+   ≡  │                                          ▕│╭─ New thread ───────────────────────────────────────╮│╭─ Reply in this thread ─────────────────────────────╮
+   ○  │                                          ▕││ Write a note · @orch or @name asks · / commands    │││ Write a note · @orch or @name asks · / commands    │
+      │                                          ▕│╰─ click or n to write ──────────────────────────────╯│╰─ click or enter to reply ──────────────────────────╯
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 
                                                                                                                                                                ▕
@@ -40,7 +40,7 @@
                                                                                                                                                                ▕
                                                                                                                                                                ▕
  ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its tools                                                                                          ▕
-─ ↳ # northwind › Where do you live ─ A note ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────
- Write a note · @orch asks Northwind · @name asks an agent · / commands                                                                                         
+─ ↳ Tade ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────  click or T to write ─
+ Ask Tade anything                                                                                                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  away off                                                           claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

@@ -18,6 +18,7 @@ import type { AgentWord, Frame, ThreadsFacts } from '../frame.ts'
 import { type Hit, pointingIn, rowHit, shift, type Target } from '../hits.ts'
 import {
   type AppState,
+  boxInFront,
   newestRead,
   offsetOf,
   sectionOpen,
@@ -960,11 +961,11 @@ export function filedReply(line: Pick<ThreadLine, 'type' | 'by' | 'says'>): bool
 
 /** The keys under the channel page and a thread, as §10 says them. */
 const LIST_KEYS =
-  'j/k move · enter open · J/K unread · U threads · C catch up · [ ] channel · n message · s sort · a autos'
+  'j/k move · enter open · J/K unread · U threads · C catch up · [ ] channel · n write · s sort · a autos · T Tade'
 /** The same, in half the room. */
-const HALF_KEYS = 'j/k · enter · J/K unread · n message · s sort · / search'
+const HALF_KEYS = 'j/k · enter · J/K unread · n write · s sort · / search'
 const THREAD_KEYS =
-  'b close · w wide · n message the channel · i about · p pin · m mute · f follow · r rename · ⌫ archive'
+  'enter reply · b close · w wide · n write in the channel · i about · p pin · m mute · f follow · r rename · ⌫ archive'
 /** The same where work was started in it: its agent first. */
 const WORK_KEYS = `o open agent · ${THREAD_KEYS}`
 
@@ -994,22 +995,55 @@ export function renderThreadsPane(
   right: (width: number, height: number) => Drawn,
   /** What is new across the channels, in the channel's place while it is open (`unread-threads.ts`). */
   unread: (width: number, height: number) => Drawn | null = () => null,
+  /** What is drawn `above` with the box of the channel or thread `key` at its foot (`thread-box.ts`). */
+  overBox: (
+    key: string | null,
+    width: number,
+    height: number,
+    above: (width: number, height: number) => Drawn,
+  ) => Drawn = (_key, w, h, above) => above(w, h),
 ): Drawn {
   const facts = frame.threads
-  if (facts === undefined || 'loading' in facts) return right(width, height)
   if (state.threads.automations === true) return right(width, height)
+  const { thread, all } = state.threads
+  if (facts === undefined || 'loading' in facts)
+    return overBox(all === undefined ? boxInFront(state) : null, width, height, right)
+  // Over the list there is no channel in front to write in; on a card, its thread once replied to.
+  const card = all?.catching && thread === null ? cardInFront(state.threads) : null
+  const left = all === undefined ? placeOpen(state) : card === state.typingIn ? card : null
   const channel = (w: number) =>
-    unread(w, height) ?? renderChannel(state, frame, w, height, skin, pointer)
-  if (state.threads.thread === null) return channel(width)
+    overBox(
+      left,
+      w,
+      height,
+      (w, h) => unread(w, h) ?? renderChannel(state, frame, w, h, skin, pointer),
+    )
+  if (thread === null) return channel(width)
+  const open = (w: number) => overBox(thread, w, height, right)
   if (!besideIn(frame.width, state.threads))
-    return state.threads.line === 'channel' ? channel(width) : right(width, height)
-  const first = Math.floor((width - 1) / 2)
-  const [a, b] = [channel(first), right(width - first - 1, height)]
+    return state.threads.line === 'channel' ? channel(width) : open(width)
+  const first = channelColumns(width)
+  const [a, b] = [channel(first), open(width - first - 1)]
   const edge = skin.chrome('│')
   return {
     rows: a.rows.map((row, i) => `${row}${edge}${b.rows[i] ?? ''}`),
     hits: [...a.hits, ...shift(b.hits, 0, first + 1)],
   }
+}
+
+/** The columns of the channel, where the open thread is drawn beside it. */
+const channelColumns = (width: number): number => Math.floor((width - 1) / 2)
+
+/** The columns of the pane the box of `key` is at the foot of: what its words are wrapped for. */
+export function paneOf(
+  key: string,
+  threads: AppState['threads'],
+  window: number,
+  pane: number,
+): number {
+  if (threads.thread === null || !besideIn(window, threads)) return pane
+  const first = channelColumns(pane)
+  return key === threads.thread ? pane - first - 1 : first
 }
 
 /** A rule across, under a head. */
@@ -1110,16 +1144,10 @@ function renderChannel(
         ...old(w),
         blank(w),
         new Row(w, skin, pointer).space().text('Start the first thread', skin.you).build(),
-        new Row(w, skin, pointer)
-          .space()
-          .text(
-            shortened(
-              `Write in ${placeLabel(key, facts.area)}. The answer comes in a thread under it.`,
-              w - 2,
-            ),
-            skin.hint,
-          )
-          .build(),
+        ...wrapWords(
+          `Press n, or click the box below, and write. Each message starts a thread; @orch or @name in it asks somebody.`,
+          Math.max(8, w - 2),
+        ).map((text) => new Row(w, skin, pointer).space().text(text, skin.hint).build()),
       ]
     if (sort !== 'sent') return [...tabList(shown.map(row(w)), w), ...old(w)]
     const before = old(w)

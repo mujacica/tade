@@ -11,7 +11,7 @@ import {
   type ToldPart,
 } from '@tade/core'
 import { inTime } from '@tade/web'
-import { withTranscript } from '../model.ts'
+import { orchestratorWords, withTranscript } from '../model.ts'
 import { problem, tadeDid } from '../transcript.ts'
 import { type Thinker, type Wiring, why } from './context.ts'
 
@@ -184,7 +184,7 @@ export class Keeping {
   /** Something is on the orchestrator's line: whoever is writing it is not interrupted. */
   private typing(): boolean {
     const state = this.wire.state
-    return (state.dictation ?? state.orchestratorDraft).trim() !== ''
+    return orchestratorWords(state).trim() !== ''
   }
 
   private async act(thinker: Thinker, due: Exclude<Due, { act: 'fresh' }>): Promise<void> {

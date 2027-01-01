@@ -1,4 +1,4 @@
-import { type AppState, emptyTalk, type Talk } from './model.ts'
+import { type AppState, emptyTalk, orchestratorWords, type Talk } from './model.ts'
 
 // Several orchestrators in one window (`core/src/orchestrators.ts`).
 //
@@ -38,15 +38,17 @@ export function talkingWith(state: AppState, id: string): AppState {
   const { [id]: next = emptyTalk(), ...others } = state.talks
   const left = {
     ...talkOf(state, state.talking),
-    orchestratorDraft: state.dictation ?? state.orchestratorDraft,
+    orchestratorDraft: orchestratorWords(state),
   }
   return {
     ...state,
     ...fields(next),
     talking: id,
     talks: { ...others, [state.talking]: left },
-    dictation: state.dictation === null ? null : next.orchestratorDraft,
-    historySearch: null,
+    // A line being typed in a thread's box is that box's, whoever is in front.
+    ...(state.typingIn === null
+      ? { dictation: state.dictation === null ? null : next.orchestratorDraft, historySearch: null }
+      : {}),
     transcriptScroll: 0,
   }
 }
@@ -76,6 +78,7 @@ export function putBackAs(state: AppState, written: AppState, id: string): AppSt
     talking: state.talking,
     talks: { ...state.talks, [id]: fields(written) },
     dictation: state.dictation,
+    typingIn: state.typingIn,
     historySearch: state.historySearch,
     transcriptScroll: state.transcriptScroll,
     bottom: state.bottom,

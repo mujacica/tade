@@ -2,21 +2,21 @@
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   ▄▄▄ │ THREADS                        / search  ▕│ Threads                                              │ Thread  # general                       ⋯   wide   × 
    ✓  │                                          ▕│  Catch up  C  Mark all as read  R                    │──────────────────────────────────────────────────────
-  ▀▀▀ │  ↳ Threads                  Catch up   3 ▕│──────────────────────────────────────────────────────│                                                      
-  ▄▄▄ │                                          ▕│                                                      │  Y  You  Today at 12:10                              
-   #  │  # general                             2 ▕│ ▌● Why does the search index rebuild o… 2 new  16m   │ Why does the search index rebuild on every start?    
-  ▀▀▀ │  # releases                            1 ▕│ ▌  # general  agent: Fixed: the version is the sc…   │──────────────────────────────────────────────────────
-──────│                                          ▕│                                                      │ 2 replies                                            
-▖ ▄▄▄ │  + Add channel                           ▕│  ● Can 0.9 go out today?                1 new  40m   │──────────────────────────────────────────────────────
-▌  M  ┃                                          ▕│    # releases  agent: Almost: the changelog is mi…   │                                                      
-▘ ▀▀▀ │                                          ▕│                                                      │                                                  NEW 
-      │                                          ▕│  ● Write this week’s release notes    1 new  13:00   │ ──────────────────────────────────────────────────── 
-──────│                                          ▕│    # releases  agent: Three fea…  ⏱ Weekly releas…   │  A  a11y  AGENT   13:40                              
-      │                                          ▕│                                                      │     Its version was written with the time it was     
-   ▦  │                                          ▕│  ● Which of our test files are slowe… 1 new  12:20   │     built, so every start looked like a new one.     
-   ≡  │                                          ▕│    # general  agent: heart.test.ts, at 41 seconds.   │     Fixed: the version is the schema’s now. A start  
-   ○  │                                          ▕│                                                      │     takes 0.4 s, not 6 s.                            
-      │                                          ▕│ enter open · R all read                              │ b close · w wide · n message the channel · i about … 
+  ▀▀▀ │  ↳ Threads                  Catch up   3 ▕│──────────────────────────────────────────────────────│─────────────────────────────────────────────────────▕
+  ▄▄▄ │                                          ▕│                                                      │ 2 replies                                           ▕
+   #  │  # general                             2 ▕│ ▌● Why does the search index rebuild o… 2 new  16m   │─────────────────────────────────────────────────────█
+  ▀▀▀ │  # releases                            1 ▕│ ▌  # general  agent: Fixed: the version is the sc…   │                                                     █
+──────│                                          ▕│                                                      │                                                 NEW █
+▖ ▄▄▄ │  + Add channel                           ▕│  ● Can 0.9 go out today?                1 new  40m   │ ─────────────────────────────────────────────────── █
+▌  M  ┃                                          ▕│    # releases  agent: Almost: the changelog is mi…   │  A  a11y  AGENT   13:40                             █
+▘ ▀▀▀ │                                          ▕│                                                      │     Its version was written with the time it was    █
+      │                                          ▕│  ● Write this week’s release notes    1 new  13:00   │     built, so every start looked like a new one.    █
+──────│                                          ▕│    # releases  agent: Three fea…  ⏱ Weekly releas…   │     Fixed: the version is the schema’s now. A start █
+      │                                          ▕│                                                      │     takes 0.4 s, not 6 s.                           █
+   ▦  │                                          ▕│  ● Which of our test files are slowe… 1 new  12:20   │ enter reply · b close · w wide · n write in the cha… 
+   ≡  │                                          ▕│    # general  agent: heart.test.ts, at 41 seconds.   │╭─ Reply in this thread ─────────────────────────────╮
+   ○  │                                          ▕│                                                      ││ Write a note · @orch or @name asks · / commands    │
+      │                                          ▕│ enter open · R all read                              │╰─ click or enter to reply ──────────────────────────╯
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 
                                                                                                                                                                ▕
@@ -24,7 +24,7 @@
                                                                                                                                                                ▕
                                                                                                                                                                ▕
  ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its tools                                                                                          ▕
-─ ↳ # general › Why does the search index rebuild on eve… ─ A note ─────────────────────────────────────────────────────────────────────────────────────────────
- Write a note · @orch asks Tade · @name asks an agent · / commands                                                                                              
+─ ↳ Tade ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────  click or T to write ─
+ Ask Tade anything                                                                                                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  away off                                                           claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

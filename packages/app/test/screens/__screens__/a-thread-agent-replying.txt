@@ -6,20 +6,17 @@
   ▄▄▄ │                                          ▕│                                                      │                                                      
    #  │  # general                             2 ▕│                                                      │                                                      
   ▀▀▀ │  # releases                ? asks you  1 ▕│                                                      │                                                      
-──────│  # incidents                             ▕│                                                      │                                                      
-▖ ▄▄▄ │                                          ▕│                                                      │                                                      
-▌  M  │  + Add channel                           ▕│                                                      │                                                      
-▘ ▀▀▀ │                                          ▕│                                                      │  Y  You  Today at 13:48                              
-      │                                          ▕│                                                      │ why is my laptop’s fan going?                        
-      │                                          ▕│                                                      │──────────────────────────────────────────────────────
-      │                                          ▕│                                                      │ 1 reply  ⠋ working                       Opus 5.5 ▾  
+──────│  # incidents                             ▕│                                                      │  Y  You  Today at 13:48                              
+▖ ▄▄▄ │                                          ▕│                                                      │ why is my laptop’s fan going?                        
+▌  M  │  + Add channel                           ▕│                                                      │──────────────────────────────────────────────────────
+▘ ▀▀▀ │                                          ▕│                                                      │ 1 reply  ⠋ working                       Opus 5.5 ▾  
       │                                          ▕│                                                      │──────────────────────────────────────────────────────
       │                                          ▕│                                                      │                                                      
       │                                          ▕│                                                      │  T  Tade  13:48                                      
-      ┃                                          ▕│  ▸ Archived · 1                                      │     Window at 0.2 cores, agents idle. Something      
+      │                                          ▕│  ▸ Archived · 1                                      │     Window at 0.2 cores, agents idle. Something      
       │                                          ▕│                                                      │     outside Tade. Started an agent here to look; it  
       │                                          ▕│ Today                                                │     has no task and no project, and costs like any   
-      │                                          ▕│ ──────────────────────────────────────────────────── │     agent. Stop: tade_run_stop here/k7f2             
+      ┃                                          ▕│ ──────────────────────────────────────────────────── │     agent. Stop: tade_run_stop here/k7f2             
       │                                          ▕│  Y  You  12:20                                       │                                                      
       │                                          ▕│     read the Regal plan and tell me what is weak in  │                                                  NEW 
       │                                          ▕│     it                                               │ ──────────────────────────────────────────────────── 
@@ -27,12 +24,15 @@
       │                                          ▕│                                                      │     mds_stores at 180% for 20 min: Spotlight is      
       │                                          ▕│  Y  You  13:10                                       │     reindexing ~/Library/Developer. Exclude it?      
       │                                          ▕│     what is taking all the space in Downloads?       │                                                      
-──────│                                          ▕│      A  1 reply  Today at 13:11  1 new               │  A  k7f2  AGENT   13:50                              
+      │                                          ▕│      A  1 reply  Today at 13:11  1 new               │  A  k7f2  AGENT   13:50                              
       │                                          ▕│                                                      │     asked you in the Inbox: Wants to run sudo mdutil 
-   ▦  │                                          ▕│  Y  You  13:48                                       │     -i off ~/Library/Developer                       
-   ≡  │                                          ▕│     why is my laptop’s fan going?                    │                                                      
-   ○  │                                          ▕│      T  1 reply  ⠋ Agent · Reading mds_store…  1 new │ ⠋ Agent · Reading mds_stores.log                     
-      │                                          ▕│ j/k · enter · J/K unread · n message · s sort · / s… │ b close · w wide · n message the channel · i about … 
+      │                                          ▕│  Y  You  13:48                                       │     -i off ~/Library/Developer                       
+──────│                                          ▕│     why is my laptop’s fan going?                    │                                                      
+      │                                          ▕│      T  1 reply  ⠋ Agent · Reading mds_store…  1 new │ ⠋ Agent · Reading mds_stores.log                     
+   ▦  │                                          ▕│ j/k · enter · J/K unread · n write · s sort · / sea… │ enter reply · b close · w wide · n write in the cha… 
+   ≡  │                                          ▕│╭─ New thread ───────────────────────────────────────╮│╭─ Reply in this thread ─────────────────────────────╮
+   ○  │                                          ▕││ Write a note · @orch or @name asks · / commands    │││ Write a note · @orch or @name asks · / commands    │
+      │                                          ▕│╰─ click or n to write ──────────────────────────────╯│╰─ click or enter to reply ──────────────────────────╯
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 
                                                                                                                                                                ▕
@@ -40,7 +40,7 @@
                                                                                                                                                                ▕
                                                                                                                                                                ▕
  ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its tools                                                                                          ▕
-─ ↳ # general › Fan noise on the laptop ─ A note ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
- Write a note · @orch asks Tade · @name asks an agent · / commands                                                                                              
+─ ↳ Tade ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────  click or T to write ─
+ Ask Tade anything                                                                                                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  away off                                                           claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

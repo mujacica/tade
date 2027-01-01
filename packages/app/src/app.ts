@@ -499,11 +499,11 @@ export class App {
       litText: () => this.mouse.litText(),
       copy: (text) => copySpanSaying(this.wire, text, (data) => this.terminal.write(data)),
       act: (said, typed) => void this.router.act(said, typed),
-      // A line typed with a thread open is that thread's (`thread-talk.ts`).
+      // What is typed in a channel's or a thread's own box is said there (`thread-talk.ts`).
       say: (said, typed) =>
-        this.servers.say(said) ||
         this.heart.sayInChannel(said, typed) ||
         this.heart.sayInThread(said, typed) ||
+        this.servers.say(said) ||
         this.front.say(said),
       threads: () => this.heart.threads.shown() ?? undefined,
       skills: () => this.skills.shown(),

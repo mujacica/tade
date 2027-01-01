@@ -61,17 +61,22 @@ import { Live } from './live.ts'
 import { keptThere, withoutHidden } from './machines.ts'
 import {
   type AppState,
+  boxDraft,
+  boxSettled,
   channelTypedInto,
   initialState,
   notice,
   onEvent,
   type TaskSnapshot,
   threadTypedInto,
+  typedInto,
+  withAttached,
   withoutFirst,
   withProjects,
   withTasks,
   withTerminals,
   withTranscript,
+  wordsBack,
 } from './model.ts'
 import { talkingWith, talkOf } from './talks.ts'
 import { type Entry, REPEAT_MS, tadeDid } from './transcript.ts'
@@ -1109,19 +1114,23 @@ export class Heart {
       replies: threadFileWordsIn(this.wire.opts.home, this.wire),
       // A channel's own box: the thread its words begin, asked of whoever they mention.
       begin: async ({ channel, text, to, model, skill }) => {
-        // What was attached at the line goes with it, kept as a device's files are.
-        const attached = [...this.wire.state.attached]
-        if (attached.length > 0) this.wire.put({ ...this.wire.state, attached: [] })
-        const asked = await this.threadTalk.start({
-          channel,
-          text,
-          by: 'you',
-          files: await keptForThread(this.wire.opts.home, attached),
-          ...(to ? { to } : {}),
-          ...(skill ? { skill } : {}),
-          ...(model ? { model: { model, account: '', thinking: '' } } : {}),
-        })
-        return asked.thread
+        // What was attached in the box goes with it, kept as a device's files are.
+        const back = this.takeAttached(channel)
+        try {
+          const asked = await this.threadTalk.start({
+            channel,
+            text,
+            by: 'you',
+            files: await keptForThread(this.wire.opts.home, back.attached),
+            ...(to ? { to } : {}),
+            ...(skill ? { skill } : {}),
+            ...(model ? { model: { model, account: '', thinking: '' } } : {}),
+          })
+          return asked.thread
+        } catch (err) {
+          back.putBack()
+          throw err
+        }
       },
       retry: (thread) => this.threadTalk.retry(thread, null, 'you'),
       wordsIn: (thread) => readThreadWords(this.wire.opts.home, thread),
@@ -1545,7 +1554,7 @@ export class Heart {
   put(next: AppState): void {
     const was = this.current
     // Where you stand on another machine is kept in its view, whichever door moved it.
-    this.current = this.following(was, keptThere(next))
+    this.current = boxSettled(this.following(was, keptThere(next)))
     if (!this.said) return
     for (const id of new Set([TADE, next.talking, ...Object.keys(next.talks)]))
       for (const line of saidSince(
@@ -1642,7 +1651,7 @@ export class Heart {
 
   /** A write as an attached face: where it looks stays its own, and the facts are every face's. */
   private putAs(guest: Guest, next: AppState): void {
-    const taken = this.following(this.seen(guest), keptThere(next))
+    const taken = boxSettled(this.following(this.seen(guest), keptThere(next)))
     guest.own = ownOf(taken)
     this.put(sharedFrom(taken, this.current))
   }
@@ -2061,15 +2070,15 @@ export class Heart {
    * line says whom it asks (`to`).
    */
   sayInChannel(said: string, typed?: AsTyped, skill?: SkillSaid, to?: readonly string[]): boolean {
-    const channel = channelTypedInto(this.wire.state)
+    const { channel } = typedInto(this.wire.state)
     if (channel === null || said.trim() === '') return false
     if (said.trimStart().startsWith('/') && skill === undefined) return false
     // What refused it is said where the person is looking, and its words are put back on the line:
     // going quiet looks like thinking.
     const at = { thread: null, channel }
     void (typed && to === undefined ? this.asksAsTyped(at, typed) : Promise.resolve(to))
-      .then((asks) => this.threads.sendDraft(said, skill, asks))
-      .catch((err: unknown) => this.notSaid(said, err))
+      .then((asks) => this.threads.sendDraft(said, skill, asks, channel))
+      .catch((err: unknown) => this.notSaid(channel, said, err))
     return true
   }
 
@@ -2085,9 +2094,22 @@ export class Heart {
     return true
   }
 
-  /** What was refused, said where the person is looking, its words back on the line. */
-  private notSaid(said: string, err: unknown): void {
-    if (this.wire.state.dictation === '') this.wire.put({ ...this.wire.state, dictation: said })
+  /** What is attached in a channel's or a thread's box, taken out of it to be sent, and how it goes back. */
+  private takeAttached(box: string): { attached: readonly string[]; putBack(): void } {
+    const { attached } = boxDraft(this.wire.state, box)
+    if (attached.length > 0) this.wire.put(withAttached(this.wire.state, box, []))
+    return {
+      attached,
+      putBack: () => {
+        if (attached.length > 0 && boxDraft(this.wire.state, box).attached.length === 0)
+          this.wire.put(withAttached(this.wire.state, box, attached))
+      },
+    }
+  }
+
+  /** What was refused, said where the person is looking, its words back in the box they were written in. */
+  private notSaid(box: string, said: string, err: unknown): void {
+    this.wire.put(wordsBack(this.wire.state, box, said))
     notify(this.wire, `Not sent: ${err instanceof Error ? err.message : String(err)}`)
     this.wire.draw()
   }
@@ -2191,9 +2213,8 @@ export class Heart {
     said: string,
     how: { typed?: AsTyped; skill?: SkillSaid; to?: readonly string[] } = {},
   ): void {
-    // What was attached at the line goes with it (`Images.attach`), kept as a device's files are.
-    const attached = [...this.wire.state.attached]
-    if (attached.length > 0) this.wire.put({ ...this.wire.state, attached: [] })
+    // What was attached in its box goes with it (`Images.attach`), kept as a device's files are.
+    const back = this.takeAttached(thread)
     // Answered: read from its newest line again, where what was said is.
     if (this.wire.state.threads.thread === thread) this.wire.put(withoutFirst(this.wire.state))
     this.orchestrators
@@ -2203,12 +2224,12 @@ export class Heart {
           const { typed, skill } = how
           const to =
             how.to ?? (typed ? await this.asksAsTyped({ thread, channel: null }, typed) : undefined)
-          const files = await keptForThread(this.wire.opts.home, attached)
+          const files = await keptForThread(this.wire.opts.home, back.attached)
           return await this.threadTalk.typed(key, line, undefined, skill, files, to)
         } catch (err) {
-          // Never lost: what was attached goes back on the line with the words.
-          if (this.wire.state.attached.length === 0) this.wire.put({ ...this.wire.state, attached })
-          this.notSaid(said, err)
+          // Never lost: what was attached goes back in the box with the words.
+          back.putBack()
+          this.notSaid(thread, said, err)
           throw err
         }
       })

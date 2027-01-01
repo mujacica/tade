@@ -3,23 +3,20 @@
   ▄▄▄ │ THREADS                        / search  ▕│ # general                                            │ Thread  # general                       ⋯   wide   × 
    ✓  │                                          ▕│──────────────────────────────────────────────────────│──────────────────────────────────────────────────────
   ▀▀▀ │  ↳ Threads                  Catch up   3 ▕│                                                      │                                                     ▕
-  ▄▄▄ │                                          ▕│                                                      │  Y  You  12:58                                      ▕
-   #  │  # general                             2 ▕│                                                      │     And check 7?                                    ▕
+  ▄▄▄ │                                          ▕│                                                      │  T  Tade  12:59                                     ▕
+   #  │  # general                             2 ▕│                                                      │     Check 8 passed on both.                         ▕
   ▀▀▀ │  # releases                ? asks you  1 ▕│                                                      │                                                     ▕
-──────│  # incidents                             ▕│                                                      │  T  Tade  12:59                                     ▕
-▖ ▄▄▄ │                                          ▕│                                                      │     Check 8 passed on both.                         ▕
+──────│  # incidents                             ▕│                                                      │  Y  You  13:00                                      ▕
+▖ ▄▄▄ │                                          ▕│                                                      │     And check 9?                                    ▕
 ▌  M  │  + Add channel                           ▕│                                                      │                                                     ▕
-▘ ▀▀▀ │                                          ▕│                                                      │  Y  You  13:00                                      ▕
-      │                                          ▕│                                                      │     And check 9?                                    ▕
-      │                                          ▕│                                                      │                                                     ▕
-      │                                          ▕│  ▸ Archived · 1                                      │  T  Tade  13:01                                     ▕
+▘ ▀▀▀ │                                          ▕│  ▸ Archived · 1                                      │  T  Tade  13:01                                     ▕
       │                                          ▕│                                                      │     Check 10 passed on both.                        ▕
       │                                          ▕│ Today                                                │                                                     ▕
       │                                          ▕│ ──────────────────────────────────────────────────── │  Y  You  13:02                                      ▕
-      ┃                                          ▕│  Y  You  12:20                                       │     And check 11?                                   █
-      │                                          ▕│     read the Regal plan and tell me what is weak in  │                                                     █
-      │                                          ▕│     it                                               │  T  Tade  13:03                                     █
-      │                                          ▕│     1 reply  Today at 12:22                          │     Check 12 passed on both.                        █
+      │                                          ▕│  Y  You  12:20                                       │     And check 11?                                   ▕
+      │                                          ▕│     read the Regal plan and tell me what is weak in  │                                                     ▕
+      │                                          ▕│     it                                               │  T  Tade  13:03                                     ▕
+      ┃                                          ▕│     1 reply  Today at 12:22                          │     Check 12 passed on both.                        █
       │                                          ▕│                                                      │                                                     █
       │                                          ▕│  Y  You  12:50                                       │  Y  You  13:04                                      █
       │                                          ▕│     which of the two backups should I keep?          │     And check 13?                                   █
@@ -27,12 +24,15 @@
       │                                          ▕│                                                      │  T  Tade  13:05                                     █
       │                                          ▕│  Y  You  13:10                                       │     Check 14 passed on both.                        █
       │                                          ▕│     what is taking all the space in Downloads?       │                                                     █
-──────│                                          ▕│      A  1 reply  Today at 13:11  1 new               │  Y  You  13:06                                      █
+      │                                          ▕│      A  1 reply  Today at 13:11  1 new               │  Y  You  13:06                                      █
       │                                          ▕│                                                      │     And check 15?                                   █
-   ▦  │                                          ▕│  Y  You  13:48                                       │                                                     █
-   ≡  │                                          ▕│     why is my laptop’s fan going?                    │  T  Tade  13:07                                     █
-   ○  │                                          ▕│      T  1 reply  Today at 13:48  1 new               │     Check 16 passed on both.                        █
-      │                                          ▕│ j/k · enter · J/K unread · n message · s sort · / s… │ b close · w wide · n message the channel · i about … 
+      │                                          ▕│  Y  You  13:48                                       │                                                     █
+──────│                                          ▕│     why is my laptop’s fan going?                    │  T  Tade  13:07                                     █
+      │                                          ▕│      T  1 reply  Today at 13:48  1 new               │     Check 16 passed on both.                        █
+   ▦  │                                          ▕│ j/k · enter · J/K unread · n write · s sort · / sea… │ enter reply · b close · w wide · n write in the cha… 
+   ≡  │                                          ▕│╭─ New thread ───────────────────────────────────────╮│╭─ Reply in this thread ─────────────────────────────╮
+   ○  │                                          ▕││ Write a note · @orch or @name asks · / commands    │││ Write a note · @orch or @name asks · / commands    │
+      │                                          ▕│╰─ click or n to write ──────────────────────────────╯│╰─ click or enter to reply ──────────────────────────╯
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 
                                                                                                                                                                ▕
@@ -40,7 +40,7 @@
                                                                                                                                                                ▕
                                                                                                                                                                ▕
  ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its tools                                                                                          ▕
-─ ↳ # general › Which backup to keep ─ A note ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────
- Write a note · @orch asks Tade · @name asks an agent · / commands                                                                                              
+─ ↳ Tade ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────  click or T to write ─
+ Ask Tade anything                                                                                                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  away off                                                           claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

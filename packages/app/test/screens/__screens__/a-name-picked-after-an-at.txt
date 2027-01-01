@@ -9,38 +9,38 @@
 ──────│  # incidents                             ▕│                                                      │                                                      
 ▖ ▄▄▄ │                                          ▕│                                                      │                                                      
 ▌  M  │  + Add channel                           ▕│                                                      │                                                      
-▘ ▀▀▀ │                                          ▕│                                                      │  Y  You  Today at 13:00                              
-      │                                          ▕│                                                      │ login fails on Safari since this morning, can you    
-      │                                          ▕│                                                      │ get it fixed?                                        
-      │                                          ▕│                                                      │──────────────────────────────────────────────────────
-      │                                          ▕│ Today                                                │ 3 replies                                            
-      │                                          ▕│ ──────────────────────────────────────────────────── │──────────────────────────────────────────────────────
+▘ ▀▀▀ │                                          ▕│                                                      │                                                      
+      │                                          ▕│ Today                                                │                                                      
+      │                                          ▕│ ──────────────────────────────────────────────────── │                                                      
       │                                          ▕│  Y  You  12:02                                       │                                                      
-      ┃                                          ▕│     what is eating my disk in ~/Downloads?           │     ┌ login-safari ─────────────── Open agent › ─┐   
-      │                                          ▕│      T  1 reply  Today at 12:04                      │     │ ⠋ Running the tests · Opus 5.5             │   
-      │                                          ▕│                                                      │     └────────────────────────────────────────────┘   
-      │                                          ▕│  Y  You  12:20                                       │                                                      
-      │                                          ▕│     note: ask Regal about the annual price before    │  T  Tade  13:02                                      
-      │                                          ▕│     Friday                                           │     The cookie lost SameSite in #612. I started an   
-      │                                          ▕│     Reply in thread                                  │     agent on it; it reports here.                    
+      │                                          ▕│     what is eating my disk in ~/Downloads?           │                                                      
+      │                                          ▕│      T  1 reply  Today at 12:04                      │                                                      
       │                                          ▕│                                                      │                                                      
-      │                                          ▕│  Y  You  13:00                                       │  T  Tade  13:52                                      
-      │                                          ▕│     login fails on Safari since this morning, can    │     I would keep the old cookie for one release:     
-      │                                          ▕│     you get it fixed?                                │     nobody notices.                                  
-──────│                                          ▕│      T  3 replies  ⠋ Tade is thinking…  1 new        │                                                      
-      │                                          ▕│                                                      │  Y  You  13:58                                       
-   ▦  │                                          ▕│  Y  You  13:20                                       │     ok, do that                                      
-   ≡  │                                          ▕│     @ci-cache how far is the cache work?             │                                                      
-   ○  │                                          ▕│      C  1 reply  Today at 13:21                      │ ⠋ Tade is thinking…                                  
-      │                                          ▕│ j/k · enter · J/K unread · n message · s sort · / s… │ o open agent · b close · w wide · n message the cha… 
+      ┃                                          ▕│  Y  You  12:20                                       │                                                      
+      │                                          ▕│     note: ask Regal about the annual price before    │                                                      
+      │                                          ▕│     Friday                                           │                                                      
+      │                                          ▕│     Reply in thread                                  │                                                      
+      │                                          ▕│                                                      │                                                      
+      │                                          ▕│  Y  You  13:00                                       │                                                      
+      │                                          ▕│     login fails on Safari since this morning, can    │                                                      
+      │                                          ▕│     you get it fixed?                                │                                                      
+      │                                          ▕│      T  3 replies  ⠋ Tade is thinking…  1 new        │                                                      
+      │                                          ▕│                                                      │                                                      
+      │                                          ▕│  Y  You  13:20                                       │›@login-safari  tade · working · in this thread       
+──────│                                          ▕│     @ci-cache how far is the cache work?             │ @tade          orchestrator · in this thread         
+      │                                          ▕│      C  1 reply  Today at 13:21                      │ @agent         A new agent                           
+   ▦  │                                          ▕│ j/k · enter · J/K unread · n write · s sort · / sea… │ @ci-cache      tade · idle                           
+   ≡  │                                          ▕│╭─ New thread ───────────────────────────────────────╮│╭─ Reply in this thread ─ A note ────────────────────╮
+   ○  │                                          ▕││ Write a note · @orch or @name asks · / commands    │││ is this right, @▏                                  │
+      │                                          ▕│╰─ click or n to write ──────────────────────────────╯│╰─ enter sends · tab next box ───────────────────────╯
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 
-                                                                                                                                                                
-›@login-safari  tade · working · in this thread                                                                                                                 
- @tade          orchestrator · in this thread                                                                                                                   
- @agent         A new agent                                                                                                                                     
- @ci-cache      tade · idle                                                                                                                                     
-─ ↳ # general › Safari login fails ─ A note ─────────────────────────────────────────────────  enter sends · shift+enter new line · ctrl+c clears, again quits ─
- is this right, @▏                                                                                                                                              
+                                                                                                                                                               ▕
+                                                                                                                                                               ▕
+                                                                                                                                                               ▕
+                                                                                                                                                               ▕
+ ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its tools                                                                                          ▕
+─ ↳ Tade ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────  click or T to write ─
+ Ask Tade anything                                                                                                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  away off                                                           claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

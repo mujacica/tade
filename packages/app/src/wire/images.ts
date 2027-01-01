@@ -16,12 +16,15 @@ import {
 import { selectAgent } from '../machines.ts'
 import {
   activeTerminal,
-  channelTypedInto,
+  attachedHere,
+  boxDraft,
   leaveLine,
+  openBox,
   openLine,
   removeAttachment,
   shownName,
-  threadTypedInto,
+  typedInto,
+  withAttached,
 } from '../model.ts'
 import { imageMenuItems, type MenuItem, menuPanel } from '../panels/menu/state.ts'
 import { typingAt } from '../pasting.ts'
@@ -88,6 +91,15 @@ export class Images implements Subject {
         this.wire.put(removeAttachment(this.wire.state, path))
         this.wire.draw()
       },
+      // The same on a channel's or a thread's own box: `<its key> <the path>`.
+      'detach-from:': (what) => {
+        const [key = ''] = what.split(' ', 1)
+        const path = what.slice(key.length + 1)
+        const { attached } = boxDraft(this.wire.state, key)
+        const rest = attached.filter((one) => one !== path)
+        this.wire.put(withAttached(this.wire.state, key, rest))
+        this.wire.draw()
+      },
     }
   }
 
@@ -102,11 +114,20 @@ export class Images implements Subject {
   }
 
   /**
-   * Who a picture could go to: the agents in this project, and the terminal in front. With a
-   * thread open, what is attached goes with what is said in it (`Heart.sayInThreadWith`).
+   * The box of the Threads place a picture goes in: the one with the cursor, or the one in front
+   * where no line is open. Null where it is the orchestrator's.
+   */
+  private box(): string | null {
+    const { thread, channel } = typedInto(this.wire.state)
+    return thread ?? channel
+  }
+
+  /**
+   * Who a picture could go to: the agents in this project, and the terminal in front. In a
+   * thread's box, what is attached goes with what is said in it (`Heart.sayInThreadWith`).
    */
   private whoFor(): readonly MenuItem[] {
-    const thread = threadTypedInto(this.wire.state) ?? channelTypedInto(this.wire.state)
+    const thread = this.box()
     const items = imageMenuItems({
       agents: this.wire.state.panes
         .filter((pane) => pane.project === this.wire.state.project)
@@ -124,7 +145,7 @@ export class Images implements Subject {
           item.id === 'orchestrator'
             ? {
                 ...item,
-                label: threadTypedInto(this.wire.state) === null ? 'This channel' : 'This thread',
+                label: thread.startsWith('channel:') ? 'This channel' : 'This thread',
                 note: 'sent with what you say in it',
               }
             : item,
@@ -212,11 +233,12 @@ export class Images implements Subject {
   attach(paths: readonly string[]): void {
     const readable = paths.filter((path) => readImage(path) !== null)
     const machine = this.wire.state.machine
-    // With a thread open the line is that thread's: it stays in front, and they go with its words.
-    const thread = threadTypedInto(this.wire.state) ?? channelTypedInto(this.wire.state)
+    // In a channel's or a thread's box they are that box's, and go with its words.
+    const thread = this.box()
+    const open = thread === null ? openLine(this.wire.state) : openBox(this.wire.state, thread)
+    const all = [...new Set([...attachedHere(open), ...paths])]
     this.wire.put({
-      ...openLine(this.wire.state),
-      attached: [...new Set([...this.wire.state.attached, ...paths])],
+      ...withAttached(open, thread, all),
       ...(thread === null ? { bottom: orchestratorTabOf(machine) } : {}),
       notice:
         thread === null

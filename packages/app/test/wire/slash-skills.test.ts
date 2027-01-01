@@ -125,6 +125,7 @@ describe('where a line’s skills come from', () => {
   const opened = (thread: string): AppState => ({
     ...typing('/'),
     side: 'threads',
+    typingIn: thread,
     threads: { place: null, thread },
   })
 
@@ -156,11 +157,17 @@ describe('where a line’s skills come from', () => {
   })
 
   it('is whoever’s the thread is, in a channel', () => {
-    const state = opened('channel:releases')
+    const state: AppState = {
+      ...typing('/'),
+      side: 'threads',
+      typingIn: 'channel:releases',
+      threads: { place: 'channel:releases', thread: null },
+    }
     expect(skillsAt(state, () => 'acme')).toEqual({
       to: 'talk',
       id: 'acme',
-      thread: 'channel:releases',
+      thread: null,
+      channel: 'channel:releases',
     })
   })
 

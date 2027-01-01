@@ -3,22 +3,22 @@
 ▖ ▄▄▄█│ THREADS                        / search  ▕│ ‹ Thread  # general                           ⋯ 
 ▌  1 █│                                          ▕│─────────────────────────────────────────────────
 ▘ ▀▀▀█│  ↳ Threads                  Catch up   2 ▕│  Y  You  Yesterday at 14:20                    █
-  ▄▄▄█│                                          ▕│ login fails on Safari since this morning, can  █
+  ▄▄▄█│                                          ▕│ login fails on Safari since this morning, can  ▕
    # ▕│  # general                             1 ▕│ you get it fixed? https://status.example/login ▕
   ▀▀▀▕│  # releases                ? asks you  1 ▕│────────────────────────────────────────────────▕
 ──────┃  # incidents                             ▕│ 3 replies                                      ▕
       │                                          ▕│────────────────────────────────────────────────▕
-   ▦  │  + Add channel                           ▕│                                                ▕
-   ≡  │                                          ▕│     ┌ login-safari ───────── Open agent › ─┐   ▕
-   ○  │                                          ▕│     │ ✓ Finished                           │   ▕
-      │                                          ▕│ o open agent · b close · w wide …    ↓ 1 new  G 
+   ▦  │  + Add channel                           ▕│ o open agent · enter reply · b c…    ↓ 1 new  G 
+   ≡  │                                          ▕│╭─ Reply in this thread ────────────────────────╮
+   ○  │                                          ▕││ Write a note · @orch asks                     │
+      │                                          ▕│╰─ click or enter to reply ─────────────────────╯
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                     
                                                                                                    ▕
                                                                                                    ▕
                                                                                                    ▕
  ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its tools                              ▕
-─ ↳ # general › Safari login fails ─ A note ────────────────────────────────────────────────────────
- Write a note · @orch asks Tade · @name asks an agent · / commands                                  
+─ ↳ Tade ────────────────────────────────────────────────────────────────────  click or T to write ─
+ Ask Tade anything                                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
         claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

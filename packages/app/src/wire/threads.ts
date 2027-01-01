@@ -69,7 +69,7 @@ import {
   channelTypedInto,
   nextThreadSort,
   ORCHESTRATOR_TAB,
-  openLine,
+  openBox,
   openSchedule,
   projects,
   streamed,
@@ -1134,7 +1134,7 @@ export class Threads implements Subject {
   }
 
   /**
-   * The line on a channel, whose every message begins a thread: `n`, `N`, New thread. The thread
+   * The cursor in a channel's own box, whose every message begins a thread: `n`, `N`, New thread. The thread
    * open there stays beside it. Nothing is written until the first send.
    */
   newDraft(place?: string): void {
@@ -1144,18 +1144,21 @@ export class Threads implements Subject {
     const { automations: _a, since: _s, first: _f, all: _l, draft, ...kept } = state.threads
     const stays = into === placeOpen(state)
     this.wire.put(
-      openLine({
-        ...lineInFront(state),
-        side: 'threads',
-        ...(stays ? {} : { listScroll: 0 }),
-        threads: {
-          ...kept,
-          place: into,
-          thread: stays ? kept.thread : null,
-          line: 'channel',
-          draft: draft?.place === into ? draft : { place: into },
+      openBox(
+        {
+          ...state,
+          side: 'threads',
+          ...(stays ? {} : { listScroll: 0 }),
+          threads: {
+            ...kept,
+            place: into,
+            thread: stays ? kept.thread : null,
+            line: 'channel',
+            draft: draft?.place === into ? draft : { place: into },
+          },
         },
-      }),
+        into,
+      ),
     )
     this.wire.draw()
   }
@@ -1166,8 +1169,13 @@ export class Threads implements Subject {
    * its channel, and the line stays the channel's, so the next message is another one. Null where
    * the line is no channel's, or it is a command, so it goes where it would.
    */
-  async sendDraft(text: string, skill?: SkillSaid, to?: readonly string[]): Promise<string | null> {
-    const channel = channelTypedInto(this.wire.state)
+  async sendDraft(
+    text: string,
+    skill?: SkillSaid,
+    to?: readonly string[],
+    /** The channel whose box it was written in. */
+    channel: string | null = channelTypedInto(this.wire.state),
+  ): Promise<string | null> {
     const words = text.trim()
     if (channel === null || words === '' || (words.startsWith('/') && skill === undefined))
       return null
@@ -1190,10 +1198,10 @@ export class Threads implements Subject {
     return thread
   }
 
-  /** A thread just begun, open in its channel with the line on it: what is typed next is said there. */
+  /** A thread just begun, open in its channel with the cursor in its box: what is typed next is said there. */
   begun(place: string, thread: string): void {
     this.open({ place, thread })
-    this.wire.put(openLine(lineInFront(this.wire.state)))
+    this.wire.put(openBox(this.wire.state, thread))
     this.wire.draw()
   }
 
@@ -1286,8 +1294,9 @@ export class Threads implements Subject {
           }
         }),
       [THREADS_ACTIONS.reply]: () => {
-        if (threadTypedInto(this.wire.state) === null) return
-        this.wire.put(openLine(lineInFront(this.wire.state)))
+        const thread = threadTypedInto(this.wire.state)
+        if (thread === null) return
+        this.wire.put(openBox(this.wire.state, thread))
         this.wire.draw()
       },
       // The automation a thread's tag names, among the schedules.
@@ -2121,19 +2130,6 @@ export function oldChatOfThread(key: string | null): string | null {
   if (key === null || !key.startsWith('task:')) return null
   const task = key.slice('task:'.length)
   return task.split('/').length === 2 && chatNumberOf(task) !== null ? task : null
-}
-
-/**
- * This machine's line drawn below: a terminal in front, a folded panel or a server's
- * orchestrator would leave what is typed for a thread out of sight, or send it elsewhere.
- */
-function lineInFront(state: AppState): AppState {
-  return {
-    ...state,
-    bottom: ORCHESTRATOR_TAB,
-    keyboard: 'pane',
-    bottomMode: state.bottomMode === 'min' ? 'open' : state.bottomMode,
-  }
 }
 
 /** The thread whose replies' words are drawn now: the one open in the Threads place, or on a card. */

@@ -21,6 +21,7 @@ import {
   leaveLine,
   ORCHESTRATOR_TAB,
   offsetOf,
+  openBox,
   openLine,
   resizeTo,
   scrollBarTo,
@@ -774,6 +775,10 @@ export class Mouse {
         // on it; the agent you were watching stays in view behind it, a click
         // away.
         this.wire.put(openLine(this.wire.state))
+        break
+      case 'box':
+        // A channel's or a thread's own box: the cursor in it, on what was left there.
+        this.wire.put(openBox(this.wire.state, target.key))
         break
       case 'input': {
         // A click in what you have typed puts the caret there, as it does in

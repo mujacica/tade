@@ -6,7 +6,7 @@ import { type AppState, initialState } from '../../src/model.ts'
 import { ownerPicked, promptClick, promptKey, promptPanel } from '../../src/panels/small/state.ts'
 import { PLAIN } from '../../src/skin.ts'
 import { NO_POINTER } from '../../src/ui.ts'
-import { inputBox } from '../../src/view/line.ts'
+import { threadBox } from '../../src/view/thread-box.ts'
 import { channelsInOrder, sideOrder, THREADS_ACTIONS } from '../../src/view/threads.ts'
 import type { Wiring } from '../../src/wire/context.ts'
 import { ThreadMore } from '../../src/wire/thread-more.ts'
@@ -295,14 +295,14 @@ describe('what is drawn of it', () => {
       threads: { place: null, thread: 'topic:1ive' },
       dictation: null,
     }
-    const drawn = inputBox(
+    const drawn = threadBox(
+      'topic:1ive',
       state,
       { width: 120, height: 34, screen: '', threads: { ...facts, owners: { all: OWNERS, of } } },
       120,
-      2,
+      20,
       PLAIN,
       NO_POINTER,
-      0,
     )
     expect(drawn.rows.map((row) => stripTerminalSequences(row)).join()).toContain(
       'Write a note · nobody else answers here: /owner says whose the channel is',

@@ -2,25 +2,22 @@
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 ▖ ▄▄▄ │ THREADS                        / search  ▕│ # general                                       │ Thread  # general                  ⋯   wide   × 
 ▌  1  │                                          ▕│─────────────────────────────────────────────────│─────────────────────────────────────────────────
-▘ ▀▀▀ │  ↳ Threads                  Catch up   2 ▕│                                                 │ 3 replies                                      ▕
-  ▄▄▄ │                                          ▕│                                                 │────────────────────────────────────────────────▕
-   #  │  # general                             1 ▕│                                                 │                                                ▕
-  ▀▀▀ │  # releases                ? asks you  1 ▕│                                                 │     ┌ login-safari ───────── Open agent › ─┐   ▕
-──────│  # incidents                             ▕│                                                 │     │ ✓ Finished                           │   █
-▖ ▄▄▄ │                                          ▕│                                                 │     └──────────────────────────────────────┘   █
+▘ ▀▀▀ │  ↳ Threads                  Catch up   2 ▕│                                                 │     ┌ login-safari ───────── Open agent › ─┐   ▕
+  ▄▄▄ │                                          ▕│                                                 │     │ ✓ Finished                           │   ▕
+   #  │  # general                             1 ▕│                                                 │     └──────────────────────────────────────┘   ▕
+  ▀▀▀ │  # releases                ? asks you  1 ▕│                                                 │                                                ▕
+──────│  # incidents                             ▕│                                                 │  T  Tade  14:40                                ▕
+▖ ▄▄▄ │                                          ▕│                                                 │     @login-safari has it. The browser says:    ▕
 ▌  M  │  + Add channel                           ▕│                                                 │                                                █
-▘ ▀▀▀ │                                          ▕│                                                 │  T  Tade  14:40                                █
-      │                                          ▕│                                                 │     @login-safari has it. The browser says:    █
-      │                                          ▕│                                                 │                                                █
-      │                                          ▕│                                                 │     │ This Set-Cookie was blocked: it has no   █
+▘ ▀▀▀ │                                          ▕│                                                 │     │ This Set-Cookie was blocked: it has no   █
       │                                          ▕│                                                 │     │ SameSite.                                █
       │                                          ▕│                                                 │                                                █
       │                                          ▕│                                                 │     See the run (https://ci.example/run/41),   █
       │                                          ▕│                                                 │     then cookies.ts.                           █
-      ┃                                          ▕│                                                 │                                                █
+      │                                          ▕│                                                 │                                                █
       │                                          ▕│                                                 │ Today                                          █
       │                                          ▕│                                                 │ ────────────────────────────────────────────── █
-      │                                          ▕│ Yesterday                                       │  T  Tade  12:20                                █
+      ┃                                          ▕│ Yesterday                                       │  T  Tade  12:20                                █
       │                                          ▕│ ─────────────────────────────────────────────── │     ▌ tests failed                             █
       │                                          ▕│  Y  You  14:20                                  │                                                █
       │                                          ▕│     login fails on Safari since this morning,   │  T  Tade  12:40                                █
@@ -29,12 +26,15 @@
       │                                          ▕│      T  L  3 replies  Today at 12:52  1 new     │  Y  You  12:50                                 █
       │                                          ▕│                                                 │     @login-safari is it in the release?        █
       │                                          ▕│ Today                                       NEW │                                                █
-──────│                                          ▕│ ─────────────────────────────────────────────── │                                            NEW █
+      │                                          ▕│ ─────────────────────────────────────────────── │                                            NEW █
       │                                          ▕│  A  its agent  13:30                            │ ────────────────────────────────────────────── █
-   ▦  │                                          ▕│     Release notes for the week, from 14 merged  │  L  login-safari  AGENT   12:52                █
-   ≡  │                                          ▕│     PRs: https://notes.example/0-6-0            │     Yes: it is on main, and goes out with      █
-   ○  │                                          ▕│      T  1 reply  Today at 13:31  1 new          │     0.6.0.                                     █
-      │                                          ▕│ j/k · enter · J/K unread · n message · s sort … │ o open agent · b close · w wide · n message th… 
+      │                                          ▕│     Release notes for the week, from 14 merged  │  L  login-safari  AGENT   12:52                █
+──────│                                          ▕│     PRs: https://notes.example/0-6-0            │     Yes: it is on main, and goes out with      █
+      │                                          ▕│      T  1 reply  Today at 13:31  1 new          │     0.6.0.                                     █
+   ▦  │                                          ▕│ j/k · enter · J/K unread · n write · s sort · … │ o open agent · enter reply · b close · w wide … 
+   ≡  │                                          ▕│╭─ New thread ──────────────────────────────────╮│╭─ Reply in this thread ────────────────────────╮
+   ○  │                                          ▕││ Write a note · @orch asks                     │││ Write a note · @orch asks                     │
+      │                                          ▕│╰─ click or n to write ─────────────────────────╯│╰─ click or enter to reply ─────────────────────╯
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                       
                                                                                                                                                      ▕
@@ -42,7 +42,7 @@
                                                                                                                                                      ▕
                                                                                                                                                      ▕
  ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its tools                                                                                ▕
-─ ↳ # general ─ A note ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
- Write a note · @orch asks Tade · @name asks an agent · / commands                                                                                    
+─ ↳ Tade ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────  click or T to write ─
+ Ask Tade anything                                                                                                                                    
 ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  away off                                                 claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

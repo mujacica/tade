@@ -3,7 +3,7 @@ import type { SkillSaid, SkillsHere } from '@tade/harnesses-core'
 import { inTime } from '@tade/web'
 import { type Action, actions, isAction } from '../commands.ts'
 import type { Frame } from '../frame.ts'
-import { type AppState, channelTypedInto, initialState, threadTypedInto } from '../model.ts'
+import { type AppState, initialState, typedInto, wordsBack } from '../model.ts'
 import { talkingTo } from '../talk-tab.ts'
 import { notify, type Subject, type Wiring } from './context.ts'
 import { skillFor } from './web-skills.ts'
@@ -43,11 +43,10 @@ export function skillsAt(
   /** The agent a thread is of (`agentOfThread`), or null for none. */
   agentIn: (thread: string) => string | null = () => null,
 ): SkillsAt | null {
-  if (talkingTo(state) !== null) return null
-  const thread = threadTypedInto(state)
+  const { thread, channel } = typedInto(state)
   if (thread === null) {
-    const channel = channelTypedInto(state)
-    if (channel === null) return { to: 'talk', id: state.talking, thread: null }
+    if (channel === null)
+      return talkingTo(state) === null ? { to: 'talk', id: state.talking, thread: null } : null
     return { to: 'talk', id: whose(channel), thread: null, channel }
   }
   const own = agentIn(thread)
@@ -140,6 +139,7 @@ export class SlashSkills implements Subject {
   /** Send a line that calls a skill: looked up again, read, and sent with the words. */
   async send(said: string, typed?: AsTyped): Promise<void> {
     const here = this.deps.at(this.wire.state)
+    const box = this.wire.state.typingIn
     if (here === null) {
       notify(this.wire, 'only words go to another machine: its skills are not called from here')
       this.wire.draw()
@@ -147,7 +147,7 @@ export class SlashSkills implements Subject {
     }
     // Its words are put back on the line, still as they were: what was refused was never said.
     const refused = (why: string) => {
-      if (this.wire.state.dictation === '') this.wire.put({ ...this.wire.state, dictation: said })
+      this.wire.put(wordsBack(this.wire.state, box, said))
       notify(this.wire, why)
       this.wire.draw()
     }

@@ -30,7 +30,7 @@ import { ThreadAgentNotStarted, theirLine } from '@tade/workbench'
 import { actingAs } from '@tade/workbench/acting-as'
 import type { AskedInThread } from '@tade/workbench/thread-asks'
 import type { ThreadWords } from '@tade/workbench/thread-words'
-import { threadTypedInto } from '../model.ts'
+import { type AppState, typedInto } from '../model.ts'
 import type { AskedLine } from '../transcript.ts'
 import { inThread, labelOf, UNNAMED_THREAD } from './thread-asked.ts'
 import { firstWords } from './thread-reads.ts'
@@ -1117,16 +1117,16 @@ export class ThreadTalk {
 }
 
 /**
- * The thread a line typed now is said in: the one open in the Threads place,
+ * The thread a line typed now is said in: the one whose own box it is in,
  * or null — no thread open, nothing said, or a slash command, which is the
  * window's own act and never words in a thread.
  */
 export function threadTyping(
-  state: { side: string; threads: { thread: string | null } },
+  state: Pick<AppState, 'typingIn' | 'dictation' | 'side' | 'threads' | 'bottom'>,
   said: string,
 ): string | null {
   if (said.trim() === '' || said.trimStart().startsWith('/')) return null
-  return threadTypedInto(state)
+  return typedInto(state).thread
 }
 
 /**

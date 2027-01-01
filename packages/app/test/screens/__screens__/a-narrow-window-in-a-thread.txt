@@ -2,31 +2,31 @@
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 ▖ ▄▄▄ │ THREADS                        / search  ▕│ ‹ Thread  # general                                     ⋯ 
 ▌  1  │                                          ▕│───────────────────────────────────────────────────────────
-▘ ▀▀▀ │  ↳ Threads                  Catch up   2 ▕│                                                           
-  ▄▄▄ │                                          ▕│  Y  You  Today at 13:00                                   
-   #  │  # general                             1 ▕│ login fails on Safari since this morning, can you get it  
-  ▀▀▀ │  # releases                ? asks you  1 ▕│ fixed?                                                    
-──────│  # incidents                             ▕│───────────────────────────────────────────────────────────
-▖ ▄▄▄ │                                          ▕│ 3 replies                                                 
-▌  M  │  + Add channel                           ▕│───────────────────────────────────────────────────────────
-▘ ▀▀▀ │                                          ▕│                                                           
-      │                                          ▕│     ┌ login-safari ──────────────────── Open agent › ─┐   
-      │                                          ▕│     │ ⠋ Running the tests · Opus 5.5                  │   
-      │                                          ▕│     └─────────────────────────────────────────────────┘   
-      ┃                                          ▕│                                                           
-      │                                          ▕│  T  Tade  13:02                                           
-      │                                          ▕│     The cookie lost SameSite in #612. I started an agent  
-      │                                          ▕│     on it; it reports here.                               
-      │                                          ▕│                                                           
-      │                                          ▕│  T  Tade  13:52                                           
-      │                                          ▕│     I would keep the old cookie for one release: nobody   
-      │                                          ▕│     notices.                                              
-──────│                                          ▕│                                                           
-      │                                          ▕│  Y  You  13:58                                            
-   ▦  │                                          ▕│     ok, do that                                           
-   ≡  │                                          ▕│                                                           
-   ○  │                                          ▕│ ⠋ Tade is thinking…                                       
-      │                                          ▕│ o open agent · b close · w wide · n message the channel … 
+▘ ▀▀▀ │  ↳ Threads                  Catch up   2 ▕│ fixed?                                                   ▕
+  ▄▄▄ │                                          ▕│──────────────────────────────────────────────────────────▕
+   #  │  # general                             1 ▕│ 3 replies                                                █
+  ▀▀▀ │  # releases                ? asks you  1 ▕│──────────────────────────────────────────────────────────█
+──────│  # incidents                             ▕│                                                          █
+▖ ▄▄▄ │                                          ▕│     ┌ login-safari ─────────────────── Open agent › ─┐   █
+▌  M  │  + Add channel                           ▕│     │ ⠋ Running the tests · Opus 5.5                 │   █
+▘ ▀▀▀ │                                          ▕│     └────────────────────────────────────────────────┘   █
+      │                                          ▕│                                                          █
+      │                                          ▕│  T  Tade  13:02                                          █
+      │                                          ▕│     The cookie lost SameSite in #612. I started an agent █
+      ┃                                          ▕│     on it; it reports here.                              █
+      │                                          ▕│                                                          █
+      │                                          ▕│  T  Tade  13:52                                          █
+      │                                          ▕│     I would keep the old cookie for one release: nobody  █
+      │                                          ▕│     notices.                                             █
+      │                                          ▕│                                                          █
+      │                                          ▕│  Y  You  13:58                                           █
+      │                                          ▕│     ok, do that                                          █
+──────│                                          ▕│                                                          █
+      │                                          ▕│ ⠋ Tade is thinking…                                      █
+   ▦  │                                          ▕│ o open agent · enter reply · b close · w wide · n write … 
+   ≡  │                                          ▕│╭─ Reply in this thread ──────────────────────────────────╮
+   ○  │                                          ▕││ Write a note · @orch or @name asks · / commands         │
+      │                                          ▕│╰─ click or enter to reply ───────────────────────────────╯
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                               
                                                                                                              ▕
@@ -34,7 +34,7 @@
                                                                                                              ▕
                                                                                                              ▕
  ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its tools                                        ▕
-─ ↳ # general › Safari login fails ─ A note ──────────────────────────────────────────────────────────────────
- Write a note · @orch asks Tade · @name asks an agent · / commands                                            
+─ ↳ Tade ──────────────────────────────────────────────────────────────────────────────  click or T to write ─
+ Ask Tade anything                                                                                            
 ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
  away off         claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

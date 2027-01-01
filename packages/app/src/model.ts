@@ -191,6 +191,12 @@ export const emptyTalk = (): Talk => ({
   orchestratorDraft: '',
 })
 
+/** What is half written in one box of the Threads place. */
+export interface BoxDraft {
+  text: string
+  attached: readonly string[]
+}
+
 export interface AppState {
   panes: AgentPane[]
   /**
@@ -291,6 +297,16 @@ export interface AppState {
    * filled by a transcriber later: both feed the same sentence to the surface.
    */
   dictation: string | null
+  /**
+   * Whose words `dictation` is, while a box of the Threads place has the cursor: that channel's
+   * or thread's key. Null where they are the orchestrator's, and wherever no line is open.
+   */
+  typingIn: string | null
+  /**
+   * What is half written in each channel's and thread's own box, by its key: kept while the
+   * cursor is elsewhere. The text of the one being typed in is `dictation`; its pictures are here.
+   */
+  boxes: Readonly<Record<string, BoxDraft>>
   /**
    * The `/` menu's picked row, counted from the top of the commands that fit
    * what is typed, and the row its window starts at: the arrows and the wheel
@@ -638,6 +654,8 @@ export function initialState(): AppState {
     railScroll: 0,
     terminalScroll: 0,
     attached: [],
+    typingIn: null,
+    boxes: {},
     lastInputAt: null,
     lastKeyAt: null,
     presses: 0,
@@ -1387,6 +1405,8 @@ export function chainOf(state: AppState, task: string): Plan {
  * everybody sees first.
  */
 export function focusBy(state: AppState, delta: number): AppState {
+  // In Threads, what can be typed at are its boxes and the orchestrator's: no agent is in view.
+  if (state.side === 'threads') return boxBy(state, delta, false)
   // `null` is the orchestrator, and it is always there. Being at it means its
   // line is open; the agent you were watching stays in view behind it. Agents
   // come in the order the list shows them.
@@ -2040,10 +2060,11 @@ export function addTurn(state: AppState, turn: Turn, busy = false): AppState {
  */
 export function conversing(state: AppState): boolean {
   if (state.bottom !== ORCHESTRATOR_TAB) return false
+  const listing = state.typingIn === null && (state.dictation?.startsWith('/') ?? false)
   // Not for typing: opening the line must not move everything above it. A
   // command being chosen needs the room for its list.
   return (
-    (state.dictation?.startsWith('/') ?? false) ||
+    listing ||
     onATurn(state.transcript) ||
     state.transcript.entries.some((entry) => entry.kind === 'tool' && entry.state === 'running')
   )
@@ -2107,22 +2128,175 @@ export function menuPicked(state: AppState, by: number, total: number, shown: nu
  * in `orchestratorDraft` whether or not the line is open, and `dictation`
  * being null says only that it is closed.
  *
- * This and `openLine` are the only two doors, because a half-written message
+ * In the Threads place each channel and thread has a box of its own too (`openBox`), and the same
+ * holds of them: what is half written in one stays in it (`boxes`).
+ *
+ * This, `openLine` and `openBox` are the only doors, because a half-written message
  * lost on the way to an agent is the same bug from the other side as one lost
  * to escape — and a rule each of a dozen call sites has to remember is a rule
  * half of them forgot.
  */
 export function leaveLine(state: AppState): AppState {
-  return {
-    ...state,
-    dictation: null,
-    orchestratorDraft: state.dictation ?? state.orchestratorDraft,
-  }
+  const { typingIn, dictation } = state
+  if (typingIn === null)
+    return { ...state, dictation: null, orchestratorDraft: dictation ?? state.orchestratorDraft }
+  const left = { ...state, dictation: null, typingIn: null, historySearch: null }
+  return dictation === null ? left : withBox(left, typingIn, { text: dictation })
 }
 
 /** Open the orchestrator's line, on whatever was last left on it. */
 export function openLine(state: AppState): AppState {
-  return { ...state, dictation: state.dictation ?? state.orchestratorDraft }
+  const at = state.typingIn === null ? state : { ...leaveLine(state), menuPick: 0, menuTop: 0 }
+  return { ...at, dictation: at.dictation ?? at.orchestratorDraft }
+}
+
+const NO_DRAFT: BoxDraft = { text: '', attached: [] }
+
+/** What is half written in a box of the Threads place, the cursor in it or not. */
+export function boxDraft(
+  state: Pick<AppState, 'boxes' | 'typingIn' | 'dictation'>,
+  key: string,
+): BoxDraft {
+  const kept = state.boxes[key] ?? NO_DRAFT
+  return state.typingIn === key && state.dictation !== null
+    ? { ...kept, text: state.dictation }
+    : kept
+}
+
+/** The state with part of a box's draft changed; an empty one is not kept. */
+function withBox(state: AppState, key: string, part: Partial<BoxDraft>): AppState {
+  const { [key]: was = NO_DRAFT, ...rest } = state.boxes
+  const draft = { ...was, ...part }
+  const empty = draft.text === '' && draft.attached.length === 0
+  return { ...state, boxes: empty ? rest : { ...rest, [key]: draft } }
+}
+
+/**
+ * The box of the Threads place in front, by its channel's or thread's key: the one `n` or enter
+ * puts the cursor in. Null out of Threads, and where none is drawn: its Automations, and the
+ * list of every channel's threads.
+ */
+export function boxInFront(state: Pick<AppState, 'side' | 'threads'>): string | null {
+  if (state.threads.automations === true) return null
+  return threadTypedInto(state) ?? channelTypedInto(state)
+}
+
+/** The cursor in a channel's or a thread's own box, on whatever was left in it. */
+export function openBox(state: AppState, key: string): AppState {
+  const { line: _line, ...threads } = state.threads
+  const beside = key.startsWith('channel:') && threads.thread !== null
+  const there: AppState = {
+    ...state,
+    threads: beside ? { ...threads, line: 'channel' } : threads,
+    keyboard: 'pane',
+    // A bottom panel over the whole window would be over the box.
+    bottomMode: state.bottomMode === 'max' ? 'open' : state.bottomMode,
+  }
+  if (state.typingIn === key && state.dictation !== null) return there
+  const left = leaveLine(there)
+  return {
+    ...left,
+    typingIn: key,
+    dictation: boxDraft(left, key).text,
+    historySearch: null,
+    menuPick: 0,
+    menuTop: 0,
+  }
+}
+
+/** The line opened by typing with no cursor anywhere: the box in front, else the orchestrator's. */
+export function openFront(state: AppState): AppState {
+  const key = state.dictation === null ? boxInFront(state) : null
+  return key === null ? (state.dictation === null ? openLine(state) : state) : openBox(state, key)
+}
+
+/**
+ * The cursor moved to the next box of the Threads place (`by` 1) or the one before: the channel's,
+ * the open thread's where it is drawn `beside` it, then the orchestrator's.
+ */
+export function boxBy(state: AppState, by: number, beside: boolean): AppState {
+  const front = boxInFront(state)
+  const channel = channelOf((state.threads.place ?? DEFAULT_PLACE) as PlaceKey)
+  const { thread } = state.threads
+  const both = beside && front !== null && thread !== null && state.threads.all === undefined
+  const ring: (string | null)[] = both
+    ? [channel, thread, null]
+    : front === null
+      ? [null]
+      : [front, null]
+  // From no cursor at all, forward is the box in front and back is the orchestrator's.
+  const at =
+    state.dictation === null ? (by > 0 ? ring.indexOf(front) - 1 : 0) : ring.indexOf(state.typingIn)
+  const next = ring[(((at + by) % ring.length) + ring.length) % ring.length] ?? null
+  return next === null
+    ? {
+        ...openLine(state),
+        bottom: talkingTo(state) === null ? ORCHESTRATOR_TAB : state.bottom,
+        bottomMode: state.bottomMode === 'min' ? 'open' : state.bottomMode,
+        keyboard: 'pane',
+      }
+    : openBox(state, next)
+}
+
+/**
+ * The cursor where its box is: one whose channel or thread is no longer in front keeps its words,
+ * and the cursor goes to the box that is there now — or to none, out of Threads and on a card,
+ * whose keys are its answers.
+ */
+export function boxSettled(state: AppState): AppState {
+  if (state.typingIn === null) return state
+  const front = boxInFront(state)
+  if (front === state.typingIn) return state
+  const left = leaveLine(state)
+  return front === null || (state.threads.thread === null && !front.startsWith('channel:'))
+    ? left
+    : openBox(left, front)
+}
+
+/** The pictures going with what is on the line, whoever's it is. */
+export function attachedHere(state: AppState): readonly string[] {
+  return state.typingIn === null ? state.attached : boxDraft(state, state.typingIn).attached
+}
+
+/** The pictures going with what is said in `key`'s box, or the orchestrator's for null. */
+export function withAttached(
+  state: AppState,
+  key: string | null,
+  paths: readonly string[],
+): AppState {
+  return key === null
+    ? { ...state, attached: [...paths] }
+    : withBox(state, key, { attached: paths })
+}
+
+/** Words refused, back in the box they were sent from, unless something else is written there now. */
+export function wordsBack(state: AppState, key: string | null, said: string): AppState {
+  if (state.typingIn === key && state.dictation !== null)
+    return state.dictation === '' ? { ...state, dictation: said } : state
+  if (key === null)
+    return state.orchestratorDraft === '' ? { ...state, orchestratorDraft: said } : state
+  return boxDraft(state, key).text === '' ? withBox(state, key, { text: said }) : state
+}
+
+/** What is on the orchestrator's own line, open or not. */
+export function orchestratorWords(state: AppState): string {
+  return (state.typingIn === null ? state.dictation : null) ?? state.orchestratorDraft
+}
+
+/**
+ * Where words said now go: the thread or channel whose box has the cursor, or neither where it is
+ * in the orchestrator's. Said with no cursor anywhere, as a phone's say is, the box in front's.
+ */
+export function typedInto(
+  state: Pick<AppState, 'typingIn' | 'dictation' | 'side' | 'threads' | 'bottom'>,
+): {
+  thread: string | null
+  channel: string | null
+} {
+  const key =
+    state.dictation !== null ? state.typingIn : talkingTo(state) === null ? boxInFront(state) : null
+  const channel = key?.startsWith('channel:') ? key : null
+  return { thread: channel === null ? key : null, channel }
 }
 
 /** The line a search finds: the newest that contains it, or older ones for each ctrl+r again. */
@@ -2440,16 +2614,17 @@ export function escapeMeans(state: AppState): EscapeMeans {
   // backs out of where you are everywhere else, and here there is nothing for
   // it to back out of until the line is empty. With something typed it does
   // nothing at all, which is the whole point of the key.
-  if (state.dictation !== null && !somethingTyped(state)) return 'leave'
+  // A box of the Threads place shows what is left in it, so it is left with words in it too.
+  if (state.dictation !== null && (state.typingIn !== null || !somethingTyped(state)))
+    return 'leave'
   return 'nothing'
 }
 
 /**
- * The thread the line goes into, by its key: the one open in the Threads place, else the one whose
- * Catch up card is in front, or
- * null where the line is the orchestrator's. One answer for where a typed line
- * is sent (`threadTyping`), for the box saying so (`view/line.ts`), and for
- * which thread a slash command is about (`wire/threads.ts`).
+ * The thread in front in the Threads place, by its key: the open one, else the one whose Catch up
+ * card is in front, or null where neither is. One answer for which box is in front
+ * (`boxInFront`) and for which thread a slash command is about (`wire/threads.ts`). Where a typed
+ * line goes is the box with the cursor (`typedInto`).
  */
 export function threadTypedInto(state: {
   side: string
@@ -2460,10 +2635,9 @@ export function threadTypedInto(state: {
 }
 
 /**
- * The channel a line begins a thread in, by its key: the Threads place's open one where no thread
- * takes the line. Null where the line is a thread's
- * or the orchestrator's, which it is over the list of every channel's threads: no channel is in
- * front there.
+ * The channel in front in the Threads place, by its key, whose box begins a thread: the open one,
+ * where no thread is in front of it. Null over the list of every channel's threads: no channel is
+ * in front there.
  */
 export function channelTypedInto(state: Pick<AppState, 'side' | 'threads'>): string | null {
   if (threadTypedInto(state) !== null) return null
@@ -2480,7 +2654,7 @@ export function streamed(state: Pick<AppState, 'threads'>): boolean {
 /** Whether there is anything on the orchestrator's line to throw away. */
 export function somethingTyped(state: AppState): boolean {
   if (state.dictation === null) return false
-  return state.dictation !== '' || state.attached.length > 0 || state.historySearch !== null
+  return state.dictation !== '' || attachedHere(state).length > 0 || state.historySearch !== null
 }
 
 export function keyAction(key: string, state: AppState): KeyAction {

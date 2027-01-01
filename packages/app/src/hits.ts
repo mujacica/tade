@@ -71,6 +71,8 @@ export type Target =
    * clicking one puts the caret where the click was, as any text box does.
    */
   | { kind: 'input'; line: number }
+  /** A channel's or a thread's own box, by its key: a press puts the cursor in it. */
+  | { kind: 'box'; key: string }
   /**
    * A line of the file being read, by its line in the file: clicking one puts
    * the caret there and lets you type. Which character that is comes from how
@@ -280,6 +282,7 @@ export function pressable(target: Target | null): boolean {
     target.kind !== 'scroll' &&
     target.kind !== 'scrollbar' &&
     target.kind !== 'input' &&
+    target.kind !== 'box' &&
     target.kind !== 'caret' &&
     target.kind !== 'terminal' &&
     target.kind !== 'pane' &&
@@ -310,7 +313,8 @@ export function shapeOver(target: Target | null, typed = false): PointerShape {
     return target.edge === 'sidebar' || target.edge === 'rail' || target.edge === 'next'
       ? 'ew-resize'
       : 'ns-resize'
-  if (typed || target?.kind === 'caret' || target?.kind === 'input') return 'text'
+  if (typed || target?.kind === 'caret' || target?.kind === 'input' || target?.kind === 'box')
+    return 'text'
   if (pressable(target)) return 'pointer'
   // A bar is taken hold of, and the dark round a panel puts it away: neither is words.
   if (target?.kind === 'scrollbar' || target?.kind === 'dismiss') return 'default'

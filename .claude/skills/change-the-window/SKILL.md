@@ -49,6 +49,7 @@ description: Change what `tade app` shows, or which keys it claims — panes, th
 | `comments.ts` | A comment on a line of a diff, the hunk it carries, and what Tade and an agent are each told (`forTade`, `forAgent`) | a terminal |
 | `router.ts` | Whether a keystroke is for the agent or for Tade | a terminal |
 | `transcript.ts` | The conversation with the orchestrator as entries, folded from what it does | a terminal |
+| `view/thread-box.ts` | The box at the foot of a channel (New thread) and of an open thread (Reply in this thread): what it says, its draft, its pictures, and the `/` and `@` menus over it | a terminal |
 | `catch-up.ts`, `view/unread-threads.ts` | The list of every channel's threads (`U`) and its catch-up cards (`C`), in the channel's place: which are new and in what order is core's (`unreadThreads`), never worked out here; a card reads only up to the line it was put up with, and looking at one reads nothing | a terminal |
 | `flash.ts` | What is said back where you are looking: an acknowledgement's flash (`acknowledge`, `flashing`), and whether the conversation has something unread (`unreadSince`) | a terminal |
 | `pending.ts` | A press answered before what it asked for: an approval's card gone at once (`answering`), and kept gone through a look that began before the answer (`stillAnswered`) | a terminal |
@@ -955,13 +956,20 @@ a shell with `vim` open in it is the same situation as an agent that draws its o
 - **What is on that line is the orchestrator's, not the focus's.** Moving to an agent, a terminal, a
   panel or a picture's question changes where the keyboard is and may never change what is half-written
   at Tade. So the text lives in `orchestratorDraft` whether or not the line is open, `dictation` being
-  null says only that it is *closed*, and `leaveLine` and `openLine` (`model.ts`) are the only two
-  doors: one keeps what was on it, the other puts it back. A rule that each of a dozen call sites has to
+  null says only that it is *closed*, and `leaveLine`, `openLine` and `openBox` (`model.ts`) are the only
+  doors: one keeps what was on it, the others put it back. A rule that each of a dozen call sites has to
   remember is a rule half of them forgot, which is what "switching focus removes the things we typed"
   was. The editor is not emptied either — a closed line is simply not drawn (`input` in
   `wire/keyboard.ts`) — so the caret and the selection are where they were left too. A panel is the one
   text a click may throw away, because dismissing one is an act rather than a focus moving; the file you
   have open is not, and `panelDismiss` asks what escape asks before it loses an unsaved edit.
+- **In Threads every channel and every open thread has a box of its own, and the bottom line is the
+  orchestrator's alone** (the person, 1 Jan: "why isn't there a text entry area?"). `dictation` is the
+  words in whichever has the cursor, `typingIn` says whose they are (null is the orchestrator's) and
+  `boxes` keeps the others' words and pictures. Where a line is sent is `typedInto`, never which thread
+  happens to be open; `boxSettled` runs at the one writer (`Heart.put`), so a cursor can never be left in
+  a box that is not drawn. Each has its own editor in `wire/keyboard.ts`, so caret, undo and folded
+  pastes stay in their box. Escape leaves one with its words still shown in it.
 - **Escape stops what is thinking; ctrl+c throws away what you typed; neither ever does the other's
   job.** This is not Tade's invention — pi and the other coding agents all answer these two keys this way,
   each interrupting the turn and each leaving the editor exactly as it was — and a window full of other

@@ -4,19 +4,19 @@
    ✓  │                                          ▕│─────────────────────────────────────────────────────────────────────────────────────────────────────────────
   ▀▀▀ │  ↳ Threads                  Catch up   3 ▕│                                                                                                             
   ▄▄▄ │                                          ▕│                                                                                                             
-   #  │  # general                             2 ▕│                                                                                                             
-  ▀▀▀ │  # releases                            1 ▕│                                                                                                             
-──────│                                          ▕│                                                                                                             
-▖ ▄▄▄ │  + Add channel                           ▕│ Today                                                                                                       
-▌  M  ┃                                          ▕│ ─────────────────────────────────────────────────────────────────────────────────────────────────────────── 
-▘ ▀▀▀ │                                          ▕│  Y  You  12:10                                                                                              
-      │                                          ▕│     Why does the search index rebuild on every start?                                                       
-──────│                                          ▕│      A  2 replies  Today at 13:44  2 new                                                                    
-      │                                          ▕│                                                                                                             
-   ▦  │                                          ▕│  Y  You  12:14                                                                                              
-   ≡  │                                          ▕│     Which of our test files are slowest?                                                                    
-   ○  │                                          ▕│      A  1 reply  Today at 12:20  1 new                                                                      
-      │                                          ▕│ j/k move · enter open · J/K unread · U threads · C catch up · [ ] channel · n message · s sort · a autos    
+   #  │  # general                             2 ▕│ Today                                                                                                       
+  ▀▀▀ │  # releases                            1 ▕│ ─────────────────────────────────────────────────────────────────────────────────────────────────────────── 
+──────│                                          ▕│  Y  You  12:10                                                                                              
+▖ ▄▄▄ │  + Add channel                           ▕│     Why does the search index rebuild on every start?                                                       
+▌  M  ┃                                          ▕│      A  2 replies  Today at 13:44  2 new                                                                    
+▘ ▀▀▀ │                                          ▕│                                                                                                             
+      │                                          ▕│  Y  You  12:14                                                                                              
+──────│                                          ▕│     Which of our test files are slowest?                                                                    
+      │                                          ▕│      A  1 reply  Today at 12:20  1 new                                                                      
+   ▦  │                                          ▕│ j/k · enter · J/K unread · n write · s sort · / search                                                      
+   ≡  │                                          ▕│╭─ New thread ──────────────────────────────────────────────────────────────────────────────────────────────╮
+   ○  │                                          ▕││ Write a note · @orch asks Tade · @name asks an agent · / commands                                         │
+      │                                          ▕│╰─ click or n to write ─────────────────────────────────────────────────────────────────────────────────────╯
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 
                                                                                                                                                                ▕
@@ -24,7 +24,7 @@
                                                                                                                                                                ▕
                                                                                                                                                                ▕
  ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its tools                                                                                          ▕
-─ ↳ # general ─ A note ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
- Write a note · @orch asks Tade · @name asks an agent · / commands                                                                                              
+─ ↳ Tade ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────  click or T to write ─
+ Ask Tade anything                                                                                                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  away off                                                           claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

@@ -1,7 +1,6 @@
 import { type Askable, askableFirst } from '@tade/core/pure'
 import type { Frame } from '../frame.ts'
-import { type AppState, channelTypedInto, threadTypedInto } from '../model.ts'
-import { talkingTo } from '../talk-tab.ts'
+import { type AppState, typedInto } from '../model.ts'
 import { mentionTyped } from '../view/mentions.ts'
 import type { Subject, Wiring } from './context.ts'
 
@@ -85,8 +84,6 @@ export class Mentions implements Subject {
 
 /** The thread or the channel the line goes to, or null where it goes to neither. */
 function placeOf(state: AppState): AskedAt | null {
-  if (talkingTo(state) !== null) return null
-  const thread = threadTypedInto(state)
-  const channel = channelTypedInto(state)
-  return thread === null && channel === null ? null : { thread, channel }
+  const at = typedInto(state)
+  return at.thread === null && at.channel === null ? null : at
 }

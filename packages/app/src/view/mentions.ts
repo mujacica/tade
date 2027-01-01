@@ -1,9 +1,8 @@
 import { type Askable, mentionsIn, printable } from '@tade/core/pure'
 import { isAction } from '../commands.ts'
 import type { Frame, MentionShown } from '../frame.ts'
-import { type AppState, channelTypedInto, threadTypedInto } from '../model.ts'
+import type { AppState } from '../model.ts'
 import type { Skin } from '../skin.ts'
-import { talkingTo } from '../talk-tab.ts'
 import { widthOf } from '../width.ts'
 import type { MenuRow } from './slash-menu.ts'
 import { shortened } from './text.ts'
@@ -18,13 +17,12 @@ import { shortened } from './text.ts'
 
 /** The `@name` being typed at the end of the line, or null where there is none. */
 export function mentionTyped(
-  state: Pick<AppState, 'dictation' | 'side' | 'threads' | 'bottom' | 'historySearch'>,
+  state: Pick<AppState, 'dictation' | 'typingIn' | 'historySearch'>,
 ): { q: string; from: number } | null {
   const said = state.dictation
-  if (said === null || state.historySearch || isAction(said) || talkingTo(state) !== null)
-    return null
-  // Only a thread's line, or a channel's, asks anybody by name.
-  if (threadTypedInto(state) === null && channelTypedInto(state) === null) return null
+  if (said === null || state.historySearch || isAction(said)) return null
+  // Only a thread's box, or a channel's, asks anybody by name.
+  if (state.typingIn === null) return null
   const found = /(?:^|\s)@([\w./-]*)$/.exec(said)
   if (found === null) return null
   const q = found[1] ?? ''

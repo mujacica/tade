@@ -14,13 +14,13 @@
       │                                          ▕│                                                                                                             
       │                                          ▕│                                                                                                             
       │                                          ▕│                                                                                                             
-      │                                          ▕│                                                                                                             
-──────│                                          ▕│                                                                                                             
-      │                                          ▕│                                                                                                             
-   ▦  │                                          ▕│                                                                                                             
-   ≡  │                                          ▕│ Start the first thread                                                                                      
-   ○  │                                          ▕│ Write in # general. The answer comes in a thread under it.                                                  
-      │                                          ▕│ j/k move · enter open · J/K unread · U threads · C catch up · [ ] channel · n message · s sort · a autos    
+      │                                          ▕│ Start the first thread                                                                                      
+──────│                                          ▕│ Press n, or click the box below, and write. Each message starts a thread; @orch or @name in it asks         
+      │                                          ▕│ somebody.                                                                                                   
+   ▦  │                                          ▕│ j/k · enter · J/K unread · n write · s sort · / search                                                      
+   ≡  │                                          ▕│╭─ New thread ──────────────────────────────────────────────────────────────────────────────────────────────╮
+   ○  │                                          ▕││ Write a note · @orch asks Tade · @name asks an agent · / commands                                         │
+      │                                          ▕│╰─ click or n to write ─────────────────────────────────────────────────────────────────────────────────────╯
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 
                                                                                                                                                                ▕
@@ -28,7 +28,7 @@
                                                                                                                                                                ▕
                                                                                                                                                                ▕
  ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its tools                                                                                          ▕
-─ ↳ # general ─ A note ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
- Write a note · @orch asks Tade · @name asks an agent · / commands                                                                                              
+─ ↳ Tade ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────  click or T to write ─
+ Ask Tade anything                                                                                                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  away off                                                           claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

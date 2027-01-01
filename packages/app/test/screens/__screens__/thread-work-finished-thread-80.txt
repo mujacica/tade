@@ -2,31 +2,31 @@
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   ▄▄▄ │ THREADS                        / search  ▕│ ‹ Thread  # gen…          ⋯ 
    ✓  │                                          ▕│─────────────────────────────
-  ▀▀▀ │  ↳ Threads                  Catch up   2 ▕│     started an agent on a  ▕
-  ▄▄▄ │                                          ▕│     cache.                 ▕
-   #  │  # general                             1 ▕│                            ▕
-  ▀▀▀ │  # releases                            1 ▕│     ┌ cache-ci ──────────┐ ▕
-──────│  # incidents                             ▕│     │ Cache the install  │ ▕
-▖ ▄▄▄ │                                          ▕│     │ in CI              │ ▕
-▌  M  │  + Add channel                           ▕│     │ ✓ Finished         │ ▕
-▘ ▀▀▀ │                                          ▕│     │   14m 00s · Opus … │ ▕
-      │                                          ▕│     └────────────────────┘ █
-      │                                          ▕│                            █
-      │                                          ▕│  C  cache-ci  13:46        █
-      ┃                                          ▕│     opened #42: Cache the  █
+  ▀▀▀ │  ↳ Threads                  Catch up   2 ▕│     ┌ cache-ci ──────────┐ ▕
+  ▄▄▄ │                                          ▕│     │ Cache the install  │ ▕
+   #  │  # general                             1 ▕│     │ in CI              │ ▕
+  ▀▀▀ │  # releases                            1 ▕│     │ ✓ Finished         │ ▕
+──────│  # incidents                             ▕│     │   14m 00s · Opus … │ ▕
+▖ ▄▄▄ │                                          ▕│     └────────────────────┘ ▕
+▌  M  │  + Add channel                           ▕│                            ▕
+▘ ▀▀▀ │                                          ▕│  C  cache-ci  13:46        ▕
+      │                                          ▕│     opened #42: Cache the  ▕
       │                                          ▕│     install                █
       │                                          ▕│                            █
-      │                                          ▕│  T  Tade  13:48            █
+      ┃                                          ▕│  T  Tade  13:48            █
       │                                          ▕│     ▌ CI passed            █
       │                                          ▕│                            █
       │                                          ▕│  C  cache-ci  13:50        █
       │                                          ▕│     ▌ CI takes three       █
-──────│                                          ▕│     ▌ minutes now.         █
+      │                                          ▕│     ▌ minutes now.         █
       │                                          ▕│                            █
-   ▦  │                                          ▕│  T  Tade  13:52            █
-   ≡  │                                          ▕│     CI takes three minutes █
-   ○  │                                          ▕│     now, down from nine.   █
-      │                                          ▕│ o open agent · b close · w… 
+      │                                          ▕│  T  Tade  13:52            █
+──────│                                          ▕│     CI takes three minutes █
+      │                                          ▕│     now, down from nine.   █
+   ▦  │                                          ▕│ o open agent · enter reply… 
+   ≡  │                                          ▕│╭─ Reply in this thread ────╮
+   ○  │                                          ▕││ Write a note              │
+      │                                          ▕│╰─ click or enter to reply ─╯
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                 
                                                                                ▕
@@ -34,7 +34,7 @@
                                                                                ▕
                                                                                ▕
  ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its tools          ▕
-─ ↳ # general › CI ─ A note ────────────────────────────────────────────────────
- Write a note · @orch asks Tade · @name asks an agent · / commands              
+─ ↳ Tade ────────────────────────────────────────────────  click or T to write ─
+ Ask Tade anything                                                              
 ────────────────────────────────────────────────────────────────────────────────
             claude-opus-5 ▾ │ high ▾ │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

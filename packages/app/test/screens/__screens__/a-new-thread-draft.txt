@@ -14,12 +14,9 @@
       │                                          ▕│                                                                                                             
       │                                          ▕│                                                                                                             
       │                                          ▕│                                                                                                             
-      │                                          ▕│                                                                                                             
-      │                                          ▕│                                                                                                             
-      ┃                                          ▕│                                                                                                             
       │                                          ▕│  ▸ Archived · 1                                                                                             
       │                                          ▕│                                                                                                             
-      │                                          ▕│ Today                                                                                                       
+      ┃                                          ▕│ Today                                                                                                       
       │                                          ▕│ ─────────────────────────────────────────────────────────────────────────────────────────────────────────── 
       │                                          ▕│  Y  You  12:20                                                                                              
       │                                          ▕│     read the Regal plan and tell me what is weak in it                                                      
@@ -27,12 +24,15 @@
       │                                          ▕│                                                                                                             
       │                                          ▕│  Y  You  13:10                                                                                              
       │                                          ▕│     what is taking all the space in Downloads?                                                              
-──────│                                          ▕│      A  1 reply  Today at 13:11  1 new                                                                      
+      │                                          ▕│      A  1 reply  Today at 13:11  1 new                                                                      
       │                                          ▕│                                                                                                             
-   ▦  │                                          ▕│  Y  You  13:48                                                                                              
-   ≡  │                                          ▕│     why is my laptop’s fan going?                                                                           
-   ○  │                                          ▕│      T  1 reply  ⠋ Agent · Reading mds_stores.log  1 new                                                    
-      │                                          ▕│ j/k move · enter open · J/K unread · U threads · C catch up · [ ] channel · n message · s sort · a autos    
+      │                                          ▕│  Y  You  13:48                                                                                              
+──────│                                          ▕│     why is my laptop’s fan going?                                                                           
+      │                                          ▕│      T  1 reply  ⠋ Agent · Reading mds_stores.log  1 new                                                    
+   ▦  │                                          ▕│ j/k · enter · J/K unread · n write · s sort · / search                                                      
+   ≡  │                                          ▕│╭─ New thread ─ To a new agent on Opus 5.5 ▾ ───────────────────────────────────────────────────────────────╮
+   ○  │                                          ▕││ @agent why is my fan so loud?▏                                                                            │
+      │                                          ▕│╰─ enter sends · shift+enter new line · ctrl+c clears · tab next box · esc leaves ──────────────────────────╯
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 
                                                                                                                                                                ▕
@@ -40,7 +40,7 @@
                                                                                                                                                                ▕
                                                                                                                                                                ▕
  ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its tools                                                                                          ▕
-─ ↳ # general ─ To a new agent on Opus 5.5 ▾ ────────────────────────────────────────────────  enter sends · shift+enter new line · ctrl+c clears, again quits ─
- @agent why is my fan so loud?▏                                                                                                                                 
+─ ↳ Tade ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────  click or T to write ─
+ Ask Tade anything                                                                                                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  away off                                                           claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

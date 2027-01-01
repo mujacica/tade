@@ -25,9 +25,12 @@ import { clockOf, wrapWords } from './text.ts'
 // It runs along the window above the tabs and is never closeable — it is how
 // you know what Tade heard.
 
-/** Whether a menu is open over the conversation: a command being typed, or a name after an `@`. */
+/**
+ * Whether a menu is open over the conversation: a command being typed, or a name after an `@`. One
+ * typed in a channel's or a thread's box opens over that box (`thread-box.ts`).
+ */
 const listing = (state: AppState, frame: Pick<Frame, 'mention'>): boolean =>
-  isAction(state.dictation) || frame.mention !== undefined
+  state.typingIn === null && (isAction(state.dictation) || frame.mention !== undefined)
 
 export function renderStrip(
   state: AppState,

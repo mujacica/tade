@@ -14,16 +14,17 @@ const at = (dictation: string | null, threads: Partial<AppState['threads']> = {}
   ...initialState(),
   side: 'threads',
   dictation,
+  typingIn: threads.thread ?? 'channel:releases',
   threads: { place: 'channel:releases', thread: null, ...threads },
 })
 
 describe('the name being typed', () => {
-  it('is the one at the end of the line, in a thread or a channel, and nowhere else', () => {
+  it('is the one at the end of the line, in a thread’s or a channel’s box, and nowhere else', () => {
     expect(mentionTyped(at('@'))).toEqual({ q: '', from: 0 })
     expect(mentionTyped(at('is it in, @ci-c'))).toEqual({ q: 'ci-c', from: 10 })
     for (const said of ['@ci-cache is it in', 'me@tade', '`@ci', '', null])
       expect(mentionTyped(at(said)), String(said)).toBeNull()
-    expect(mentionTyped({ ...at('@ci'), side: 'agents' })).toBeNull()
+    expect(mentionTyped({ ...at('@ci'), typingIn: null })).toBeNull()
   })
 
   it('becomes the one picked, with room to go on and what was before it kept', () => {

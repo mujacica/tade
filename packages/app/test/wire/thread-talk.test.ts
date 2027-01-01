@@ -4,7 +4,7 @@ import { ThreadAsks } from '@tade/workbench/thread-asks'
 import { ThreadWords, threadFile } from '@tade/workbench/thread-words'
 import { describe, expect, it, vi } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
-import { type AppState, initialState, withProjects } from '../../src/model.ts'
+import { type AppState, initialState, openBox, openLine, withProjects } from '../../src/model.ts'
 import { askableIn } from '../../src/wire/askable.ts'
 import type { Wiring } from '../../src/wire/context.ts'
 import { ThreadTalk, threadTyping, whereSaid } from '../../src/wire/thread-talk.ts'
@@ -398,13 +398,22 @@ describe('a line typed in a thread', () => {
     expect(window.asked[0]?.[0]).toBe('what is left?')
   })
 
-  it('is the open thread’s only while one is open, and never a slash command', () => {
-    const open = { side: 'threads', threads: { thread: 'topic:t1' } }
-    expect(threadTyping(open, 'is it time?')).toBe('topic:t1')
-    expect(threadTyping(open, ' /pin')).toBeNull()
-    expect(threadTyping(open, '  ')).toBeNull()
-    expect(threadTyping({ side: 'threads', threads: { thread: null } }, 'hi')).toBeNull()
-    expect(threadTyping({ side: 'decisions', threads: { thread: 'topic:t1' } }, 'hi')).toBeNull()
+  it('is the thread’s whose box the cursor is in, and never a slash command', () => {
+    const open: AppState = {
+      ...initialState(),
+      side: 'threads',
+      threads: { place: null, thread: 'topic:t1' },
+    }
+    const inBox = openBox(open, 'topic:t1')
+    expect(threadTyping(inBox, 'is it time?')).toBe('topic:t1')
+    expect(threadTyping(inBox, ' /pin')).toBeNull()
+    expect(threadTyping(inBox, '  ')).toBeNull()
+    // In the orchestrator's own line, or the channel's box, it is not the thread's.
+    expect(threadTyping(openLine(open), 'hi')).toBeNull()
+    expect(threadTyping(openBox(open, 'channel:general'), 'hi')).toBeNull()
+    // A phone says it with no cursor in this window: the thread in front.
+    expect(threadTyping(open, 'hi')).toBe('topic:t1')
+    expect(threadTyping({ ...open, side: 'decisions' }, 'hi')).toBeNull()
   })
 
   it('steers a topic’s own agent on @agent, and asks Tade on @tade', async () => {

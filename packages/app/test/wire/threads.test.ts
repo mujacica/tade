@@ -329,7 +329,7 @@ describe('the Threads subject', () => {
     expect(did).toEqual([['retry', 'topic:t1']])
   })
 
-  it('starts a thread in Threads wherever it is asked for, with this machine’s line under it', async () => {
+  it('starts a thread in Threads wherever it is asked for, in the channel’s own box', async () => {
     const window = windowWith(lines(), [], { begin: async () => 'topic:begun2' })
     await read(window)
     window.set({
@@ -343,15 +343,18 @@ describe('the Threads subject', () => {
     window.threads.newDraft('channel:releases')
 
     expect(window.state.side).toBe('threads')
-    expect(window.state.bottom).toBe('orchestrator')
-    expect(window.state.bottomMode).toBe('open')
+    // What is below is left as it was: the box is the channel's, not the panel's.
+    expect(window.state.bottom).toBe('tade/terminals/1')
+    expect(window.state.bottomMode).toBe('min')
+    expect(window.state.typingIn).toBe('channel:releases')
     expect(window.state.threads.draft).toEqual({ place: 'channel:releases' })
     expect(window.state.dictation).not.toBeNull()
     expect(window.appended.length).toBe(before)
 
     expect(await window.threads.sendDraft('the first line')).toBe('topic:begun2')
     expect(window.state.side).toBe('threads')
-    expect(window.state.bottom).toBe('orchestrator')
+    // The cursor stays in the channel's box: the next message is another thread.
+    expect(window.state.typingIn).toBe('channel:releases')
     expect(window.state.threads.thread).toBe('topic:begun2')
   })
 
