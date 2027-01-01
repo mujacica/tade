@@ -200,7 +200,7 @@ describe('nothing else in Tade sends to a model', () => {
     ],
     [/\/v1\/systemone/, ['packages/judges/jev/src/index.ts']],
     [/exec\(\s*'claude'/, ['packages/extensions/done-gate/src/checker.ts']],
-    [/spawn\(\s*located\(\s*'claude'/, ['packages/extensions/connectors/src/session.ts']],
+    [/inJob\(\s*located\(\s*'claude'/, ['packages/extensions/connectors/src/session.ts']],
     [/makeJevJudge\b/, ['packages/judges/jev/src/index.ts', 'packages/workbench/src/judges.ts']],
   ]
 

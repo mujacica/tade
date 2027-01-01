@@ -758,8 +758,9 @@ describe('a file of a thread that is no picture', () => {
   }
   const read = async (query: string, given: object = half) => {
     const asked = { name: 'attachment' as const, task: 'here', n: null, query }
-    const pages = { attachments: given } as never
-    const got = await readHere(asked, undefined, new AbortController().signal, MOST, pages)
+    const signal = new AbortController().signal
+    const none = [undefined, undefined, undefined, undefined, undefined, undefined] as const
+    const got = await readHere(asked, undefined, signal, MOST, ...none, given as never)
     return JSON.parse(got.body ?? '{}')
   }
 

@@ -841,6 +841,7 @@ describe('the guards', () => {
     }
     expect(readRefused(`${home}/code/tade/package.json`, allowed)).toBeNull()
     expect(readRefused('/usr/lib/dyld', allowed)).toBeNull()
+    expect(readRefused(process.execPath, allowed)).toBeNull()
     expect(readRefused(`${home}/.cache/x`, allowed)).toBeNull()
     expect(readRefused(home, allowed)).toBeNull()
     expect(readRefused(`${home}/Library/Caches/x`, allowed)).toBeNull()

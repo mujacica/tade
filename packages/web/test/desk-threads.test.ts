@@ -1173,7 +1173,7 @@ describe('the screen', () => {
     m.shell.node.querySelector(CHAN)?.dispatchEvent(new StillEvent('submit'))
     await vi.waitUntil(() => box.value === 'hello')
     expect(m.place().at).toBe('')
-    expect(m.shell.node.querySelector(`${CHAN} p[role="status"]`)?.textContent).toBe('no')
+    expect(m.shell.node.querySelector(`${CHAN} p.quiet`)?.textContent).toBe('no')
     m.at({ of: 'channel:general' })
     expect(m.shell.node.querySelector('.th-root.is-sending')).toBeNull()
   })

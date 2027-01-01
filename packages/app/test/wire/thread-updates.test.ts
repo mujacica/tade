@@ -67,7 +67,7 @@ describe('the work made in a thread, as the window knows it', () => {
   })
 
   it('says how far what an agent left running is, where it does nothing itself', () => {
-    const idle = { ...sources().client, workers: { doingByTask: () => [] } } as never
+    const idle = { ...sources().client, turnOf: () => 'idle', workers: undefined } as never
     const left = (task: string) => (task === TASK ? 'Rendering: Drawing the film, 40%' : null)
     expect(liveInOf(sources({ client: idle, left }), TASK)?.doing).toBe(
       'Rendering: Drawing the film, 40%',

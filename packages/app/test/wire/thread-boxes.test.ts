@@ -119,6 +119,9 @@ describe('writing in the Threads place', () => {
     await start()
     await atChannel()
     terminal.press(asPaste(log))
+    // Asked who it is for, on the box being typed in.
+    await see('who it is for', /Send build\.log to/)
+    terminal.press('\r')
     await see('the file in the box', /││ *▣ build\.log/)
     terminal.press('\r')
     await see('who is asked', /Tade is thinking/)
@@ -150,6 +153,9 @@ describe('writing in the Threads place', () => {
   })
 
   it('stops the answer in the open thread on escape, and leaves what is typed there alone', async () => {
+    // Wide enough that the thread's box says whom it asks beside its name.
+    terminal.columns = 160
+    terminal.rows = 40
     let stopped = 0
     let fail = (_: Error) => {}
     await start({
@@ -177,8 +183,9 @@ describe('writing in the Threads place', () => {
     type('a long question')
     terminal.press('\r')
     await see('who is asked', /Tade is thinking/)
-    const root = find('a long question')
-    click(root.col + 1, root.row)
+    // The message in the channel, not the same words in Tade's own conversation under it.
+    const root = find('     a long question')
+    click(root.col + 6, root.row)
     await see('the thread’s box', /Reply in this thread/)
     const box = find('Reply in this thread')
     click(box.col + 1, box.row + 1)

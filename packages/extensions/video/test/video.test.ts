@@ -15,8 +15,6 @@ import { houseCss } from '../src/prepare.ts'
 // The tools an agent makes a film with, on a machine a test puts together: no browser is opened, no
 // voice speaks and nothing is rendered. What those programs do is `make.test.ts`'s and the eye's.
 
-extensionConformance(() => videoExtension)
-
 const TASK = 'shop/film'
 const PACKAGE = fileURLToPath(new URL('..', import.meta.url))
 let home: string
@@ -37,20 +35,29 @@ const program = async (path: string) => {
 const ctx = () => ({ home, env, settings })
 
 /** Everything a film is made with, as its installs leave it. */
-async function machine() {
+async function machine(at = home) {
   const exe = process.platform === 'win32' ? '.exe' : ''
-  await program(join(home, 'bin', `ffmpeg${exe}`))
-  const modules = join(home, 'runner', 'node_modules')
+  await program(join(at, 'bin', `ffmpeg${exe}`))
+  const modules = join(at, 'runner', 'node_modules')
   await program(join(modules, 'playwright', 'index.mjs'))
   await program(join(modules, 'playwright-core', 'browsers.json'))
   await writeFile(
     join(modules, 'playwright-core', 'browsers.json'),
     JSON.stringify({ browsers: [{ name: 'chromium-headless-shell', revision: '7' }] }),
   )
-  await program(join(home, 'browsers', 'chromium_headless_shell-7', 'here', `headless_shell${exe}`))
-  await program(join(toolsDir({ home }), 'node_modules', 'gsap', 'dist', 'gsap.min.js'))
-  await writeFile(join(toolsDir({ home }), 'ready'), `${TOOLS}\n`)
+  await program(join(at, 'browsers', 'chromium_headless_shell-7', 'here', `headless_shell${exe}`))
+  await program(join(toolsDir({ home: at }), 'node_modules', 'gsap', 'dist', 'gsap.min.js'))
+  await writeFile(join(toolsDir({ home: at }), 'ready'), `${TOOLS}\n`)
 }
+
+// It is ready only where its tools are, so the suite is given a machine that has them.
+const READY = tmp('tade-video-ready-')
+await machine(READY)
+extensionConformance(() => videoExtension, {
+  project: READY,
+  settings: { runner: join(READY, 'runner') },
+  env: { PATH: join(READY, 'bin'), PLAYWRIGHT_BROWSERS_PATH: join(READY, 'browsers') },
+})
 
 beforeEach(async () => {
   home = tmp('tade-video-')
@@ -131,10 +138,11 @@ describe('what a film is made with', () => {
 
 describe('a film started', () => {
   it('is two files to write in the task’s documents, in the house style, never written over', async () => {
+    await machine()
     const said = (await start()).text
     expect(said).toContain(join(folder(), 'film.json'))
     expect(said).toContain('patterns/explainer.md')
-    expect(said).toContain('cannot be spoken or drawn here yet')
+    expect(said).not.toContain('cannot be spoken or drawn here yet')
     expect(readdirSync(join(folder(), 'kit'))).toEqual(
       expect.arrayContaining([
         'house.css',
@@ -172,6 +180,7 @@ describe('a film started', () => {
   })
 
   it('is kept where its agent works and nowhere else', async () => {
+    await machine()
     const at = (film: string) => call('video_start', { film, title: 'x', kind: 'explainer' })
     await expect(at(join(home, 'elsewhere', 'leap'))).rejects.toThrow(/task’s documents/)
     await expect(at('../other/leap')).rejects.toThrow(/task’s documents/)
@@ -189,9 +198,9 @@ describe('a film started', () => {
 
 describe('the steps of a film', () => {
   it('names what is missing before it starts any', async () => {
-    await start()
-    await expect(call('video_voice', { film: 'leap' })).rejects.toThrow(/Press Install/)
+    await expect(call('video_voice', { film: 'leap' })).rejects.toThrow(/not on this machine yet/)
     await machine()
+    await start()
     await expect(call('video_voice', { film: 'other' })).rejects.toThrow(/video_start/)
     expect(jobs).toEqual([])
   })
@@ -233,6 +242,7 @@ describe('the steps of a film', () => {
   })
 
   it('stops what is running, and says where nothing is', async () => {
+    await machine()
     expect((await call('video_stop')).text).toBe('Stopped.')
     running = false
     expect((await call('video_stop')).text).toBe('Nothing of yours is running.')

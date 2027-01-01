@@ -373,6 +373,7 @@ describe('a device', () => {
 
   it('stops the orchestrator answering in a thread, its agent or none', async () => {
     const { window, reads, stopped } = device()
+    await window.threads.ready()
     await window.threads.told(
       'thread_started',
       { thread: 'topic:q1', home: 'channel:general', title: 'a question', said: 'a question' },
