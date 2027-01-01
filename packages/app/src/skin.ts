@@ -155,6 +155,11 @@ export interface Skin {
   tabbed(label: string, on: boolean, hover: boolean): string
   /** One key as a key cap: a block, label + 2. Pass the spaces you want inside. */
   keycap(label: string, hover?: boolean): string
+  /**
+   * The mark under a message of a thread (`REACTION_WORDS`): a small quiet block, its glyph and
+   * word in the tone of what they say. Exactly text + 2 columns; a bracket each side, plain.
+   */
+  reaction(text: string, tone: 'busy' | 'hint' | 'waiting' | 'bad' | 'done'): string
   /** A count: ` 3 `. */
   badge(text: string): string
   /**
@@ -828,6 +833,16 @@ function painted(p: Palette): Skin {
     // ink the ground would give it, so a number beside a heading or a button
     // reads as a remark about it and not as a second control.
     badge: paint(`${bg(GREY.control)}${fg(GREY.pressed)}`),
+    reaction: (text, tone) => {
+      const ink = {
+        busy: said.amber,
+        hint: GREY.quiet,
+        waiting: said.violet,
+        bad: said.red,
+        done: said.green,
+      }
+      return paint(`${bg(GREY.raised)}${fg(ink[tone])}`)(` ${text} `)
+    },
     field: (text, hint, hover) =>
       paint(
         `${bg(hover === true ? GREY.hovered : GREY.raised)}${fg(hint ? GREY.quiet : GREY.bright)}`,
@@ -968,6 +983,7 @@ export const PLAIN: Skin = {
   tabbed: (label, on) => (on ? `[ ${label} ]` : `  ${label}  `),
   keycap: (label) => `[${label}]`,
   badge: (text) => `(${text.trim()})`.padEnd(text.length),
+  reaction: (text) => `(${text})`,
   machine: (letter) => `[${letter}]`,
   tile: (text) => text,
   tileHalf: (text) => ' '.repeat(text.length),

@@ -1,0 +1,40 @@
+ ▄▀   T A D E    Threads  # general                   ! 1  ⠋ 1   in checkout    
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  ▄▄▄ │ THREADS  1                     / search  ▕│ # general                   
+   ✓  │                                          ▕│─────────────────────────────
+  ▀▀▀ │  # general                               ▕│                             
+  ▄▄▄ │  # releases                            1 ▕│                             
+   #  │  # incidents                             ▕│                             
+  ▀▀▀ │                                          ▕│                             
+──────│  + Add channel                           ▕│                             
+▖ ▄▄▄ │                                          ▕│                             
+▌  M  │                                          ▕│                             
+▘ ▀▀▀ │                                          ▕│                             
+      │                                          ▕│                             
+      │                                          ▕│                             
+      │                                          ▕│                             
+      ┃                                          ▕│                             
+      │                                          ▕│                             
+      │                                          ▕│                             
+      │                                          ▕│                             
+      │                                          ▕│                             
+      │                                          ▕│ Today                       
+      │                                          ▕│ ─────────────────────────── 
+      │                                          ▕│  Y  You  13:40              
+──────│                                          ▕│     Why is CI slow since    
+      │                                          ▕│     Tuesday? Fix it if it   
+   ▦  │                                          ▕│     is the install.         
+   ≡  │                                          ▕│      ⠋ Working              
+   ○  │                                          ▕│     ⠋ Tade is thinking…     
+      │                                          ▕│ j/k · enter · J/K unread ·… 
+━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
+                                                                                
+                                                                               ▕
+                                                                               ▕
+                                                                               ▕
+                                                                               ▕
+ ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its tools          ▕
+─ ↳ # general ─ A note ─────────────────────────────────────────────────────────
+ Write a note · @orch asks Tade · @name asks an agent · / commands              
+────────────────────────────────────────────────────────────────────────────────
+            claude-opus-5 ▾ │ high ▾ │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

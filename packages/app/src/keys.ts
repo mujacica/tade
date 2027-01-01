@@ -280,8 +280,8 @@ export const THREADS_KEYS = {
   info: 'i',
   /** The open thread across the whole pane, and back beside its channel. */
   wide: 'w',
-  /** The middle of a long open thread, opened out and folded again. */
-  unfold: 'o',
+  /** The agent of the work started in the open thread, as pressing its live message opens it. */
+  agents: 'o',
   /** The newest message of the open thread, else of the channel, once scrolled off it. */
   newest: 'G',
 } as const

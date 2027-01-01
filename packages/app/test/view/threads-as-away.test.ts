@@ -87,14 +87,15 @@ describe('a notice in a thread', () => {
 describe('the row between a first message and its replies', () => {
   const place = 'channel:general'
 
-  it('says the state without a name, which the channel’s foot keeps', () => {
+  it('leaves who is asked to the thread’s foot, where it is said once by name', () => {
     const shown: ThreadsFacts = {
       ...facts(STREAM_LINES),
       called: new Map([['tade/login-safari', 'working' as const]]),
     }
     const state = on({ place, thread: 'topic:l0gin' })
-    const row = thread(state, shown).rows.find((one) => /\d+ replies/.test(one)) ?? ''
-    expect(row).toMatch(/replies {2}\S (working|thinking)$/)
+    const { rows } = thread(state, shown)
+    expect(rows.find((one) => /\d+ replies/.test(one))).toMatch(/replies *$/)
+    expect(rows.filter((one) => one.includes('Tade is thinking…'))).toHaveLength(1)
     const channel = draw(
       on({ place, thread: null }),
       frame({ width: 150, height: 60, threads: shown, waiting: RELEASE_WAITS }),

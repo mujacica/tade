@@ -392,10 +392,8 @@ export interface AppState {
     info?: true
     /** The open thread on the pane's whole width (`w`) rather than beside its channel. */
     wide?: true
-    /** When the open thread was opened: what is said after it is never folded away. */
+    /** When the open thread was opened: what came in its channel since is counted from it. */
     opened?: number
-    /** The middle of a long open thread shown (`o`) rather than folded to a row. */
-    unfolded?: true
   }
   /** How far the Threads place's middle list is scrolled, from its top. */
   listScroll: number

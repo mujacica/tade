@@ -8,8 +8,8 @@
   ▀▀▀ │                                          ▕│                                                                               │ 3 replies                                                                    █
 ──────│  + Add channel                           ▕│                                                                               │──────────────────────────────────────────────────────────────────────────────█
 ▖ ▄▄▄ │                                          ▕│                                                                               │                                                                              █
-▌  M  │                                          ▕│                                                                               │     ┌ login-safari ──────────────────────────────────────────────────────┐   █
-▘ ▀▀▀ │                                          ▕│                                                                               │     │ ✓ done · 23h 30m                                                   │   █
+▌  M  │                                          ▕│                                                                               │     ┌ login-safari ─────────────────────────────────────── Open agent › ─┐   █
+▘ ▀▀▀ │                                          ▕│                                                                               │     │ ✓ Finished                                                         │   █
       │                                          ▕│                                                                               │     └────────────────────────────────────────────────────────────────────┘   █
       │                                          ▕│                                                                               │                                                                              █
       │                                          ▕│                                                                               │  T  Tade  14:40                                                              █
@@ -34,7 +34,7 @@
    ▦  │                                          ▕│     Release notes for the week, from 14 merged PRs:                           │ ──────────────────────────────────────────────────────────────────────────── █
    ≡  │                                          ▕│     https://notes.example/0-6-0                                               │  L  login-safari  AGENT   12:52                                              █
    ○  │                                          ▕│      T  1 reply  Today at 13:31 ●                                             │     Yes: it is on main, and goes out with 0.6.0.                             █
-      │                                          ▕│ j/k · enter · J/K unread · n message · s sort · / search                      │ b close · w wide · n message the channel · i about · p pin · m mute · f foll… 
+      │                                          ▕│ j/k · enter · J/K unread · n message · s sort · / search                      │ o open agent · b close · w wide · n message the channel · i about · p pin · … 
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                                                                   
                                                                                                                                                                                                                  ▕

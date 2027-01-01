@@ -125,6 +125,33 @@ describe('a thread agent’s state word (design §4.4)', () => {
     expect(threadDoingOf(lanes('running'), 'task:tade/fix', 0, [])).toBeNull()
   })
 
+  it('is said of an agent a thread called only while it is in a turn', () => {
+    const doing = (turn: 'running' | 'idle') =>
+      threadFigures(
+        {
+          lanes: () => [lane('tade/ci/agent')],
+          turnOf: () => turn,
+          workers: {
+            doingByTask: () => [
+              {
+                task: 'tade/ci',
+                did: [{ at: 5, tool: 'bash', about: 'pnpm test', ok: null }],
+                ends: [],
+              },
+            ],
+          },
+        },
+        ConfigSchema.parse({}),
+        { modelOf: () => null, channelModel: (c) => model(c) },
+        { threads: [{ key: 'topic:k7f2', home: 'channel:general', agents: ['tade/ci'] }] as never },
+        [],
+        null,
+        [{ task: 'tade/ci', state: turn === 'running' ? 'working' : 'review' }] as never,
+      ).doing.get('tade/ci')
+    expect(doing('running')).toBe('Running the tests')
+    expect(doing('idle')).toBeUndefined()
+  })
+
   it('is said beside each running topic agent in the figures', () => {
     const got = threadFigures(
       {

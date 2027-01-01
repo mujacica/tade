@@ -824,7 +824,8 @@ export interface ThreadsFacts {
   agents?: ReadonlyMap<string, 'working' | 'idle'>
   /**
    * Each running topic agent's state word, in the agent rows' words
-   * (`threadDoingOf`): `Thinking`, `Running the tests`, `Waits for you`, `Idle`.
+   * (`threadDoingOf`): `Thinking`, `Running the tests`, `Waits for you`, `Idle`. And, by its
+   * task, what each agent a thread called is doing in the turn it is on.
    */
   doing?: ReadonlyMap<string, string>
   /**
@@ -845,9 +846,9 @@ export interface ThreadsFacts {
   live?: ReadonlyMap<string, ThreadLive>
   /** The mark under each message of the open channel and thread, by its line (`reactionOf`). */
   marks?: ReadonlyMap<number, ReactionState>
-  /** How many each question in the drawn thread waits behind, by its line; absent for none. */
+  /** How many each question in the open channel and thread waits behind, by its line; absent for none. */
   ahead?: ReadonlyMap<number, number>
-  /** Somebody was asked in a channel's thread and has not answered yet: something on screen turns. */
+  /** Somebody asked there has not answered yet, or work made there is going: something on screen turns. */
   thinking?: true
   /**
    * How each agent a thread called stands now (`Thread.agents`), by its task, in the agent rows'

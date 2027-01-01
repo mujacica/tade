@@ -1282,6 +1282,16 @@ the window's.
   wrapped rather than cut, and the lines that join them are the queue's own, because two drawings of
   one relationship drift apart.
 
+## How work goes in a thread
+
+- **The rules and words are core's** (`thread-updates.ts`), folded for the window by
+  `wire/thread-updates.ts`: `view/thread-work.ts` only picks marks and tones. A state the window works
+  out for itself is one away and the apps will say differently.
+- **One live message per piece of work, changed in place**: whether its time is beside its state or
+  under it goes by the room, never the words, so nothing under it moves. `o`, or a press, opens its agent.
+- **Who is asked is said once in a thread, at its foot**; the channel's line says it by name.
+- **Every state has a scenario** (`scenarios/thread-work.ts`), through the real fold and rules.
+
 ## Whose a channel is
 
 - **A channel is one orchestrator's, and only the drawing knows how that looks.** Whose it is, was, and

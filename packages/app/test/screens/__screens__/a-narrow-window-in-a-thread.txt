@@ -2,31 +2,31 @@
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 ▖ ▄▄▄ │ THREADS  2                     / search  ▕│ ‹ Thread  # general                                     ⋯ 
 ▌  1  │                                          ▕│───────────────────────────────────────────────────────────
-▘ ▀▀▀ │  # general                             1 ▕│  Y  You  Today at 13:00                                   
-  ▄▄▄ │  # releases                ? asks you  1 ▕│ login fails on Safari since this morning, can you get it  
-   #  │  # incidents                             ▕│ fixed?                                                    
-  ▀▀▀ │                                          ▕│───────────────────────────────────────────────────────────
-──────│  + Add channel                           ▕│ 3 replies  ⠋ thinking                                     
-▖ ▄▄▄ │                                          ▕│───────────────────────────────────────────────────────────
-▌  M  │                                          ▕│                                                           
-▘ ▀▀▀ │                                          ▕│     ┌ login-safari ───────────────────────────────────┐   
-      │                                          ▕│     │ ⠋ working · Running the tests · Opus 5.5 · 59m  │   
+▘ ▀▀▀ │  # general                             1 ▕│                                                           
+  ▄▄▄ │  # releases                ? asks you  1 ▕│  Y  You  Today at 13:00                                   
+   #  │  # incidents                             ▕│ login fails on Safari since this morning, can you get it  
+  ▀▀▀ │                                          ▕│ fixed?                                                    
+──────│  + Add channel                           ▕│───────────────────────────────────────────────────────────
+▖ ▄▄▄ │                                          ▕│ 3 replies                                                 
+▌  M  │                                          ▕│───────────────────────────────────────────────────────────
+▘ ▀▀▀ │                                          ▕│                                                           
+      │                                          ▕│     ┌ login-safari ──────────────────── Open agent › ─┐   
+      │                                          ▕│     │ ⠋ Running the tests · Opus 5.5                  │   
       │                                          ▕│     └─────────────────────────────────────────────────┘   
-      │                                          ▕│                                                           
-      ┃                                          ▕│  T  Tade  13:02                                           
+      ┃                                          ▕│                                                           
+      │                                          ▕│  T  Tade  13:02                                           
       │                                          ▕│     The cookie lost SameSite in #612. I started an agent  
       │                                          ▕│     on it; it reports here.                               
       │                                          ▕│                                                           
       │                                          ▕│  T  Tade  13:52                                           
       │                                          ▕│     I would keep the old cookie for one release: nobody   
       │                                          ▕│     notices.                                              
-      │                                          ▕│                                                           
-──────│                                          ▕│  Y  You  13:58                                            
-      │                                          ▕│     ok, do that                                           
-   ▦  │                                          ▕│                                                           
-   ≡  │                                          ▕│ ⠋ Tade is thinking                                        
-   ○  │                                          ▕│                                                           
-      │                                          ▕│ b close · w wide · n message the channel · i about · p p… 
+──────│                                          ▕│                                                           
+      │                                          ▕│  Y  You  13:58                                            
+   ▦  │                                          ▕│     ok, do that                                           
+   ≡  │                                          ▕│                                                           
+   ○  │                                          ▕│ ⠋ Tade is thinking…                                       
+      │                                          ▕│ o open agent · b close · w wide · n message the channel … 
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                               
                                                                                                              ▕

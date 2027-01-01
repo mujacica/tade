@@ -15,7 +15,6 @@ import { type AppState, initialState, withProjects } from '../src/model.ts'
 import {
   channelStep,
   channelsInOrder,
-  foldedLines,
   placeThreads,
   sideOrder,
   THREADS_ACTIONS,
@@ -71,9 +70,9 @@ describe('the Threads place’s keys', () => {
     expect(threadsKeyOf('shift+m')).toBe('model')
     expect(threadsKeyOf('s')).toBe('sort')
     expect(threadsKeyOf('/')).toBe('search')
-    // A thread across the whole pane, and a long one opened out.
+    // A thread across the whole pane, and the agent of the work started in it.
     expect(threadsKeyOf('w')).toBe('wide')
-    expect(threadsKeyOf('o')).toBe('unfold')
+    expect(threadsKeyOf('o')).toBe('agents')
     // Its newest message, once scrolled off it.
     expect(threadsKeyOf('shift+g')).toBe('newest')
     // Slack's shape: a channel at a time with [ and ], and back from a thread to its list.
@@ -171,34 +170,5 @@ describe('the Threads place’s keys', () => {
     const state = at({ place: null, thread: null })
     expect(threadsStep(state, undefined, 1)).toBeNull()
     expect(threadsStep(state, { loading: 'reading the threads…' }, 0)).toBeNull()
-  })
-})
-
-describe('a long thread', () => {
-  const said = (n: number, over: Partial<ThreadLine> = {}) =>
-    ({
-      seq: n,
-      at: n * 1_000,
-      by: 'you',
-      kind: 'said',
-      type: 'said',
-      says: `${n}`,
-      ...over,
-    }) as ThreadLine
-  const lines = Array.from({ length: 20 }, (_, n) => said(n))
-  const none = new Map<string, Waiting>()
-
-  it('folds what is between its first line and its newest five, and nothing of a short one', () => {
-    expect(foldedLines(lines, {}, none)).toBe(14)
-    expect(foldedLines(lines.slice(0, 12), {}, none)).toBe(0)
-  })
-
-  it('never folds what is not seen yet, a question still open, or what was said since it opened', () => {
-    expect(foldedLines(lines, { since: 9_000 }, none)).toBe(8)
-    const asks = lines.map((one, n) => (n === 6 ? said(6, { kind: 'card', asked: 'q1' }) : one))
-    expect(foldedLines(asks, {}, new Map([['asked:q1', {} as Waiting]]))).toBe(5)
-    expect(foldedLines(asks, {}, none)).toBe(14)
-    const later = [...lines, ...[20, 21, 22].map((n) => said(n))]
-    expect(foldedLines(later, { opened: 19_000 }, none)).toBe(14)
   })
 })

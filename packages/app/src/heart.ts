@@ -1131,11 +1131,9 @@ export class Heart {
             return job === undefined ? [] : [[task, job] as const]
           }),
         ),
-        ahead: new Map(
-          thread.asks.map((ask) => [ask.seq, this.threadTalk.ahead(ask.to, ask.seq)] as const),
-        ),
         live: livesOf(thread, liveInsOf(this.liveSources())),
       }),
+      ahead: (to, line) => this.threadTalk.ahead(to, line),
       marks: (threads, channel, open) =>
         marksOf(
           threads,

@@ -9,9 +9,9 @@
 ──────┃  + Add channel                           ▕│      T  L  3 replies  Today at 12:52 ●         █│ 3 replies                                      ▕
       │                                          ▕│                                                █│────────────────────────────────────────────────▕
    ▦  │                                          ▕│ Today                                      NEW █│                                                ▕
-   ≡  │                                          ▕│ ────────────────────────────────────────────── ▕│     ┌ login-safari ────────────────────────┐   ▕
-   ○  │                                          ▕│  A  its agent  13:30                           ▕│     │ ✓ done · 23h 30m                     │   ▕
-      │                                          ▕│ j/k · enter · J/K unread · n mes…    ↓ 1 new  G │ b close · w wide · n message the…    ↓ 1 new  G 
+   ≡  │                                          ▕│ ────────────────────────────────────────────── ▕│     ┌ login-safari ───────── Open agent › ─┐   ▕
+   ○  │                                          ▕│  A  its agent  13:30                           ▕│     │ ✓ Finished                           │   ▕
+      │                                          ▕│ j/k · enter · J/K unread · n mes…    ↓ 1 new  G │ o open agent · b close · w wide …    ↓ 1 new  G 
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                       
                                                                                                                                                      ▕

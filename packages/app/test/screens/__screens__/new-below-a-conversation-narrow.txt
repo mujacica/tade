@@ -9,9 +9,9 @@
 ──────┃  + Add channel                           ▕│ 3 replies                                      ▕
       │                                          ▕│────────────────────────────────────────────────▕
    ▦  │                                          ▕│                                                ▕
-   ≡  │                                          ▕│     ┌ login-safari ────────────────────────┐   ▕
-   ○  │                                          ▕│     │ ✓ done · 23h 30m                     │   ▕
-      │                                          ▕│ b close · w wide · n message the…    ↓ 1 new  G 
+   ≡  │                                          ▕│     ┌ login-safari ───────── Open agent › ─┐   ▕
+   ○  │                                          ▕│     │ ✓ Finished                           │   ▕
+      │                                          ▕│ o open agent · b close · w wide …    ↓ 1 new  G 
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                     
                                                                                                    ▕

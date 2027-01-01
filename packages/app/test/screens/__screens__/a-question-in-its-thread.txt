@@ -2,24 +2,24 @@
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 ▖ ▄▄▄ │ THREADS  1                     / search  ▕│ # releases                                           │ Thread  # releases                      ⋯   wide   × 
 ▌  1  │                                          ▕│ links tade-mobile, tade                              │──────────────────────────────────────────────────────
-▘ ▀▀▀ │  # general                               ▕│──────────────────────────────────────────────────────│  T  Tade  Today at 12:20                             
-  ▄▄▄ │  # releases                ? asks you  1 ▕│                                                      │ Ship Tade Mobile 0.1.0 to TestFlight                 
+▘ ▀▀▀ │  # general                               ▕│──────────────────────────────────────────────────────│                                                      
+  ▄▄▄ │  # releases                ? asks you  1 ▕│                                                      │                                                      
    #  │  # incidents                             ▕│                                                      │                                                      
-  ▀▀▀ │                                          ▕│                                                      │  M  mobile-0-1-0-testflight  AGENT   13:20           
-──────│  + Add channel                           ▕│                                                      │     ▌ Build 14 is in TestFlight.                     
-▖ ▄▄▄ │                                          ▕│ Today                                                │                                                      
-▌  M  │                                          ▕│ ──────────────────────────────────────────────────── │                                                      
-▘ ▀▀▀ │                                          ▕│  Y  You  12:10  ★                                    │                                                      
-      ┃                                          ▕│     Cut 0.6.0 once the two agents land. Track it     │                                                      
-      │                                          ▕│     here.                                            │                                                      
-      │                                          ▕│      T  5 replies  ? asks you ●                      │                                                      
+  ▀▀▀ │                                          ▕│ Today                                                │                                                      
+──────│  + Add channel                           ▕│ ──────────────────────────────────────────────────── │                                                      
+▖ ▄▄▄ │                                          ▕│  Y  You  12:10  ★                                    │                                                      
+▌  M  │                                          ▕│     Cut 0.6.0 once the two agents land. Track it     │                                                      
+▘ ▀▀▀ │                                          ▕│     here.                                            │                                                      
+      ┃                                          ▕│      T  5 replies  ! Needs you ●                     │                                                      
       │                                          ▕│                                                      │                                                      
       │                                          ▕│  T  Tade  12:20                                      │                                                      
-──────│                                          ▕│     Ship Tade Mobile 0.1.0 to TestFlight             │                                                      
-      │                                          ▕│                                                      │                                                      
-   ▦  │                                          ▕│  W  Weekly release notes · 2026…  AUTOMATION   13:00 │                                                      
-   ≡  │                                          ▕│     Weekly release notes                             │                                                      
-   ○  │                                          ▕│ follows: task:release-* in tade, tade-mobile         │                                                      
+      │                                          ▕│     Ship Tade Mobile 0.1.0 to TestFlight             │                                                      
+      │                                          ▕│     Reply in thread                                  │                                                      
+──────│                                          ▕│                                                      │  T  Tade  Today at 12:20                             
+      │                                          ▕│  W  Weekly release notes · 2026…  AUTOMATION   13:00 │ Ship Tade Mobile 0.1.0 to TestFlight                 
+   ▦  │                                          ▕│     Weekly release notes                             │                                                      
+   ≡  │                                          ▕│     Reply in thread                                  │  M  mobile-0-1-0-testflight  AGENT   13:20           
+   ○  │                                          ▕│ follows: task:release-* in tade, tade-mobile         │     ▌ Build 14 is in TestFlight.                     
       │                                          ▕│ j/k · enter · J/K unread · n message · s sort · / s… │ b close · w wide · n message the channel · i about … 
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 

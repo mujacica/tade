@@ -186,6 +186,15 @@ export class Row {
     return this.put(this.skin.machine(letter, tone), 3, target)
   }
 
+  /** The mark under a message: its glyph and word on a chip that cannot be pressed, + 2 columns. */
+  reaction(
+    text: string,
+    tone: 'busy' | 'hint' | 'waiting' | 'bad' | 'done',
+    target?: Target,
+  ): this {
+    return this.put(this.skin.reaction(text, tone), widthOf(text) + 2, target)
+  }
+
   badge(value: string | number, target?: Target): this {
     const text = ` ${value} `
     return this.put(this.skin.badge(text), text.length, target)

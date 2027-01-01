@@ -1,0 +1,46 @@
+ ▄▀   T A D E    Threads  # general                                                        ! 1 waiting  ⠋ 1 working   in checkout      ctrl   +   k   search    
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  ▄▄▄ │ THREADS  1                     / search  ▕│ # general                                            │ Thread  # general                       ⋯   wide   × 
+   ✓  │                                          ▕│──────────────────────────────────────────────────────│──────────────────────────────────────────────────────
+  ▀▀▀ │  # general                               ▕│                                                      │                                                      
+  ▄▄▄ │  # releases                            1 ▕│                                                      │                                                      
+   #  │  # incidents                             ▕│                                                      │                                                      
+  ▀▀▀ │                                          ▕│                                                      │                                                      
+──────│  + Add channel                           ▕│                                                      │                                                      
+▖ ▄▄▄ │                                          ▕│                                                      │                                                      
+▌  M  │                                          ▕│                                                      │                                                      
+▘ ▀▀▀ │                                          ▕│                                                      │                                                      
+      │                                          ▕│                                                      │                                                      
+      │                                          ▕│                                                      │                                                      
+      │                                          ▕│                                                      │                                                      
+      │                                          ▕│                                                      │                                                      
+      │                                          ▕│                                                      │                                                      
+      │                                          ▕│                                                      │                                                      
+      ┃                                          ▕│                                                      │                                                      
+      │                                          ▕│                                                      │                                                      
+      │                                          ▕│                                                      │                                                      
+      │                                          ▕│                                                      │                                                      
+      │                                          ▕│                                                      │                                                      
+      │                                          ▕│                                                      │                                                      
+      │                                          ▕│                                                      │                                                      
+      │                                          ▕│                                                      │                                                      
+      │                                          ▕│                                                      │                                                      
+      │                                          ▕│ Today                                                │  Y  You  Today at 13:40                              
+      │                                          ▕│ ──────────────────────────────────────────────────── │ Why is CI slow since Tuesday? Fix it if it is the    
+──────│                                          ▕│  Y  You  13:40                                       │ install.                                             
+      │                                          ▕│     Why is CI slow since Tuesday? Fix it if it is    │  ⠋ Working                                           
+   ▦  │                                          ▕│     the install.                                     │                                                      
+   ≡  │                                          ▕│      ⠋ Working                                       │                                                      
+   ○  │                                          ▕│     ⠋ Tade is thinking…                              │ ⠋ Tade is thinking…                                  
+      │                                          ▕│ j/k · enter · J/K unread · n message · s sort · / s… │ b close · w wide · n message the channel · i about … 
+━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
+                                                                                                                                                                
+                                                                                                                                                               ▕
+                                                                                                                                                               ▕
+                                                                                                                                                               ▕
+                                                                                                                                                               ▕
+ ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its tools                                                                                          ▕
+─ ↳ # general › CI ─ A note ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Write a note · @orch asks Tade · @name asks an agent · / commands                                                                                              
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ away off                                                           claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

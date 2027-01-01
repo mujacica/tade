@@ -30,6 +30,8 @@ export type MenuSubject =
   | { kind: 'terminal'; id: string }
   /** What a thread's own agent runs on, or a draft's (`draft`): the model chip's menu (design §5.3). */
   | { kind: 'thread-model'; thread: string }
+  /** The agents of the work started in a thread, where there are several: choosing one opens it. */
+  | { kind: 'thread-agents'; thread: string }
   /** Whose a channel is, given to another orchestrator. */
   | { kind: 'channel-owner'; channel: string }
   /**

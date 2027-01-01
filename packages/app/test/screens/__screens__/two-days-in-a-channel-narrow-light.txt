@@ -5,8 +5,8 @@
 ▘ ▀▀▀ │  # general                             1 ▕│ 3 replies                                      ▕
   ▄▄▄ │  # releases                ? asks you  1 ▕│────────────────────────────────────────────────▕
    #  │  # incidents                             ▕│                                                ▕
-  ▀▀▀ │                                          ▕│     ┌ login-safari ────────────────────────┐   ▕
-──────│  + Add channel                           ▕│     │ ✓ done · 23h 30m                     │   █
+  ▀▀▀ │                                          ▕│     ┌ login-safari ───────── Open agent › ─┐   ▕
+──────│  + Add channel                           ▕│     │ ✓ Finished                           │   █
 ▖ ▄▄▄ │                                          ▕│     └──────────────────────────────────────┘   █
 ▌  M  │                                          ▕│                                                █
 ▘ ▀▀▀ │                                          ▕│  T  Tade  14:40                                █
@@ -34,7 +34,7 @@
    ▦  │                                          ▕│  L  login-safari  AGENT   12:52                █
    ≡  │                                          ▕│     Yes: it is on main, and goes out with      █
    ○  │                                          ▕│     0.6.0.                                     █
-      │                                          ▕│ b close · w wide · n message the channel · i a… 
+      │                                          ▕│ o open agent · b close · w wide · n message th… 
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                     
                                                                                                    ▕

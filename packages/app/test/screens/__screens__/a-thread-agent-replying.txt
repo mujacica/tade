@@ -2,36 +2,36 @@
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 ▖ ▄▄▄ │ THREADS  3                     / search  ▕│ # general                                            │ Thread  # general                       ⋯   wide   × 
 ▌  1  │                                          ▕│──────────────────────────────────────────────────────│──────────────────────────────────────────────────────
-▘ ▀▀▀ │  # general                             2 ▕│                                                      │  Y  You  Today at 13:48                              
-  ▄▄▄ │  # releases                ? asks you  1 ▕│                                                      │ why is my laptop’s fan going?                        
-   #  │  # incidents                             ▕│                                                      │──────────────────────────────────────────────────────
-  ▀▀▀ │                                          ▕│                                                      │ 1 reply  ⠋ working                       Opus 5.5 ▾  
-──────│  + Add channel                           ▕│                                                      │──────────────────────────────────────────────────────
+▘ ▀▀▀ │  # general                             2 ▕│                                                      │                                                      
+  ▄▄▄ │  # releases                ? asks you  1 ▕│                                                      │                                                      
+   #  │  # incidents                             ▕│                                                      │                                                      
+  ▀▀▀ │                                          ▕│                                                      │                                                      
+──────│  + Add channel                           ▕│                                                      │                                                      
 ▖ ▄▄▄ │                                          ▕│                                                      │                                                      
-▌  M  │                                          ▕│                                                      │  T  Tade  13:48                                      
-▘ ▀▀▀ │                                          ▕│                                                      │     Window at 0.2 cores, agents idle. Something      
+▌  M  │                                          ▕│                                                      │                                                      
+▘ ▀▀▀ │                                          ▕│                                                      │  Y  You  Today at 13:48                              
+      │                                          ▕│                                                      │ why is my laptop’s fan going?                        
+      │                                          ▕│                                                      │──────────────────────────────────────────────────────
+      │                                          ▕│                                                      │ 1 reply  ⠋ working                       Opus 5.5 ▾  
+      │                                          ▕│                                                      │──────────────────────────────────────────────────────
+      │                                          ▕│                                                      │                                                      
+      │                                          ▕│                                                      │  T  Tade  13:48                                      
+      ┃                                          ▕│  ▸ Archived · 1                                      │     Window at 0.2 cores, agents idle. Something      
       │                                          ▕│                                                      │     outside Tade. Started an agent here to look; it  
-      │                                          ▕│                                                      │     has no task and no project, and costs like any   
-      │                                          ▕│                                                      │     agent. Stop: tade_run_stop here/k7f2             
-      │                                          ▕│                                                      │                                                      
-      │                                          ▕│                                                      │                                                  NEW 
-      │                                          ▕│                                                      │ ──────────────────────────────────────────────────── 
-      ┃                                          ▕│  ▸ Archived · 1                                      │  A  k7f2  AGENT   13:49                              
+      │                                          ▕│ Today                                                │     has no task and no project, and costs like any   
+      │                                          ▕│ ──────────────────────────────────────────────────── │     agent. Stop: tade_run_stop here/k7f2             
+      │                                          ▕│  Y  You  12:20                                       │                                                      
+      │                                          ▕│     read the Regal plan and tell me what is weak in  │                                                  NEW 
+      │                                          ▕│     it                                               │ ──────────────────────────────────────────────────── 
+      │                                          ▕│     1 reply  Today at 12:22                          │  A  k7f2  AGENT   13:49                              
       │                                          ▕│                                                      │     mds_stores at 180% for 20 min: Spotlight is      
-      │                                          ▕│ Today                                                │     reindexing ~/Library/Developer. Exclude it?      
-      │                                          ▕│ ──────────────────────────────────────────────────── │                                                      
-      │                                          ▕│  Y  You  12:20                                       │  A  k7f2  AGENT   13:50                              
-      │                                          ▕│     read the Regal plan and tell me what is weak in  │     asked you in the Inbox: Wants to run sudo mdutil 
-      │                                          ▕│     it                                               │     -i off ~/Library/Developer                       
-      │                                          ▕│     1 reply  Today at 12:22                          │ ⠋ reading mds_stores.log…                            
-      │                                          ▕│                                                      │                                                      
-      │                                          ▕│  Y  You  13:10                                       │                                                      
+      │                                          ▕│  Y  You  13:10                                       │     reindexing ~/Library/Developer. Exclude it?      
       │                                          ▕│     what is taking all the space in Downloads?       │                                                      
-──────│                                          ▕│      A  1 reply  Today at 13:11 ●                    │                                                      
-      │                                          ▕│                                                      │                                                      
-   ▦  │                                          ▕│  Y  You  13:48                                       │                                                      
+──────│                                          ▕│      A  1 reply  Today at 13:11 ●                    │  A  k7f2  AGENT   13:50                              
+      │                                          ▕│                                                      │     asked you in the Inbox: Wants to run sudo mdutil 
+   ▦  │                                          ▕│  Y  You  13:48                                       │     -i off ~/Library/Developer                       
    ≡  │                                          ▕│     why is my laptop’s fan going?                    │                                                      
-   ○  │                                          ▕│      T  1 reply  ⠋ its agent working ●               │                                                      
+   ○  │                                          ▕│      T  1 reply  ⠋ Agent · Reading mds_stores.log ●  │ ⠋ Agent · Reading mds_stores.log                     
       │                                          ▕│ j/k · enter · J/K unread · n message · s sort · / s… │ b close · w wide · n message the channel · i about … 
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 

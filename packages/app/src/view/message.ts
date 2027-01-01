@@ -229,10 +229,15 @@ export function whenOf(
 }
 
 /** How something ended, where a line says so: the colour of the bar at its left. */
-export function resultOf(line: Pick<ThreadLine, 'type' | 'says'>): 'done' | 'bad' | null {
+export function resultOf(
+  line: Pick<ThreadLine, 'type' | 'says' | 'milestone'>,
+): 'done' | 'bad' | null {
+  if (line.milestone === 'failed' || line.milestone === 'checks-failed') return 'bad'
+  if (line.milestone === 'finished' || line.milestone === 'checks-passed') return 'done'
   if (line.type === 'task_done') return 'done'
   if (line.type === 'ci_settled') return line.says.startsWith('CI passed') ? 'done' : 'bad'
-  return ['check_ran', 'failed', 'thread_trouble'].includes(line.type) ? 'bad' : null
+  if (line.type === 'check_ran') return line.says.endsWith('passes now') ? 'done' : 'bad'
+  return ['failed', 'thread_trouble'].includes(line.type) ? 'bad' : null
 }
 
 /** What marks the first thing not yet seen. */

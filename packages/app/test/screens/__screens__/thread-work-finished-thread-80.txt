@@ -1,0 +1,40 @@
+ ▄▀   T A D E    Threads  # general                   ! 1  ⠋ 1   in checkout    
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  ▄▄▄ │ THREADS  2                     / search  ▕│ ‹ Thread  # gen…          ⋯ 
+   ✓  │                                          ▕│─────────────────────────────
+  ▀▀▀ │  # general                             1 ▕│     started an agent on a  ▕
+  ▄▄▄ │  # releases                            1 ▕│     cache.                 ▕
+   #  │  # incidents                             ▕│                            ▕
+  ▀▀▀ │                                          ▕│     ┌ cache-ci ──────────┐ ▕
+──────│  + Add channel                           ▕│     │ Cache the install  │ ▕
+▖ ▄▄▄ │                                          ▕│     │ in CI              │ ▕
+▌  M  │                                          ▕│     │ ✓ Finished         │ ▕
+▘ ▀▀▀ │                                          ▕│     │   14m 00s · Opus … │ ▕
+      │                                          ▕│     └────────────────────┘ █
+      │                                          ▕│                            █
+      │                                          ▕│  C  cache-ci  13:46        █
+      ┃                                          ▕│     opened #42: Cache the  █
+      │                                          ▕│     install                █
+      │                                          ▕│                            █
+      │                                          ▕│  T  Tade  13:48            █
+      │                                          ▕│     ▌ CI passed            █
+      │                                          ▕│                            █
+      │                                          ▕│  C  cache-ci  13:50        █
+      │                                          ▕│     ▌ CI takes three       █
+──────│                                          ▕│     ▌ minutes now.         █
+      │                                          ▕│                            █
+   ▦  │                                          ▕│  T  Tade  13:52            █
+   ≡  │                                          ▕│     CI takes three minutes █
+   ○  │                                          ▕│     now, down from nine.   █
+      │                                          ▕│ o open agent · b close · w… 
+━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
+                                                                                
+                                                                               ▕
+                                                                               ▕
+                                                                               ▕
+                                                                               ▕
+ ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its tools          ▕
+─ ↳ # general › CI ─ A note ────────────────────────────────────────────────────
+ Write a note · @orch asks Tade · @name asks an agent · / commands              
+────────────────────────────────────────────────────────────────────────────────
+            claude-opus-5 ▾ │ high ▾ │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

@@ -2,36 +2,36 @@
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   ▄▄▄ │ THREADS  3                     / search  ▕│ ‹ Thread  # general                                                                              ⋯   beside 
    ✓  │                                          ▕│─────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  ▀▀▀ │  # general                             2 ▕│  Y  You  Today at 12:50                                                                                     
-  ▄▄▄ │  # releases                ? asks you  1 ▕│ which of the two backups should I keep?                                                                     
-   #  │  # incidents                             ▕│─────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  ▀▀▀ │                                          ▕│ 17 replies                                                                                                  
-──────│  + Add channel                           ▕│─────────────────────────────────────────────────────────────────────────────────────────────────────────────
-▖ ▄▄▄ │                                          ▕│                                                                                                             
-▌  M  │                                          ▕│ ▸ 12 more messages  o                                                                                       
-▘ ▀▀▀ │                                          ▕│                                                                                                             
-      │                                          ▕│  T  Tade  13:03                                                                                             
-      │                                          ▕│     Check 12 passed on both.                                                                                
-      │                                          ▕│                                                                                                             
-      │                                          ▕│  Y  You  13:04                                                                                              
-      │                                          ▕│     And check 13?                                                                                           
-      │                                          ▕│                                                                                                             
-      ┃                                          ▕│  T  Tade  13:05                                                                                             
-      │                                          ▕│     Check 14 passed on both.                                                                                
-      │                                          ▕│                                                                                                             
-      │                                          ▕│  Y  You  13:06                                                                                              
-      │                                          ▕│     And check 15?                                                                                           
-      │                                          ▕│                                                                                                             
-      │                                          ▕│  T  Tade  13:07                                                                                             
-      │                                          ▕│     Check 16 passed on both.                                                                                
-      │                                          ▕│                                                                                                             
-      │                                          ▕│                                                                                                             
-      │                                          ▕│                                                                                                             
-──────│                                          ▕│                                                                                                             
-      │                                          ▕│                                                                                                             
-   ▦  │                                          ▕│                                                                                                             
-   ≡  │                                          ▕│                                                                                                             
-   ○  │                                          ▕│                                                                                                             
+  ▀▀▀ │  # general                             2 ▕│                                                                                                            ▕
+  ▄▄▄ │  # releases                ? asks you  1 ▕│  Y  You  12:58                                                                                             ▕
+   #  │  # incidents                             ▕│     And check 7?                                                                                           ▕
+  ▀▀▀ │                                          ▕│                                                                                                            ▕
+──────│  + Add channel                           ▕│  T  Tade  12:59                                                                                            ▕
+▖ ▄▄▄ │                                          ▕│     Check 8 passed on both.                                                                                ▕
+▌  M  │                                          ▕│                                                                                                            ▕
+▘ ▀▀▀ │                                          ▕│  Y  You  13:00                                                                                             ▕
+      │                                          ▕│     And check 9?                                                                                           ▕
+      │                                          ▕│                                                                                                            ▕
+      │                                          ▕│  T  Tade  13:01                                                                                            ▕
+      │                                          ▕│     Check 10 passed on both.                                                                               ▕
+      │                                          ▕│                                                                                                            ▕
+      │                                          ▕│  Y  You  13:02                                                                                             ▕
+      ┃                                          ▕│     And check 11?                                                                                          █
+      │                                          ▕│                                                                                                            █
+      │                                          ▕│  T  Tade  13:03                                                                                            █
+      │                                          ▕│     Check 12 passed on both.                                                                               █
+      │                                          ▕│                                                                                                            █
+      │                                          ▕│  Y  You  13:04                                                                                             █
+      │                                          ▕│     And check 13?                                                                                          █
+      │                                          ▕│                                                                                                            █
+      │                                          ▕│  T  Tade  13:05                                                                                            █
+      │                                          ▕│     Check 14 passed on both.                                                                               █
+      │                                          ▕│                                                                                                            █
+──────│                                          ▕│  Y  You  13:06                                                                                             █
+      │                                          ▕│     And check 15?                                                                                          █
+   ▦  │                                          ▕│                                                                                                            █
+   ≡  │                                          ▕│  T  Tade  13:07                                                                                            █
+   ○  │                                          ▕│     Check 16 passed on both.                                                                               █
       │                                          ▕│ b close · w wide · n message the channel · i about · p pin · m mute · f follow · r rename · ⌫ archive       
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 

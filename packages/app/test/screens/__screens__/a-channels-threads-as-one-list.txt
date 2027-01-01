@@ -31,7 +31,7 @@
       │                                          ▕│                                                                                                             
    ▦  │                                          ▕│  Y  You  13:48  ★                                                                                           
    ≡  │                                          ▕│     why is my laptop’s fan going?                                                                           
-   ○  │                                          ▕│      T  1 reply  ⠋ its agent working ●                                                                      
+   ○  │                                          ▕│      T  1 reply  ⠋ Agent · Reading mds_stores.log ●                                                         
       │                                          ▕│ j/k move · enter open · J/K unread · [ ] channel · n message · s sort · a automations · / search            
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 

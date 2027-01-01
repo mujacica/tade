@@ -11,7 +11,7 @@ import {
 import type { ThreadsFacts } from '../frame.ts'
 import type { Hit, Target } from '../hits.ts'
 import { pointingIn } from '../hits.ts'
-import { type AppState, spinner } from '../model.ts'
+import { type AppState, markGlyph, spinner } from '../model.ts'
 import type { Skin } from '../skin.ts'
 import { blank, type Pointer, Row } from '../ui.ts'
 import {
@@ -29,10 +29,11 @@ import {
   wordRows,
 } from './message.ts'
 import { shortened } from './text.ts'
+import { asking, reactionRows } from './thread-work.ts'
 
 // A channel as Slack draws one: each thread's own message in the order it was said, newest at the
-// foot, and under it the marks of who answered, how many replies, and when the last came or what
-// is happening there now. And whom what is typed asks, said on the line.
+// foot, and under it how what was asked goes, the marks of who answered, how many replies, and when
+// the last came or what is happening there now — `Reply in thread` where nobody has answered. And whom what is typed asks, said on the line.
 //
 // The messages are `@tade/core`'s (`channelStream`'s rule, `Thread.root`); this only draws them.
 //
@@ -103,13 +104,14 @@ export function rootWords(line: ThreadLine, thread: Thread, facts: ThreadsFacts)
 }
 
 /**
- * What is happening in a thread, in the words its message's last line says, and the tone of it.
- * `named` is false inside the thread itself, where whose state it is goes without saying.
+ * What is happening in a thread, in the words its message's last line says — away's own
+ * (`askSays`) — and the tone of it. `named` is false inside the thread itself, where whose state
+ * it is goes without saying and its foot says what they do. `spin` turns the working mark.
  */
 export function happeningIn(
   thread: Thread,
   facts: ThreadsFacts,
-  now: number,
+  spin: number,
   skin: Skin,
   named = true,
 ): { text: string; tone: (text: string) => string } | null {
@@ -119,17 +121,26 @@ export function happeningIn(
     (agent) => facts.called?.get(agent) === 'working' || (own && agent.startsWith('here/')),
   )
   if (state === null) return null
-  const who = named && state.who !== null ? `${calledName(state.who, facts)} ` : ''
-  switch (state.state) {
-    case 'asks':
-      return { text: '? asks you', tone: skin.waiting }
-    case 'failed':
-      return { text: `✗ ${who}could not answer`, tone: skin.bad }
-    case 'thinking':
-      return { text: `${spinner(now)} ${who}${named ? 'is ' : ''}thinking`, tone: skin.busy }
-    case 'working':
-      return { text: `${spinner(now)} ${who}working`, tone: skin.busy }
-  }
+  if (state.state === 'asks')
+    return { text: `${markGlyph('needs-you')} Needs you`, tone: skin.waiting }
+  const failed = state.state === 'failed'
+  const tone = failed ? skin.bad : skin.busy
+  // Who is asked, and who could not answer, its foot says by name: said twice they could differ.
+  if (!named) return { text: state.state === 'working' ? `${spinner(spin)} working` : '', tone }
+  const id = state.who ?? ''
+  const ask = thread.asks.find((one) => one.to === id)
+  const { says, ahead } = asking(
+    thread,
+    {
+      id,
+      name: calledName(id, facts),
+      failed,
+      ...(state.state === 'thinking' && ask ? { seq: ask.seq } : {}),
+    },
+    facts,
+  )
+  if (ahead > 0) return { text: says, tone }
+  return { text: `${failed ? markGlyph('failed') : spinner(spin)} ${says}`, tone }
 }
 
 /** Opens a thread (`THREADS_ACTIONS.thread`, spelled out: `threads.ts` imports this file). */
@@ -145,6 +156,7 @@ function rootRows(
   skin: Skin,
   pointer: Pointer,
   now: number,
+  spin: number,
   clock: (at: number) => string,
   date: (at: number) => string,
 ): Drawn1[] {
@@ -185,12 +197,19 @@ function rootRows(
         .text(`▣ ${files} file${files === 1 ? '' : 's'}`, skin.hint, target)
         .build(),
     )
+  rows.push(...reactionRows(line.seq, facts, UNDER_NAME, width, skin, pointer, spin, target))
   // Replies only above nought; what is happening is said whether or not anybody has answered yet,
-  // and stands where the last reply's time would.
-  const happening = happeningIn(thread, facts, now, skin)
+  // and stands where the last reply's time would. Neither: the way to be the first.
+  const happening = happeningIn(thread, facts, spin, skin)
   const replies = thread.replies ?? 0
-  if (replies > 0 || happening !== null) {
-    const loud = thread.unread > 0 && !thread.muted
+  const loud = thread.unread > 0 && !thread.muted
+  if (replies === 0 && happening === null) {
+    // A count nobody knows is not a thread nobody answered.
+    const way = thread.replies === 0 ? 'Reply in thread' : 'View thread'
+    const last = row().space(UNDER_NAME).text(way, skin.where, target)
+    if (loud) last.space().text('●', skin.signal, target)
+    rows.push(last.build())
+  } else {
     const last = row().space(UNDER_NAME)
     if (replies > 0) {
       for (const id of new Set(thread.answered.slice(-3))) {
@@ -229,6 +248,7 @@ export function streamRows(
   now: number,
   clock: (at: number) => string,
   date: (at: number) => string,
+  spin = now,
 ): { rows: Drawn1[]; at: Map<string, number> } {
   const rows: Drawn1[] = []
   const at = new Map<string, number>()
@@ -245,7 +265,7 @@ export function streamRows(
       rows.push(...dayRows(today === day ? null : today, first, width, skin))
     day = today
     at.set(thread.key, rows.length)
-    rows.push(...rootRows(thread, line, width, state, facts, skin, pointer, now, clock, date))
+    rows.push(...rootRows(thread, line, width, state, facts, skin, pointer, now, spin, clock, date))
   }
   return { rows, at }
 }

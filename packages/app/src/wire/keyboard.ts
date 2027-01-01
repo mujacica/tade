@@ -560,7 +560,7 @@ export class Keyboard implements Subject {
       automations: AUTOMATIONS_ACTIONS.toggle,
       info: THREADS_ACTIONS.info,
       wide: THREADS_ACTIONS.wide,
-      unfold: THREADS_ACTIONS.unfold,
+      agents: THREADS_ACTIONS.agents,
       newest: THREADS_ACTIONS.newest,
       back: THREADS_ACTIONS.back,
     }

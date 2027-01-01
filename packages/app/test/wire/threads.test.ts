@@ -43,6 +43,7 @@ function windowWith(
     begin?: ConstructorParameters<typeof Threads>[1]['begin']
     retry?: ConstructorParameters<typeof Threads>[1]['retry']
     fresh?: ConstructorParameters<typeof Threads>[1]['fresh']
+    ahead?: ConstructorParameters<typeof Threads>[1]['ahead']
     /** A Tade Server's held Tade, for this user (`Workbench.scope`); a laptop's has none. */
     scope?: { user: string; owner: boolean }
   } = {},
@@ -121,6 +122,7 @@ function windowWith(
     ...(opts.begin ? { begin: opts.begin } : {}),
     ...(opts.retry ? { retry: opts.retry } : {}),
     ...(opts.fresh ? { fresh: opts.fresh } : {}),
+    ...(opts.ahead ? { ahead: opts.ahead } : {}),
   })
   return {
     threads,
@@ -468,20 +470,97 @@ describe('the Threads subject', () => {
     })
   })
 
-  it('widens the open thread and back, and opens out a long one until another is opened', async () => {
+  it('widens the open thread and back', async () => {
     const window = windowWith(lines(), [])
     await read(window)
     const press = (name: string, on = '') => window.threads.actions()[name]?.(on)
     press(THREADS_ACTIONS.thread, 'topic:t1')
     press(THREADS_ACTIONS.wide)
-    press(THREADS_ACTIONS.unfold)
-    expect(window.state.threads).toMatchObject({ wide: true, unfolded: true })
-    // Another thread opens folded, on the width chosen.
+    expect(window.state.threads.wide).toBe(true)
+    // Another thread opens on the width chosen.
     press(THREADS_ACTIONS.thread, 'task:tade/release-notes')
     expect(window.state.threads.wide).toBe(true)
-    expect(window.state.threads.unfolded).toBeUndefined()
     press(THREADS_ACTIONS.wide)
     expect(window.state.threads.wide).toBeUndefined()
+  })
+
+  it('hands the open channel how many its question waits behind, and keeps its marks turning', async () => {
+    const asked = (to: string[]) =>
+      ({
+        seq: 1,
+        ts: new Date(NOW - 60_000).toISOString(),
+        type: 'thread_started',
+        urgency: 'routine',
+        task: null,
+        lane: null,
+        run: null,
+        detail: {
+          thread: 'topic:w',
+          home: 'channel:general',
+          title: 'CI',
+          said: 'why is CI slow?',
+          by: 'you',
+          to,
+        },
+      }) as unknown as TadeEvent
+    const handed = async (to: string[], ahead: number) => {
+      const window = windowWith([asked(to)], [], { ahead: () => ahead })
+      await read(window)
+      window.threads.actions()[THREADS_ACTIONS.place]?.('channel:general')
+      return window.threads.facts().threads as ThreadsFacts
+    }
+    const behind = await handed(['@tade'], 2)
+    expect([...(behind.ahead ?? [])]).toEqual([[1, 2]])
+    expect(behind.thinking).toBe(true)
+    // None ahead is nothing said, and a note asks nobody.
+    expect((await handed(['@tade'], 0)).ahead).toBeUndefined()
+    expect((await handed([], 2)).thinking).toBeUndefined()
+  })
+
+  it('opens the agent of the work started in the open thread, and asks which where there are several', async () => {
+    const at = (seq: number, type: string, detail: object, task: string | null = null) =>
+      ({
+        seq,
+        ts: new Date(NOW - 60_000 + seq).toISOString(),
+        type,
+        urgency: 'routine',
+        task,
+        lane: null,
+        run: null,
+        detail,
+      }) as unknown as TadeEvent
+    const asked = at(1, 'thread_started', {
+      thread: 'topic:w',
+      home: 'channel:general',
+      title: 'CI',
+      said: 'why is CI slow?',
+      by: 'you',
+      to: ['@tade'],
+    })
+    const made = (seq: number, task: string) =>
+      at(seq, 'conversation_attached', { integration: 'tade', thread: 'topic:w' }, task)
+    const pressed = async (events: TadeEvent[]) => {
+      const window = windowWith(events)
+      await read(window)
+      const ran: string[] = []
+      window.threads.run = (action) => void ran.push(action)
+      window.threads.actions()[THREADS_ACTIONS.thread]?.('topic:w')
+      await window.threads.actions()[THREADS_ACTIONS.agents]?.('')
+      return { ran, window }
+    }
+    expect((await pressed([asked])).ran).toEqual([])
+    expect((await pressed([asked, made(2, 'tade/ci')])).ran).toEqual(['show-agent:tade/ci'])
+    const { ran, window } = await pressed([asked, made(2, 'tade/ci'), made(3, 'tade/tests')])
+    expect(ran).toEqual([])
+    expect(window.state.panel).toMatchObject({
+      kind: 'menu',
+      subject: { kind: 'thread-agents', thread: 'topic:w' },
+    })
+    const menu = window.threads.menus()['thread-agents']
+    const subject = { kind: 'thread-agents', thread: 'topic:w' } as const
+    expect((await menu?.items(subject))?.map((one) => one.label)).toEqual(['tests', 'ci'])
+    await menu?.choose(subject, 'tade/tests')
+    expect(ran).toEqual(['show-agent:tade/tests'])
   })
 
   it('goes back to the newest message of what is asked, and leaves the other where it was', async () => {

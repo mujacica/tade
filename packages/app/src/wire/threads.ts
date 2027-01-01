@@ -58,6 +58,7 @@ import { channelOwnerItems, type MenuSubject, menuPanel } from '../panels/menu/s
 import { ownerPicked, type PromptPanel, promptPanel } from '../panels/small/state.ts'
 import type { AskedLine, InThread } from '../transcript.ts'
 import { AUTOMATIONS_ACTIONS } from '../view/automations.ts'
+import { calledName } from '../view/channel-stream.ts'
 import { firstUnreadAt } from '../view/thread-list.ts'
 import { DRAFT_MODEL, placeOpen, sortOf, THREADS_ACTIONS } from '../view/threads.ts'
 import { type AgentWords, agentWordsThrough } from './agent-words.ts'
@@ -224,8 +225,10 @@ export interface ThreadsDeps {
   retry?(thread: string): Promise<void>
   /** A thread's own file, read once for the words of the message it hangs from. */
   wordsIn?(thread: string): Promise<readonly { n: number; text: string }[]>
-  /** What is known now of the work made in the drawn thread, and what each question in it waits behind. */
-  beside?(thread: Thread): Pick<ThreadsShown, 'jobs' | 'ahead' | 'live'>
+  /** What is known now of the work made in the drawn thread. */
+  beside?(thread: Thread): Pick<ThreadsShown, 'jobs' | 'live'>
+  /** How many an orchestrator answers before a question put to it, by the question's line. */
+  ahead?(to: string, line: number): number
   /** The mark under each message of a channel and of the open thread, by its line (`marksOf`). */
   marks?(
     threads: readonly Thread[],
@@ -709,14 +712,23 @@ export class Threads implements Subject {
     const here = shown.fold.threads.filter((one) =>
       one.channels.includes(placeOpen(this.wire.state) as PlaceKey),
     )
+    const shownNow = thread === undefined || here.includes(thread) ? here : [...here, thread]
+    const asked = shownNow.flatMap((one) => one.asks.filter((ask) => ask.failed === undefined))
     const turns =
-      here.some((one) => one.asks.some((ask) => ask.failed === undefined)) ||
-      [...(got?.agents ?? [])].some(([, how]) => how === 'working')
+      asked.length > 0 ||
+      [...(got?.agents ?? [])].some(([, how]) => how === 'working') ||
+      shownNow.some((one) => one.agents.some((task) => got?.called?.get(task) === 'working'))
+    const ahead = new Map<number, number>()
+    for (const ask of asked) {
+      const waits = ask.to.includes('/') ? 0 : (this.deps.ahead?.(ask.to, ask.seq) ?? 0)
+      if (waits > 0) ahead.set(ask.seq, waits)
+    }
     return {
       ...shown,
       seen,
       ...(roots.size > 0 ? { roots } : {}),
       ...(turns ? { thinking: true as const } : {}),
+      ...(ahead.size > 0 ? { ahead } : {}),
       ...(thread !== undefined ? (got?.beside ?? {}) : {}),
       ...(got?.marks ? { marks: got.marks.of } : {}),
       ...(got?.models ? { models: got.models } : {}),
@@ -771,7 +783,7 @@ export class Threads implements Subject {
       agents: ThreadsShown['agents']
       doing?: ThreadsShown['doing']
       called?: ThreadsShown['called']
-      beside?: Pick<ThreadsShown, 'jobs' | 'ahead' | 'live'>
+      beside?: Pick<ThreadsShown, 'jobs' | 'live'>
       marks?: { on: string; of: NonNullable<ThreadsShown['marks']> }
       thread?: string | null
     } | null
@@ -862,7 +874,6 @@ export class Threads implements Subject {
       owned: _owned,
       line: _line,
       reveal: _reveal,
-      unfolded: _unfolded,
       ...kept
     } = state.threads
     const merged = { ...(moved ? kept : state.threads), ...next }
@@ -1029,12 +1040,19 @@ export class Threads implements Subject {
         this.wire.put({ ...this.wire.state, threads: wide ? rest : { ...rest, wide: true } })
         this.wire.draw()
       },
-      [THREADS_ACTIONS.unfold]: () => {
-        const { unfolded, ...rest } = this.wire.state.threads
-        this.wire.put({
-          ...this.wire.state,
-          threads: unfolded ? rest : { ...rest, unfolded: true },
-        })
+      // The work started in the open thread: its agent, or which of them.
+      [THREADS_ACTIONS.agents]: () => {
+        const key = this.wire.state.threads.thread
+        if (key === null) return
+        const jobs = this.shown()?.fold.byKey.get(key)?.jobs ?? []
+        const [only] = jobs
+        if (only === undefined) notify(this.wire, 'No work was started in this thread.')
+        else if (jobs.length === 1) return this.run?.(`show-agent:${only.task}`)
+        else
+          this.wire.put({
+            ...this.wire.state,
+            panel: menuPanel({ kind: 'thread-agents', thread: key }, 'Open agent', null),
+          })
         this.wire.draw()
       },
       // Back to where new messages land: the thread's own, or the channel's beside it.
@@ -1660,6 +1678,22 @@ export class Threads implements Subject {
 
   menus(): Menus {
     return {
+      // Newest first: the one just started is the one most often looked for.
+      'thread-agents': {
+        title: () => 'Open agent',
+        items: ({ thread }) => {
+          const live = this.figures?.got?.beside?.live
+          const jobs = this.shown()?.fold.byKey.get(thread)?.jobs ?? []
+          return [...jobs].reverse().map((job) => ({
+            id: job.task,
+            label: calledName(job.task, null),
+            note: live?.get(job.task)?.says ?? '',
+          }))
+        },
+        choose: async (_subject, task) => {
+          await this.run?.(`show-agent:${task}`)
+        },
+      },
       'channel-owner': {
         title: () => 'Belongs to',
         items: ({ channel }) => {

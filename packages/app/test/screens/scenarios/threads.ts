@@ -534,7 +534,7 @@ const fanFacts = (): ThreadsFacts => ({
     ],
   },
 })
-/** A thread long enough that its middle is folded: eighteen lines, turn about. */
+/** A thread longer than its room: eighteen lines, turn about. */
 const LONG_LINES: TadeEvent[] = [
   line(50, 'thread_started', null, {
     thread: 'topic:l0ng',
@@ -826,12 +826,11 @@ export const THREAD_SCREENS: Scenario[] = [
     frame: tall({ threads: generalFacts(), waiting: RELEASE_WAITS }),
   },
   {
-    name: 'a-long-thread-folded',
+    name: 'a-long-thread-in-full',
     about:
       'A thread read beside its channel, as Slack has it: #general’s messages with the open one ' +
-      'lit, then the conversation. A long one opens with its middle folded to one row between ' +
-      'its first message and its newest five; pressed, or o, it is all there, and folds again. ' +
-      'wide, or w, gives it the whole pane.',
+      'lit, then the conversation: every reply in full, opened at its newest and scrolled for ' +
+      'the rest. wide, or w, gives it the whole pane.',
     state: {
       ...inThreads('channel:general', 'topic:l0ng'),
       threads: { place: 'channel:general', thread: 'topic:l0ng', opened: NOW },

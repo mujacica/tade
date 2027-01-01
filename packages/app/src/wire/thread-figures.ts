@@ -175,7 +175,13 @@ export function threadFigures(
   }
   const called = new Map<string, ThreadCalledState>()
   for (const thread of fold.threads)
-    for (const task of thread.agents ?? [])
-      if (!called.has(task)) called.set(task, calledStateOf(client, tasks, task))
+    for (const task of thread.agents ?? []) {
+      if (called.has(task)) continue
+      const state = calledStateOf(client, tasks, task)
+      called.set(task, state)
+      // What a called agent does now is its thread's line in the channel.
+      const now = state === 'working' ? doingNow(client, `${task}/agent`, calls) : null
+      if (now !== null) doing.set(task, now)
+    }
   return { models: out, agents, doing, called }
 }

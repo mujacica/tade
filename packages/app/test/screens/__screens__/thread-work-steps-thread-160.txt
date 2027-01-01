@@ -1,0 +1,46 @@
+ ▄▀   T A D E    Threads  # general                                                        ! 1 waiting  ⠋ 1 working   in checkout      ctrl   +   k   search    
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  ▄▄▄ │ THREADS  2                     / search  ▕│ # general                                            │ Thread  # general                       ⋯   wide   × 
+   ✓  │                                          ▕│──────────────────────────────────────────────────────│──────────────────────────────────────────────────────
+  ▀▀▀ │  # general                             1 ▕│                                                      │                                                      
+  ▄▄▄ │  # releases                            1 ▕│                                                      │                                                      
+   #  │  # incidents                             ▕│                                                      │                                                      
+  ▀▀▀ │                                          ▕│                                                      │                                                      
+──────│  + Add channel                           ▕│                                                      │                                                      
+▖ ▄▄▄ │                                          ▕│                                                      │                                                      
+▌  M  │                                          ▕│                                                      │  Y  You  Today at 13:40                              
+▘ ▀▀▀ │                                          ▕│                                                      │ Why is CI slow since Tuesday? Fix it if it is the    
+      │                                          ▕│                                                      │ install.                                             
+      │                                          ▕│                                                      │  ⠋ Working                                           
+      │                                          ▕│                                                      │──────────────────────────────────────────────────────
+      │                                          ▕│                                                      │ 1 reply  ⠋ working                                   
+      │                                          ▕│                                                      │──────────────────────────────────────────────────────
+      │                                          ▕│                                                      │                                                      
+      ┃                                          ▕│                                                      │  T  Tade  13:42                                      
+      │                                          ▕│                                                      │     The install takes six of its nine minutes. I     
+      │                                          ▕│                                                      │     started an agent on a cache.                     
+      │                                          ▕│                                                      │                                                      
+      │                                          ▕│                                                      │     ┌ cache-ci ─────────────────── Open agent › ─┐   
+      │                                          ▕│                                                      │     │ Cache the install in CI                    │   
+      │                                          ▕│                                                      │     │ ⠋ Running the tests · 11m 00s · Opus 5.5   │   
+      │                                          ▕│                                                      │     │ 1 of 3 steps                               │   
+      │                                          ▕│                                                      │     │ ✓ Read the workflow                        │   
+      │                                          ▕│ Today                                                │     │ ⠋ Cache the install                        │   
+      │                                          ▕│ ──────────────────────────────────────────────────── │     │ ○ Measure three runs                       │   
+──────│                                          ▕│  Y  You  13:40                                       │     └────────────────────────────────────────────┘   
+      │                                          ▕│     Why is CI slow since Tuesday? Fix it if it is    │                                                      
+   ▦  │                                          ▕│     the install.                                     │     ┌ split-tests ──────────────── Open agent › ─┐   
+   ≡  │                                          ▕│      ⠋ Working                                       │     │ ◌ Waiting to start                         │   
+   ○  │                                          ▕│      T  1 reply  ⠋ cache-ci · Running the tests ●    │     └────────────────────────────────────────────┘   
+      │                                          ▕│ j/k · enter · J/K unread · n message · s sort · / s… │ o open agent · b close · w wide · n message the cha… 
+━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
+                                                                                                                                                                
+                                                                                                                                                               ▕
+                                                                                                                                                               ▕
+                                                                                                                                                               ▕
+                                                                                                                                                               ▕
+ ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its tools                                                                                          ▕
+─ ↳ # general › CI ─ A note ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Write a note · @orch asks Tade · @name asks an agent · / commands                                                                                              
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ away off                                                           claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 
