@@ -96,6 +96,32 @@ describe('the list of Git’s source', () => {
     const { scripts } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'))
     expect(scripts['windows-release']).toBe('node scripts/release/git-source.ts')
   })
+
+  // Their archives have no source of the libraries built into them, which is
+  // only right while none of those asks for it. That was read in these versions:
+  // one that moved is read again before its version is changed in the text.
+  it('says which programs have libraries whose source is not there, and that none asks', () => {
+    const said = licence.slice(0, licence.indexOf('\nPACKAGES\n'))
+    expect(said).not.toContain('complete source')
+    const copyleft = /General Public License|Mozilla Public License|\b[AL]?GPL|\bMPL\b/
+    const asking = ['git-credential-manager', 'git-lfs'].map((name) => {
+      const full = `mingw-w64-ucrt-x86_64-${name}`
+      const version = packages.find((each) => each.name === full)?.version
+      expect(said).toContain(`${name} ${version}`)
+      const entry = licence.slice(licence.indexOf(`\n${full} `)).split('\n\n')[0] as string
+      const texts = new Set([...entry.matchAll(/\[(\d+)\]/g)].map((each) => each[1] as string))
+      expect(texts.size).toBeGreaterThan(5)
+      return [...texts].filter((each) => {
+        const at = licence.indexOf(`\n[${each}]\n`)
+        expect(at).toBeGreaterThan(0)
+        const next = licence.indexOf(`\n[${Number(each) + 1}]\n`, at)
+        return copyleft.test(licence.slice(at, next === -1 ? undefined : next))
+      })
+    })
+    // Skia's, for more than is in the DLLs: the text says what of it is not.
+    expect(asking).toEqual([['85'], []])
+    expect(said).toContain('[85]')
+  })
 })
 
 describe('what is in a source archive', () => {

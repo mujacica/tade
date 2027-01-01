@@ -407,6 +407,9 @@ output (`packages/cli/src/parent.ts`, which also says why only that app can be l
      releases of `git-for-windows/pacman-repo`. A package is `NOT_KEPT` only where no file of it
      but its licence is left: vim is listed for `xxd.exe` alone. **Read the terms of a new DLL before it
      ships**: `msalruntime.dll` is left out because Microsoft's let nobody pass it on.
+     The credential manager and git-lfs come built, and their archives lack the source of the libraries
+     in them. Where either moved, read those libraries' licences again, and what its DLLs were built
+     from (the `.pdb` beside each in NuGet lists the files), before the text says none asks for source.
   3. `pnpm run windows-release --pin` downloads each archive that has no checksum, looks in it for the
      build script, every source that script names and the package's own version, and writes
      `git-source.sha256`. Read its diff: only what moved may change.
