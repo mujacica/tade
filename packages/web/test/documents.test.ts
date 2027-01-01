@@ -196,6 +196,7 @@ function windowOf(asked: unknown[]): WebDocuments {
         file: '1.2.3',
         read: (from, to) => Readable.from([bytes.subarray(from, to + 1)]),
         close: async () => void asked.push('closed'),
+        failed: (err) => asked.push(String(err)),
       }
     },
     captions: async ({ name }) => (name === 'a.mp4' ? 'WEBVTT\n' : null),
@@ -248,6 +249,28 @@ describe('a film', () => {
     ])
     expect((await part({}, 'none.mp4'))[0]).toBe(404)
     expect((await ask(one, at('a.mp4'))).status).toBe(401)
+  })
+
+  it('ends where its file cannot be read on, and writes down why', async () => {
+    const asked: unknown[] = []
+    const documents = windowOf(asked)
+    const one = await start(
+      {},
+      {
+        documents: {
+          ...documents,
+          ranged: async (wanted) => {
+            const film = await documents.ranged(wanted)
+            const gone = () => new Readable().destroy(new Error('the disk went'))
+            return film && { ...film, read: gone }
+          },
+        },
+      },
+    )
+    const { cookie } = await pair(one)
+    const path = '/api/document/film?task=app/plan&name=a.mp4'
+    await expect(ask(one, path, { headers: { cookie } })).rejects.toThrow()
+    expect(asked.at(-1)).toBe('Error: the disk went')
   })
 
   it('has the captions beside it, or an empty answer', async () => {

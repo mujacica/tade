@@ -2308,6 +2308,13 @@ declare module '*/assets/next/doc-tile.js' {
     documents: readonly T[],
     now: number,
   ): { key: string; documents: T[] }[]
+  // biome-ignore lint/suspicious/noExplicitAny: nodes of whichever document a test installs
+  export function tilesOf(ctx: any, scroll: unknown): { make(): any; fill(...of: any[]): void }
+}
+
+declare module '*/assets/next/doc-preview.js' {
+  // biome-ignore lint/suspicious/noExplicitAny: nodes of whichever document a test installs
+  export function previewOf(ctx: any, of: any): { node: any; note(): string; close(): void }
 }
 
 declare module '*/assets/next/doc-page.js' {

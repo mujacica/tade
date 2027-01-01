@@ -1519,7 +1519,10 @@ export function webServer(opts: ServerOptions): WebServer {
       ...(range === 'whole' ? {} : { 'content-range': `bytes ${from}-${to}/${film.bytes}` }),
     })
     const read = film.read(from, to)
-    read.on('error', () => res.destroy())
+    read.on('error', (err) => {
+      film.failed(err)
+      res.destroy()
+    })
     // A player that jumps elsewhere drops this answer, and what it was reading with it.
     res.on('close', () => read.destroy())
     read.pipe(res)

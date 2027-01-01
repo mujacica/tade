@@ -246,6 +246,8 @@ export interface DocumentFilm {
   /** Its bytes from `from` to `to`, both included. */
   read(from: number, to: number): Readable
   close(): Promise<void>
+  /** Write down that reading it failed: whoever asked is told only that it could not be read. */
+  failed(err: unknown): void
 }
 
 /**

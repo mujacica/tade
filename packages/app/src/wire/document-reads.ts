@@ -233,7 +233,8 @@ export function documentReads(
           const to = Math.min(from + DOCUMENT_FILE_PIECE, one.bytes) - 1
           for await (const part of one.read(from, to)) parts.push(part)
         }
-      } catch {
+      } catch (err) {
+        one.failed(err)
         return none(DOCUMENT_WHYS.unread)
       }
       if (moved) return none(DOCUMENT_WHYS.moved)

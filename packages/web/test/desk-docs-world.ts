@@ -225,6 +225,9 @@ export function documentsWorld(most = 1_200): WebDocuments & { written: Map<stri
         file: 'film',
         read: (from, to) => Readable.from([bytes.subarray(from, to + 1)]),
         close: async () => {},
+        failed: (err) => {
+          throw err
+        },
       }
     },
     captions: async ({ name }) => WORDS_MORE.get(name.replace(/\.mp4$/, '.vtt')) ?? null,

@@ -33,7 +33,7 @@ const ONLY = [
 export function docsScreen(ctx, shell) {
   void sheetRead('docs-view-sheet', 'docs-view.css')
   // A document's small preview is its own page, made small.
-  void sheetRead('doc-page-sheet', 'doc-page.css').catch(() => {})
+  void sheetRead('doc-page-sheet', 'doc-page.css')
   // Whose: every project's, one orchestrator's or group's, or one project's, kept in the address.
   const whose = el('select', { class: 'doc-whose', attrs: { 'aria-label': 'Whose documents' } })
   whose.addEventListener('change', () =>

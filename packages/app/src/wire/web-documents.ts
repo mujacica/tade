@@ -556,6 +556,7 @@ export function documentsFor(held: DocumentsHeld): WebDocuments {
         file,
         read: (from, to) => handle.createReadStream({ start: from, end: to, autoClose: true }),
         close: () => handle.close(),
+        failed: (err) => unread(task, err),
       }
     },
 

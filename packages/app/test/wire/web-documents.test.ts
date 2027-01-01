@@ -1,5 +1,6 @@
 import { mkdir, symlink, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
+import { Readable } from 'node:stream'
 import {
   ConfigSchema,
   type Document,
@@ -576,6 +577,25 @@ describe('a film and a PDF, sent to a device', () => {
         data: '',
         why: expect.any(String),
       })
+  })
+
+  it('say one that could not be read, and write down why', async () => {
+    await wrote('a.mp4', 'film')
+    const broken = documentReads(() => ({
+      ...read(),
+      ranged: async (wanted) => {
+        const film = await read().ranged(wanted)
+        if (film === null) return null
+        await film.close()
+        const gone = () => new Readable().destroy(new Error('the disk went'))
+        return { ...film, read: gone }
+      },
+    }))
+    const got = DocumentFileSaid.parse(
+      JSON.parse((await broken.file?.(TASK, 'a.mp4', 0, '')) ?? ''),
+    )
+    expect(got).toMatchObject({ type: null, data: '', why: 'it could not be read' })
+    expect(troubles).toEqual([`${TASK}: the disk went`])
   })
 
   it('go with the captions beside the film, in parts, and with none where there are none', async () => {
