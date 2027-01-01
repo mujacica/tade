@@ -54,7 +54,8 @@ export function todosDue(ctx) {
 
 /**
  * A project's open to-dos beside its side's heading, or null where that number is not known.
- * An answer with rows left over is only part of the list, so it is never counted as the whole.
+ * What is open comes first in an answer (core's `todosInOrder`): with rows left over, every open one
+ * is here only where one that is over is here too.
  */
 export function todoCount(ctx, project) {
   todosDue(ctx)
@@ -64,8 +65,8 @@ export function todoCount(ctx, project) {
     held.why !== '' ||
     body === null ||
     body.why !== null ||
-    body.left !== 0 ||
-    !Array.isArray(body.todos)
+    !Array.isArray(body.todos) ||
+    (body.left !== 0 && body.todos.every((one) => one.open))
   )
     return null
   return todosFor(body.todos, [project]).open.length

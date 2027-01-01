@@ -287,8 +287,21 @@ describe('the open count beside the side heading', () => {
     expect(count()).toBe('')
   })
 
-  it('never counts only the rows in an answer that left more', async () => {
-    const { ctx, asked, painted } = page('here', {}, TODOS.slice(0, 1), undefined, { left: 1 })
+  it('counts every open one where the rows left over are all over', async () => {
+    const rows = [...TODOS.filter((one) => one.open), ...TODOS.filter((one) => !one.open)]
+    expect(rows.at(-1)?.open).toBe(false)
+    const { ctx, painted } = page('here', {}, rows, undefined, { left: 3_378 })
+    const { side, view, count } = sideOf(ctx)
+    await expect.poll(painted).toBe(1)
+    side.update(view)
+    const open = rows.filter((one) => one.open && one.projects.includes(view.project)).length
+    expect(open).toBeGreaterThan(0)
+    expect(count()).toBe(String(open))
+  })
+
+  it('never counts an answer whose rows left over may be open', async () => {
+    const some = TODOS.filter((one) => one.open).slice(0, 1)
+    const { ctx, asked, painted } = page('here', {}, some, undefined, { left: 1 })
     const { side, view, count } = sideOf(ctx)
     await expect.poll(painted).toBe(1)
     side.update(view)
