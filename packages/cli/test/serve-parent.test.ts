@@ -2,7 +2,7 @@ import { type ChildProcess, execFileSync, spawn } from 'node:child_process'
 import { existsSync, mkdirSync, openSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { sessionProof } from '@tade/protocol/frames'
 import { makeDeviceKey, signWith } from '@tade/protocol/keys'
 import { Workbench } from '@tade/workbench'
@@ -404,6 +404,38 @@ describe('what it does not start for', () => {
     expect(await line(mac, 'failed', (l) => l.type === 'failed')).toMatchObject({ code: 'config' })
     expect(await mac.exited).not.toBe(0)
   }, 60_000)
+
+  // What happens as the window is loaded, in a process something else keeps from ending by itself.
+  it.each([
+    ['thrown where it starts', "throw new Error('no window here')"],
+    ['thrown where nobody catches it', "setImmediate(() => { throw new Error('no window here') })"],
+  ])(
+    'an error %s is said to the app, and ends it',
+    async (_, happens) => {
+      const { home } = await aHome()
+      const first = join(home, 'first.mjs')
+      writeFileSync(
+        first,
+        `import { registerHooks } from 'node:module'
+setInterval(() => {}, 1_000)
+registerHooks({
+  resolve(what, from, next) {
+    if (what === '@tade/app/app') ${happens}
+    return next(what, from)
+  },
+})
+`,
+      )
+      const mac = app(home, [], { NODE_OPTIONS: `--import=${pathToFileURL(first)}` })
+      expect(await mac.exited).toBe(1)
+      expect(mac.lines).toMatchObject([
+        { type: 'starting' },
+        { type: 'failed', code: 'error', said: 'no window here', held: null },
+      ])
+      expect(mac.err()).toContain('no window here')
+    },
+    60_000,
+  )
 
   it('input with a name another program could open', async () => {
     const { home } = await aHome()

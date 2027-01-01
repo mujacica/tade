@@ -135,7 +135,7 @@ export class Refused extends Error {
 export interface Stream {
   isFIFO(): boolean
   isSocket(): boolean
-  nlink: number
+  nlink: number | bigint
 }
 
 /**
@@ -143,11 +143,21 @@ export interface Stream {
  * another program to open. A named pipe is a pipe too, and has one.
  */
 export function unnamed(stream: Stream): boolean {
-  return stream.isSocket() || (stream.isFIFO() && stream.nlink === 0)
+  return stream.isSocket() || (stream.isFIFO() && Number(stream.nlink) === 0)
 }
 
+/**
+ * A descriptor looked at in bigints, for the sake of every import after it.
+ * Node 22's `realpathSync` asks the last plain stat of the whole process
+ * whether a path it has walked before is a pipe, and stops there if so. After
+ * `fstatSync(0)` on a pipe, a package is loaded from its link under
+ * `node_modules` and not from where that leads, and Node strips no types
+ * there. A bigint stat is kept apart from the one it asks.
+ */
+const lookedAt = (fd: number): Stream => fstatSync(fd, { bigint: true })
+
 /** Why this process may not speak to a parent, or null where it may. */
-export function notAChild(stat: (fd: number) => Stream = fstatSync): string | null {
+export function notAChild(stat: (fd: number) => Stream = lookedAt): string | null {
   for (const [fd, name] of [
     [0, 'standard input'],
     [1, 'standard output'],
@@ -162,6 +172,11 @@ export function notAChild(stat: (fd: number) => Stream = fstatSync): string | nu
       return `\`tade serve --parent\` is for an app that starts Tade and talks to it: its ${name} is not a pipe of that app's`
   }
   return null
+}
+
+/** What went wrong, in words. */
+function wordsOf(err: unknown): string {
+  return err instanceof Error ? err.message : String(err)
 }
 
 /** The process's streams, which a test may stand in for. */
@@ -182,6 +197,10 @@ export class Parent {
   /** Asked to stop, or the app gone, before anything could act on it. */
   private over = false
   private gone = false
+  /** Said to be up: what goes wrong from here on is not a start that failed. */
+  private up = false
+  /** Said to have failed, which is the last thing said. */
+  private ended = false
   /** What came of the last line before its end. */
   private rest = ''
   /** In the middle of a line longer than any this takes. */
@@ -203,13 +222,35 @@ export class Parent {
     pipes.stderr.on('error', gone)
   }
 
+  /**
+   * Run Tade, and say why where it does not come up. What `run` throws is said
+   * and thrown on, for the log; what nobody could catch is said as it ends the
+   * process, which listening for it here does not change.
+   */
+  async hearing(
+    run: () => Promise<void>,
+    proc: Pick<NodeJS.Process, 'on'> = process,
+  ): Promise<void> {
+    // Not waited for, either time: a line is in the pipe once it is written.
+    proc.on('uncaughtExceptionMonitor', (err) => {
+      if (!this.up) void this.failed('error', wordsOf(err))
+    })
+    try {
+      await run()
+    } catch (err) {
+      void this.failed('error', wordsOf(err))
+      throw err
+    }
+  }
+
   say(said: Said): void {
-    if (!this.gone) this.pipes.stdout.write(`${JSON.stringify(said)}\n`)
+    if (said.type === 'ready') this.up = true
+    if (!this.gone && !this.ended) this.pipes.stdout.write(`${JSON.stringify(said)}\n`)
   }
 
   /** Say a last line, and wait for it to be out — not for an app that has stopped reading. */
   async last(said: Said, ms = 500): Promise<void> {
-    if (this.gone) return
+    if (this.gone || this.ended) return
     await new Promise<void>((done) => {
       const late = setTimeout(done, ms)
       this.pipes.stdout.write(`${JSON.stringify(said)}\n`, () => {
@@ -221,7 +262,9 @@ export class Parent {
 
   /** Why it is not up, and nothing more: the input is let go of, so the process can end. */
   async failed(code: FailedCode, said: string, held: Held | null = null): Promise<void> {
-    await this.last({ type: 'failed', code, said, held })
+    const out = this.last({ type: 'failed', code, said, held })
+    this.ended = true
+    await out
     this.pipes.stdin.pause()
   }
 
@@ -289,11 +332,7 @@ export class Parent {
     try {
       this.say({ ...(await this.answers(ask)), type: 'answer', id: ask.id, ok: true })
     } catch (err) {
-      this.refuse(
-        ask.id,
-        err instanceof Refused ? err.code : 'failed',
-        err instanceof Error ? err.message : String(err),
-      )
+      this.refuse(ask.id, err instanceof Refused ? err.code : 'failed', wordsOf(err))
     }
   }
 
