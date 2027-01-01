@@ -691,7 +691,7 @@ describe('the sentences', () => {
       'make a link that opens a document to anybody who has it or take one back',
     )
     expect(said).toContain('let a link’s readers comment or only read')
-    expect(said).toContain('hand a link to somebody on your Tade Server')
+    expect(said).toContain('hand a link to somebody on your tade server')
   })
 
   it('say what a device talking to Tade is', () => {
