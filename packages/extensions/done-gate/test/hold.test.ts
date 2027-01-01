@@ -216,4 +216,34 @@ describe('finished UI work is looked at before it is done', () => {
     })
     expect(last('shop/words')).not.toMatchObject({ kind: 'checking' })
   })
+
+  it('starts one run where two looks come at once on one commit', async () => {
+    const w = await shop({}, 1)
+    w.repo.commit('one\n\nTade-Task: shop/one', { 'src/components/one.tsx': '1' })
+    w.finish(['shop/one'])
+    // Two windows’ worth of looks: neither has read what the other is about to write.
+    const [a, b] = [await w.load(), await w.load()]
+    await Promise.all([w.look(a), w.look(b)])
+    await Promise.all(goingNow())
+    expect(await w.starts()).toEqual(['shop/one'])
+  })
+
+  it('gives a second task on one commit and ask the verdict there is, under the same run', async () => {
+    const w = await shop()
+    w.repo.commit('both\n\nTade-Task: shop/one\nTade-Task: shop/two', {
+      'src/components/one.tsx': '1',
+    })
+    w.finish(['shop/one', 'shop/two'])
+    await w.look(await w.load())
+    await Promise.all(goingNow())
+    await w.look(await w.load())
+    await Promise.all(goingNow())
+    expect(await w.starts()).toHaveLength(1)
+    const finished = (await readRecord(w.home)).filter((one) => one.kind === 'finished')
+    expect(finished.map((one) => one.task).sort()).toEqual(['shop/one', 'shop/two'])
+    expect(new Set(finished.map((one) => one.run)).size).toBe(1)
+    // Each is let go by it: neither is left being checked.
+    for (const task of ['shop/one', 'shop/two'])
+      expect(w.gates.filter((one) => one.task === task).at(-1)?.said.kind).toBe('judged')
+  })
 })

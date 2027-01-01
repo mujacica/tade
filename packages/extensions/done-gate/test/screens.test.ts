@@ -180,12 +180,12 @@ describe('picking the shots', () => {
     })
     expect(got.shots).toHaveLength(MOST)
     expect(got.shots.slice(0, 6).map((one) => lookOf(one.file))).toEqual([
+      'settings',
+      'settings',
       'machine',
       'machine',
       'machine-agent',
       'machine-agent',
-      'settings',
-      'settings',
     ])
     expect(chosen(FILES)).toHaveLength(MOST)
   })

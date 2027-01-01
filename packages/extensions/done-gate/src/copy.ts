@@ -11,11 +11,12 @@ import type { Point } from './verdict.ts'
 // there more of it than a person needs. Text, cheap, and the half the
 // pictures' checker missed in the test (design §10.4).
 //
-// **Only ever more caution.** A question over its bar becomes a point that
-// looks wrong, with the question's own words as its evidence and the
-// probability beside them; one under its bar, a judge with no key or a judge
-// that fails adds nothing and takes nothing away — the checker's points stand
-// as they were.
+// **A probability alone never holds a task.** A question over its bar becomes a
+// point that can't be told, with the question's own words as its evidence and
+// the probability beside them: there to read in the verdict, and no red. It
+// reads source lines, so it has seen no screen; a screen whose words really are
+// too many is the checker's to grade, from its picture. One under its bar, a
+// judge with no key or a judge that fails adds nothing and takes nothing away.
 //
 // The key is Jev's: `$TYPESAFE_API_KEY`, else what Jev has in the config.
 
@@ -101,7 +102,7 @@ export async function copyPoints(
     out.push({
       id: question.id,
       point: 'the words on the screen',
-      grade: 'looks wrong',
+      grade: "can't tell",
       evidence: `Jev says ${answer.probability.toFixed(2)} to "${question.ask}"`,
     })
   }

@@ -17,10 +17,12 @@ import {
   type Finished,
   type Line,
   lastFinished,
+  overlapped,
   overrulesOf,
   readRecord,
   settledRun,
   startsFor,
+  tasksOf,
   writeLine,
 } from './record.ts'
 import { decided } from './steps.ts'
@@ -113,14 +115,48 @@ export async function redsBefore(
   run?: string,
 ): Promise<Finished[]> {
   const tasks = sameWork(record, task)
+  const now = record.find(
+    (line): line is Finished => line.kind === 'finished' && line.run === run && line.task === task,
+  )
   const out: Finished[] = []
+  // Two runs that went on at once over one piece of work are one red, never a first and a second.
+  const twin = (one: Finished) =>
+    [...out, ...(now ? [now] : [])].some(
+      (each) =>
+        each.run === one.run ||
+        ((each.task === one.task || (one.commit !== undefined && each.commit === one.commit)) &&
+          overlapped(record, each, one)),
+    )
   for (const line of record) {
     if (line.kind !== 'finished' || line.state !== 'failed' || !tasks.has(line.task)) continue
     if (line.run === run) break
+    if (twin(line)) continue
     const kept = (await readVerdict(line.folder)) as { ask?: unknown } | null
     if (typeof kept?.ask !== 'string' || kept.ask === ask) out.push(line)
   }
   return out
+}
+
+/**
+ * The run that has already looked at this commit for this ask, or null: its
+ * verdict is the one there is, and a second look could only call it twice. One
+ * that could not look is no look, and one sent back asked for another.
+ */
+export async function lookedAt(
+  record: readonly Line[],
+  commit: string,
+  ask: string,
+): Promise<{ run: Finished; verdict: unknown } | null> {
+  const runs = record.filter(
+    (line): line is Finished =>
+      line.kind === 'finished' && line.commit === commit && line.state !== 'cancelled',
+  )
+  for (const run of runs.reverse()) {
+    const verdict = await readVerdict(run.folder)
+    if ((verdict as { ask?: unknown } | null)?.ask !== ask) continue
+    return settledRun(record, run.run)?.how === 'sent back' ? null : { run, verdict }
+  }
+  return null
 }
 
 const nth = (n: number): string => (n === 2 ? 'second' : n === 3 ? 'third' : `${n}th`)
@@ -285,10 +321,26 @@ async function settle(
     ctx.progress(`its look could not say so: ${String(err)}`),
   )
   await ctx.tade?.gate?.(task, { kind: 'settled', ...said, by })
+  // Another task this same verdict is on is let go with it. Sent back, the work
+  // goes on in the one it was sent to: the other's agent was told nothing, so it
+  // is never left waiting to finish again.
+  for (const other of tasksOf(await readRecord(ctx.home), one.run)) {
+    if (other === task) continue
+    await ctx.tade?.gate?.(other, {
+      kind: 'settled',
+      ...said,
+      how: 'overruled',
+      said:
+        one.how === 'sent back'
+          ? `the same commit was sent back to ${one.to ?? task}: ${one.said}`
+          : one.said,
+      by,
+    })
+  }
 }
 
 /** What the orchestrator says it looked at, held to naming something this run kept. */
-function lookedAt(run: Finished, verdict: unknown, said: string): string {
+function evidenceNamed(run: Finished, verdict: unknown, said: string): string {
   const shots = ((verdict as { shots?: { file?: unknown }[] } | null)?.shots ?? []).map((one) =>
     String(one.file),
   )
@@ -336,7 +388,8 @@ export const decisionTools: readonly ExtensionTool[] = [
         )
       }
       const { decided, said } = await decidedIn(ctx, record, run, input)
-      const looked = decided === 'orchestrator' ? lookedAt(run, verdict, text(input.looked)) : ''
+      const looked =
+        decided === 'orchestrator' ? evidenceNamed(run, verdict, text(input.looked)) : ''
       const how = { said, decided, ...(looked ? { looked } : {}) }
       for (const point of chosen) {
         await writeLine(ctx.home, {

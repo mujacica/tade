@@ -15,7 +15,7 @@ import { type Decider, type Finished, LOST_MS, readRecord, writeLine } from './r
 import { PLAYWRIGHT_AT, previewOf, runnerDir, type Shots, shoot } from './shots.ts'
 import { SIM_SIZES_SAID, shootSimulator, simulatorOf } from './simulator.ts'
 import { begins, checkerHeard, endOf } from './steps.ts'
-import { checkOf, noteFor, type Point, wanting } from './verdict.ts'
+import { checkOf, noteFor, type Point, seenIn, wanting } from './verdict.ts'
 
 // One run of the gate on one finished task, start to end: the ask out of the
 // journal, the shots, the detector, the checker, Jev's copy questions, and
@@ -40,7 +40,7 @@ export interface GateRun {
   /** Whether that is anything but the task's own worktree. */
   shared: boolean
   uiFiles: readonly string[]
-  /** The task's own commits. */
+  /** The task's own commits, newest first. */
   commits: readonly string[]
   run: string
   /** Whose a red is to settle (`decide.ts`); unsaid, the person's. */
@@ -203,9 +203,12 @@ export async function runGate(
     )
     usd = checked.usd
     if (!checked.ok) throw new Error(checked.why)
-    // Jev's copy questions, where Jev can be asked: only ever more points
-    // that look wrong, never one taken away.
-    return [...checked.points, ...(await wordsPoints(ctx, gate))]
+    // Jev's copy questions, where Jev can be asked: kept in the verdict, and
+    // never what holds the task.
+    return [
+      ...seenIn(checked.points, files, previewOf(ctx.settings, gate.project)),
+      ...(await wordsPoints(ctx, gate)),
+    ]
   }
   try {
     const minutes = Math.round(RUN_MS / 60_000)
@@ -255,6 +258,7 @@ export async function runGate(
     ...(ranAs ? { account: ranAs.account, model: ranAs.model } : {}),
     ...(ranAs?.unchosen ? { unchosen: true as const } : {}),
     ...(gate.decides && said.state === 'failed' ? { decides: gate.decides } : {}),
+    ...(gate.commits[0] ? { commit: gate.commits[0] } : {}),
   }
   await writeLine(ctx.home, finished)
   await steps.end(endOf(finished, points))
@@ -318,12 +322,15 @@ export async function serveCopy(
 }
 
 /** Each point that wants somebody, as a short line for the task's thread. */
-function pointLines(points: readonly Point[]): string[] {
+export function pointLines(points: readonly Point[]): string[] {
   return wanting(points).map((one) => `${one.grade}: ${one.point || one.id} — ${one.evidence}`)
 }
 
 /** The phone shot where there is one, else the run's folder: what the thread links. */
-function phoneOrFolder(folder: string, shots: readonly { file: string; size: string }[]): string {
+export function phoneOrFolder(
+  folder: string,
+  shots: readonly { file: string; size: string }[],
+): string {
   const phone = shots.find((one) => one.size === 'phone')
   return phone ? join(folder, 'shots', phone.file) : folder
 }

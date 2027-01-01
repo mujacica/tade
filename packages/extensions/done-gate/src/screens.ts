@@ -33,16 +33,69 @@ export interface Loaded {
   look: string
   /** Repository-relative paths of what the screen loaded: stylesheets, modules, the page. */
   loads: string[]
+  /** What is on it, where the harness says: what its made-up data holds, never how it should look. */
+  shows?: string
+  /** What its list has in it, by name, where a press changes it: a `-before` is compared with its `-after`. */
+  items?: string[]
+}
+
+/** One shot as it is handed over. */
+export interface PickedShot {
+  file: string
+  size: 'phone' | 'desk' | 'other'
+  shows?: string
+  items?: readonly string[]
+}
+
+/**
+ * What each press changed in a list, by the names in it. A count alone said
+ * nothing had gone when one question was answered and an approval came in its
+ * place (`tade/inbox-count-drops-with-the-answer`, 1 Jan 2027: 2 stayed 2, and
+ * the work was called wrong).
+ */
+export function changesIn(shots: readonly PickedShot[]): string[] {
+  const names = (list: readonly string[]) =>
+    list.length > 0 ? list.map((one) => `“${one}”`).join(', ') : 'nothing'
+  return shots.flatMap((after) => {
+    if (!after.file.includes('-after') || !after.items) return []
+    const first = shots.find((one) => one.file === after.file.replace('-after', '-before'))
+    const [was, is] = [first?.items, after.items]
+    if (!first || !was) return []
+    return [
+      `${first.file} → ${after.file}: gone ${names(was.filter((one) => !is.includes(one)))}; came ${names(is.filter((one) => !was.includes(one)))}; stayed ${names(is.filter((one) => was.includes(one)))}. ${was.length} before, ${is.length} after.`,
+    ]
+  })
 }
 
 /**
  * Tade's own map, used where the project is Tade and its settings name none:
  * the Away modules only one screen loads, so a change to one is looked at
- * there. Everything every screen draws — the frame, the rail — is `*`.
+ * there. Everything every screen draws — the frame — is `*`. The rail is drawn
+ * on every screen too, and its cases are not: a machine with several
+ * orchestrators is one screen's (`browser-desk-scenes.ts`), so that goes first.
  */
 export const TADE_SCREENS: Readonly<Record<string, readonly string[]>> = {
-  'packages/web/src/assets/next/{frame,desk,rail,pane}.css': ['*'],
-  'packages/web/src/assets/next/{boot,rail,place,screens}.js': ['*'],
+  'packages/web/src/assets/next/{frame,desk,pane}.css': ['*'],
+  'packages/web/src/assets/next/{boot,place,screens}.js': ['*'],
+  'packages/web/src/assets/next/{rail,nav-orchestrator}.css': [
+    'machine-several',
+    'machine',
+    'you',
+    'drawer',
+  ],
+  'packages/web/src/assets/next/{rail,rail-sheet,rail-there,phone-drawer}.js': [
+    'machine-several',
+    'machine',
+    'you',
+    'drawer',
+  ],
+  'packages/web/src/assets/next/{inbox-files,doc-tile}.js': ['inbox-files'],
+  'packages/web/src/assets/next/{job-open,job-words,jobs-sheet}.js': [
+    'job-opened',
+    'background-sheet',
+    'background',
+  ],
+  'packages/web/src/assets/next/jobs.css': ['job-opened', 'background-sheet', 'background'],
   'packages/web/src/assets/next/index.html': ['*'],
   // A gate's own look: its message in the agent it checks, and its words on that agent's row.
   'packages/web/src/assets/next/{gate-look.js,agent-head.css,agent-row.js,side.css}': [
@@ -75,8 +128,8 @@ export const TADE_SCREENS: Readonly<Record<string, readonly string[]>> = {
   // A Tade Server's linking (`packages/server/scripts/browser-desk-linking.ts`): the link page,
   // You › Accounts, taking an invitation up, and the Slack cards and App Home Tade sends.
   'packages/server/src/desk/link-account.js': [
-    'linking-slack-card',
     'linking-page-slack',
+    'linking-slack-card',
     'linking-page-github',
     'linking-linked-slack',
   ],
@@ -128,9 +181,15 @@ export function loadsIn(text: string): Loaded[] | null {
   if (!Array.isArray(read)) return null
   const out: Loaded[] = []
   for (const one of read) {
-    const { file, look, loads } = (one ?? {}) as Record<string, unknown>
+    const { file, look, loads, shows, items } = (one ?? {}) as Record<string, unknown>
     if (typeof file !== 'string' || typeof look !== 'string' || !Array.isArray(loads)) return null
-    out.push({ file, look, loads: loads.filter((path) => typeof path === 'string') })
+    out.push({
+      file,
+      look,
+      loads: loads.filter((path) => typeof path === 'string'),
+      ...(typeof shows === 'string' && shows !== '' ? { shows } : {}),
+      ...(Array.isArray(items) ? { items: items.map(String) } : {}),
+    })
   }
   return out
 }
@@ -152,7 +211,7 @@ export function lookOf(file: string): string {
 
 /** What was handed over, and why those, in a sentence a person reads. */
 export interface Picked {
-  shots: { file: string; size: 'phone' | 'desk' | 'other' }[]
+  shots: PickedShot[]
   said: string
   /**
    * The shots of the screens the changed files draw, where every one of them
@@ -169,7 +228,8 @@ type Placed =
 
 /**
  * The shots to hand over: the light ones where a harness drew both themes,
- * the matched screens first, each screen's phone then desk, at most `most`.
+ * the matched screens first — a map's in the order it names them — each
+ * screen's phone then desk, at most `most`.
  */
 export function picked(
   files: readonly string[],
@@ -223,12 +283,22 @@ export function picked(
   // What a map names was chosen for the file; what merely loaded it may be every other screen.
   const named = new Set(placed.flatMap((one) => (one.how === 'map' ? one.looks : [])))
   const order = [
-    ...looks.filter((look) => named.has(look)),
+    // In the map's own order: the screen that has the case first, wherever its harness wrote it.
+    ...named,
     ...looks.filter((look) => matched.has(look) && !named.has(look)),
     ...looks.filter((look) => !matched.has(look)),
   ]
   const all = order.flatMap((look) => byLook.get(look) ?? [])
-  const shots = all.slice(0, most).map((file) => ({ file, size: sizeOf(file) }))
+  const told = new Map(loads.map((one) => [one.file, one]))
+  const shots = all.slice(0, most).map((file): PickedShot => {
+    const { shows, items } = told.get(file) ?? {}
+    return {
+      file,
+      size: sizeOf(file),
+      ...(shows ? { shows } : {}),
+      ...(items ? { items } : {}),
+    }
+  })
 
   const words = placed.map((one) => {
     if (one.how === 'map')

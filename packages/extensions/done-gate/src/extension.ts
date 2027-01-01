@@ -25,6 +25,7 @@ import {
 import { askOf, askWords } from './ask.ts'
 import { changedFiles, type Work, workOf } from './changes.ts'
 import { accountName, cannotRun, mcpBin, PLAYWRIGHT_MCP_AT } from './checker.ts'
+import { claim } from './claim.ts'
 import {
   DECIDERS,
   deciderOf,
@@ -33,12 +34,13 @@ import {
   decisionTools,
   findingOf,
   itemFor,
+  lookedAt,
   passOn,
   readVerdict,
   redsBefore,
   whoseRun,
 } from './decide.ts'
-import { type GateRun, runGate } from './gate.ts'
+import { type GateRun, phoneOrFolder, pointLines, runGate } from './gate.ts'
 import { journalLines } from './journal.ts'
 import { A_RUN, dayStart, heldBy, limitOf, windowsFor } from './plan.ts'
 import {
@@ -172,6 +174,8 @@ async function look(
       record.push({ kind: 'passed', at: now, task, run: run.run, why: '' })
     }
     const finding = await findingOf(ctx, record, run, verdict, points)
+    // One verdict on two tasks is one red, told once.
+    if (found.some((one) => one.key === finding.key)) continue
     found.push(finding)
     // The person's is an Inbox item; the orchestrator's is what it is told, and nothing in the Inbox.
     if (whoseRun(record, run) === 'orchestrator' || asked.has(finding.key)) continue
@@ -232,78 +236,112 @@ async function look(
       await letGo(task, 'the worktree its work was in is gone, and no other has its commits')
       continue
     }
-    held =
-      heldBy({
-        windows: windowsFor(events, 'durable', accountName(ctx, project.name), now),
-        windowAt: limitOf(ctx.settings.window_at),
-        forTask: startsFor(fresh, task),
-        perTask: limitOf(ctx.settings.per_task),
-        today: lookedSince(fresh, project.name, dayStart(now), now),
-        // It was sent back: its look again is the one that asked for, so
-        // the day's cap does not leave it unlooked (per_task still bounds it).
-        perDay: sentBack(fresh, task) ? undefined : limitOf(ctx.settings.per_day),
-      }) ?? (await cannotRun(ctx, project.name, task, fresh))
-    if (held) {
-      await letGo(task, held)
-      continue
-    }
-    if (standing === 'new') {
-      await writeLine(ctx.home, { kind: 'queued', at: now, task, project: project.name })
-    }
-    const why = `it changed ${ui.length} UI file${ui.length === 1 ? '' : 's'}`
-    if (!roomFor(ctx, project.name)) {
+    const commit = work.commits[0]
+    // Its commit is taken before anything is decided about it, so two looks never both begin a run.
+    const room = roomFor(ctx, project.name)
+    const taken = room ? await claim(ctx.home, commit ?? task, task) : null
+    if (taken && 'by' in taken && (taken.by === task || taken.by === '')) {
+      // Another window, or the look before this one, is running it: its verdict is the one.
       waiting = true
-      // Held for as long as its turn may take, said once.
-      if (standing === 'new') {
-        await ctx.tade?.gate?.(task, {
-          kind: 'checking',
-          run: '',
-          why: `${why}, and waits its turn behind another look`,
-          until: now + TURN_MS,
-        })
-        await waits(ctx.home, task, now)
-      }
       continue
     }
-    const run = `${new Date(now).toISOString().replace(/[:.]/g, '-')}-${randomUUID().slice(0, 6)}`
-    await writeLine(ctx.home, { kind: 'started', at: now, task, run })
-    // On the task itself: it reads as being checked, and is not finished while it is.
-    await ctx.tade?.gate?.(task, { kind: 'checking', run, why, until: now + LOST_MS })
-    const decides = deciderOf(ctx.settings)
-    // Red on this ask before: whoever decides chooses again, so its agent is
-    // told nothing by itself, or the two would go round without anybody.
-    const again = (await redsBefore(fresh, task, askWords(ask))).length > 0
-    const gate: GateRun = {
-      task,
-      project: project.name,
-      root: work.root,
-      shared: work.shared,
-      uiFiles: ui,
-      commits: work.commits,
-      run,
-      decides,
-      ...(again
-        ? {}
-        : {
-            tell: async (to: string, words: string) =>
-              ctx.tade?.tell ? ctx.tade.tell(to, words) : false,
-          }),
-      ...(ctx.tade?.frozen ? { frozen: ctx.tade.frozen.bind(ctx.tade) } : {}),
-      judged: async (said) => {
-        await ctx.tade?.gate?.(task, {
-          kind: 'judged',
-          run,
-          ...said,
-          ...(said.state === 'failed' ? { decides } : {}),
-        })
-      },
+    const release = taken && 'release' in taken ? taken.release : null
+    let begun = false
+    try {
+      // What had it may have ended since the record was read.
+      const lines = release ? await readRecord(ctx.home) : fresh
+      if (standingOf(lines, task, now, finishedAt) === 'done') continue
+      // Looked at for this ask already: that verdict is the one this commit has.
+      const before = commit ? await lookedAt(lines, commit, askWords(ask)) : null
+      if (before) {
+        await takes(ctx, task, before, lines)
+        continue
+      }
+      held =
+        heldBy({
+          windows: windowsFor(events, 'durable', accountName(ctx, project.name), now),
+          windowAt: limitOf(ctx.settings.window_at),
+          forTask: startsFor(lines, task),
+          perTask: limitOf(ctx.settings.per_task),
+          today: lookedSince(lines, project.name, dayStart(now), now),
+          // It was sent back: its look again is the one that asked for, so
+          // the day's cap does not leave it unlooked (per_task still bounds it).
+          perDay: sentBack(lines, task) ? undefined : limitOf(ctx.settings.per_day),
+        }) ?? (await cannotRun(ctx, project.name, task, lines))
+      if (held) {
+        await letGo(task, held)
+        continue
+      }
+      if (standing === 'new') {
+        await writeLine(ctx.home, { kind: 'queued', at: now, task, project: project.name })
+      }
+      const why = `it changed ${ui.length} UI file${ui.length === 1 ? '' : 's'}`
+      if (!release) {
+        waiting = true
+        // Held for as long as its turn may take, said once.
+        if (standing === 'new') {
+          await ctx.tade?.gate?.(task, {
+            kind: 'checking',
+            run: '',
+            why: `${why}, and waits its turn behind another look${room ? ' at the same commit' : ''}`,
+            until: now + TURN_MS,
+          })
+          await waits(ctx.home, task, now)
+        }
+        continue
+      }
+      const run = `${new Date(now).toISOString().replace(/[:.]/g, '-')}-${randomUUID().slice(0, 6)}`
+      await writeLine(ctx.home, {
+        kind: 'started',
+        at: now,
+        task,
+        run,
+        ...(commit ? { commit } : {}),
+      })
+      // On the task itself: it reads as being checked, and is not finished while it is.
+      await ctx.tade?.gate?.(task, { kind: 'checking', run, why, until: now + LOST_MS })
+      const decides = deciderOf(ctx.settings)
+      // Red on this ask before: whoever decides chooses again, so its agent is
+      // told nothing by itself, or the two would go round without anybody.
+      const again = (await redsBefore(lines, task, askWords(ask))).length > 0
+      const gate: GateRun = {
+        task,
+        project: project.name,
+        root: work.root,
+        shared: work.shared,
+        uiFiles: ui,
+        commits: work.commits,
+        run,
+        decides,
+        ...(again
+          ? {}
+          : {
+              tell: async (to: string, words: string) =>
+                ctx.tade?.tell ? ctx.tade.tell(to, words) : false,
+            }),
+        ...(ctx.tade?.frozen ? { frozen: ctx.tade.frozen.bind(ctx.tade) } : {}),
+        judged: async (said) => {
+          await ctx.tade?.gate?.(task, {
+            kind: 'judged',
+            run,
+            ...said,
+            ...(said.state === 'failed' ? { decides } : {}),
+          })
+        },
+      }
+      const started = runGate(ctx, gate).finally(async () => {
+        going.delete(task)
+        await release()
+      })
+      going.set(task, started)
+      begun = true
+      // Not awaited: a run is minutes, and the next look reports it. One that broke lets go.
+      started.catch((err: unknown) =>
+        letGo(task, `its look broke: ${err instanceof Error ? err.message : String(err)}`),
+      )
+    } finally {
+      if (!begun) await release?.()
     }
-    const started = runGate(ctx, gate).finally(() => going.delete(task))
-    going.set(task, started)
-    // Not awaited: a run is minutes, and the next look reports it. One that broke lets go.
-    started.catch((err: unknown) =>
-      letGo(task, `its look broke: ${err instanceof Error ? err.message : String(err)}`),
-    )
   }
   // A run going here is told by the look after it ends, and what is queued
   // behind it starts then: looked for again soon rather than at the hour.
@@ -311,6 +349,35 @@ async function look(
   return held && found.length === 0
     ? { found, said: `not looked at: ${held}`, ...again }
     : { found, ...again }
+}
+
+/**
+ * A task given the verdict its commit already has for the same ask, without a
+ * second look: under the same run, so the two are one red and settling it
+ * settles both (`settle`).
+ */
+async function takes(
+  ctx: WatchContext,
+  task: string,
+  before: { run: Finished; verdict: unknown },
+  record: readonly Line[],
+): Promise<void> {
+  const { run, verdict } = before
+  const points = pointsOf(verdict) ?? []
+  const settled = settledRun(record, run.run)
+  const red = run.state === 'failed' && settled === null
+  const decides = whoseRun(record, run)
+  const shots = (verdict as { shots?: { file: string; size: string }[] } | null)?.shots ?? []
+  await writeLine(ctx.home, { ...run, at: ctx.now(), task, usd: null })
+  await ctx.tade?.gate?.(task, {
+    kind: 'judged',
+    run: run.run,
+    state: red ? 'failed' : 'skipped',
+    summary: settled ? `${settled.how} already: ${settled.said}` : run.summary,
+    points: red ? pointLines(points) : [],
+    shots: phoneOrFolder(run.folder, shots),
+    ...(red ? { decides } : {}),
+  })
 }
 
 /** Runs of one project at a time, where nothing two of them use is shared. */
@@ -403,7 +470,8 @@ export const doneGateExtension: TadeExtension = {
     'An agent says it has finished work that changed a UI.',
     'The done-gate shoots it at phone and desktop and runs Impeccable on it.',
     'Claude Code grades each point of your ask: done, not done, looks wrong, can’t tell.',
-    'Anything not done or wrong is a red `done-gate` check, which holds the task.',
+    'Anything a picture shows is not done or wrong is a red `done-gate` check, which holds the task.',
+    'What it could not see is can’t tell, and holds nothing; nor does a probability of Jev’s.',
     'The orchestrator sends it back or overrules it, or you do (`decides`).',
     'A review whose change is a UI’s gets before and after screenshots.',
     'It never approves anything, and no agent settles its own verdict.',

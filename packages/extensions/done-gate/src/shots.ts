@@ -74,6 +74,14 @@ export const TADE_LINKING = 'packages/server/scripts/browser-desk-linking.ts'
  */
 export const TADE_INBOX_SETS = 'packages/web/scripts/browser-desk-inbox-sets.ts'
 
+/**
+ * What no other harness draws, shot beside them where it is there: a machine with several
+ * orchestrators, an Inbox item with its files, and a background job opened. A change to the
+ * first was judged on a laptop with one, and the server under it taken for an orchestrator
+ * (`tade/machines-and-tades-redesign`, 1 Jan 2027).
+ */
+export const TADE_SCENES = 'packages/web/scripts/browser-desk-scenes.ts'
+
 /** The command that shoots a project, or null where it says none and is not Tade. */
 export function shootCommand(
   settings: Readonly<Record<string, unknown>>,
@@ -89,9 +97,10 @@ export function shootCommand(
   if (existsSync(join(root, TADE_HARNESS))) {
     const away = `node ${TADE_HARNESS} --quick --shots "$DONE_GATE_SHOTS"`
     // `;`, not `&&`: a red look at the away view still leaves the other screens drawn.
-    const sets = existsSync(join(root, TADE_INBOX_SETS))
-      ? `; node ${TADE_INBOX_SETS} --shots "$DONE_GATE_SHOTS"`
-      : ''
+    const sets = [TADE_INBOX_SETS, TADE_SCENES]
+      .filter((one) => existsSync(join(root, one)))
+      .map((one) => `; node ${one} --shots "$DONE_GATE_SHOTS"`)
+      .join('')
     return existsSync(join(root, TADE_LINKING))
       ? `${away}${sets}; TADE_SHOTS="$DONE_GATE_SHOTS" node ${TADE_LINKING}`
       : `${away}${sets}`
@@ -115,6 +124,9 @@ export interface Shot {
   file: string
   /** `phone` or `desk`, read off the name the harness gave it, or `other`. */
   size: 'phone' | 'desk' | 'other'
+  /** What is on it, and what its list has in it, where the harness said (`screens.ts`'s `Loaded`). */
+  shows?: string
+  items?: readonly string[]
 }
 /** `picked` says which shots were handed over and why those (`screens.ts`). */
 export type Shots = {

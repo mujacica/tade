@@ -161,9 +161,10 @@ the agents spent — never graded by the agent that did it, and never remembered
   one (`per_day`, `per_task`, `budget_usd`, `window_at`). A task waits at most two hours for its turn
   and half an hour for its check; then it counts as done, with why said on it. Without Claude Code or
   the browser, which Extensions installs, nothing is checked and nothing waits. A phone app is shot in the iOS simulator at the
-  iPhone Duo, iPhone and iPad sizes, against a frozen copy of your own Tade. Anything not done or
-  looking wrong is a red `done-gate` check, which the orchestrator sends back or overrules after
-  looking at the shots — or you do, with `decides: person`. It never approves anything. A pull request Tade opens that changes a UI
+  iPhone Duo, iPhone and iPad sizes, against a frozen copy of your own Tade. A point a
+  picture shows is not done or wrong is a red `done-gate` check, which the orchestrator sends back or
+  overrules after looking at the shots — or you do, with `decides: person`. What it could not see is
+  said and holds nothing. It never approves anything. A pull request Tade opens that changes a UI
   gets before and after screenshots of what changed; in a public repository, only of made-up data.
 - **Video**, on unless you turn it off. Ask for a product demo, a walkthrough, an explainer or a
   short presentation: an agent writes its scenes, a free voice on this machine speaks them, and it is

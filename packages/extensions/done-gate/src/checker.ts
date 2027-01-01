@@ -18,6 +18,7 @@ import type { Tell } from '@tade/extension-impeccable'
 import type { ExtensionContext } from '@tade/extensions-core'
 import { claudeModelOn } from '@tade/workbench/claude-model'
 import { type Line, modelStood } from './record.ts'
+import { changesIn } from './screens.ts'
 import type { Shot } from './shots.ts'
 import { jsonIn, type Point, pointsOf } from './verdict.ts'
 
@@ -84,7 +85,10 @@ export function promptOf(input: CheckInput): string {
   const shots =
     input.shots.length > 0
       ? input.shots
-          .map((one) => `- ${join(input.folder, 'shots', one.file)} (${one.size})`)
+          .map(
+            (one) =>
+              `- ${join(input.folder, 'shots', one.file)} (${one.size})${one.shows ? `: ${one.shows}` : ''}`,
+          )
           .join('\n')
       : `(none: ${input.noShots ?? 'nothing was rendered'})`
   const tells =
@@ -99,6 +103,7 @@ export function promptOf(input: CheckInput): string {
                 `- ${one.name} (${one.rule}) in ${one.file}${one.line ? `:${one.line}` : ''}: ${one.snippet}`,
             )
             .join('\n')
+  const between = changesIn(input.shots)
   return [
     'A coding agent says it has finished some work. You are checking whether it does what the person asked. You are not the agent, and you do not approve anything: you say, point by point, what you see.',
     '',
@@ -110,6 +115,14 @@ export function promptOf(input: CheckInput): string {
     `Screenshots of the result ${input.sizes ?? 'at a 390 px phone and a 1440 px desktop'}, taken after the agent finished. Open each with the Read tool and look at it at full size:`,
     shots,
     ...(input.picked ? [`Why these shots: ${input.picked}`] : []),
+    ...(input.shots.some((one) => one.shows)
+      ? [
+          'What is written beside a screenshot is what its made-up data holds, from the script that drew it. Take it as true about what a thing on the screen is — which tile is another machine, and which an orchestrator — and never as how it should look.',
+        ]
+      : []),
+    ...(between.length > 0
+      ? ['What is listed before and after a press, by name:', ...between.map((one) => `- ${one}`)]
+      : []),
     input.preview
       ? `You also have a browser (the pw tools). The work is served at ${input.preview}: open it at 390 and 1440 wide where a screenshot does not show what a point needs.`
       : 'You also have a browser (the pw tools), but nothing is served: rely on the screenshots.',
@@ -121,10 +134,12 @@ export function promptOf(input: CheckInput): string {
     "Turn the request into 3 to 6 checkable points, each in the request's own words where you can, adding no wish the person did not express. A point that cannot be seen in a screenshot or the browser is still listed, and graded can't tell.",
     'Grade each point as exactly one of:',
     '- "done": it is there and looks right',
-    '- "not done": it is not there, or not what was asked',
+    '- "not done": a screenshot or the browser shows the place it belongs, in the state the request is about, and it is not there or not what was asked',
     '- "looks wrong": attempted, but broken or poor — overlapping, clipped, cramped, too much text, generic, reads as generated',
-    `- "can't tell": the evidence does not show it`,
-    'Every grade needs evidence: what you saw, where (which screenshot), in at most 30 words. Name the screenshot file it is about in "shot".',
+    `- "can't tell": nothing you looked at shows it: a screen that was not photographed, a state no screenshot is in, a hover, a movement, or something only the changed files' names suggest`,
+    'What you could not see is never "not done". Before you call a thing wrong, be sure which thing it is: two tiles that look alike may be two machines, not a machine and what belongs to it.',
+    'Where there is a before and an after, compare which items are there, by name, and never a number alone: one may have gone as another came, and then a count that stayed the same is right. A count is wrong only where it differs from the items it counts in the same screenshot.',
+    `Every grade needs evidence: what you saw, where (which screenshot), in at most 30 words. Name the screenshot file it is about in "shot"${input.preview ? ', or the whole address of the page you opened' : ''}: a "not done" or "looks wrong" that names none is not counted.`,
     '',
     'Reply with ONLY a JSON object:',
     '{"points":[{"id":"p1","point":"...","grade":"...","evidence":"...","shot":"<file name or empty>"}]}',

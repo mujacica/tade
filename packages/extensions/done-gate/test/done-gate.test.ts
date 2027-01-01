@@ -862,6 +862,11 @@ describe('shots', () => {
     expect(shootCommand({}, 'tade', repo.root)).toContain(
       '; node packages/web/scripts/browser-desk-inbox-sets.ts --shots "$DONE_GATE_SHOTS"; ',
     )
+    // And the screens no other harness has a world for.
+    repo.write({ 'packages/web/scripts/browser-desk-scenes.ts': '' })
+    expect(shootCommand({}, 'tade', repo.root)).toContain(
+      '; node packages/web/scripts/browser-desk-scenes.ts --shots "$DONE_GATE_SHOTS"; ',
+    )
   })
 
   it('runs the project’s own command with the pinned Playwright, and says why where it drew nothing', async () => {
@@ -932,14 +937,16 @@ describe('Jev’s copy questions', () => {
     expect(words).not.toContain('flex items-center')
   })
 
-  it('adds a point that looks wrong past its bar, and nothing under it or with no judge', async () => {
+  it('adds a point it can’t tell past its bar, which holds nothing, and nothing under it or with no judge', async () => {
     const ctx = { env: {}, home: tmp('tade-dg-copy-'), fetch, settings: {}, ...UNLINKED }
     const added = '<p>Unlock effortless, seamless productivity for teams of every size</p>'
     const judge = (yes: number) =>
       new ScriptedJudge({ answers: { copy_generated: yes, copy_too_much: 0.1 } })
     const raised = await copyPoints(ctx, 'shop', added, judge(0.9))
     expect(raised).toHaveLength(1)
-    expect(raised[0]).toMatchObject({ id: 'copy_generated', grade: 'looks wrong' })
+    expect(raised[0]).toMatchObject({ id: 'copy_generated', grade: "can't tell" })
+    // A probability alone never holds a task: beside work that is done, the row is not red.
+    expect(checkOf([graded('p1', 'done'), ...raised], null).state).not.toBe('failed')
     expect(raised[0]?.evidence).toContain(COPY.find((one) => one.id === 'copy_generated')?.ask)
     expect(await copyPoints(ctx, 'shop', added, judge(COPY_AT - 0.01))).toEqual([])
     // No key anywhere: no judge, and nothing added or taken away.
@@ -958,6 +965,9 @@ describe('Jev’s copy questions', () => {
   })
 })
 
+/** Where the work under test is served: what the checker had open, and can say it saw. */
+const SERVED = 'http://127.0.0.1:4173'
+
 describe('a run, from a finished task to the check row and the Inbox', () => {
   function world(answer: unknown, opts: { usd?: number; error?: boolean } = {}) {
     const repo = mkrepo()
@@ -975,6 +985,7 @@ describe('a run, from a finished task to the check row and the Inbox', () => {
       runner: runner(home),
       impeccable: join(home, 'none'),
       copy: false,
+      preview: { shop: SERVED },
     }
     journal(home, [
       line('task_created', task, {
@@ -1035,7 +1046,7 @@ describe('a run, from a finished task to the check row and the Inbox', () => {
           point: 'fits a phone',
           grade: 'looks wrong',
           evidence: 'clipped at FIRST P',
-          shot: '',
+          shot: `${SERVED}/plans`,
         },
       ],
     }
@@ -1166,7 +1177,15 @@ describe('a run, from a finished task to the check row and the Inbox', () => {
 
   it('sends a red task back to its own agent with the points, once, and looks again when it finishes again', async () => {
     const w = world({
-      points: [{ id: 'p1', point: 'fits a phone', grade: 'not done', evidence: 'no phone row' }],
+      points: [
+        {
+          id: 'p1',
+          point: 'fits a phone',
+          grade: 'not done',
+          evidence: 'no phone row',
+          shot: SERVED,
+        },
+      ],
     })
     const host = await ExtensionHost.load({
       builtin: [doneGateExtension],
@@ -1242,7 +1261,15 @@ describe('a run, from a finished task to the check row and the Inbox', () => {
 
   it('settles a send back to an agent still running, and looks again past the day’s cap', async () => {
     const w = world({
-      points: [{ id: 'p1', point: 'fits a phone', grade: 'not done', evidence: 'no phone row' }],
+      points: [
+        {
+          id: 'p1',
+          point: 'fits a phone',
+          grade: 'not done',
+          evidence: 'no phone row',
+          shot: SERVED,
+        },
+      ],
     })
     const host = await ExtensionHost.load({
       builtin: [doneGateExtension],

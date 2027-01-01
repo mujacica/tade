@@ -22,6 +22,8 @@ export interface Started {
   at: number
   task: string
   run: string
+  /** The newest commit of the task's own, which is what it looks at; absent where it has none. */
+  commit?: string
 }
 export interface Finished {
   kind: 'finished'
@@ -41,6 +43,8 @@ export interface Finished {
   unchosen?: true
   /** Whose a red is to settle, as `decides` stood when it was judged; unsaid, the person's. */
   decides?: Decider
+  /** The commit it looked at, as its `started` line said. */
+  commit?: string
 }
 export interface Skipped {
   kind: 'skipped'
@@ -221,6 +225,23 @@ export function lastFinished(lines: readonly Line[], task: string): Finished | n
     lines.findLast((line): line is Finished => line.kind === 'finished' && line.task === task) ??
     null
   )
+}
+
+/** Every task one run's verdict is on: its own, and any that took it for the same commit and ask. */
+export function tasksOf(lines: readonly Line[], run: string): string[] {
+  return [
+    ...new Set(
+      lines.flatMap((line) => (line.kind === 'finished' && line.run === run ? [line.task] : [])),
+    ),
+  ]
+}
+
+/** Whether two finished runs went on at the same time. */
+export function overlapped(lines: readonly Line[], a: Finished, b: Finished): boolean {
+  const began = (run: string) =>
+    lines.find((line) => line.kind === 'started' && line.run === run)?.at ?? null
+  const [from, to] = [began(a.run), began(b.run)]
+  return from !== null && to !== null && from <= b.at && to <= a.at
 }
 
 /** The model an account's runs stand on where nobody chose one: the last run's. Null before the first. */

@@ -359,6 +359,10 @@ const PLACES: Place[] = [
   },
 ]
 
+/** What the tiles of `PLACES` are, for whoever judges a picture of them (the done-gate's `screens.ts`). */
+const MACHINES =
+  'two machines: laptop, this one, with one orchestrator, so none is listed under it; and tade, a Tade Server, which is a second machine and not an orchestrator of the laptop'
+
 /** The machine's own figures, and what the extensions keep in the foot. */
 const GB = 1024 ** 3
 const HOST: Host = {
@@ -678,7 +682,7 @@ async function run(): Promise<void> {
     // The first-visit budget can be checked without visiting every layout.
     if (process.argv.includes('--weight-only')) return await timed(made, origin, state)
     const only = process.argv.includes('--quick') ? [SIZES[0], SIZES[6]] : SIZES
-    const loaded: { file: string; look: string; loads: string[] }[] = []
+    const loaded: { file: string; look: string; loads: string[]; shows: string }[] = []
     for (const size of only) {
       for (const dark of size.touch && size.name !== 'phone' && size.name !== 'duo-large'
         ? [true]
@@ -745,7 +749,7 @@ async function run(): Promise<void> {
               await mkdir(shots, { recursive: true })
               const file = `${look.name}-${size.name}-${dark ? 'dark' : 'light'}.png`
               await page.screenshot({ path: join(shots, file) })
-              loaded.push({ file, look: look.name, loads: await loadsOf(page) })
+              loaded.push({ file, look: look.name, loads: await loadsOf(page), shows: MACHINES })
             }
             await uncut(page, where)
             await named(page, where)

@@ -305,18 +305,35 @@ const DECISIONS = [
   },
 ] as const
 
-async function looked(made: Engine, origin: string, state: object, size: Size): Promise<string[]> {
-  const files: string[] = []
+/** One picture, and what its list has in it, by name, where it is of the Inbox. */
+interface Shot {
+  file: string
+  items?: string[]
+}
+
+/**
+ * The names in the list as the page drew it, a phone's under its card
+ * included: read off the page, so what is said beside a picture is what is in
+ * it. What waits in the window's own fold is not all of it: a request from
+ * outside is a row here and no item there.
+ */
+const listed = (page: Page) =>
+  page.evaluate(
+    `[...document.querySelectorAll('a.row')].map((one) => (one.querySelector('.row-1 b') ?? one).textContent.trim())`,
+  ) as Promise<string[]>
+
+async function looked(made: Engine, origin: string, state: object, size: Size): Promise<Shot[]> {
+  const files: Shot[] = []
   const context = await contextOf(made, size, false, state)
   const page = await context.newPage()
   const noise: string[] = []
   page.on('pageerror', (one) => noise.push(one.message ?? ''))
-  const shot = async (name: string) => {
+  const shot = async (name: string, ofList = false) => {
     if (shots === null) return
     await mkdir(shots, { recursive: true })
     const file = `${name}-${size.name}-light.png`
     await page.screenshot({ path: join(shots, file) })
-    files.push(file)
+    files.push({ file, ...(ofList ? { items: await listed(page) } : {}) })
   }
   for (const one of DECISIONS) {
     const where = `${one.name} @ ${size.name}`
@@ -342,7 +359,7 @@ async function looked(made: Engine, origin: string, state: object, size: Size): 
       // Looking is said (`seen`); answering is not, until the press.
       const pressed = asked.filter((each) => each.verb === 'question' || each.verb === 'answer')
       note('unpressed', where, pressed.length === 0, 'nothing answered before the press')
-      await shot(`${one.name}-before`)
+      await shot(`${one.name}-before`, true)
       await pressOn(page, one.press)
       // Past the card's hold (`UNDO_MS`), so the answer is sent and what it did is said.
       await page.waitForTimeout(5_600)
@@ -368,7 +385,7 @@ async function looked(made: Engine, origin: string, state: object, size: Size): 
         line.high < 1.5 && !line.cut && line.beside,
         `“${line.words}”, ${line.high.toFixed(1)} lines${line.cut ? ', cut' : ''}, Undo ${line.beside ? 'beside it' : 'elsewhere'}`,
       )
-      await shot(`${one.name}-after`)
+      await shot(`${one.name}-after`, true)
       await page.goto(`${origin}/?v=settings&at=approvals`)
       await page.waitForTimeout(700)
       note('kept', where, await visible(page, 'body', one.setting), `Settings says ${one.setting}`)
@@ -415,7 +432,7 @@ async function run(): Promise<void> {
   const { server, origin, tickets } = await serve(home)
   try {
     const state = await paired(made, origin, tickets)
-    const files: string[] = []
+    const files: Shot[] = []
     for (const size of [SIZES[0], SIZES[6]])
       files.push(...(await looked(made, origin, state, size)))
     if (shots !== null) {
@@ -426,8 +443,11 @@ async function run(): Promise<void> {
         (text) => JSON.parse(text) as unknown[],
         () => [],
       )
-      const mine = files.map((file) => ({
+      const mine = files.map(({ file, items }) => ({
         file,
+        ...(items
+          ? { items, shows: `the Inbox’s list has ${items.join('; ') || 'nothing in it'}` }
+          : {}),
         look: file.replace(/-(phone|desk)-light\.png$/, ''),
         loads: [
           'packages/web/src/assets/next/inbox-press.js',

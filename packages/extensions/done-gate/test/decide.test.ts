@@ -4,7 +4,7 @@ import type { TadeEvent } from '@tade/core'
 import { ExtensionHost, type ExtensionWorkbench, type GateSaid } from '@tade/extensions-core'
 import { afterEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
-import { deciderOf, redsBefore } from '../src/decide.ts'
+import { deciderOf, lookedAt, redsBefore } from '../src/decide.ts'
 import { doneGateExtension } from '../src/extension.ts'
 import { forgetJournals } from '../src/journal.ts'
 import { type Finished, type Line, readRecord, writeLine } from '../src/record.ts'
@@ -251,5 +251,71 @@ describe('red again', () => {
     expect(found?.yours).toMatch(/second red on the same ask/)
     expect(w.sent).toEqual([])
     expect(readFileSync(join(w.home, 'done-gate', 'runs.jsonl'), 'utf8')).toContain('"r2"')
+  })
+})
+
+describe('two looks at one commit', () => {
+  const began = (run: string, at: number, task = TASK): Line => ({ kind: 'started', at, task, run })
+
+  it('counts two runs that went on at once as one red, and one after the other as two', async () => {
+    // `tade/background-jobs-open`, 1 Jan 2027: one commit, two runs 4 seconds apart, both red.
+    const home = tmp('tade-dg-twins-')
+    await writeLine(home, began('r1', AT))
+    await writeLine(home, began('r2', AT + 4_000))
+    await redRun(home, { run: 'r1', at: AT + 120_000 })
+    await redRun(home, { run: 'r2', at: AT + 125_000 })
+    const reds = async (run?: string) =>
+      (await redsBefore(await readRecord(home), TASK, 'order the plans', run)).map((one) => one.run)
+    expect(await reds()).toEqual(['r1'])
+    // The second is not "red again": its twin is the same red.
+    expect(await reds('r2')).toEqual([])
+    // Red after it was worked on again really is a second one.
+    await writeLine(home, began('r3', AT + 600_000))
+    await redRun(home, { run: 'r3', at: AT + 700_000 })
+    expect(await reds('r3')).toEqual(['r1'])
+    expect(await reds()).toEqual(['r1', 'r3'])
+  })
+
+  it('finds the verdict a commit has for an ask, and none for another ask, a look that could not, or work sent back', async () => {
+    const home = tmp('tade-dg-looked-')
+    await redRun(home, { run: 'r1', commit: 'abc' })
+    const at = async (commit: string, ask: string) =>
+      (await lookedAt(await readRecord(home), commit, ask))?.run.run ?? null
+    expect(await at('abc', 'order the plans')).toBe('r1')
+    expect(await at('abc', 'something else')).toBeNull()
+    expect(await at('def', 'order the plans')).toBeNull()
+    await redRun(home, { run: 'r2', commit: 'def', state: 'cancelled' })
+    expect(await at('def', 'order the plans')).toBeNull()
+    await writeLine(home, {
+      kind: 'settled',
+      how: 'sent back',
+      by: 'the orchestrator',
+      at: AT + 1,
+      task: TASK,
+      run: 'r1',
+      said: 'again',
+      to: TASK,
+    })
+    expect(await at('abc', 'order the plans')).toBeNull()
+  })
+
+  it('settles every task one verdict is on, and tells it once', async () => {
+    const w = await world()
+    await redRun(w.home, { commit: 'abc' })
+    await redRun(w.home, { commit: 'abc', task: 'shop/twin', at: AT + 1_000 })
+    const settled: string[] = []
+    const gate = w.tade.gate
+    w.tade.gate = async (task, said) => {
+      if (said.kind === 'settled') settled.push(task)
+      await gate?.(task, said)
+    }
+    expect((await w.look()).found).toHaveLength(1)
+    await w.call('done_gate_overrule', {
+      point: 'all',
+      why: 'the clip is the shot’s own edge',
+      looked: 'plans-phone.png',
+    })
+    expect(settled).toEqual([TASK, 'shop/twin'])
+    expect((await w.look()).found).toEqual([])
   })
 })

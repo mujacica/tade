@@ -9,6 +9,12 @@ import type { CheckState } from '@tade/checks-core'
 // came from the gate's own say (design §2.6). A run with anything not done or
 // looking wrong is `failed`, and one that could not look is `cancelled` with
 // why — `unknown` to everything that reads checks, which is what it is.
+//
+// **Only what was seen holds a task** (`seenIn`). A point is not done or looks
+// wrong where a picture of this run shows it, or the page the checker opened
+// itself; a grade read out of file names, or off a screen nobody photographed,
+// is one it can't tell. 58 of the first 65 reds named their picture, and the
+// rest were guesses ("only a CSS file changed") or a probability of Jev's.
 
 /** The four answers a point can have, and never "approved". */
 export const GRADES = ['done', 'not done', 'looks wrong', "can't tell"] as const
@@ -47,6 +53,47 @@ export function pointsOf(said: unknown): Point[] | null {
     })
   }
   return out
+}
+
+/**
+ * The points, held to what this run could see: one graded not done or looking
+ * wrong that names none of its pictures, nor a page under the address the
+ * checker had open, can't be told. Asked once, as the run is judged: a verdict
+ * read back is as it was written.
+ */
+export function seenIn(
+  points: readonly Point[],
+  shots: readonly string[],
+  preview: string | null,
+): Point[] {
+  return points.map((one) => {
+    if (one.grade !== 'not done' && one.grade !== 'looks wrong') return one
+    const said = one.shot ?? ''
+    // The longest first: `a-phone.png` is also the end of `aa-phone.png`.
+    const files = [...shots].sort((a, b) => b.length - a.length)
+    const shot =
+      files.find((file) => said.includes(stem(file))) ??
+      // Named in what it saw rather than in its place: by the whole file name, or one no word is.
+      files.find((file) => one.evidence.includes(stem(file).includes('-') ? stem(file) : file))
+    if (shot) return { ...one, shot }
+    if (preview && [said, ...one.evidence.split(/[\s,;()]+/)].some((at) => opened(at, preview)))
+      return one
+    const { shot: _none, ...kept } = one
+    return {
+      ...kept,
+      grade: "can't tell",
+      evidence: `no picture of this run was named for it, so it is not held against the work (the checker said ${one.grade}): ${one.evidence}`,
+    }
+  })
+}
+
+const stem = (file: string): string => file.replace(/\.\w+$/, '')
+
+/** Whether what was named is a page of the preview's own origin. */
+function opened(said: string, preview: string): boolean {
+  return URL.canParse(said) && URL.canParse(preview)
+    ? new URL(said).origin === new URL(preview).origin
+    : false
 }
 
 function gradeOf(value: unknown): Grade | null {
