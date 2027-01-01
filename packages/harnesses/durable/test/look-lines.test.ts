@@ -1,7 +1,8 @@
-import type { GateLook } from '@tade/core'
-import { describe, expect, it } from 'vitest'
+import { changeLooks, type GateLook, looksFile } from '@tade/core'
+import { describe, expect, it, vi } from 'vitest'
+import { tmp } from '../../../../test/fixtures/mkrepo.ts'
 import { animating, type Entry, emptyScreen, paintFor, plainOf } from '../src/draw.ts'
-import { lookLines, withLooks } from '../src/look-lines.ts'
+import { followLooks, lookLines, withLooks } from '../src/look-lines.ts'
 
 // A gate's look in the lane of the agent it looks at: where it stands, what it
 // says while it goes on, and the one line it becomes.
@@ -93,4 +94,17 @@ describe('a look in its agent’s lane', () => {
     const screen = on([note('a')])
     expect(withLooks(screen, [], '~/f')).toEqual({ screen, again: false })
   })
+})
+
+describe('the looks a lane follows', () => {
+  it('are heard as the file changes, and no more once it is let go', async () => {
+    const home = tmp('tade-follow-')
+    const steps: (string | undefined)[] = []
+    const stop = followLooks(looksFile(home, 'shop/plans'), (looks) => steps.push(looks[0]?.step))
+    await changeLooks(home, 'shop/plans', () => [look()])
+    await vi.waitFor(() => expect(steps.at(-1)).toBe('pictures'), 10_000)
+    await changeLooks(home, 'shop/plans', () => [look({ step: 'verdict', count: 12 })])
+    await vi.waitFor(() => expect(steps.at(-1)).toBe('verdict'), 10_000)
+    stop()
+  }, 30_000)
 })

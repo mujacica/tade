@@ -235,6 +235,15 @@ describe('the desk’s machine rail', () => {
       query: 'record=r1&text=0&from=0',
     })
     expect(readOfPath('GET', `${at}/find?q=cart`)?.name).toBe('work find')
+    // What a gate makes of its work, and never one of its pictures.
+    const looks = '/api/agent/shop/a/looks'
+    expect(readOfPath('GET', `${looks}?at=7`)).toEqual({
+      name: 'gate looks',
+      task: 'shop/a',
+      n: null,
+      query: 'at=7',
+    })
+    expect(readOfPath('GET', `${looks}/7/picture?file=a.png`)).toBeNull()
     // A stream, a picture, another route, a write or a broken name is never carried.
     for (const path of [
       `${at}/stream`,
