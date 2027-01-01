@@ -65,6 +65,10 @@ describe('a suite run has a temp root of its own', () => {
     expect(tmpdir()).toBe(root)
     expect(process.env.TADE_RUNTIME_DIR).toBe(root)
     expect(process.env.CLAUDE_CODE_TMPDIR).toBe(root)
+    if (process.platform === 'win32') {
+      expect(process.env.TMP).toBe(root)
+      expect(process.env.TEMP).toBe(root)
+    }
     // test/own-home.ts made this file's home before any test ran.
     expect(realpathSync(process.env.HOME ?? '')).toContain(realpathSync(root))
     const child = execFileSync(
@@ -85,6 +89,7 @@ describe('a suite run has a temp root of its own', () => {
       TMPDIR: own.root,
       TADE_RUNTIME_DIR: own.root,
       CLAUDE_CODE_TMPDIR: own.root,
+      ...(process.platform === 'win32' ? { TMP: own.root, TEMP: own.root } : {}),
       // Where what it makes outside the root is written down: in the root.
       [MADE_ENV]: join(realpathSync(own.root), '.made-outside'),
     })
@@ -92,6 +97,16 @@ describe('a suite run has a temp root of its own', () => {
     await own.done()
     expect(existsSync(own.root)).toBe(false)
     expect(env).toEqual({ TMPDIR: '/somewhere/else/' })
+  })
+
+  it('uses the real temp folder and points TMP and TEMP at a Windows root', async () => {
+    const base = tmp('tade-windows-base-')
+    const env: NodeJS.ProcessEnv = { TEMP: base, TMP: base }
+    const own = await ownTmp({ env, guard: false, watch: [], platform: 'win32' })
+    expect(dirname(own.root)).toBe(base)
+    expect(env).toMatchObject({ TMPDIR: own.root, TMP: own.root, TEMP: own.root })
+    await own.done()
+    expect(env).toEqual({ TEMP: base, TMP: base })
   })
 })
 

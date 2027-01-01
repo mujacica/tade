@@ -12,7 +12,7 @@ import fs, {
 } from 'node:fs'
 import { opendir, rm } from 'node:fs/promises'
 import { syncBuiltinESMExports } from 'node:module'
-import { constants, hostname } from 'node:os'
+import { constants, hostname, tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 
 // Each suite run has a temp root of its own, and the root goes when the run
@@ -450,16 +450,17 @@ export function leftSaid(left: readonly string[], dirs: readonly string[]): stri
 
 /**
  * What `ownTmp` points at the root: the temp folder, Tade's runtime
- * folder, and Claude Code's. Claude Code before 2.1.334 put a session's folder
- * in `/tmp` whatever `TMPDIR` said, so every live test left one in the
- * machine's `/tmp/claude-<uid>` — 1,298 of them by 13 December 2026 — and the
+ * folder, and Claude Code's. Windows also gets `TMP` and `TEMP`, which its
+ * `os.tmpdir()` reads instead of `TMPDIR`. Claude Code before 2.1.334 put a
+ * session's folder in `/tmp` whatever `TMPDIR` said, so every live test left
+ * one in the machine's `/tmp/claude-<uid>` — 1,298 of them by 13 December 2026 — and the
  * disk sweep a test's window runs would have looked there too, at the
  * person's own sessions.
  */
 export const POINTED = ['TMPDIR', 'TADE_RUNTIME_DIR', 'CLAUDE_CODE_TMPDIR'] as const
 
 export interface OwnTmp {
-  /** This run's root. Each of `POINTED` points at it until `done`. */
+  /** This run's root. Every temp variable points at it until `done`. */
   root: string
   /**
    * Put the environment back and remove the root, then for a guarded run
@@ -483,17 +484,23 @@ export async function ownTmp(opts: {
   guard: boolean
   say?: (line: string) => void
   now?: number
-  /** Where roots go: `/tmp` when it can be written. */
+  /** Where roots go: `/tmp` on Unix, the real temp folder on Windows. */
   base?: string
-  /** The folders the guard looks at: the real temp folder and `/tmp`. */
+  /** The folders the guard looks at: the real temp folder and the platform's usual one. */
   watch?: readonly string[]
   settleMs?: number
+  /** For a test of another platform's temp rules. */
+  platform?: NodeJS.Platform
 }): Promise<OwnTmp> {
   const say = opts.say ?? (() => {})
-  // What `os.tmpdir()` answers, from the environment it would read.
-  const real = (opts.env.TMPDIR || '/tmp').replace(/(.)\/+$/, '$1')
-  const watched = opts.watch ?? [...new Set([real, '/tmp'])]
-  const made = makeRoot(opts.base ? [opts.base] : ['/tmp', real])
+  const windows = (opts.platform ?? process.platform) === 'win32'
+  // What `os.tmpdir()` answers, from the environment it would read. Keep a
+  // drive root such as `C:\` whole while taking off other trailing slashes.
+  const fallback = windows ? opts.env.TEMP || opts.env.TMP || tmpdir() : '/tmp'
+  const real = (opts.env.TMPDIR || fallback).replace(/([^:])[/\\]+$/, '$1')
+  const watched = opts.watch ?? [...new Set([real, fallback])]
+  const bases = windows ? [real, fallback] : ['/tmp', real]
+  const made = makeRoot(opts.base ? [opts.base] : bases)
   try {
     writeFileSync(join(made.root, OWNER), `${hostname()}\n`)
   } catch (err) {
@@ -506,8 +513,9 @@ export async function ownTmp(opts: {
   const before = opts.guard ? await lookAt(watched) : null
   const { root } = made
   const ledger = join(realpathSync(root), '.made-outside')
-  const was = Object.fromEntries([...POINTED, MADE_ENV].map((key) => [key, opts.env[key]]))
-  for (const key of POINTED) opts.env[key] = root
+  const pointed = windows ? [...POINTED, 'TMP', 'TEMP'] : POINTED
+  const was = Object.fromEntries([...pointed, MADE_ENV].map((key) => [key, opts.env[key]]))
+  for (const key of pointed) opts.env[key] = root
   opts.env[MADE_ENV] = ledger
   // Once, whichever comes first: the end of the run, or a signal before it.
   let kept: string | null | undefined

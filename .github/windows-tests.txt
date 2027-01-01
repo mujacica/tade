@@ -1,0 +1,4 @@
+# One repository-relative vitest file per line; later Windows port steps add here.
+packages/core/test/state.test.ts
+test/checks-read.test.ts
+test/windows-workflow.test.ts
