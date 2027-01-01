@@ -3192,8 +3192,11 @@ declare module '*/assets/next/mic.js' {
   ): { node: any; stop(): void }
 }
 
-declare module '*/assets/next/box-clip.js' {
+declare module '*/assets/next/drop.js' {
   export function dropOn(node: unknown, take: (files: unknown[]) => void): void
+}
+
+declare module '*/assets/next/box-clip.js' {
   export function boxClipOf(
     ctx: unknown,
     came: (said: string) => void,

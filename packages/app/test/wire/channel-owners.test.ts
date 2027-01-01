@@ -1,7 +1,8 @@
 import { stripTerminalSequences } from '@earendil-works/pi-tui'
 import { ConfigSchema, type EventInput, Owners, TADE, type TadeEvent } from '@tade/core'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { actions, threadCommandsFor } from '../../src/commands.ts'
+import { Heart } from '../../src/heart.ts'
 import { type AppState, initialState } from '../../src/model.ts'
 import { ownerPicked, promptClick, promptKey, promptPanel } from '../../src/panels/small/state.ts'
 import { PLAIN } from '../../src/skin.ts'
@@ -404,5 +405,56 @@ describe('a device', () => {
     const read = await places()
     expect(read).not.toHaveProperty('owners')
     for (const one of read.channels) expect(one).not.toHaveProperty('owner')
+  })
+})
+
+describe('a file said in a thread, pressed', () => {
+  it('is opened by its id, and says so where it is not kept any more', async () => {
+    const window = windowWith()
+    await window.threads.ready()
+    const opened: string[] = []
+    window.threads.opensFile = async (id) => {
+      if (id === 'gone') throw new Error('That file is not kept here any more.')
+      opened.push(id)
+    }
+    await window.act(THREADS_ACTIONS.file, 'a1')
+    expect(opened).toEqual(['a1'])
+    await window.act(THREADS_ACTIONS.file, 'gone')
+    await vi.waitUntil(() => window.state.notice?.includes('not kept here any more'))
+  })
+})
+
+describe('escape in a thread whose agent is at work', () => {
+  const stopIn = (turn: string) => {
+    const wrote: string[][] = []
+    const heart = {
+      wire: {
+        opts: {
+          client: {
+            turnOf: () => turn,
+            write: async (lane: string, bytes: string) => {
+              wrote.push([lane, bytes])
+            },
+          },
+        },
+        put: () => {},
+        now: () => NOW,
+        state: initialState(),
+      },
+      threads: { shown: () => null },
+      answeringIn: () => null,
+    }
+    const did = (thread: string) => Heart.prototype.stopTurnIn.call(heart as never, thread)
+    return { did, wrote }
+  }
+
+  it('stops its turn as its own lane would, and nothing where it is on none', () => {
+    const busy = stopIn('running')
+    expect(busy.did('task:shop/refunds')).toBe(true)
+    expect(busy.wrote).toEqual([['shop/refunds/agent', '\x1b']])
+    expect(busy.did('topic:no-agent')).toBe(false)
+    const idle = stopIn('idle')
+    expect(idle.did('task:shop/refunds')).toBe(false)
+    expect(idle.wrote).toEqual([])
   })
 })

@@ -680,7 +680,7 @@ devices are phones and browsers, and the one way to another Tade is a Tade Serve
   *No text at all* is true of this view and not of the device: the Desk keeps unsent words.
 - **A channel's box and a thread's are one maker** (`boxOf`, `threads-parts.js`) **out of the other
   boxes' parts**: `saidKeysOf`, `boxClipOf` (`at` keeps each place's files its own, `lift` takes them out
-  with the words), `dropOn`, and `unsentOf` under `box:<place>`. A file said there is asked for by its 24
+  with the words), `dropOn` (`drop.js`), and `unsentOf` under `box:<place>`. A file said there is asked for by its 24
   hex at `/api/talk/file/<id>` and over `tade/1`'s `attachment` read: a picture is drawn, anything else
   (`saidFile`) is only ever saved, as bytes and an attachment. Stop in a thread's head is `threadagent`
   `stop`, which stops an orchestrator answering there before it stops an agent.
