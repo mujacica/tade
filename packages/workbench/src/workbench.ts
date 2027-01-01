@@ -241,7 +241,7 @@ import {
   type WorkPage,
   withSkill,
 } from '@tade/harnesses-core'
-import { git, readCommits } from '@tade/status'
+import { git, type OffMain, offMain, offMainSaid, readCommits } from '@tade/status'
 import type { Reporter } from '@tade/telemetry'
 import { parse as parseYaml } from 'yaml'
 import type { AccountView } from './accounts.ts'
@@ -3338,11 +3338,35 @@ export class Workbench {
     await this.log.append({ type: 'task_named', task, detail })
   }
 
+  /**
+   * The commits a task sharing its project's checkout made that local main lacks
+   * (`offMain`), or null for one with a worktree or a box of its own, whose
+   * branch is where its work belongs. Throws where git could not look.
+   */
+  async offMainOf(task: string): Promise<OffMain | null> {
+    const root = this.config.projects[task.split('/')[0] ?? '']?.root
+    if (!root || this.boxed) return null
+    if ((await readTaskFile(this.home, task))?.workspace !== 'checkout') return null
+    const { commits: recorded } = await readAttribution(this.home)
+    return offMain(expandHome(root), task, { recorded })
+  }
+
+  /** `offMainOf` in a sentence, or null where main has it all; a look that failed says so. */
+  async offMainSaid(task: string): Promise<string | null> {
+    try {
+      return offMainSaid(await this.offMainOf(task))
+    } catch (err) {
+      return `Tade could not check whether local main has its commits: ${err instanceof Error ? err.message : String(err)}`
+    }
+  }
+
   /** Remove a task. Refuses to destroy uncommitted or unmerged work. */
   async removeTask(req: RemoveTaskRequest): Promise<RemoveResult> {
     const lost = await removedDocument(this, req.task ?? null)
     // Asked before it goes: which folder it is can be made from where it worked.
     const scratch = req.task ? await this.scratchOf(req.task, req.worktree) : []
+    // Before its task file goes, which says whether it shared the checkout.
+    const off = req.task ? await this.offMainSaid(req.task) : null
     const result = await removeTask({ ...req, home: this.home })
     if (result.removed) {
       await this.log.append({
@@ -3354,6 +3378,7 @@ export class Workbench {
           forced: req.force === true,
           ...(req.by ? { by: req.by } : {}),
           ...(req.why ? { why: req.why } : {}),
+          ...(off ? { off_main: off } : {}),
           ...lost,
         },
       })
@@ -3364,6 +3389,7 @@ export class Workbench {
       // by the next open's `settleRunFiles()`.
       if (req.task) this.settleRunsLater(req.task)
       if (req.task) this.scratches.settle(req.task, req.root, scratch)
+      if (off) return { ...result, offMain: off }
     }
     return result
   }

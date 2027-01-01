@@ -926,6 +926,7 @@ export class Queue implements Subject {
       .filter((one) => one.task !== task && one.start.after.some((dep) => dep.task === task))
       .map((one) => one.task)
     const root = this.wire.opts.config.projects[facts.project]?.root
+    let off = ''
     const removing = async () => {
       // Off the list at once, as an agent's removal is (`Agents.removeAll`),
       // and back on it if it could not go.
@@ -942,6 +943,7 @@ export class Queue implements Subject {
           why,
         })
         if (!result.removed) throw new Error(result.reason)
+        if (result.offMain) off = ` ${result.offMain}.`
         live?.removed([task])
       } catch (err) {
         live?.unhide([task])
@@ -953,7 +955,7 @@ export class Queue implements Subject {
     // in place (`inPlaceSays`); a person who pressed Remove meant it.
     const unstarted =
       by !== 'you' && (this.wire.live?.queued ?? []).some((one) => one.task === task)
-    const said = (answer: string) => (unstarted ? inPlaceSays(answer, task) : answer)
+    const said = (answer: string) => (unstarted ? inPlaceSays(answer, task) : answer) + off
     if (dependents === 'inherit') return said(await this.handOn(task, waited, by, removing))
     const since = this.starts
     await removing()

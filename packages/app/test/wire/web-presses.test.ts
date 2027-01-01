@@ -182,6 +182,17 @@ describe('closing every finished agent from away', () => {
     expect(got.said).toContain('Closed 1 of 2')
     expect(got.said).toContain('its worktree is busy')
   })
+
+  it('keeps one whose commits local main lacks, and names them', async () => {
+    const off = "local main doesn't have 1a2b3c4d5 (Fix the door)"
+    const one = world({
+      panes: [done, pane('shop/three', { finished: { by: 'you', summary: '' } })],
+      offMain: async (task) => (task === 'shop/one' ? off : null),
+    })
+    const got = await one.acting.finished({ was: finishedRev(['shop/one', 'shop/three']) }, PHONE)
+    expect(one.removed.map(([task]) => task)).toEqual(['shop/three'])
+    expect(got.said).toContain(`shop/one: kept: ${off}`)
+  })
 })
 
 describe('a watch’s trouble hushed from away', () => {

@@ -84,4 +84,12 @@ describe('whether removing an agent asks', () => {
     expect(unmerged.lines.join(' ')).toContain("main doesn't have")
     expect(unmerged.lines.join(' ')).not.toContain('commit ahead')
   })
+
+  it('asks for a shared-checkout agent whose commits local main lacks, and names them', () => {
+    const offMain = "local main doesn't have 1a2b3c4d5 (Fix the door)"
+    const panel = confirmRemovePanel('app/a', null, { shared: true, offMain })
+    expect(removeAsks(panel)).toBe(true)
+    expect(removeQuestionOf(panel)).toMatchObject({ anyway: true })
+    expect(removeQuestionOf(panel).lines.join(' ')).toContain(offMain)
+  })
 })

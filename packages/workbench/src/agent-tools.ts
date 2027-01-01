@@ -1,8 +1,11 @@
 import { type EventInput, isThreadAgent, perCompany } from '@tade/core'
+import { OFF_MAIN } from '@tade/harnesses-core/agent-tools'
+import { offMainSaid } from '@tade/status'
 import { ASK, askedByAgent } from './asked.ts'
 import type { BoxedAgents } from './boxed.ts'
 import { readExecutiveSummary } from './document-summary.ts'
 import { handedOver, type VersionsKept } from './document-versions.ts'
+import { personSaidDone } from './done-once.ts'
 import { LEFTOVERS, reportLeftovers } from './leftovers.ts'
 import { answeredByAgent, PERSON_ANSWERED } from './person-answered.ts'
 import { READ_FOR_BOX, READ_FOR_BOX_TOOL, readForBox } from './read-for-box.ts'
@@ -72,7 +75,7 @@ export async function answerAgentTool(
   deps: ReadyDeps & {
     extensions?: { call(call: ExtensionCall & { project: string }): Promise<string> } | undefined
     /** The workbench, once it is made: whose journal a leftover's list is read from and written to. */
-    tasks?: () => Pick<Workbench, 'log' | 'config'>
+    tasks?: () => Pick<Workbench, 'log' | 'config'> & Partial<Pick<Workbench, 'offMainOf'>>
     /** Where the threads' words are and their journal lines, for a thread agent's search (`search-threads.ts`). */
     threads?: () => Pick<Workbench, 'config' | 'events' | 'home'>
     /** What agents were asked in threads (`thread-asks.ts`): where a reply to one is filed. */
@@ -117,6 +120,13 @@ export async function answerAgentTool(
     if (!deps.threads)
       throw new Error('Tade cannot read the threads here, so it cannot search them')
     return agentSearchesThreads(deps.threads(), call)
+  }
+  // Asked by `tade_done` itself, before anything is finished (`finish`, in the harness).
+  // The person's word finishes a task whatever holds it, so there it is asked nothing.
+  if (call.tool === OFF_MAIN) {
+    const tade = deps.tasks?.()
+    if (!tade?.offMainOf || (await personSaidDone(tade.log, call.task))) return ''
+    return offMainSaid(await tade.offMainOf(call.task)) ?? ''
   }
   if (call.tool === LEFTOVERS) {
     if (!deps.tasks) throw new Error('Tade cannot keep a list here, so it cannot take a report')

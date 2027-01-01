@@ -43,6 +43,7 @@ function windowWith(names: readonly string[]) {
   let most = 0
   const client = {
     stopAgent: async () => {},
+    offMainSaid: async () => null,
     removeTask: async (req: { task: string }) => {
       most = Math.max(most, ++running)
       const gate = gated<string | null>()

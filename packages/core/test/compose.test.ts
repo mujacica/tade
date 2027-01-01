@@ -519,7 +519,7 @@ describe('what an agent is told to do with finished work', () => {
   })
 
   it('tells an agent in a shared checkout that work goes on local main before origin', () => {
-    const line = 'Only local main ever goes to origin’s main.'
+    const line = 'a task whose commit is only in a side worktree is not finished'
     const shared = { ...base, workspace: 'checkout' as const }
     expect(composeAgentPrompt({ ...shared, commit: 'own-files' })).toContain(line)
     expect(composeAgentPrompt({ ...shared, commit: 'never' })).not.toContain(line)

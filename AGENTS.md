@@ -134,8 +134,8 @@ attached to the decision it governs. Load the matching one rather than working f
 - **A task name is never used twice** (a new agent given an old one's name carries on its
   conversation), and **a task's id is in its task file, not its branch** — Tade never renames a branch
   it did not make.
-- **Only local main is pushed to a remote's main** (`core/src/main-push.ts`): a hook in the env of
-  every command Tade runs for an agent, and `.githooks/pre-push`.
+- **Only local main is pushed to a remote's main** (`core/src/main-push.ts`), and shared-checkout
+  work is finished only there (`status/src/off-main.ts`, asked by `tade_done`).
 - **Whose a commit is, is read out of its `Tade-Task:` trailer, never guessed** — or, with
   `no_attribution`, Tade's record (`attribution.ts`). "Unattributed" is allowed.
 - **An effort is the fold of the task files that name it** (`TaskFile.effort`, `effortsIn`) — one

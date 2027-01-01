@@ -203,6 +203,13 @@ export const THREAD_REPLY_TOOL = {
 } as const
 
 /** The tool an agent reports with before it finishes. */
+/**
+ * What `tade_done` asks the window before it finishes anything: which of the
+ * agent's own commits local main lacks. Never offered to an agent; the answer
+ * is a sentence, or nothing where main has them all.
+ */
+export const OFF_MAIN = 'tade_off_main'
+
 export const LEFTOVERS_TOOL = {
   name: 'tade_leftovers',
   description:

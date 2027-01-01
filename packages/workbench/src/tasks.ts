@@ -220,7 +220,13 @@ export interface RemoveTaskOptions {
 }
 
 export type RemoveResult =
-  { removed: true; branchDeleted: boolean } | { removed: false; reason: string }
+  | {
+      removed: true
+      branchDeleted: boolean
+      /** The commits of its own local main lacks, in a sentence (`Workbench.offMainSaid`). */
+      offMain?: string
+    }
+  | { removed: false; reason: string }
 
 const SLUG = /^[a-z0-9][a-z0-9._-]*$/
 

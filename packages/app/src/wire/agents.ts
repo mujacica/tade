@@ -90,6 +90,8 @@ const REMOVING_AT_ONCE = 4
 export interface Removing {
   by: string
   why: string
+  /** Every finished one at once, none asked about by itself. */
+  all?: true
 }
 
 const REMOVED_HERE: Removing = { by: 'you', why: 'removed in the window' }
@@ -633,6 +635,12 @@ export class Agents implements Subject {
     })
   }
 
+  /** The commits of a shared checkout's agent here that local main lacks, in a sentence, or null. */
+  private async offMainAt(task: string): Promise<string | null> {
+    if (isThere(task) || this.wire.live?.factsOf(task)?.workspace !== 'checkout') return null
+    return this.lossChecks.run(() => this.wire.opts.client.offMainSaid(task))
+  }
+
   /**
    * The question removing an agent asks: what the shared content check found,
    * whether anything said it is finished, and whether its work is shared.
@@ -641,15 +649,22 @@ export class Agents implements Subject {
     const pane = this.wire.state.panes.find((one) => one.task === task)
     const shared = this.wire.live?.factsOf(task)?.workspace === 'checkout'
     const work = await this.lossAt(task)
+    const offMain = await this.offMainAt(task)
     return confirmRemovePanel(task, this.unreadDocument(task), {
       unfinished: pane ? unfinishedOf(pane) : null,
       shared,
+      offMain,
       ...(work ? { work } : {}),
     })
   }
 
-  /** Why the orchestrator's cleanup keeps this task's worktree, or null where nothing would be lost. */
+  /**
+   * Why a removal nobody confirms task by task keeps this one: work in its worktree that would be
+   * lost, or commits local main lacks. Null where there is neither.
+   */
   async keptFromLoss(task: string): Promise<string | null> {
+    const off = await this.offMainAt(task)
+    if (off) return off
     const work = await this.lossAt(task)
     if (!work) return null
     const changes = work.changes?.length ?? 0
@@ -838,6 +853,11 @@ export class Agents implements Subject {
         const kept = await this.keptFromLoss(task)
         if (kept) return `kept: ${kept}`
       }
+      // Closing the finished ones asks about none by itself, so one local main lacks work of stays.
+      if (how.all) {
+        const off = await this.offMainAt(task)
+        if (off) return `kept: ${off}`
+      }
       const result = await this.wire.opts.client.removeTask({
         root: expandHome(root),
         worktree,
@@ -885,7 +905,7 @@ export class Agents implements Subject {
     this.wire.put({ ...this.wire.state, panel: null })
     const here = panel.tasks.filter((task) => !isThere(task))
     const errors = new Map<string, string | null>()
-    const how = { by: 'you', why: 'closed the finished agents in the window' }
+    const how = { by: 'you', why: 'closed the finished agents in the window', all: true } as const
     const went = this.removeAll(here, how).then((answers) => {
       for (const [i, task] of here.entries()) errors.set(task, answers[i] ?? null)
     })

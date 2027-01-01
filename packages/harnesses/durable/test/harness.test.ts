@@ -440,6 +440,7 @@ describe('Tade’s tools', () => {
     await root.submit({ type: 'input', content: 'finish' }, context)
     await until(() => ended(said))
     expect(tade.calls).toEqual([
+      { name: 'tade_off_main', input: {} },
       { name: 'tade_leftovers', input: { items: leftovers, finishing: true } },
     ])
     expect(tade.done).toEqual(['did it'])
@@ -461,6 +462,24 @@ describe('Tade’s tools', () => {
       ok: true,
       summary: expect.stringContaining('not finished yet'),
     })
+  })
+
+  it('finishes nothing while a commit of its own is not on local main, and names it', async () => {
+    const off = "local main doesn't have 1a2b3c4d5 (Fix the door)"
+    const tade = door({ tade_off_main: { ok: true, text: off } })
+    const { root, said } = await open(
+      [
+        calling(fauxToolCall(DONE.name, { summary: 'did it' }, { id: 'c1' })),
+        fauxAssistantMessage(fauxText('oh')),
+      ],
+      [tadeExtension(tadeSpecs([]), tade.door)],
+    )
+    await root.submit({ type: 'input', content: 'finish' }, context)
+    await until(() => ended(said))
+    expect(tade.done).toEqual([])
+    const result = said.find((one) => one.type === 'tool_result')
+    expect(result).toMatchObject({ ok: false })
+    expect((result as { summary: string }).summary).toContain(`Nothing is finished yet: ${off}`)
   })
 
   it('finishes nothing when what it left was refused', async () => {

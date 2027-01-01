@@ -60,6 +60,7 @@ function windowWith(
     stopAgent: async (task: string) => {
       asked.push(`stop ${task}`)
     },
+    offMainSaid: async () => null,
     removeTask: async (req: { task: string }) => {
       asked.push(`remove ${req.task}`)
       return { removed: true, branchDeleted: true }

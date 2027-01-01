@@ -88,6 +88,8 @@ export interface PressDoors {
   wire: Wiring
   /** The agents subject's removal, which marks an agent stopped on purpose first. */
   removeExactly(task: string, by: string): Promise<void>
+  /** The commits it made that local main lacks, in a sentence (`Workbench.offMainSaid`), or null. */
+  offMain?(task: string): Promise<string | null>
   /** The one door a key is written by (`Settings.writeKey`). */
   writeKey(key: string, value: unknown, was: string, how: { by?: string }): Promise<void>
   /** A schedule made or changed (`Schedules.set`); absent where nothing holds them. */
@@ -127,6 +129,7 @@ export function pressDoorsFor(
       if (menus === undefined) throw new NotOffered('this window closes no agent from away')
       await menus.remove(task, by as Asker)
     },
+    offMain: (task) => wire.opts.client.offMainSaid(task),
     writeKey: (key, value, was, how) =>
       deps.settings.writeKey(key, value as Parameters<Settings['writeKey']>[1], was, how),
     ...deps.presses,
@@ -441,11 +444,16 @@ export function pressActing(deps: ActingDeps & { presses: PressDoors }): PressAc
     // them a few at a time, git's part one at a time per repository (`removeAll`).
     const failed: string[] = []
     await Promise.all(
-      tasks.map((task) =>
-        doors.removeExactly(task, by).catch((err: unknown) => {
+      tasks.map(async (task) => {
+        try {
+          // None is asked about by itself here, so one local main lacks work of stays.
+          const off = await doors.offMain?.(task)
+          if (off) failed.push(`${task}: kept: ${off}`)
+          else await doors.removeExactly(task, by)
+        } catch (err) {
           failed.push(`${task}: ${why(err)}`)
-        }),
-      ),
+        }
+      }),
     )
     const closed = tasks.length - failed.length
     const words =

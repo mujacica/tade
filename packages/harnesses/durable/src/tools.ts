@@ -6,6 +6,7 @@ import {
   ASK_TOOL,
   LEFTOVER_ITEMS,
   LEFTOVERS_TOOL,
+  OFF_MAIN,
   SEARCH_SAID_TOOL,
   SEARCH_THREADS_TOOL,
   THREAD_REPLY_TOOL,
@@ -85,7 +86,7 @@ const unreachable = (said: string) => ({
 export const DONE: ToolSpec = {
   name: 'tade_done',
   description:
-    'Say that your task is finished: the work is done, and committed if you commit. Tade then starts whatever was waiting on it, once any check of your work has passed: if that finds something, you are told and carry on. Call it once, at the end, with leftovers for anything you found wrong and did not fix. If you need the person — a question, a decision, something you could not do — ask them instead, and do not call this. Where the person tells you to mark it done, call it then too: their word finishes it even while a check holds it. Its answer says whether it counts as finished, and where it is held, by what and who can clear it: pass that on as it is.',
+    'Say that your task is finished: the work is done, and committed if you commit — on local main where you share the project’s checkout: a commit only in a side worktree or branch is not finished, and is refused here by name. Tade then starts whatever was waiting on it, once any check of your work has passed: if that finds something, you are told and carry on. Call it once, at the end, with leftovers for anything you found wrong and did not fix. If you need the person — a question, a decision, something you could not do — ask them instead, and do not call this. Where the person tells you to mark it done, call it then too: their word finishes it even while a check holds it. Its answer says whether it counts as finished, and where it is held, by what and who can clear it: pass that on as it is.',
   parameters: {
     type: 'object',
     properties: {
@@ -196,6 +197,18 @@ async function finish(door: TadeDoor, input: Record<string, unknown>, cancel?: A
       true,
     )
   }
+  // Work in a shared checkout is finished on local main, not in a worktree its agent made. A look
+  // that failed, or a window too old to take one, holds nothing up and is said.
+  const off = await door.call(OFF_MAIN, {}, cancel)
+  if (off.ok && off.text !== '') {
+    return text(
+      `Nothing is finished yet: ${off.text}. Rebase your work onto that branch, then in the project's own checkout run \`git merge --ff-only <your commit>\`; if the branch moved, rebase and try again, never force. Then call ${DONE.name} again. If a commit is not meant to go there, ask with ${ASK_TOOL.name}.`,
+      true,
+    )
+  }
+  const unlooked = off.ok
+    ? ''
+    : ` Tade could not check that your commits are on local main, so check that yourself: ${off.text}`
   // What it left goes first, to the door `tade_leftovers` goes to: a report that is refused is
   // said while nothing is finished yet.
   let left = ''
@@ -211,7 +224,7 @@ async function finish(door: TadeDoor, input: Record<string, unknown>, cancel?: A
   // 1 Jan 2027 it read "finished" whatever came of it, which two agents then told the person.
   const came = await door.done(String(input.summary ?? '').trim())
   return text(
-    `${came ?? 'Tade has it: this task is finished, once any check of your work has passed. If one finds something, you are told here.'}${left}`,
+    `${came ?? 'Tade has it: this task is finished, once any check of your work has passed. If one finds something, you are told here.'}${left}${unlooked}`,
   )
 }
 

@@ -28,6 +28,7 @@ import {
   type QuitPanel,
   REMOVE_CLEAN,
   REMOVE_DOCUMENT,
+  REMOVE_OFF_MAIN,
   REMOVE_SHARED,
   REMOVE_UNFINISHED,
   REMOVE_UNKNOWN,
@@ -662,7 +663,12 @@ export function confirmRemove(panel: ConfirmRemovePanel, ctx: PanelContext): Dra
         .build(),
     )
   }
-  if (!unknown && changes.length === 0 && !unique) {
+  if (panel.offMain) {
+    rows.push(row().space().text(REMOVE_OFF_MAIN, skin.waiting).build())
+    for (const line of wrapTo(printable(panel.offMain), inner - 4, 8))
+      rows.push(row().space(3).text(line, skin.hint).build())
+  }
+  if (!unknown && changes.length === 0 && !unique && !panel.offMain) {
     rows.push(
       row()
         .space()
@@ -711,7 +717,7 @@ export function confirmRemove(panel: ConfirmRemovePanel, ctx: PanelContext): Dra
             ? 'Checking…'
             : doing('remove')
               ? 'Removing…'
-              : unmerged || panel.unfinished
+              : unmerged || panel.unfinished || panel.offMain
                 ? 'Remove anyway'
                 : 'Remove',
           { kind: 'control', id: 'remove' },

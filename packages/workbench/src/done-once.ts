@@ -65,6 +65,14 @@ export async function finishedAlready(
   return finishedTasks(lines).has(task)
 }
 
+/** Whether the person told this task's agent to mark it finished (`theirDone`), which nothing holds up. */
+export async function personSaidDone(
+  log: Pick<EventStore, 'read'>,
+  task: string,
+): Promise<boolean> {
+  return theirDone(await log.read({ task, types: READS }), task) !== null
+}
+
 /** Write a finish down, once, or say why it is not one. */
 export async function finishOnce(
   log: { read: EventStore['read']; append(input: EventInput): Promise<TadeEvent> },
