@@ -87,8 +87,11 @@ pub fn hold(
     }
     let name = job_name(folder, std::process::id());
     let (job, process) = match make_job(Some(&name)).and_then(|job| {
+        // Not `append`: that leaves out the right to write data, and Git Bash's runtime asks for it
+        // when it starts. Without it bash takes its output for read-only, and every `echo` fails
+        // with no word of why. Both streams are this one open file, so each write follows the last.
         let out = OpenOptions::new()
-            .append(true)
+            .write(true)
             .create(true)
             .open(folder.join("out"))?;
         let none = File::open("NUL")?;

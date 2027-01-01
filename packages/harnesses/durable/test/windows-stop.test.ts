@@ -1,7 +1,7 @@
 import { type ChildProcess, spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { runProgram } from '@tade/core'
+import { commandShell, runProgram, shellRun } from '@tade/core'
 import { afterEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
 import { alive, keeperAlive, readExit, readPid, startKept, stopKept } from '../src/calls.ts'
@@ -187,5 +187,39 @@ describe.runIf(process.platform === 'win32')('a stop on Windows', () => {
     const script = 'process.stdin.pipe(process.stdout); process.exitCode = 7'
     const ran = await runProgram(process.execPath, ['-e', script], { input: 'a "b" \\ c' })
     expect(ran).toMatchObject({ code: 7, stdout: 'a "b" \\ c', timedOut: false })
+  })
+})
+
+// Git Bash looks at what it may do with its output before it uses it, which Node does not: so the
+// shell agents have, held by a host with no console, as `tade serve` starts one.
+describe.runIf(process.platform === 'win32')('what a command prints in Git Bash on Windows', () => {
+  it.each([
+    ['to stdout', 'echo plain', 'plain\n'],
+    ['to stdout, with $(...)', 'echo "it is: $(head -n 1 said.txt)"', 'it is: a line\n'],
+    ['to stderr', 'echo plain >&2', 'plain\n'],
+    ['to stderr, with $(...)', 'echo "it is: $(head -n 1 said.txt)" >&2', 'it is: a line\n'],
+    ['to both, in order', 'echo one; echo two >&2; /usr/bin/echo three', 'one\ntwo\nthree\n'],
+  ])('reaches its file %s', async (_where, line, printed) => {
+    const folder = folderFor('prints')
+    const cwd = join(folder, '..')
+    writeFileSync(join(cwd, 'said.txt'), 'a line\n')
+    const run = shellRun(line, commandShell())
+    const spec = JSON.stringify({ shell: run.shell, args: run.args, cwd, deadline: null })
+    const host = spawn(
+      process.execPath,
+      [
+        '--input-type=module',
+        '-e',
+        `const { startKept } = await import(${JSON.stringify(CALLS)})
+         await startKept(${JSON.stringify(folder)}, ${spec}, process.env)`,
+      ],
+      { stdio: 'ignore', detached: true, env: { ...ENV, ...run.env } },
+    )
+    mine.push(host)
+    expect(await new Promise((done) => host.once('exit', done))).toBe(0)
+    await ended(folder)
+    // Together, so a failure says what was printed and how it ended.
+    const out = readFileSync(join(folder, 'out'), 'utf8')
+    expect({ out, code: (await readExit(folder))?.code }).toEqual({ out: printed, code: 0 })
   })
 })
