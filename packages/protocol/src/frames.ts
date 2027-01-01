@@ -207,9 +207,12 @@ export function streamOf(name: string): StreamOf | null {
  * happening, not the history. 500 lines are about 200 kB as they travel
  * (`BACKLOG_BYTES` holds a few long ones to a megabyte), far under what a
  * socket may fall behind by (`FAR_BEHIND`, `serve.ts`). A
- * stream of one task or one conversation is not bounded: its client wants all
- * of it. What is before the bound is read another way — a task's own stream,
- * a glance — and not paged back through here.
+ * stream of one task is not bounded: its client wants all of it. Nor is a
+ * conversation's, unless its `sub` says how many of its newest lines to open on
+ * (`newest`, `earlier`); what is before those is read back a `page` at a time.
+ * What is before the bound of these two is read another way — a task's own
+ * stream, a glance — and not paged back through here. And the most lines one
+ * `newest` or one `page` may ask for.
  */
 export const BACKLOG_MOST = 500
 
@@ -219,6 +222,19 @@ export const BACKLOG_MOST = 500
  * make 500 lines megabytes. A sixteenth of `FAR_BEHIND`.
  */
 export const BACKLOG_BYTES = 1 << 20
+
+/**
+ * How a conversation was opened on its newest lines (`caught`'s `opened`).
+ * `earlier` is what to ask a `page` before, null where the lines handed over
+ * are all there is. `turn` is the line the turn in flight began with
+ * (`TURN_TYPE`), where that line is earlier than every one handed over — so a
+ * device draws it thinking and can stop it — and null otherwise.
+ */
+export const Opened = z.strictObject({
+  earlier: z.int().positive().nullable(),
+  turn: z.int().nonnegative().nullable(),
+})
+export type Opened = z.infer<typeof Opened>
 
 /** The most lines of backlog a stream hands over (`BACKLOG_MOST`); null for every line after the cursor. */
 export function backlogMost(stream: StreamOf): number | null {
@@ -773,6 +789,13 @@ export const CAPABILITIES = [
    */
   'inThread',
   /**
+   * A conversation opened on its newest lines (`newest` on its `sub`, answered by `opened` on its
+   * `caught`), and what came before them read a page at a time (`page` → `paged`). Said by a
+   * server's welcome, and by a device's hello before it sends either: an older server reads both
+   * as malformed, so it is sent neither and streams the whole conversation as ever.
+   */
+  'earlier',
+  /**
    * Which part of the to-do list each row is in (`TodoSaid.part`), as Away groups it. Said by a
    * server's welcome where it says `todos`, read by a device whose hello says it; an older device
    * gets no `part` on any row.
@@ -1009,9 +1032,34 @@ export const ClientFrame = z.discriminatedUnion('t', [
    * says `renew`: another ends a socket on a frame it does not know.
    */
   z.strictObject({ t: z.literal('renew'), session: z.string().min(32).max(128) }),
-  /** Read a stream: after a cursor, or from its start (`null`). */
-  z.strictObject({ t: z.literal('sub'), id: Id, stream: StreamName, from: Cursor.nullable() }),
+  /**
+   * Read a stream: after a cursor, or from its start (`null`). With `newest`,
+   * only on a conversation and only to a server whose welcome says `earlier`:
+   * from its newest that many lines rather than its start. A cursor is still
+   * answered by every line after it, unless that is more than `BACKLOG_MOST`
+   * of them, or about `BACKLOG_BYTES`: then `resync`, and the newest lines.
+   */
+  z.strictObject({
+    t: z.literal('sub'),
+    id: Id,
+    stream: StreamName,
+    from: Cursor.nullable(),
+    newest: z.int().min(1).max(BACKLOG_MOST).optional(),
+  }),
   z.strictObject({ t: z.literal('unsub'), id: Id }),
+  /**
+   * A conversation's lines before `before` (not it), the newest `most` of them:
+   * `before` is the `earlier` its `caught` or its last `paged` said, with the
+   * stream's epoch. Answered by `paged`, or `refused` in words. Only to a
+   * server whose welcome says `earlier`.
+   */
+  z.strictObject({
+    t: z.literal('page'),
+    id: Id,
+    stream: StreamName,
+    before: Cursor,
+    most: z.int().min(1).max(BACKLOG_MOST),
+  }),
   /**
    * A message from this user into a conversation, idempotent by key: to their
    * orchestrator it is a turn, to an agent a steer, on a thread a reply.
@@ -1431,13 +1479,33 @@ export const ServerFrame = z.discriminatedUnion('t', [
   z.strictObject({ t: z.literal('renewed'), until: z.string() }),
   /** One line of a stream, with the cursor that resumes just after it. */
   z.strictObject({ t: z.literal('ev'), sub: Id, at: Cursor, item: Item }),
-  /** The backlog is over; what follows is live. `at` resumes from here. */
-  z.strictObject({ t: z.literal('caught'), sub: Id, at: Cursor }),
+  /**
+   * The backlog is over; what follows is live. `at` resumes from here.
+   * `opened` only on a `sub` that said `newest`, and only where it was opened
+   * on its newest lines (`Opened`) rather than gone on with from its cursor:
+   * absent, what the device holds and knew of what is earlier still stands. A
+   * device whose socket dropped before this `caught` was told nothing of what
+   * is earlier: it forgets what it was handed and opens again from null.
+   */
+  z.strictObject({ t: z.literal('caught'), sub: Id, at: Cursor, opened: Opened.optional() }),
+  /**
+   * A conversation's earlier lines, oldest first, as a `page` asked: fewer than
+   * it asked where they would not fit a frame, and `earlier` as `Opened` says
+   * it — where to ask from next, null at the conversation's start. **The end is
+   * `earlier: null`, never an empty page**: lines a device cannot be told are left out.
+   */
+  z.strictObject({
+    t: z.literal('paged'),
+    id: Id,
+    items: z.array(Item),
+    earlier: z.int().positive().nullable(),
+  }),
   /**
    * Forget what the stream held: the cursor was of another epoch, and the
    * stream starts again from its start — or it was further back than a
-   * `tasks` or `usage` stream's backlog reaches (`BACKLOG_MOST`), and the
-   * stream goes on from the newest lines it hands over, past a hole.
+   * `tasks` or `usage` stream's backlog reaches, or a conversation's whose
+   * `sub` said `newest` (`BACKLOG_MOST`), and the stream goes on from the
+   * newest lines it hands over, past a hole.
    */
   z.strictObject({ t: z.literal('resync'), sub: Id, epoch: z.string() }),
   /** A `sub`, `say`, `interrupt`, `look`, `glance`, `peek`, `tools`, `use`, `open`, `give` or `call` that was not done, and why, in words. */

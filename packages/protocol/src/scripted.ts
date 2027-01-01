@@ -6,7 +6,7 @@ import {
   HANDED_ID,
   noAttachment,
 } from './attachments.ts'
-import { startOf, travelling } from './backlog.ts'
+import { type Back, followOpened, pageBack, startOf, travelling } from './backlog.ts'
 import { COMMITS_READ_MOST, type CommitsSaid } from './commits.ts'
 import {
   DOCUMENT_CAPTIONS_PIECE,
@@ -31,11 +31,13 @@ import {
   type ConversationId,
   type InThread,
   type Item,
+  type Opened,
   type Outcome,
   orchestratorOf,
   type StreamOf,
   TOOL_TYPE,
   TURN_TYPE,
+  turnOf,
 } from './frames.ts'
 import type { Glance } from './glance.ts'
 import { hunksFrom, noHunks } from './hunks.ts'
@@ -191,6 +193,7 @@ export class ScriptedBackend implements LinkBackend {
     createdAt: true,
     taskWaits: true,
     inThread: true,
+    earlier: true,
     todoParts: true,
     todoWork: true,
     todoKept: true,
@@ -443,16 +446,23 @@ export class ScriptedBackend implements LinkBackend {
     stream: StreamOf,
     after: number,
     deliver: (item: Item) => void,
-    caught: (seq: number) => void,
+    caught: (seq: number, opened?: Opened) => void,
     cut: () => void,
+    refused?: (why: string) => void,
+    newest?: number,
   ): Following | string {
-    if (stream.kind === 'nodes') return 'the scripted server has no nodes'
-    if (stream.kind === 'conversation') {
-      const whose = orchestratorOf(stream.conversation)
-      if (whose !== null && whose.user !== asker.user)
-        return 'a conversation with somebody else’s orchestrator is theirs alone'
-      if (whose?.talk != null && !this.talks.includes(whose.talk)) return NO_SUCH_TALK
-    }
+    const not = this.notServed(asker, stream)
+    if (not !== null) return not
+    if (newest !== undefined)
+      return followOpened(
+        after,
+        newest,
+        this.back(asker, stream),
+        (from, opened) =>
+          this.following(asker, stream, from, deliver, (seq) => caught(seq, opened)),
+        cut,
+        (cause) => refused?.(String(cause)),
+      )
     // A `tasks` or `usage` stream hands over at most its newest `most` lines before `caught`.
     const most = backlogMost(stream)
     const from =
@@ -471,13 +481,69 @@ export class ScriptedBackend implements LinkBackend {
             false,
           )
     if (from > after && after > 0) cut()
+    return this.following(asker, stream, from, deliver, (seq) => caught(Math.max(after, seq)))
+  }
+
+  /** Why a stream is not served to this user; null where it is. */
+  private notServed(asker: Asker, stream: StreamOf): string | null {
+    if (stream.kind === 'nodes') return 'the scripted server has no nodes'
+    if (stream.kind !== 'conversation') return null
+    const whose = orchestratorOf(stream.conversation)
+    if (whose !== null && whose.user !== asker.user)
+      return 'a conversation with somebody else’s orchestrator is theirs alone'
+    return whose?.talk != null && !this.talks.includes(whose.talk) ? NO_SUCH_TALK : null
+  }
+
+  /** Its lines read back, as a journal's index reads them (`ReadBack`). */
+  private back(asker: Asker, stream: StreamOf) {
+    return async (range: {
+      after: number
+      before?: number
+      limit: number
+    }): Promise<(Back & { item: Item })[]> =>
+      this.lines
+        .filter((item) => item.seq > range.after && item.seq < (range.before ?? Infinity))
+        .reverse()
+        .slice(0, range.limit)
+        .map((item) => {
+          const busy = turnOf(item)?.busy
+          return {
+            seq: item.seq,
+            kept: matches(stream, asker, item),
+            bytes: travelling(item),
+            ...(busy === undefined ? {} : { busy }),
+            item,
+          }
+        })
+  }
+
+  async page(
+    asker: Asker,
+    stream: StreamOf,
+    before: number,
+    most: number,
+  ): Promise<{ items: Item[]; earlier: number | null } | string> {
+    const not = this.notServed(asker, stream)
+    if (not !== null) return not
+    const { lines, earlier } = await pageBack(before, most, this.back(asker, stream))
+    return { items: lines.map((one) => this.now(one.item)), earlier }
+  }
+
+  /** Every line after `from`, then `caught`, then live. */
+  private following(
+    asker: Asker,
+    stream: StreamOf,
+    from: number,
+    deliver: (item: Item) => void,
+    caught: (seq: number) => void,
+  ): Following {
     const follower: Follower = { asker, stream, cursor: from, deliver, live: false }
     for (const item of this.lines) {
       if (item.seq <= follower.cursor || !matches(stream, asker, item)) continue
       follower.cursor = item.seq
       deliver(this.now(item))
     }
-    caught(Math.max(after, follower.cursor))
+    caught(follower.cursor)
     follower.live = true
     this.followers.add(follower)
     return { close: () => this.followers.delete(follower) }
@@ -605,6 +671,15 @@ export class ScriptedBackend implements LinkBackend {
       for: user,
       detail: { conversation, ...line },
     })
+  }
+
+  /** Lines on a user's orchestrator's conversation, as its turns and tools write them. */
+  conversed(
+    user: string,
+    lines: readonly { type: string; detail: Record<string, unknown> }[],
+  ): void {
+    for (const { type, detail } of lines)
+      this.write({ type, actor: `orchestrator:${user}`, for: user, detail })
   }
 
   /** A turn of a user's orchestrator beginning or ending, as the line its conversation carries. */

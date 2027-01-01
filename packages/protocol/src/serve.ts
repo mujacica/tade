@@ -4,6 +4,7 @@ import { createServer } from 'node:http'
 import type { Duplex } from 'node:stream'
 import { type WebSocket, WebSocketServer } from 'ws'
 import { HAND_MOST } from './attachments.ts'
+import { fitPage } from './backlog.ts'
 import {
   editsShare,
   NO_ALWAYS,
@@ -21,6 +22,7 @@ import {
   NO_DOCUMENT_GALLERY,
   NO_DOCUMENT_VERSIONS,
   NO_DOCUMENTS_HERE,
+  NO_EARLIER,
   NO_FIGURES,
   NO_FINISH_SAID,
   NO_FOOT,
@@ -106,6 +108,7 @@ import {
   type LinkGiven,
   MAX_FRAME,
   NONCE_MS,
+  type Opened,
   type Outcome,
   PROTOCOL,
   type Reason,
@@ -116,6 +119,7 @@ import {
   sessionProof,
   streamOf,
   TOOL_TYPE,
+  turnOf,
 } from './frames.ts'
 import { type Glance, glanceFor } from './glance.ts'
 import { fingerprintOf, publicKeyOf, signedBy } from './keys.ts'
@@ -239,6 +243,9 @@ const NO_DOCUMENT_GALLERY_DEVICE =
   'this device did not say it draws the documents as a gallery (documentGallery)'
 const NO_HANDED_OVER_DEVICE =
   'this device did not say it lists what a task handed over (handedOver)'
+const NO_EARLIER_DEVICE =
+  'this device did not say it reads a conversation’s earlier lines (earlier)'
+const NOT_A_CONVERSATION = 'only a conversation is opened on its newest lines and read back'
 const NO_SHARE_EDITS_DEVICE = 'this device did not say it changes a link already made (shareEdits)'
 const NO_DOCUMENT_FILES_DEVICE = 'this device did not say it opens a film or a PDF (documentFiles)'
 const NO_DOCUMENT_VERSIONS_DEVICE =
@@ -509,6 +516,8 @@ export interface BackendCapabilities {
   taskWaits?: boolean
   /** Whether its orchestrators' lines say the thread they were asked in (`Message.inThread`). */
   inThread?: boolean
+  /** Whether it opens a conversation on its newest lines and pages back (`follow`'s `newest`, `LinkBackend.page`). */
+  earlier?: boolean
   /** Whether its own to-do rows say their part of the list (`TodoSaid.part`), beside `todos`. */
   todoParts?: boolean
   /** Whether its own to-do rows say what came of each, its follow-ups and its time (`TodoSaid.work`), beside `todos`. */
@@ -682,16 +691,34 @@ export interface LinkBackend {
    * Where the stream cannot go on after it was handed back — the start of that
    * backlog could not be read — `refused` says why, and the device is told so
    * rather than left waiting for a `caught` that never comes.
+   *
+   * **With `newest`, only on a conversation and only where
+   * `capabilities.earlier`** (`followOpened`): from null it begins at that many
+   * of its newest lines, and `caught` says how it was opened; a cursor goes on
+   * as ever, with no `opened`, unless more than `BACKLOG_MOST` lines came after
+   * it, which is `cut` and then the newest.
    */
   follow(
     asker: Asker,
     stream: StreamOf,
     after: number,
     deliver: (item: Item) => void,
-    caught: (seq: number) => void,
+    caught: (seq: number, opened?: Opened) => void,
     cut: () => void,
     refused?: (why: string) => void,
+    newest?: number,
   ): Following | string
+  /**
+   * The newest `most` lines of a conversation this user may see before the line
+   * `before`, oldest first, and where the next page begins (`pageBack`), or why
+   * not, in words. Only where `capabilities.earlier`.
+   */
+  page?(
+    asker: Asker,
+    stream: StreamOf,
+    before: number,
+    most: number,
+  ): Promise<{ items: Item[]; earlier: number | null } | string>
   /**
    * Say into a conversation, once per key: the journal's `seq` for it, and whether it was said before.
    * `files`, where the device handed some over first (`hands`), are their kept ids; `to`, on a
@@ -1801,6 +1828,7 @@ export class LinkServer {
           taskWaits: frame.caps.taskWaits === true,
           gateLooks: frame.caps.gateLooks === true,
           inThread: frame.caps.inThread === true,
+          earlier: frame.caps.earlier === true,
           todoParts: frame.caps.todoParts === true,
           todoWork: frame.caps.todoWork === true,
           todoKept: frame.caps.todoKept === true,
@@ -1945,6 +1973,8 @@ class Peer {
   private readsGateLooks = false
   /** Older clients read `Message.inThread` as malformed (`inThread`). */
   private readsInThread = false
+  /** Whether its hello says it opens a conversation on its newest lines (`earlier`). */
+  private readsEarlier = false
   /** Older clients read `TodoSaid.part` as malformed, and an older Tade refuses to be asked it (`todoParts`). */
   private readsTodoParts = false
   /** Older clients read `TodoSaid.work` as malformed, and an older Tade refuses to be asked it (`todoWork`). */
@@ -2124,6 +2154,7 @@ class Peer {
       taskWaits?: boolean
       gateLooks?: boolean
       inThread?: boolean
+      earlier?: boolean
       todoParts?: boolean
       todoWork?: boolean
       todoKept?: boolean
@@ -2186,6 +2217,7 @@ class Peer {
     this.readsTaskWaits = offers.taskWaits === true
     this.readsGateLooks = offers.gateLooks === true
     this.readsInThread = offers.inThread === true
+    this.readsEarlier = offers.earlier === true
     this.readsTodoParts = offers.todoParts === true
     this.readsTodoWork = offers.todoWork === true
     this.readsTodoKept = offers.todoKept === true
@@ -2243,6 +2275,7 @@ class Peer {
         createdAt: this.saysOnGlance('createdAt'),
         taskWaits: this.saysOnGlance('taskWaits'),
         inThread: this.saysInThread,
+        earlier: this.saysEarlier,
         todoParts: this.saysTodoParts,
         todoWork: this.saysTodoWork,
         todoKept: this.saysTodoKept,
@@ -2428,6 +2461,7 @@ class Peer {
           ? {}
           : { taskWaits: caps.why.taskWaits ?? NO_TASK_WAITS }),
         ...(this.saysInThread ? {} : { inThread: caps.why.inThread ?? NO_IN_THREAD }),
+        ...(this.saysEarlier ? {} : { earlier: caps.why.earlier ?? NO_EARLIER }),
         ...(this.saysTodoParts
           ? {}
           : {
@@ -2776,6 +2810,18 @@ class Peer {
   /** Whether its orchestrators' lines say the thread they were asked in (`inThread`). */
   private get saysInThread(): boolean {
     return this.backend.capabilities.inThread === true
+  }
+
+  /** Whether a conversation opens on its newest lines and is read back a page at a time (`earlier`). */
+  private get saysEarlier(): boolean {
+    return this.backend.capabilities.earlier === true && this.backend.page !== undefined
+  }
+
+  /** Why this device may not open `stream` on its newest lines or page it back; null where it may. */
+  private notEarlier(stream: StreamOf): string | null {
+    if (!this.saysEarlier) return caps(this.backend).earlier ?? NO_EARLIER
+    if (!this.readsEarlier) return NO_EARLIER_DEVICE
+    return stream.kind === 'conversation' ? null : NOT_A_CONVERSATION
   }
 
   /** Whether it answers a read of its own task's newest commits (`commits`). */
@@ -3308,7 +3354,9 @@ class Peer {
   async frame(frame: ClientFrame): Promise<void> {
     switch (frame.t) {
       case 'sub':
-        return this.sub(frame.id, frame.stream, frame.from)
+        return this.sub(frame.id, frame.stream, frame.from, frame.newest)
+      case 'page':
+        return this.page(frame)
       case 'unsub': {
         this.following.get(frame.id)?.close()
         this.following.delete(frame.id)
@@ -4277,10 +4325,38 @@ class Peer {
     })
   }
 
-  private sub(id: string, name: string, from: { epoch: string; seq: number } | null): void {
+  /** A conversation's lines before the ones a device holds, each as its stream would have told it. */
+  private async page(frame: Extract<ClientFrame, { t: 'page' }>): Promise<void> {
+    const { id } = frame
+    const refused = (why: string) =>
+      this.out({ t: 'refused', id, why: why.slice(0, 300) || 'not read' })
+    const stream = streamOf(frame.stream)
+    if (stream === null) return refused(`no stream ${frame.stream}`)
+    const not = this.notEarlier(stream)
+    if (not !== null || this.backend.page === undefined) return refused(not ?? NO_EARLIER)
+    // Its stream is told `resync` when it is next followed; a line of the old history is nowhere here.
+    if (frame.before.epoch !== this.backend.epoch())
+      return refused('this Tade’s history began again since: follow the conversation again')
+    const read = await this.backend.page(this.asker, stream, frame.before.seq, frame.most)
+    if (typeof read === 'string') return refused(read)
+    const items = read.items.flatMap((item) => this.toldOf(item) ?? [])
+    return this.out({ t: 'paged', id, ...fitPage({ items, earlier: read.earlier }) })
+  }
+
+  private sub(
+    id: string,
+    name: string,
+    from: { epoch: string; seq: number } | null,
+    newest?: number,
+  ): void {
     const stream = streamOf(name)
     if (stream === null) {
       this.out({ t: 'refused', id, why: `no stream ${name}` })
+      return
+    }
+    const not = newest === undefined ? null : this.notEarlier(stream)
+    if (not !== null) {
+      this.out({ t: 'refused', id, why: not })
       return
     }
     this.following.get(id)?.close()
@@ -4290,6 +4366,8 @@ class Peer {
       this.out({ t: 'resync', sub: id, epoch })
       after = 0
     }
+    // A turn's own line handed over since it was looked for says more than `opened` does.
+    let turned = false
     const followed = this.backend.follow(
       this.asker,
       stream,
@@ -4302,10 +4380,19 @@ class Peer {
           this.dropped++
           return
         }
+        if (turnOf(item) !== null) turned = true
         const told = this.toldOf(item)
         if (told !== null) this.out({ t: 'ev', sub: id, at: { epoch, seq: item.seq }, item: told })
       },
-      (seq) => this.out({ t: 'caught', sub: id, at: { epoch, seq } }),
+      (seq, opened) =>
+        this.out({
+          t: 'caught',
+          sub: id,
+          at: { epoch, seq },
+          ...(opened === undefined
+            ? {}
+            : { opened: { ...opened, turn: turned ? null : opened.turn } }),
+        }),
       // Its cursor was further back than the backlog a stream hands over: what
       // the device holds has a hole, so it is told to forget it, as for an epoch.
       () => this.out({ t: 'resync', sub: id, epoch }),
@@ -4315,6 +4402,7 @@ class Peer {
         this.following.delete(id)
         this.out({ t: 'refused', id, why: why.slice(0, 300) || 'not followed' })
       },
+      newest,
     )
     if (typeof followed === 'string') {
       this.out({ t: 'refused', id, why: followed })

@@ -1,4 +1,4 @@
-import { BACKLOG_BYTES } from './frames.ts'
+import { BACKLOG_BYTES, BACKLOG_MOST, MAX_FRAME, type Opened } from './frames.ts'
 import type { Following } from './serve.ts'
 
 // Where a bounded backlog begins (`BACKLOG_MOST`, `backlogMost`): what each
@@ -8,6 +8,12 @@ import type { Following } from './serve.ts'
 // the stream keeps — what an index cannot ask (a task's line, a project the
 // person may see) — and never more than `BACKLOG_SCAN` of them, so finding the
 // start costs the same however long the journal is.
+//
+// And where a conversation opened on its newest lines begins (`newest`,
+// `followOpened`), and the pages before them (`pageBack`). Those are read back
+// by the conversation's own line types a part at a time, until there are
+// enough: a conversation quiet for a while still opens on its own last lines,
+// however many another orchestrator's came after them.
 
 /** The most lines read back while looking for where a bounded backlog begins. */
 export const BACKLOG_SCAN = 4_000
@@ -88,4 +94,136 @@ export function followingFrom(
       inner?.close()
     },
   }
+}
+
+/** A conversation's line as it is read back: and, on a turn's line, whether the turn began (`turnOf`). */
+export interface Back extends Counted {
+  busy?: boolean
+}
+
+/** A conversation's lines after `after` and before `before`, newest first, at most `limit`. */
+export type ReadBack<T extends Back> = (range: {
+  after: number
+  before?: number
+  limit: number
+}) => Promise<readonly T[]>
+
+/**
+ * Lines read back from `before` until `enough` or there are no more: a few
+ * times what is wanted first, since most of what is read is kept, then
+ * `BACKLOG_SCAN` at a time.
+ */
+async function readBack<T extends Back>(
+  read: ReadBack<T>,
+  from: { after: number; before?: number },
+  most: number,
+  enough: (lines: readonly T[]) => boolean,
+): Promise<T[]> {
+  const lines: T[] = []
+  let before = from.before
+  let limit = Math.min(BACKLOG_SCAN, most * 4)
+  for (;;) {
+    const part = await read({
+      after: from.after,
+      ...(before === undefined ? {} : { before }),
+      limit,
+    })
+    for (const line of part) lines.push(line)
+    const oldest = part.at(-1)
+    if (oldest === undefined || part.length < limit || enough(lines)) return lines
+    before = oldest.seq
+    limit = BACKLOG_SCAN
+  }
+}
+
+const keptOf = (lines: readonly Counted[]) =>
+  lines.reduce((sum, line) => sum + (line.kept ? 1 : 0), 0)
+
+/** Where a conversation asked for its `newest` lines is followed from: `opened` null where it goes on from its cursor. */
+export async function openingOf(
+  after: number,
+  newest: number,
+  read: ReadBack<Back>,
+): Promise<{ from: number; opened: Opened | null }> {
+  if (after > 0) {
+    const since = await readBack(
+      read,
+      { after },
+      BACKLOG_MOST,
+      (lines) => keptOf(lines) > BACKLOG_MOST,
+    )
+    if (startOf(after, BACKLOG_MOST, since, false) === after) return { from: after, opened: null }
+  }
+  // Its turn too, which may have begun before all of them: looked for in `BACKLOG_SCAN` lines at least.
+  const turnIn = (lines: readonly Back[]) =>
+    lines.find((line) => line.kept && line.busy !== undefined)
+  const lines = await readBack(
+    read,
+    { after: 0 },
+    newest,
+    (held) => keptOf(held) > newest && (turnIn(held) !== undefined || held.length >= BACKLOG_SCAN),
+  )
+  const from = startOf(0, newest, lines, false)
+  const turn = turnIn(lines)
+  return {
+    from,
+    opened: {
+      earlier: from > 0 ? from + 1 : null,
+      turn: turn?.busy === true && turn.seq <= from ? turn.seq : null,
+    },
+  }
+}
+
+/** A conversation followed from where `openingOf` says: `cut` first where its cursor was too far back. */
+export function followOpened(
+  after: number,
+  newest: number,
+  read: ReadBack<Back>,
+  follow: (from: number, opened: Opened | undefined) => Following,
+  cut: () => void,
+  failed: (cause: unknown) => void,
+): Following {
+  let opened: Opened | null = null
+  return followingFrom(
+    openingOf(after, newest, read).then((one) => {
+      opened = one.opened
+      return one.from
+    }),
+    (from) => {
+      if (opened !== null && after > 0) cut()
+      return follow(from, opened ?? undefined)
+    },
+    failed,
+  )
+}
+
+/** The newest `most` lines a conversation keeps before `before`, oldest first, and where to ask from next. */
+export async function pageBack<T extends Back>(
+  before: number,
+  most: number,
+  read: ReadBack<T>,
+): Promise<{ lines: T[]; earlier: number | null }> {
+  const back = await readBack(read, { after: 0, before }, most, (lines) => keptOf(lines) > most)
+  const kept = back.filter((line) => line.kept)
+  const lines = kept.slice(0, most).reverse()
+  return { lines, earlier: kept.length > most ? (lines[0]?.seq ?? null) : null }
+}
+
+/**
+ * A page cut to what one frame carries, its newest lines kept: what was left
+ * out is where the next one begins. One line too long for a frame goes alone,
+ * as it does on the stream.
+ */
+export function fitPage<T extends { seq: number }>(
+  page: { items: readonly T[]; earlier: number | null },
+  room = MAX_FRAME - 512,
+): { items: T[]; earlier: number | null } {
+  let bytes = 0
+  for (let i = page.items.length - 1; i >= 0; i--) {
+    bytes += Buffer.byteLength(JSON.stringify(page.items[i])) + 1
+    const after = page.items[i + 1]
+    if (bytes > room && after !== undefined)
+      return { items: page.items.slice(i + 1), earlier: after.seq }
+  }
+  return { items: [...page.items], earlier: page.earlier }
 }

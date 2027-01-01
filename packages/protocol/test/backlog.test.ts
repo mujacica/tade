@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { backlogFrom, type Counted, followingFrom, startOf } from '../src/backlog.ts'
+import {
+  BACKLOG_SCAN,
+  type Back,
+  backlogFrom,
+  type Counted,
+  fitPage,
+  followingFrom,
+  openingOf,
+  pageBack,
+  startOf,
+} from '../src/backlog.ts'
 import { BACKLOG_BYTES } from '../src/frames.ts'
 
 // Where a bounded backlog begins: by lines, by bytes, by what the stream keeps,
@@ -106,5 +116,56 @@ describe('a following that begins once its start is known', () => {
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(failures).toHaveLength(1)
     expect(began).toEqual([7])
+  })
+})
+
+describe('a conversation opened on its newest lines, and read back', () => {
+  /** A journal of lines 1..`to`, read back as an index reads it, and how many were handed over. */
+  function journal(to: number, kept: (seq: number) => boolean, busy?: (seq: number) => boolean) {
+    const handed = { lines: 0 }
+    const read = async (range: { after: number; before?: number; limit: number }) => {
+      const out: Back[] = []
+      const top = Math.min(to, (range.before ?? Number.POSITIVE_INFINITY) - 1)
+      for (let seq = top; seq > range.after && out.length < range.limit; seq--)
+        out.push({ seq, kept: kept(seq), bytes: 100, ...(busy?.(seq) ? { busy: true } : {}) })
+      handed.lines += out.length
+      return out
+    }
+    return { read, handed }
+  }
+
+  it('finds its own newest lines however many another conversation’s came after them', async () => {
+    const { read } = journal(20_000, (seq) => seq <= 30)
+    expect(await openingOf(0, 10, read)).toEqual({ from: 20, opened: { earlier: 21, turn: null } })
+  })
+
+  it('reads a long journal’s newest lines and not the rest of it', async () => {
+    const { read, handed } = journal(1_000_000, () => true)
+    expect((await openingOf(0, 50, read)).from).toBe(999_950)
+    expect(handed.lines).toBeLessThanOrEqual(2 * BACKLOG_SCAN)
+  })
+
+  it('pages back to the start, and the page that reaches it says so', async () => {
+    const { read } = journal(9, (seq) => seq % 2 === 1)
+    const one = await pageBack(9, 2, read)
+    expect(one.lines.map((line) => line.seq)).toEqual([5, 7])
+    expect(one.earlier).toBe(5)
+    const two = await pageBack(5, 2, read)
+    expect(two.lines.map((line) => line.seq)).toEqual([1, 3])
+    expect(two.earlier).toBeNull()
+  })
+
+  it('says the turn in flight only where its line is before the newest', async () => {
+    const began = (seq: number) => seq === 5
+    const { read } = journal(40, () => true, began)
+    expect((await openingOf(0, 10, read)).opened?.turn).toBe(5)
+    expect((await openingOf(0, 38, read)).opened?.turn).toBeNull()
+  })
+
+  it('keeps a page’s newest lines where they do not all fit, and one too long alone', () => {
+    const items = [1, 2, 3].map((seq) => ({ seq, words: 'x'.repeat(40) }))
+    expect(fitPage({ items, earlier: null }, 150)).toEqual({ items: items.slice(1), earlier: 2 })
+    expect(fitPage({ items, earlier: null }, 10)).toEqual({ items: items.slice(2), earlier: 3 })
+    expect(fitPage({ items, earlier: 1 })).toEqual({ items, earlier: 1 })
   })
 })

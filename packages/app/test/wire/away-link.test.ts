@@ -546,6 +546,9 @@ serverConformance('a laptop’s Away', async () => {
         ),
       )
     },
+    conversed: async (lines) => {
+      for (const line of lines) await one.client.log.append({ ...line, task: null })
+    },
     // The sockets `tade/1` holds open at this machine's Away, as the panel draws them live.
     connected: () =>
       (one.away as unknown as { link: { connected(): string[] } | null }).link?.connected() ?? [],

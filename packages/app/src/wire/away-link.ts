@@ -4,13 +4,22 @@ import { type EventFilter, LAPTOP_USER, TADE, type TadeEvent } from '@tade/core'
 import type { EventInput } from '@tade/core/event-input'
 import type { FrozenTade } from '@tade/extensions-core'
 import { type AttachmentFile, FILES_MOST } from '@tade/protocol/attachments'
-import { backlogFrom, followingFrom, travelling } from '@tade/protocol/backlog'
+import {
+  type Back,
+  backlogFrom,
+  followingFrom,
+  followOpened,
+  pageBack,
+  type ReadBack,
+  travelling,
+} from '@tade/protocol/backlog'
 import {
   backlogMost,
   ConversationId,
   type InThread,
   type Item,
   MAX_FRAME,
+  type Opened,
   type Outcome,
   orchestratorConversation,
   orchestratorOf,
@@ -191,6 +200,8 @@ export const LAPTOP_CAPABILITIES: BackendCapabilities = {
   createdAt: true,
   // And what each started one had waited on, which the page's plan draws its chain from.
   taskWaits: true,
+  // And a conversation opened on its newest lines, and what came before them a page at a time.
+  earlier: true,
   // And what each of its orchestrator's tools answered, in the one line its Away page draws.
   toolPreview: true,
   turns: true,
@@ -662,15 +673,12 @@ export class AwayBackend implements LinkBackend {
     stream: StreamOf,
     after: number,
     deliver: (item: Item) => void,
-    caught: (seq: number) => void,
+    caught: (seq: number, opened?: Opened) => void,
     cut: () => void,
     refused?: (why: string) => void,
+    newest?: number,
   ): Following | string {
-    if (stream.kind === 'conversation') {
-      const talk = orchestratorOf(stream.conversation)?.talk ?? null
-      if (talk !== null && !this.talkHere(talk)) return NO_SUCH_TALK
-    }
-    const reading = laptopReading(stream, asker.user)
+    const reading = this.readingFor(asker, stream)
     if (typeof reading === 'string') return reading
     const most = backlogMost(stream)
     // Where the backlog, or its bounded start, could not be read: noted here, and the device told rather than left waiting.
@@ -679,6 +687,16 @@ export class AwayBackend implements LinkBackend {
       this.noted?.({ type: 'refused', device: asker.device, why })
       refused?.(why)
     }
+    if (newest !== undefined)
+      return followOpened(
+        after,
+        newest,
+        this.back(reading),
+        (from, opened) =>
+          this.following(asker, reading, from, deliver, (seq) => caught(seq, opened), failed),
+        cut,
+        failed,
+      )
     if (most === null) return this.following(asker, reading, after, deliver, caught, failed)
     // A `tasks` or `usage` stream from null is every such line this machine
     // ever wrote — 384 MB on 26 Dec — so it begins at the newest `most`.
@@ -700,10 +718,67 @@ export class AwayBackend implements LinkBackend {
     )
   }
 
+  /** A stream as a read of this journal, for this person; a string is why it is not served. */
+  private readingFor(asker: Asker, stream: StreamOf): LaptopReading | string {
+    if (stream.kind === 'conversation') {
+      const talk = orchestratorOf(stream.conversation)?.talk ?? null
+      if (talk !== null && !this.talkHere(talk)) return NO_SUCH_TALK
+    }
+    return laptopReading(stream, asker.user)
+  }
+
+  /** A conversation's lines read back through the index, newest first, never the whole journal. */
+  private back(reading: LaptopReading): ReadBack<LineBack> {
+    return async ({ after, before, limit }) =>
+      (
+        await this.deps.journal.read({
+          ...reading.where,
+          since: after,
+          ...(before === undefined ? {} : { before }),
+          limit,
+        })
+      )
+        .reverse()
+        .map((event) => {
+          const kept = reading.keep(event)
+          const busy = turnOf(event)?.busy
+          return {
+            seq: event.seq,
+            kept,
+            bytes: kept ? travelling(event) : 0,
+            ...(busy === undefined ? {} : { busy }),
+            event,
+          }
+        })
+  }
+
+  async page(
+    asker: Asker,
+    stream: StreamOf,
+    before: number,
+    most: number,
+  ): Promise<{ items: Item[]; earlier: number | null } | string> {
+    const reading = this.readingFor(asker, stream)
+    if (typeof reading === 'string') return reading
+    try {
+      const { lines, earlier } = await pageBack(before, most, this.back(reading))
+      const items: Item[] = []
+      for (const { event } of lines) {
+        const item = await this.itemOf(event)
+        if (item !== null) items.push(item)
+      }
+      return { items, earlier }
+    } catch (cause) {
+      const why = `the journal could not be read: ${String(cause).slice(0, 160)}`
+      this.noted?.({ type: 'refused', device: asker.device, why })
+      return why
+    }
+  }
+
   /** `follow` from a cursor already settled: every line after it, then live. */
   private following(
     asker: Asker,
-    reading: { where: EventFilter; keep: (event: TadeEvent) => boolean },
+    reading: LaptopReading,
     after: number,
     deliver: (item: Item) => void,
     caught: (seq: number) => void,
@@ -1385,11 +1460,17 @@ export function linkedId(device: string): string {
   return device
 }
 
-/** A stream, as a read of this machine's journal: an index range, and what the index cannot ask. */
-export function laptopReading(
-  stream: StreamOf,
-  user: string,
-): { where: EventFilter; keep: (event: TadeEvent) => boolean } | string {
+/** One stream's read of this machine's journal: an index range, and what the index cannot ask. */
+export interface LaptopReading {
+  where: EventFilter
+  keep: (event: TadeEvent) => boolean
+}
+
+/** A journal line read back for a conversation (`ReadBack`), the line itself beside how it counts. */
+type LineBack = Back & { event: TadeEvent }
+
+/** A stream, as a read of this machine's journal; a string is why it is not served. */
+export function laptopReading(stream: StreamOf, user: string): LaptopReading | string {
   switch (stream.kind) {
     case 'tasks':
       return { where: {}, keep: (event) => event.task !== null }

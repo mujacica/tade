@@ -46,12 +46,14 @@ import {
   LEAVE_PATH,
   LINK_PATH,
   MAX_FRAME,
+  type Opened,
   PROTOCOL,
   ServerFrame,
   sessionProof,
   TOOL_BRIEF_MOST,
   TOOL_PREVIEW_MOST,
   TOOL_TYPE,
+  TURN_TYPE,
   toolOf,
   turnOf,
 } from './frames.ts'
@@ -146,6 +148,13 @@ export interface ServerUnderTest {
    * that sends faster than a slow reader takes it.
    */
   happenMany(count: number, bytes: number): Promise<void>
+  /** Lines in `u_1`'s journal as their orchestrators' turns and tools write them (`TURN_TYPE`, `TOOL_TYPE`), in order. */
+  conversed(
+    lines: readonly {
+      type: typeof TURN_TYPE | typeof TOOL_TYPE
+      detail: Record<string, unknown>
+    }[],
+  ): Promise<void>
   /** The devices with a socket open now, as the server counts them: none it has said `bye` to. */
   connected(): string[]
   /** A task that may be parked now, and the revision it is at. */
@@ -1077,8 +1086,29 @@ async function welcomed(
   return { raw, welcome: await raw.next('welcome') }
 }
 
+/** `count` tool lines of one conversation, each told apart by its `brief`: `from`, `from + 1`, … */
+const toolLines = (conversation: string, from: number, count: number, bytes = 0) =>
+  Array.from({ length: count }, (_, i) => ({
+    type: TOOL_TYPE as typeof TOOL_TYPE,
+    detail: {
+      conversation,
+      tool: 'status',
+      brief: `${from + i}`,
+      outcome: 'ok',
+      ...(bytes > 0 ? { words: 'x'.repeat(bytes) } : {}),
+    },
+  }))
+
+const briefs = (items: readonly Item[]) =>
+  items.flatMap((one) => (one.type === TOOL_TYPE ? [Number(one.detail.brief)] : []))
+
+const upTo = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => from + i)
+
 /** Every `ev` of one subscription before its `caught`, and where it caught up. */
-async function backlog(raw: Raw, sub: string): Promise<{ items: Item[]; caught: Cursor }> {
+async function backlog(
+  raw: Raw,
+  sub: string,
+): Promise<{ items: Item[]; caught: Cursor; opened?: Opened }> {
   const at = await raw.heard((one) => one.t === 'caught' && one.sub === sub, `${sub} caught`)
   const caught = raw.frames[at] as Extract<ServerFrame, { t: 'caught' }>
   const items: Item[] = []
@@ -1087,7 +1117,7 @@ async function backlog(raw: Raw, sub: string): Promise<{ items: Item[]; caught: 
     if (one.t === 'ev' && one.sub === sub) items.push(one.item)
     else kept.push(one)
   raw.frames.splice(0, at + 1, ...kept)
-  return { items, caught: caught.at }
+  return { items, caught: caught.at, ...(caught.opened ? { opened: caught.opened } : {}) }
 }
 
 export const startSizesFor = (task: string): TaskStartSizes => ({
@@ -1433,6 +1463,170 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       expect(items.length).toBeGreaterThan(0)
       expect(items.length).toBeLessThanOrEqual(BACKLOG_MOST)
       expect(items.every((one) => one.seq > caught.seq)).toBe(true)
+    })
+
+    /** A socket of a device that opens a conversation on its newest lines, and its person's own conversation. */
+    const opener = async () => {
+      const token = await sessionOf(server, await linkDevice(server, 'phone'))
+      const { raw, welcome } = await socket(token, { streams: true, earlier: true })
+      const own = `orchestrator:${welcome.user}`
+      return { token, raw, welcome, own, stream: `conversation/${own}` }
+    }
+
+    /** Every page before `earlier`, oldest first, asked `most` at a time until it says there is no more. */
+    const pagesBack = async (
+      raw: Raw,
+      stream: string,
+      epoch: string,
+      from: number | null,
+      most: number,
+    ) => {
+      const items: Item[] = []
+      let asks = 0
+      for (let before = from; before !== null; asks++) {
+        const id = `back${asks}`
+        raw.send({ t: 'page', id, stream, before: { epoch, seq: before }, most })
+        const page = await raw.next('paged', (frame) => frame.id === id)
+        expect(page.items.length).toBeLessThanOrEqual(most)
+        expect(Buffer.byteLength(JSON.stringify(page))).toBeLessThanOrEqual(MAX_FRAME)
+        for (const one of page.items) expect(one.seq).toBeLessThan(before)
+        if (page.earlier !== null) expect(page.earlier).toBeLessThan(before)
+        items.unshift(...page.items)
+        before = page.earlier
+      }
+      return { items, asks }
+    }
+
+    it('opens a conversation on its newest lines, and pages back to its start with none lost or said twice', async () => {
+      const { token, raw, welcome, own, stream } = await opener()
+      expect(welcome.caps.earlier).toBe(true)
+      await server.conversed(toolLines(own, 1, 60))
+      // Another orchestrator's lines among them are none of these.
+      await server.conversed(toolLines(`${own}~${TALKED.id}`, 900, 30))
+      await server.conversed(toolLines(own, 61, 60))
+      raw.send({ t: 'sub', id: 'n1', stream, from: null, newest: 25 })
+      const first = await backlog(raw, 'n1')
+      expect(briefs(first.items)).toEqual(upTo(96, 120))
+      expect(first.items).toHaveLength(25)
+      expect(first.opened?.earlier).toBeGreaterThan(0)
+      // What is said while earlier pages are read comes on the stream alone.
+      await server.conversed(toolLines(own, 121, 2))
+      const back = await pagesBack(
+        raw,
+        stream,
+        first.caught.epoch,
+        first.opened?.earlier ?? null,
+        20,
+      )
+      await raw.heard(
+        (one) => one.t === 'ev' && one.sub === 'n1' && one.item.detail.brief === '122',
+        'the live lines',
+      )
+      const live = raw.frames.flatMap((one) =>
+        one.t === 'ev' && one.sub === 'n1' ? [one.item] : [],
+      )
+      const all = [...back.items, ...first.items, ...live]
+      expect(briefs(all)).toEqual(upTo(1, 122))
+      expect(all.map((one) => one.seq)).toEqual(
+        [...new Set(all.map((one) => one.seq))].sort((a, b) => a - b),
+      )
+      // And it is what a device that reads the whole conversation is sent, line for line.
+      const older = await socket(token, { streams: true })
+      older.raw.send({ t: 'sub', id: 'o1', stream, from: null })
+      const whole = await backlog(older.raw, 'o1')
+      expect(whole.opened).toBeUndefined()
+      expect(whole.items).toEqual(all)
+      expect(raw.closed).toBeNull()
+    })
+
+    it('says there is nothing earlier where the newest lines are all there is', async () => {
+      const { raw, own, stream } = await opener()
+      await server.conversed(toolLines(own, 1, 3))
+      raw.send({ t: 'sub', id: 'n1', stream, from: null, newest: BACKLOG_MOST })
+      const { items, opened } = await backlog(raw, 'n1')
+      expect(briefs(items)).toEqual([1, 2, 3])
+      expect(opened).toEqual({ earlier: null, turn: null })
+    })
+
+    it('goes on from a cursor with what came after it, and with too much after it says resync and opens on the newest', async () => {
+      const { raw, own, stream } = await opener()
+      await server.conversed(toolLines(own, 1, 40))
+      raw.send({ t: 'sub', id: 'n1', stream, from: null, newest: 10 })
+      const { caught } = await backlog(raw, 'n1')
+      raw.send({ t: 'unsub', id: 'n1' })
+      // More than it opens on, and not too much: every one of them.
+      await server.conversed(toolLines(own, 41, 30))
+      raw.send({ t: 'sub', id: 'n2', stream, from: caught, newest: 10 })
+      const since = await backlog(raw, 'n2')
+      expect(briefs(since.items)).toEqual(upTo(41, 70))
+      expect(since.opened).toBeUndefined()
+      expect(raw.frames.some((one) => one.t === 'resync')).toBe(false)
+      raw.send({ t: 'unsub', id: 'n2' })
+      await server.conversed(toolLines(own, 71, BACKLOG_MOST + 1))
+      raw.send({ t: 'sub', id: 'n3', stream, from: since.caught, newest: 10 })
+      await raw.next('resync', (frame) => frame.sub === 'n3')
+      const again = await backlog(raw, 'n3')
+      expect(briefs(again.items)).toEqual(upTo(BACKLOG_MOST + 62, BACKLOG_MOST + 71))
+      expect(again.opened?.earlier).toBeGreaterThan(0)
+    })
+
+    it('opens on the newest after a resync for an epoch it does not know, and refuses a page of one', async () => {
+      const { raw, own, stream } = await opener()
+      await server.conversed(toolLines(own, 1, 30))
+      const gone = { epoch: 'not-this-one', seq: 5 }
+      raw.send({ t: 'sub', id: 'n1', stream, from: gone, newest: 10 })
+      await raw.next('resync', (frame) => frame.sub === 'n1')
+      const { items, opened } = await backlog(raw, 'n1')
+      expect(briefs(items)).toEqual(upTo(21, 30))
+      expect(opened?.earlier).toBeGreaterThan(0)
+      raw.send({ t: 'page', id: 'p1', stream, before: gone, most: 10 })
+      expect((await raw.next('refused', (frame) => frame.id === 'p1')).why).toBeTruthy()
+      expect(raw.closed).toBeNull()
+    })
+
+    it('says which turn is in flight where it began before the newest lines, and not once it ended', async () => {
+      const { raw, own, stream } = await opener()
+      await server.conversed([{ type: TURN_TYPE, detail: { conversation: own, busy: true } }])
+      await server.conversed(toolLines(own, 1, 30))
+      raw.send({ t: 'sub', id: 'n1', stream, from: null, newest: 10 })
+      const { caught, opened } = await backlog(raw, 'n1')
+      const { items } = await pagesBack(raw, stream, caught.epoch, opened?.earlier ?? null, 100)
+      const began = items.findLast((one) => turnOf(one)?.busy === true)
+      expect(began).toBeDefined()
+      expect(opened?.turn).toBe(began?.seq)
+      await server.conversed([{ type: TURN_TYPE, detail: { conversation: own, busy: false } }])
+      await server.conversed(toolLines(own, 31, 30))
+      raw.send({ t: 'sub', id: 'n2', stream, from: null, newest: 10 })
+      expect((await backlog(raw, 'n2')).opened?.turn).toBeNull()
+    })
+
+    it('cuts a page of long lines to what a frame carries, and the next goes on from there', async () => {
+      const { raw, own, stream } = await opener()
+      await server.conversed(toolLines(own, 1, 12, 20_000))
+      raw.send({ t: 'sub', id: 'n1', stream, from: null, newest: 2 })
+      const { items, caught, opened } = await backlog(raw, 'n1')
+      const back = await pagesBack(raw, stream, caught.epoch, opened?.earlier ?? null, 100)
+      expect(back.asks).toBeGreaterThan(1)
+      expect(briefs([...back.items, ...items])).toEqual(upTo(1, 12))
+    })
+
+    it('refuses in words the newest lines of anything but a conversation, and to a device whose hello does not read them', async () => {
+      const { token, raw, stream, welcome } = await opener()
+      const before = { epoch: welcome.epoch, seq: 1 }
+      raw.send({ t: 'sub', id: 'n1', stream: 'tasks', from: null, newest: 10 })
+      expect((await raw.next('refused', (frame) => frame.id === 'n1')).why).toBeTruthy()
+      raw.send({ t: 'page', id: 'p1', stream: 'tasks', before, most: 10 })
+      expect((await raw.next('refused', (frame) => frame.id === 'p1')).why).toBeTruthy()
+      const theirs = 'conversation/orchestrator:u_zz'
+      raw.send({ t: 'page', id: 'p2', stream: theirs, before, most: 10 })
+      expect((await raw.next('refused', (frame) => frame.id === 'p2')).why).toBeTruthy()
+      expect(raw.closed).toBeNull()
+      const older = await socket(token, { streams: true })
+      older.raw.send({ t: 'sub', id: 'n2', stream, from: null, newest: 10 })
+      expect((await older.raw.next('refused', (frame) => frame.id === 'n2')).why).toBeTruthy()
+      older.raw.send({ t: 'page', id: 'p3', stream, before, most: 10 })
+      expect((await older.raw.next('refused', (frame) => frame.id === 'p3')).why).toBeTruthy()
+      expect(older.raw.closed).toBeNull()
     })
 
     it('lets a reader that falls far behind go with bye behind, never closing', async () => {
@@ -7197,6 +7391,7 @@ export type ClientUnderTest = Pick<
   | 'connect'
   | 'ready'
   | 'subscribe'
+  | 'page'
   | 'say'
   | 'interrupt'
   | 'look'
@@ -7295,6 +7490,68 @@ export function clientConformance(name: string, make: ClientMaker): void {
       expect(seen.length).toBe(2)
       server.backend.happen()
       await until(() => seen.length === 3, 'a live line')
+    })
+
+    it('opens a conversation on its newest lines and pages back, resuming by cursor after a restart', async () => {
+      await linked()
+      const own = 'orchestrator:u_1'
+      const stream = `conversation/${own}`
+      server.backend.conversed('u_1', toolLines(own, 1, 50))
+      const seen: Item[] = []
+      const opens: (Opened | undefined)[] = []
+      let resynced = 0
+      client.subscribe(
+        stream,
+        null,
+        {
+          item: (item) => seen.push(item),
+          caught: (_at, opened) => opens.push(opened),
+          resync: () => resynced++,
+        },
+        { newest: 10 },
+      )
+      await until(() => opens.length === 1, 'the newest lines')
+      expect(briefs(seen)).toEqual(upTo(41, 50))
+      const earlier = opens[0]?.earlier ?? 0
+      const epoch = server.backend.epoch()
+      const page = await client.page(stream, { epoch, seq: earlier }, 15)
+      expect(briefs(page.items)).toEqual(upTo(26, 40))
+      expect(page.earlier).toBeGreaterThan(0)
+      await server.restart()
+      server.backend.conversed('u_1', toolLines(own, 51, 1))
+      await until(() => seen.length === 11, 'the line written while it was away')
+      await until(() => opens.length === 2, 'caught up again')
+      expect(opens[1]).toBeUndefined()
+      expect(resynced).toBe(0)
+    })
+
+    it('asks an older server nothing new: a conversation comes whole, and a page is refused here', async () => {
+      server.backend.capabilities.earlier = false
+      await linked()
+      const own = 'orchestrator:u_1'
+      const stream = `conversation/${own}`
+      server.backend.conversed('u_1', toolLines(own, 1, 30))
+      const seen: Item[] = []
+      let opened: Opened | undefined
+      let caught = false
+      client.subscribe(
+        stream,
+        null,
+        {
+          item: (item) => seen.push(item),
+          caught: (_at, how) => {
+            caught = true
+            opened = how
+          },
+        },
+        { newest: 10 },
+      )
+      await until(() => caught, 'the whole conversation')
+      expect(briefs(seen)).toEqual(upTo(1, 30))
+      expect(opened).toBeUndefined()
+      const before = { epoch: server.backend.epoch(), seq: 5 }
+      await expect(client.page(stream, before, 10)).rejects.toThrow()
+      expect(states).not.toContain('offline')
     })
 
     it('resumes every stream where it was after a restart, without starting over', async () => {

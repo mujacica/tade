@@ -338,6 +338,10 @@ serverConformance('Tade Server', async () => {
         ),
       )
     },
+    conversed: async (lines) => {
+      for (const line of lines)
+        await server.append({ ...line, actor: 'orchestrator:u_1', for: 'u_1', task: null })
+    },
     connected: () => server.linked?.connected() ?? [],
     parkable: async () => ({
       task: 'pay/fix-refund',

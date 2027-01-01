@@ -4,6 +4,7 @@ import type {
   ConversationId,
   Cursor,
   Item,
+  Opened,
   Outcome,
   Reason,
   ServerFrame,
@@ -263,6 +264,10 @@ export const NO_TASK_WAITS =
 /** Why no line says which thread it was asked in: the server's welcome does not say `inThread`. */
 export const NO_IN_THREAD =
   'that Tade is older than this device and does not say which thread a question was asked in: update it'
+
+/** Why a conversation is not opened on its newest lines: the server's welcome does not say `earlier`. */
+export const NO_EARLIER =
+  'that Tade is older than this device and sends a conversation only whole: update it'
 
 /** Why no to-do row says its part of the list: the server's welcome does not say `todoParts`. */
 export const NO_TODO_PARTS =
@@ -606,7 +611,7 @@ export interface StreamReader {
   /** Each line, once and in order. */
   item(item: Item, at: Cursor): void
   /** The backlog is over; what follows is live. */
-  caught?(at: Cursor): void
+  caught?(at: Cursor, opened?: Opened): void
   /** The server lost the history this stream's copy was of: forget it; the stream starts again. */
   resync?(epoch: string): void
   /** The server would not serve it, and why. The subscription ends. */
@@ -659,6 +664,10 @@ interface Sub {
   stream: string
   cursor: Cursor | null
   reader: StreamReader
+  /** How many of its newest lines a conversation opens on, at a server that says `earlier`. */
+  newest?: number
+  /** Being opened on its newest lines, and not yet told what is before them (`caught`'s `opened`). */
+  opening?: boolean
   closed: boolean
 }
 
@@ -778,11 +787,21 @@ export class LinkClient {
     return new Promise((resolve) => this.waiters.push(resolve))
   }
 
-  /** Read a stream after a cursor, or from its start. */
-  subscribe(stream: string, from: Cursor | null, reader: StreamReader): Subscription {
-    const sub: Sub = { id: this.id('s'), stream, cursor: from, reader, closed: false }
+  /**
+   * Read a stream after a cursor, or from its start — or, a conversation with
+   * `newest`, from that many of its newest lines, where the server says
+   * `earlier`; an older one is asked nothing new and sends it whole, its
+   * `caught` with no `opened`.
+   */
+  subscribe(
+    stream: string,
+    from: Cursor | null,
+    reader: StreamReader,
+    opts: { newest?: number } = {},
+  ): Subscription {
+    const sub: Sub = { id: this.id('s'), stream, cursor: from, reader, ...opts, closed: false }
     this.subs.set(sub.id, sub)
-    this.send({ t: 'sub', id: sub.id, stream, from })
+    this.send(this.subFrame(sub))
     return {
       stream,
       get cursor() {
@@ -795,6 +814,38 @@ export class LinkClient {
         this.send({ t: 'unsub', id: sub.id })
       },
     }
+  }
+
+  private subFrame(sub: Sub): ClientFrame {
+    const newest = this.welcomed?.caps.earlier === true ? sub.newest : undefined
+    sub.opening = newest !== undefined && sub.cursor === null
+    return {
+      t: 'sub',
+      id: sub.id,
+      stream: sub.stream,
+      from: sub.cursor,
+      ...(newest === undefined ? {} : { newest }),
+    }
+  }
+
+  /**
+   * A conversation's lines before `before`, oldest first, at most `most`, and
+   * where to ask from next (null at its start): `before` is the `earlier` its
+   * `caught` or its last page said. Rejects with why where there is none.
+   */
+  async page(
+    stream: string,
+    before: Cursor,
+    most: number,
+  ): Promise<{ items: Item[]; earlier: number | null }> {
+    // Never to a server that does not say it takes one: an older one would end the socket.
+    const welcome = this.welcomed
+    if (welcome !== null && welcome.caps.earlier !== true)
+      throw new Error(welcome.why.earlier ?? NO_EARLIER)
+    const answer = await this.request({ t: 'page', id: this.id('e'), stream, before, most })
+    if (answer.t === 'paged') return { items: answer.items, earlier: answer.earlier }
+    if (answer.t === 'refused') throw new Error(answer.why)
+    throw new Error(`the server answered a page with ${answer.t}`)
   }
 
   /**
@@ -1538,6 +1589,8 @@ export class LinkClient {
           gateLooks: true,
           // And which thread a question was asked in, with the words that began one (`inThread`).
           inThread: true,
+          // And a conversation opened on its newest lines, and the pages before them (`earlier`).
+          earlier: true,
           // And which part of the list each to-do is in (`TodoSaid.part`).
           todoParts: true,
           // And what came of each, its follow-ups and when it comes back (`TodoSaid.work`).
@@ -1740,13 +1793,15 @@ export class LinkClient {
         const sub = this.subs.get(frame.sub)
         if (!sub || sub.closed) return
         sub.cursor = frame.at
-        sub.reader.caught?.(frame.at)
+        sub.opening = false
+        sub.reader.caught?.(frame.at, frame.opened)
         return
       }
       case 'resync': {
         const sub = this.subs.get(frame.sub)
         if (!sub || sub.closed) return
         sub.cursor = null
+        sub.opening = sub.newest !== undefined && this.welcomed?.caps.earlier === true
         sub.reader.resync?.(frame.epoch)
         return
       }
@@ -1784,6 +1839,7 @@ export class LinkClient {
         return
       case 'said':
       case 'interrupted':
+      case 'paged':
       case 'looked':
       case 'glanced':
       case 'machined':
@@ -2194,8 +2250,15 @@ export class LinkClient {
     this.attempt = 0
     this.setState('open', null)
     // Every stream again, from where each got to; every say and act not yet answered, with its key.
-    for (const sub of this.subs.values())
-      this.raw({ t: 'sub', id: sub.id, stream: sub.stream, from: sub.cursor })
+    for (const sub of this.subs.values()) {
+      // Dropped while it was opening: from its cursor it would never hear what is before its
+      // newest lines, so what it was handed is forgotten and it is opened again.
+      if (sub.opening === true && sub.cursor !== null) {
+        sub.cursor = null
+        sub.reader.resync?.(frame.epoch)
+      }
+      this.raw(this.subFrame(sub))
+    }
     for (const one of this.pending.values()) this.raw(one.frame)
     this.renewLater(Date.parse(frame.until))
     // A node is told it is linked, and tells its server what it holds again.

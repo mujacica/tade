@@ -1664,8 +1664,14 @@ export class Server {
         })
         return { close: () => follower.close() }
       },
-      newest: ({ after, where, limit }) =>
-        this.journal.range({ where, order: 'desc', after, limit }),
+      newest: ({ after, before, where, limit }) =>
+        this.journal.range({
+          where,
+          order: 'desc',
+          after,
+          ...(before === undefined ? {} : { before }),
+          limit,
+        }),
       conversations: this.conversations,
       // A task's lines and its conversations only to whoever may see its project now.
       sees: (user, project) => mayRead(this.people, this.identityNow.mode, user, project),

@@ -1178,7 +1178,10 @@ first.** What breaks quietly:
   `frames.ts`), say it in the client's hello, and take the field off for everybody else in one place
   (`threadsToldTo`) — a read somewhere that forgets is an empty screen on somebody's phone.
   To copy: `finishSaid` and `origin` (a glance's row, `glanceFor`), `inThread` (a stream's line,
-  `toldOf`, which also withholds a line an older device never had) and `todoParts` (a read, where
+  `toldOf`, which also withholds a line an older device never had), `earlier` (a field on `sub` and
+  the frame `page`, which an older server reads as malformed, so `LinkClient` sends neither before a
+  welcome says it: a conversation opened on its `newest` lines, `followOpened`, and read back from
+  where `caught`'s `opened` and each `paged` say, `pageBack`) and `todoParts` (a read, where
   the Tade that answers is asked `parts=1` only if its own hello knows it, `todosAskOf`).
   `createdAt` and `taskWaits` (`waitsOn`, a started task's) are two more of a glance row's; `documentGallery` is both at once — a list field (`set`)
   asked for as `gallery=1` (`documentsAskOf`), and two reads (`DOCUMENT_GALLERY_READS`) refused in

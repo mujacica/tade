@@ -95,6 +95,7 @@ serverConformance('scripted', async () => {
       for (let i = 0; i < count; i++)
         server.backend.happen('demo/two', 'notable', 'x'.repeat(bytes))
     },
+    conversed: async (lines) => server.backend.conversed('u_1', lines),
     connected: () => server.link.connected(),
     parkable: async () => {
       const task = 'demo/one'

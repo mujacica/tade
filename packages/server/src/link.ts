@@ -4,16 +4,24 @@ import type { TadeEvent } from '@tade/core/events'
 import { threadKind } from '@tade/core/threads'
 import type { Given, Taken } from '@tade/journal'
 import type { Where } from '@tade/journal-index-core'
-import { backlogFrom, followingFrom, travelling } from '@tade/protocol/backlog'
+import {
+  backlogFrom,
+  followingFrom,
+  followOpened,
+  pageBack,
+  travelling,
+} from '@tade/protocol/backlog'
 import {
   backlogMost,
   type ConversationId,
   type Item,
+  type Opened,
   type Outcome,
   orchestratorOf,
   type StreamOf,
   TOOL_TYPE,
   TURN_TYPE,
+  turnOf,
 } from '@tade/protocol/frames'
 import type { Glance } from '@tade/protocol/glance'
 import type { LentTool, LentUse, LentUsed } from '@tade/protocol/lent'
@@ -138,6 +146,11 @@ export const NO_COMPANY_TALKS =
 /** The project a task is in: what comes before its first `/`. */
 const projectOf = (task: string): string => task.slice(0, Math.max(0, task.indexOf('/')))
 
+interface Reading {
+  where: Where
+  keep: (event: TadeEvent) => boolean
+}
+
 /**
  * What a stream is, as a read of the journal: an index range, and what the
  * index cannot ask — a line about a task kept only while `sees` its project.
@@ -146,7 +159,7 @@ export function readingOf(
   stream: StreamOf,
   user: string,
   sees: (project: string) => boolean = () => true,
-): { where: Where; keep: (event: TadeEvent) => boolean } | string {
+): Reading | string {
   const seen = (event: TadeEvent) => event.task === null || sees(projectOf(event.task))
   switch (stream.kind) {
     case 'tasks':
@@ -232,10 +245,16 @@ export interface ServerBackendOptions {
     caught: (cursor: number) => void
   }) => { close(): void }
   /**
-   * The newest lines after a cursor that a read matches, newest first, at
-   * most `limit`: where a bounded backlog begins (`backlogFrom`).
+   * The newest lines after a cursor, and before another where one is given,
+   * that a read matches, newest first, at most `limit`: where a bounded
+   * backlog begins (`backlogFrom`), and a conversation read back (`pageBack`).
    */
-  newest: (opts: { after: number; where: Where; limit: number }) => Promise<readonly TadeEvent[]>
+  newest: (opts: {
+    after: number
+    before?: number
+    where: Where
+    limit: number
+  }) => Promise<readonly TadeEvent[]>
   conversations: Conversations
   acts: ServerActs
   /**
@@ -381,6 +400,8 @@ export class ServerBackend implements LinkBackend {
       todoKept: false,
       // What is said in a person's thread is on the thread's own stream here, never their orchestrator's.
       inThread: false,
+      // And a conversation opened on its newest lines, and what came before them a page at a time.
+      earlier: true,
       // And a task's newest commits, which its own Tade reads, in projects the person may read.
       commits: true,
       // And one file's diff in a task's work as hunks, read in its box, in projects the person may read.
@@ -574,29 +595,30 @@ export class ServerBackend implements LinkBackend {
     stream: StreamOf,
     after: number,
     deliver: (item: Item) => void,
-    caught: (seq: number) => void,
+    caught: (seq: number, opened?: Opened) => void,
     cut: () => void,
     refused?: (why: string) => void,
+    newest?: number,
   ): Following | string {
-    const sees = this.opts.sees
-    const reading = readingOf(
-      stream,
-      asker.user,
-      sees ? (project) => sees(asker.user, project) : undefined,
-    )
+    const reading = this.readingFor(asker, stream)
     if (typeof reading === 'string') return reading
-    const following = (from: number) =>
+    const following = (from: number, opened?: Opened) =>
       this.opts.follow({
         after: from,
         where: reading.where,
         deliver: async (event) => {
-          if (!reading.keep(event)) return
-          const message = await this.opts.conversations.messageOf(event)
-          // Where its task stands as it is sent, so the device has a `was` to act with.
-          deliver(itemOf(event, message, this.opts.acts.nowOf(asker.user, event.task)))
+          if (reading.keep(event)) deliver(await this.told(asker, event))
         },
-        caught,
+        caught: (seq) => caught(seq, opened),
       })
+    // Noted here, and the device told rather than left waiting for a `caught` that never comes.
+    const failed = (cause: unknown) => {
+      const why = `the journal could not be read: ${String(cause).slice(0, 160)}`
+      this.noted?.({ type: 'refused', device: asker.device, why })
+      refused?.(why)
+    }
+    if (newest !== undefined)
+      return followOpened(after, newest, this.back(reading), following, cut, failed)
     const most = backlogMost(stream)
     if (most === null) return following(after)
     // A `tasks` or `usage` stream from null is the whole journal's: it begins at the newest `most`.
@@ -612,13 +634,55 @@ export class ServerBackend implements LinkBackend {
         if (from > after && after > 0) cut()
         return following(from)
       },
-      // Noted here, and the device told rather than left waiting for a `caught` that never comes.
-      (cause) => {
-        const why = `the journal could not be read: ${String(cause).slice(0, 160)}`
-        this.noted?.({ type: 'refused', device: asker.device, why })
-        refused?.(why)
-      },
+      failed,
     )
+  }
+
+  private readingFor(asker: Asker, stream: StreamOf): Reading | string {
+    const sees = this.opts.sees
+    return readingOf(stream, asker.user, sees ? (project) => sees(asker.user, project) : undefined)
+  }
+
+  /** A line as it is sent: its words, and where its task stands now, so the device has a `was` to act with. */
+  private async told(asker: Asker, event: TadeEvent): Promise<Item> {
+    const message = await this.opts.conversations.messageOf(event)
+    return itemOf(event, message, this.opts.acts.nowOf(asker.user, event.task))
+  }
+
+  /** A conversation's lines read back through the index, newest first (`ReadBack`). */
+  private back(reading: Reading) {
+    return async (range: { after: number; before?: number; limit: number }) =>
+      (await this.opts.newest({ ...range, where: reading.where })).map((event) => {
+        const kept = reading.keep(event)
+        const busy = turnOf(event)?.busy
+        return {
+          seq: event.seq,
+          kept,
+          bytes: kept ? travelling(event) : 0,
+          ...(busy === undefined ? {} : { busy }),
+          event,
+        }
+      })
+  }
+
+  async page(
+    asker: Asker,
+    stream: StreamOf,
+    before: number,
+    most: number,
+  ): Promise<{ items: Item[]; earlier: number | null } | string> {
+    const reading = this.readingFor(asker, stream)
+    if (typeof reading === 'string') return reading
+    try {
+      const { lines, earlier } = await pageBack(before, most, this.back(reading))
+      const items: Item[] = []
+      for (const { event } of lines) items.push(await this.told(asker, event))
+      return { items, earlier }
+    } catch (cause) {
+      const why = `the journal could not be read: ${String(cause).slice(0, 160)}`
+      this.noted?.({ type: 'refused', device: asker.device, why })
+      return why
+    }
   }
 
   say(
