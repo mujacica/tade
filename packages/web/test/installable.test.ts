@@ -291,6 +291,8 @@ describe('the real folder', () => {
       'next/csv.js',
       // Only loaded when a document is first opened (`docs-pane.js`).
       'next/doc-comments.js',
+      // What changed between two versions of one, read when two are first compared (`doc-versions.js`).
+      'next/doc-diff.js',
       // How a document is laid out, read with the first one opened, a file's or a share's.
       'next/doc-page.js',
       // What draws a PDF, read when one is opened (`doc-preview.js`), and the reader itself with it.
@@ -299,6 +301,8 @@ describe('the real folder', () => {
       'next/doc-preview.js',
       // A small preview in the gallery, read with it (`docs-screen.js`).
       'next/doc-tile.js',
+      // A document's older versions, read with the first one opened (`docs-pane.js`).
+      'next/doc-versions.js',
       // Moving the orchestrator's panel, read after the first paint (`dock.js`).
       'next/dock-move.js',
       // The documents by date, read with the gallery and with an opened one.
