@@ -325,7 +325,7 @@ mingw-w64-ucrt-x86_64-connect 1.106-1
   Texts: COPYING [71]
 
 mingw-w64-ucrt-x86_64-curl-openssl-alternate 8.23.0-3
-  Licence: MIT, and those of what is built into it
+  Licence: curl
   Source: https://github.com/git-for-windows/pacman-repo/releases/download/2026-11-23T22-06-41.807672500Z/mingw-w64-curl-8.23.0-3.src.tar.gz
   Texts: COPYING [30]
 
@@ -365,7 +365,7 @@ mingw-w64-ucrt-x86_64-git-doc-html 2.56.1.2-1
   Texts: COPYING [71], reftable/LICENSE [72], sha1dc/LICENSE.txt [73]
 
 mingw-w64-ucrt-x86_64-git-extra 1.1.729.489bfc71c-1
-  Licence: MIT, and those of what is built into it
+  Licence: GPL-2.0-only
   Source: https://github.com/git-for-windows/pacman-repo/releases/download/2026-11-30T14-08-43.494259200Z/mingw-w64-git-extra-1.1.729.489bfc71c-1.src.tar.gz
   Texts: LICENSE.txt [71]
 
@@ -738,7 +738,7 @@ sed 4.10-1
   Texts: COPYING [6]
 
 ssh-pageant 1.4.r15.gc804ba4-1
-  Licence: MIT, and those of what is built into it
+  Licence: GPL-3.0-or-later, with parts of PuTTY under MIT
   Source: https://repo.msys2.org/msys/sources/ssh-pageant-1.4.r15.gc804ba4-1.src.tar.zst
   Texts: COPYING [1], COPYING.PuTTY [149]
 

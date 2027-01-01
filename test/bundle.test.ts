@@ -126,6 +126,7 @@ describe('what is in it on Windows', () => {
     const each = packages.trim().split('\n\n').slice(1)
     expect(each.length).toBeGreaterThan(100)
     expect(each.filter((one) => !/\n {2}Source: https:\/\/\S+/.test(one))).toEqual([])
+    expect(each.filter((one) => !/\n {2}Licence: [A-Za-z]/.test(one))).toEqual([])
     for (const said of packages.matchAll(/\[(\d+)\]/g)) expect(git).toContain(`\n[${said[1]}]\n`)
     const notices = readFileSync(join(ROOT, 'THIRD_PARTY_NOTICES.md'), 'utf8')
     expect(notices).toContain(`(https://gitforwindows.org) ${GIT_VERSION}`)
