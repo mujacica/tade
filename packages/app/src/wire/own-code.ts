@@ -14,9 +14,9 @@ import { git } from '@tade/status'
 //
 // Node loads a module once, so the window, the heart, every handler of the
 // away view and every tool keep the code they started on while agents commit
-// under them. Live reload covers the away page's own files and the bar covers
-// the away view's own `.ts`; neither knows about `app/src/wire`, and
-// `tade_updates` said nothing at all. So: the checkout's HEAD — and what was
+// under them. **The away page's own files are held too**: they are read once,
+// at `listen`, and never followed (`web-halves.ts`'s `liveReload: false`), so a
+// commit of the page alone is a reload owed, or no browser ever gets it. So: the checkout's HEAD — and what was
 // uncommitted in it — is noted as Tade starts, and on the beat that already
 // looks at git, **at most once a minute**, what differs between then and now
 // is asked of git. Anything under a package's `src/`, a `package.json` or the
@@ -37,9 +37,6 @@ export const CODE = [
   ':(glob)packages/**/package.json',
   'package.json',
   'pnpm-lock.yaml',
-  // The away page's own files are read from disk and live-reloaded
-  // (`reloading.ts`), never held: a change there owes the window nothing.
-  ':(exclude,glob)packages/web/src/assets/**',
   ':(exclude,glob)packages/**/test/**',
   ':(exclude,glob)**/node_modules/**',
 ] as const

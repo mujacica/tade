@@ -40,8 +40,6 @@ describe('a reload owed by Tade’s own code', () => {
     repo.commit('docs and tests', {
       'docs.md': 'more words\n',
       'packages/app/test/updates.test.ts': 'more test\n',
-      // Live-reloaded by the away page itself, never held by the server.
-      'packages/web/src/assets/boot.js': 'newer page\n',
     })
     expect(await look(own, 0)).toBe(0)
     expect(own.owed()).toEqual([])
@@ -53,6 +51,15 @@ describe('a reload owed by Tade’s own code', () => {
     expect(own.owed()).toEqual(['packages/app/src/wire/updates.ts'])
     // Said once, and never looked at again.
     expect(await look(own, 10 * LOOK_EVERY_MS)).toBe(0)
+  })
+
+  it('counts the away page’s own files, which are read once as Tade starts', async () => {
+    const repo = checkout()
+    const own = new OwnCode(repo.root)
+    await own.begin()
+    repo.commit('the page alone', { 'packages/web/src/assets/boot.js': 'newer page\n' })
+    expect(await look(own, 0)).toBe(1)
+    expect(own.owed()).toEqual(['packages/web/src/assets/boot.js'])
   })
 
   it('counts the lockfile and a package.json, committed or not', async () => {

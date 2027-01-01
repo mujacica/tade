@@ -56,6 +56,13 @@ describe('reloading onto a commit of Tade’s own', () => {
     ])
   })
 
+  it('reloads for a commit of the away page alone, which no browser gets otherwise', async () => {
+    const { repo, did, settle } = world()
+    repo.commit('page', { 'packages/web/src/assets/next/team.css': '.a {}\n' })
+    await settle(0)
+    expect(did.at(-1)).toBe('go')
+  })
+
   it('does nothing for a saved file, a commit of docs, or a commit taken back', async () => {
     const { repo, did, settle } = world()
     repo.write({ [CODE]: 'export const a = 3\n' })
