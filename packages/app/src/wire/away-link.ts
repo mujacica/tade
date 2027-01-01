@@ -1675,6 +1675,27 @@ export class AwayLink {
     return claimed.finish(yes, LAPTOP_USER)
   }
 
+  /**
+   * The app that started this Tade, let in by its key with no code: it asked
+   * over the pipe only it holds (`packages/cli/src/parent.ts`), and no route
+   * reaches this. Asked again it is the device it was. Null for a key the
+   * person took off the devices, which only a code they approve brings back.
+   */
+  letIn(key: string, label: string): Promise<Device | null> {
+    const next = this.letting.then(async () => {
+      const was = this.server.devicesOf(LAPTOP_USER).filter((one) => one.key === key)
+      const live = was.find((one) => !one.revoked)
+      if (live) return live
+      if (was.length > 0) return null
+      return this.server.enrol(LAPTOP_USER, { key, label, kind: 'local' })
+    })
+    // One after another, so a key asked twice at once is never two devices.
+    this.letting = next.catch(() => {})
+    return next
+  }
+
+  private letting: Promise<unknown> = Promise.resolve()
+
   /** What one waiting code is, for the person to compare before saying yes. */
   pending(code: string): { label: string; kind: string; fingerprint: string } | null {
     return this.server.pendingCode(code)

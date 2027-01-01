@@ -87,14 +87,28 @@ export async function signInHere(
   if (signing === undefined) return { refusal: refuse('no_such') }
   const got = await readBody(req)
   if (!got.read) return { refusal: got.refusal }
-  const parsed = SignInBody.safeParse(got.body)
-  if (!parsed.success) return { refusal: refuse('malformed') }
+  const body = signInPress(got.body, device.id, signing)
+  return body === null ? { refusal: refuse('malformed') } : { body }
+}
+
+/**
+ * One press on the sign-in, from whoever has already been let in: a paired
+ * device here, or the app that started this Tade, over its own pipe
+ * (`tade serve --parent`). Null for anything that is not one.
+ */
+export function signInPress(
+  press: unknown,
+  device: string,
+  signing: WebSigningIn,
+): SignInStanding | null {
+  const parsed = SignInBody.safeParse(press)
+  if (!parsed.success) return null
   const call = parsed.data
-  if (call.do === 'look') return { body: signing.look(device.id) }
-  if (call.do === 'start') return { body: signing.start(device.id) }
-  if (call.do === 'type') return { body: signing.type(device.id, call.text) }
-  if (call.do === 'key') return { body: signing.key(device.id, call.key) }
-  return { body: signing.cancel(device.id) }
+  if (call.do === 'look') return signing.look(device)
+  if (call.do === 'start') return signing.start(device)
+  if (call.do === 'type') return signing.type(device, call.text)
+  if (call.do === 'key') return signing.key(device, call.key)
+  return signing.cancel(device)
 }
 
 /**

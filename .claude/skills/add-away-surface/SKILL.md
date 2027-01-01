@@ -739,6 +739,22 @@ reading less: **the boundary is the scrubbing**, which holds for every device wh
 - **The page stops asking when it is left** (`screen.leave()` from the router), and the harness
   counts the asks after leaving off the browser's own resource timeline.
 
+## The app that started this Tade
+
+`tade serve --parent` is a third way a device is let in, and it is no route: the Mac app holds the
+child's standard input and output, and asks there with its public key (`packages/cli/src/parent.ts`,
+which carries the argument; `Away.letInParent` → `AwayLink.letIn`). From then on it is a `local`
+device like another, opening sessions at `/v1/sessions` by its signature, and listed and revoked
+with the rest.
+
+- **Never give it a route, a socket, a file or a token.** What keeps it the starter's alone is that
+  another program has nothing to open and a page has nothing to post to. `serve-parent.test.ts`
+  sends the same words to the listener and expects every one refused.
+- **A device the person revoked stays revoked**: the same key asked again is refused as `revoked`.
+- **Nothing Tade starts may be handed fd 0 or 1**, or an agent would hold the pipe.
+- **Node's debugger is the way round it**, so the app starts Node with `--disable-sigusr1`, and it
+  is signed without `get-task-allow`.
+
 ## Ten sentences that may never get more comfortable
 
 In `@tade/core`'s `away.ts` (most re-exported from `src/surface.ts`), said once so no control, README

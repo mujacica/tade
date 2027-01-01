@@ -294,3 +294,15 @@ describe('Tade run with npx', () => {
     expect(look.newer).toBe('0.5.0 is out')
   })
 })
+
+it('is updated with the app it came in, whatever else is called tade here', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'tade-bundled-'))
+  const root = join(folder, 'tade')
+  mkdirSync(root)
+  writeFileSync(join(folder, 'bundle.json'), '{}')
+  writeFileSync(join(root, 'package.json'), JSON.stringify({ name: 'tade-sh', version: '0.4.2' }))
+  const look = await lookAtTade({ root, ask: true, fetch: registry(200, { version: '9.0.0' }) })
+  expect(look).toMatchObject({ version: '0.4.2', install: null, newer: null })
+  expect(look.update).toEqual({ cannot: 'it is updated with the app it came in' })
+  rmSync(folder, { recursive: true, force: true })
+})

@@ -1,3 +1,5 @@
+import { createServer } from 'node:net'
+import { homedir } from 'node:os'
 import type { App } from '@tade/app/app'
 import {
   type Config,
@@ -26,22 +28,30 @@ import {
 } from '@tade/orchestrator'
 import { makeCollector } from '@tade/status'
 import { watchProcess } from '@tade/telemetry'
+import { surfaceOf } from '@tade/web'
 import { HomeBusyError, Workbench } from '@tade/workbench'
 import { lookAtCertificate } from '@tade/workbench/certificate'
 import { changeOf, heldIn, recordConfigChanges } from '@tade/workbench/config-changes'
+import { heldBy } from '@tade/workbench/lock'
+import { openedAs } from '@tade/workbench/upgrade'
 import { type Command, Option } from 'commander'
 import { agentsWork } from '../agents-work.ts'
+import { appPath, loginPath } from '../app-path.ts'
+import { writeFromShell } from '../config-write.ts'
+import { firstRun } from '../first-run.ts'
 import { configExit, Exit, type Io } from '../io.ts'
 import { lentExtension } from '../lent-extension.ts'
 import { linkedServers } from '../linked-servers.ts'
 import { notifier, takeNotifySocket } from '../notify.ts'
 import { type Orchestrating, orchestrating } from '../orchestrating.ts'
+import { type Held, notAChild, PARENT_PROTOCOL, Parent, Refused } from '../parent.ts'
 import { closeAll, endSoon, hangingUp, leftBehind, mastersLeft, onSignals } from '../quitting.ts'
 import { callAnswers, historyThrough, recordSearch } from '../record-search.ts'
 import { startAgain } from '../reloading.ts'
 import { lockfileOf, readyToStart, reloadedStart, TRY, triedSays } from '../serve-again.ts'
 import { reporterLater, reportJournal } from '../telemetry.ts'
 import { threadDrafters } from '../thread-drafter.ts'
+import { version } from '../version.ts'
 import { serverHomeRefused } from '../with-workbench.ts'
 import { ownUnit, restartAsService } from './serve-restart.ts'
 
@@ -57,7 +67,8 @@ import { ownUnit, restartAsService } from './serve-restart.ts'
 // pretended: it draws to a terminal that shows nothing and says nothing aloud. What the window would have drawn in the
 // conversation is written to standard error instead, a line each, which is a
 // service's log — the orchestrator's words and what it ran among them; nothing
-// is ever written to standard output, and nothing reads a key. It runs until it
+// is ever written to standard output — but by `--parent`, where an app started
+// it and the two talk there (`parent.ts`) — and nothing reads a key. It runs until it
 // is asked to stop — a signal, or the terminal it was started in going — and
 // closing it is closing the window: the agents are the workbench's and carry
 // on under a driver whose lanes outlive it.
@@ -93,6 +104,59 @@ function why(err: unknown): string {
   return err instanceof Error ? err.message : String(err)
 }
 
+/** The Tade that has this home, as the app that wanted it is told. */
+async function heldHere(home: string, pid: number, config: Config): Promise<Held> {
+  const opened = await openedAs(home, pid).catch(() => null)
+  const surface = surfaceOf(config.surfaces.web)
+  return {
+    pid,
+    version: opened?.version ?? null,
+    address: surface.enabled ? `http://127.0.0.1:${surface.port}` : null,
+  }
+}
+
+/**
+ * This machine made ready for a Tade an app started: the programs a terminal
+ * would find, and the one door the app reads through, open on this machine
+ * alone. Answers the config as it is then.
+ */
+async function readiedFor(path: string, io: Io): Promise<Awaited<ReturnType<typeof loadConfig>>> {
+  process.env.PATH = appPath(await loginPath(), process.env.PATH ?? '', process.execPath, homedir())
+  const read = await loadConfig(path)
+  if (!read.ok) return read
+  const surface = surfaceOf(read.config.surfaces.web)
+  if (surface.enabled) return read
+  // Opened for the first time, so nobody has its address yet: one another
+  // program has is passed over. Later a phone may know it, and it stays.
+  const port = await portNear(surface.port)
+  await writeFromShell(
+    path,
+    [
+      ...(port === surface.port ? [] : [{ key: 'surfaces.web.port', value: port }]),
+      { key: 'surfaces.web.this_mac', value: true },
+    ],
+    io.err,
+  )
+  return loadConfig(path)
+}
+
+/** `port` where this machine has it free, or else one it has; `port` still where neither could be asked. */
+async function portNear(port: number): Promise<number> {
+  return (await listensOn(port)) ?? (await listensOn(0)) ?? port
+}
+
+/** The port a listener got on this machine alone, let go of again; null where it got none. */
+function listensOn(port: number): Promise<number | null> {
+  return new Promise((done) => {
+    const server = createServer()
+    server.once('error', () => done(null))
+    server.listen(port, '127.0.0.1', () => {
+      const at = server.address()
+      server.close(() => done(typeof at === 'object' && at !== null ? at.port : null))
+    })
+  })
+}
+
 export function registerServe(program: Command, io: Io, setExit: (code: number) => void): void {
   program
     .command('serve')
@@ -100,11 +164,36 @@ export function registerServe(program: Command, io: Io, setExit: (code: number) 
       'The window with no screen: the beat, the queue, and schedules and watches, for a machine nobody sits at. Holds the home as `tade app` does, writes what it says to standard error, and stops on a signal',
     )
     .option('-c, --config <path>', 'config file path', defaultConfigPath())
+    .option(
+      '--parent',
+      'for an app that starts Tade: say what happens on standard output and be told on standard input, a line of JSON each',
+    )
     // Asked by a reload of the code it is about to become (`readyToStart`): load
     // everything, read the config, open nothing.
     .addOption(new Option('--starts', 'say whether it would start, and open nothing').hideHelp())
-    .action(async (opts: { config: string; starts?: true }) => {
+    .action(async (opts: { config: string; starts?: true; parent?: true }) => {
+      // An app is there to start it again, and is told why it did not come up.
+      if (opts.parent) reloadedStart()?.settled()
       const starting = reloadedStart()
+      let parent: Parent | null = null
+      if (opts.parent && !opts.starts) {
+        const trouble = notAChild()
+        if (trouble !== null) {
+          io.err(trouble)
+          setExit(Exit.invalidInput)
+          return
+        }
+        // `bin.ts` ends a command whose reader has gone. This one closes instead.
+        process.stdout.removeAllListeners('error')
+        parent = new Parent()
+        parent.say({
+          type: 'starting',
+          protocol: PARENT_PROTOCOL,
+          version: version(),
+          pid: process.pid,
+          home: tadeHome(),
+        })
+      }
       // First, before anything is started that would inherit it.
       const told = takeNotifySocket()
       // Loaded when it runs, as `app.ts` loads the window: `tade --help` lists
@@ -114,11 +203,12 @@ export function registerServe(program: Command, io: Io, setExit: (code: number) 
         import('@tade/app/heart'),
         import('@tade/app/wire/own-code'),
       ])
-      const cfg = await loadConfig(opts.config)
-      if (!cfg.ok) {
-        io.err(configRefused(cfg))
-        starting?.failed(configRefused(cfg))
-        setExit(configExit(cfg))
+      const read = await loadConfig(opts.config)
+      if (!read.ok) {
+        io.err(configRefused(read))
+        starting?.failed(configRefused(read))
+        await parent?.failed('config', configRefused(read))
+        setExit(configExit(read))
         return
       }
       const home = tadeHome()
@@ -127,12 +217,31 @@ export function registerServe(program: Command, io: Io, setExit: (code: number) 
       const refused = await serverHomeRefused(home)
       if (refused !== null) {
         io.err(refused)
+        await parent?.failed('server_home', refused)
         // The home is a server's now: no later try would open it.
         starting?.settled()
         setExit(Exit.error)
         return
       }
       if (opts.starts) return
+      if (parent !== null) {
+        // Before anything is written: a home another Tade has is not this one's to change.
+        const pid = await heldBy(home)
+        if (pid !== null) {
+          const busy = new HomeBusyError(pid, home).message
+          io.err(busy)
+          await parent.failed('home_held', busy, await heldHere(home, pid, read.config))
+          setExit(Exit.error)
+          return
+        }
+      }
+      const cfg = parent === null ? read : await readiedFor(opts.config, io)
+      if (!cfg.ok) {
+        io.err(configRefused(cfg))
+        await parent?.failed('config', configRefused(cfg))
+        setExit(configExit(cfg))
+        return
+      }
       const own = ownCheckoutOption()
       const checkout = own.checkout ?? null
       const lockfile = checkout === null ? null : await lockfileOf(checkout)
@@ -254,6 +363,9 @@ export function registerServe(program: Command, io: Io, setExit: (code: number) 
               ? err.message
               : String(err),
         )
+        if (err instanceof HomeBusyError)
+          await parent?.failed('home_held', err.message, await heldHere(home, err.pid, cfg.config))
+        else await parent?.failed('error', why(err))
         setExit(Exit.error)
         stopWatching()
         await door
@@ -305,6 +417,8 @@ export function registerServe(program: Command, io: Io, setExit: (code: number) 
         reloading = false
         stop()
       }
+      parent?.stopWith(forGood)
+      let trouble: string | null = null
       let app: App | null = null
       const record = recordSearch(home, () => client.config)
       const work = agentsWork()
@@ -329,7 +443,7 @@ export function registerServe(program: Command, io: Io, setExit: (code: number) 
         }
         const go = byService ?? (process.execve ? inPlace : undefined)
         const ready = readyToStart({ checkout, lockfile, run: runProgram })
-        const trouble = triedSays(starting?.tried ?? null)
+        const tried = triedSays(starting?.tried ?? null)
         app = await App.start(
           {
             client,
@@ -352,7 +466,7 @@ export function registerServe(program: Command, io: Io, setExit: (code: number) 
               },
               followCommits: { ready, go },
             }),
-            ...(trouble && { startTrouble: trouble }),
+            ...(tried && { startTrouble: tried }),
             // Its conversation, kept short and told what it is told now, as
             // the window keeps it (`Keeping`).
             restartThinker: (id) => tools.restart(id),
@@ -460,12 +574,30 @@ export function registerServe(program: Command, io: Io, setExit: (code: number) 
         // Up, and a signal closes it: from here on its end is its end.
         starting?.settled()
         void notify.ready(`holding ${home} with no screen`)
+        const asks = running.forParent()
+        parent?.answerWith(async (ask) => {
+          if (ask.do === 'where') return { ...asks.whereHere() }
+          if (ask.do === 'needs') return { ...(await firstRun(client.config, home)) }
+          if (ask.do === 'sign-in') {
+            const standing = asks.signInParent(ask.press)
+            if (standing === null) throw new Refused('malformed', 'press: not a sign-in press')
+            return { standing }
+          }
+          const device = await asks.letInParent(ask.key, ask.label)
+          if (device === null)
+            throw new Refused('revoked', 'this app was disconnected from Tade by the person')
+          return { device, ...asks.whereHere() }
+        })
+        parent?.say({ type: 'ready', ...asks.whereHere() })
         await stopped
       } catch (err) {
-        io.err(why(err))
+        trouble = why(err)
+        io.err(trouble)
         starting?.failed(why(err))
         setExit(Exit.error)
       } finally {
+        parent?.answerWith(null)
+        if (trouble === null) parent?.say({ type: 'stopping', again: reloading })
         stopReporting()
         // The window first, as `tade app` closes it: the away view and the
         // status look are among what it closes, named as it names them.
@@ -511,6 +643,8 @@ export function registerServe(program: Command, io: Io, setExit: (code: number) 
           startAgain()
         }
         io.err(`tade serve on ${home} stopped.`)
+        if (trouble === null) await parent?.last({ type: 'stopped' })
+        else await parent?.failed('error', trouble)
         endSoon()
       }
     })

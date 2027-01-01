@@ -322,7 +322,10 @@ export class DurableAdapter implements WorkerAdapter {
       title: 'Claude Code',
       why: 'reaching Claude on a Claude Code plan, for durable agents on a Claude model',
       versionArgs: ['--version'],
-      install: { npm: '@anthropic-ai/claude-code' },
+      install: {
+        npm: '@anthropic-ai/claude-code',
+        script: 'curl -fsSL https://claude.ai/install.sh | bash',
+      },
       optional: true,
       // pi-claude-code runs `claude -p` (vendor/pi-claude-code/claude-cli.ts), which bare mode
       // would stop reading the plan sign-in from.

@@ -36,6 +36,8 @@
     "notices": "node scripts/notices.ts",
     "changelog": "node scripts/release/changelog.ts",
     "stage": "node scripts/release/stage.ts",
+    "bundle": "node scripts/release/bundle.ts",
+    "sign": "node scripts/release/sign.ts",
     "release": "node scripts/release/release.ts",
     "cloud-test": "node scripts/cloud-test/main.ts"
   },

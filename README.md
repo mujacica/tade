@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  <b>T</b>erminal <b>A</b>gentic <b>D</b>evelopment <b>E</b>nvironment: a control room for coding agents, in your terminal, on your phone and on your own server — where agent work becomes merged work.<br>
+  A control room for coding agents, in your terminal, on your phone and on your own server — where agent work becomes merged work.<br>
   <a href="https://tade.sh">tade.sh</a> · <a href="#install">Install</a> · <a href="AGENTS.md">Contributing</a>
 </p>
 

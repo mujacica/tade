@@ -110,6 +110,12 @@ export interface HowToInstall {
   /** A package installed globally with npm, which is the same on every platform. */
   npm?: string
   /**
+   * Its makers' own installer, as one line for a shell, for a Mac or a Linux
+   * box with none of the managers above: what somebody who has never had npm
+   * installs it with. Only one they publish for exactly this, over https.
+   */
+  script?: string
+  /**
    * Where there is nothing to run: what to do instead, as a clause. One clause
    * where it is true everywhere (`cli.github.com has the package for your
    * system`), one per platform where it is not: a Mac's git comes from
@@ -609,6 +615,7 @@ export function installWith(
   if (how.apt && has('apt-get')) return { command: aptInstall(how.apt, sudo) }
   if (how.dnf && has('dnf')) return { command: `${sudo}dnf install -y ${how.dnf}` }
   if (how.npm && has('npm')) return { command: `npm install --global ${how.npm}` }
+  if (how.script) return { command: how.script }
   const instead = insteadOn(how, machine.platform)
   if (instead) return { cannot: instead }
   // Only what installs on this platform is named: Homebrew is no answer to a
