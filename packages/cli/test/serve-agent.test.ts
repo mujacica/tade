@@ -141,7 +141,8 @@ setInterval(() => { if (fs.existsSync(at + '.go')) { console.log('let go'); proc
       ...(folder
         ? [
             bash(
-              'for one in git rg bash; do echo "$one is $(cygpath -m "$(command -v $one)")"; done; rg -c edited README.md; cat <(echo named pipe | tr a-z A-Z)',
+              // The file itself: a search is a function of Tade's own in an agent's shell (`search-fence.ts`).
+              'for one in git rg bash; do echo "$one is $(cygpath -m "$(type -P $one)")"; done; rg -c edited README.md; cat <(echo named pipe | tr a-z A-Z)',
             ),
           ]
         : []),
