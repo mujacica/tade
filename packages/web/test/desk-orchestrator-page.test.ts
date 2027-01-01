@@ -2,9 +2,9 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { stillsOf, type Visit } from '../scripts/still.ts'
 
-// Kenan's whole page stays: ⤢ gives the conversation the page, with its own projects along the
-// top and its To-do and Documents. A tile press opens the conversation in the panel instead,
-// leaving the page behind (Amir, 1 Jan). The page is the real `boot.js`.
+// ⤢ still gives the conversation the whole page. Its top bar keeps the orchestrator tabs at the
+// left and Find at the right: no project row, To-do or Documents. A tile press opens the panel
+// instead, leaving the page behind (Amir, 1 Jan). The page is the real `boot.js`.
 
 const AT = { module: new URL('./still-world.ts', import.meta.url).href, name: 'TALKS_WORLD' }
 const DESK: Visit = {
@@ -22,7 +22,7 @@ const projectsOn = (body: string) => {
 }
 
 describe('the orchestrator’s whole page and its tile', () => {
-  it('has the whole page when ⤢ is pressed, with its own projects and no other’s along the top', async () => {
+  it('has the whole page when ⤢ is pressed', async () => {
     const [before, tade, northwind, inbox] = await stillsOf(AT, [
       DESK,
       { ...DESK, presses: ['Tade on the whole page'] },
@@ -34,12 +34,8 @@ describe('the orchestrator’s whole page and its tile', () => {
       { ...DESK, paths: ['/'], presses: ['Tade on the whole page'] },
     ])
     expect(before?.bodyClass.split(' ')).not.toContain('on-talk')
-    expect(projectsOn(before?.body ?? '').length).toBeGreaterThan(4)
     for (const one of [tade, northwind, inbox])
-      expect(one?.bodyClass.split(' ')).toEqual(expect.arrayContaining(['on-talk', 'on-tades']))
-    for (const one of [tade, inbox])
-      expect(projectsOn(one?.body ?? '').sort()).toEqual(['fieldnotes-ios', 'lumen-cli'])
-    expect(projectsOn(northwind?.body ?? '').sort()).toEqual(['harbor-web', 'parcel-api'])
+      expect(one?.bodyClass.split(' ')).toContain('on-talk')
   })
 
   it('keeps the page behind when an orchestrator tile is pressed', async () => {
@@ -59,15 +55,16 @@ describe('the orchestrator’s whole page and its tile', () => {
     }
   })
 
-  it('draws its projects where there are several, and its To-do and Documents always', () => {
+  it('keeps the project row, To-do and Documents out of the orchestrator bar', () => {
     const css = readFileSync(new URL('../src/assets/next/team.css', import.meta.url), 'utf8')
     const hiding = [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)]
       .filter((one) => one[2]?.includes('display: none'))
       .map((one) => one[1]?.trim() ?? '')
-    const projects = hiding.filter((one) => one.includes('.top-tabs'))
-    expect(projects).toHaveLength(1)
-    expect(projects[0]).toContain(':not(.on-tades)')
-    // Only `hidden`, which another machine's lists have, takes the two links away.
-    expect(hiding.filter((one) => one.includes('.team-todos'))).toEqual(['.team-todos[hidden]'])
+    const bar = 'body.on-talk:has(.top-team:not([hidden])) :is(.top-tabs, .top-team .team-todos)'
+    // One rule, without an `on-tades` exception or a width exception, hides the project row and
+    // both top-bar lists. Narrow layouts move the lists into the panel instead (`team-screen.js`).
+    expect(hiding.filter((one) => one.includes('.top-tabs'))).toEqual([bar])
+    expect(hiding.filter((one) => one.includes('.top-team .team-todos'))).toEqual([bar])
+    expect(css).not.toContain('on-tades')
   })
 })

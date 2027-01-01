@@ -277,8 +277,6 @@ interface FindLayout {
   teamLeft: number
   projects: number
   lists: number
-  /** How many lists the bar has here: both, or none where the panel has them (`team-screen.js`). */
-  wanted: number
   tabs: number
   allTabs: number
   compact: boolean
@@ -303,7 +301,6 @@ const FIND_LAYOUT = `(() => {
     teamLeft: team.getBoundingClientRect().left,
     projects: [...document.querySelectorAll('.top-tabs .ptab')].filter(visible).length,
     lists: [...document.querySelectorAll('.top-team .team-todos')].filter(visible).length,
-    wanted: matchMedia('(max-width: 1100px)').matches ? 0 : 2,
     tabs: [...document.querySelectorAll('.team-talks .ptab')].filter(visible).length,
     allTabs: document.querySelectorAll('.team-talks .ptab').length,
     compact: document.querySelector('.team-talks-wrap').classList.contains('is-compact'),
@@ -315,8 +312,7 @@ const FIND_LAYOUT = `(() => {
 async function findLayout(page: Page): Promise<FindLayout | null> {
   return (await page.evaluate(FIND_LAYOUT)) as FindLayout | null
 }
-/** `its`: how many projects the orchestrator in front has on top; none where there is only one. */
-function noteFind(at: FindLayout | null, where: string, its: number, required = true): void {
+function noteFind(at: FindLayout | null, where: string, required = true): void {
   if (required || at?.shown === true) {
     note(
       'Find at the right end',
@@ -328,12 +324,9 @@ function noteFind(at: FindLayout | null, where: string, its: number, required = 
     )
   }
   note(
-    'the orchestrators, then the projects of the one in front',
+    'only orchestrator tabs at the left',
     where,
-    at !== null &&
-      at.projects === its &&
-      at.lists === at.wanted &&
-      (!at.shown || at.teamLeft < at.left),
+    at !== null && at.projects === 0 && at.lists === 0 && (!at.shown || at.teamLeft < at.left),
     at === null
       ? 'no top bar'
       : `${at.projects} project tabs, ${at.lists} top-bar lists; switcher starts ${Math.round(at.teamLeft)}, Find ${Math.round(at.left)}`,
@@ -529,8 +522,8 @@ async function played(made: Engine, origin: string, state: object): Promise<void
 }
 
 /** Two orchestrators on a phone, Duo and desk: one top-bar tab press switches, and the next press on the
- * selected tab opens the team. Their row starts where Agents' project row starts, with the
- * lists and projects of the one in front after it and Find at the right. Where it does not fit, ▾ lists the others. */
+ * selected tab opens the team. Their row starts where Agents' project row starts; Tade's own bar
+ * keeps only that row at the left and Find at the right. Where it does not fit, ▾ lists the others. */
 async function switched(made: Engine, origin: string, state: object): Promise<void> {
   world()
   talks = LISTED.slice(0, 2)
@@ -622,12 +615,7 @@ async function switched(made: Engine, origin: string, state: object): Promise<vo
           Math.abs(laid.orchestrator.top - projectAt.top) <= 1,
         `orchestrator ${Math.round(laid.orchestrator.left)},${Math.round(laid.orchestrator.top)}; Agents project ${Math.round(projectAt.left)},${Math.round(projectAt.top)}`,
       )
-      noteFind(
-        find,
-        where,
-        LISTED[0]!.projects.length,
-        size.name === 'duo-open' || size.name === 'desk',
-      )
+      noteFind(find, where, size.name === 'duo-open' || size.name === 'desk')
       if (size.name === 'duo-open') {
         note(
           'Find is a named icon on the open Duo',
@@ -719,8 +707,7 @@ async function switched(made: Engine, origin: string, state: object): Promise<vo
 }
 
 /** Find stays at the top bar's right end with one orchestrator, several, and the measured ▾ row:
- * on the open Duo both ways up, an iPad and a desk. Where there are several, the projects of the one
- * in front are between, after its To-do and Documents where the bar is wide. */
+ * on the open Duo both ways up, an iPad and a desk. Project tabs and the top-bar lists stay out. */
 async function findRight(made: Engine, origin: string, state: object): Promise<void> {
   for (const size of FIND_SIZES) {
     for (const kind of ['one', 'several', 'compact'] as const) {
@@ -746,7 +733,7 @@ async function findRight(made: Engine, origin: string, state: object): Promise<v
       }
       await painted(page)
       const at = await findLayout(page)
-      noteFind(at, where, kind === 'one' ? 0 : LISTED[0]!.projects.length)
+      noteFind(at, where)
       if (size.name === 'duo-open-up') {
         note(
           'Find’s whole name is drawn',
