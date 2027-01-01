@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { StillDocument, type StillElement, StillEvent } from '../scripts/still-dom.ts'
 import { lookIn, lookPlace, lookRow, looksOf, withLooks } from '../src/assets/next/gate-look.js'
 import { saysIn } from '../src/assets/next/make.js'
+import { gateDoing } from '../src/assets/next/pane.js'
 import { agentDoing } from '../src/assets/next/words.js'
 import { type GateLooksOut, gateLooksOut, type WebGateLooks } from '../src/gate-looks.ts'
 import { ask, closeAll, pair, start } from './harness.ts'
@@ -225,6 +226,16 @@ describe('the message and the row', () => {
     await looks.look(false, 200_000)
     expect(looks.all()).toHaveLength(1)
     expect(looks.picture(5_000, 'desk.png')).toBe(`${PATH}/5000/picture?file=desk.png&m=laptop`)
+  })
+
+  it('says in the head that it is being checked, never that its agent works', () => {
+    const row = (gate?: string[], group = 'work') => ({ group, task: gate ? { gate } : {} })
+    expect(gateDoing(row(['done-gate · taking pictures', 'taking pictures']))).toEqual({
+      what: 'Checking',
+    })
+    expect(gateDoing(row(['done-gate · stopped', 'stopped']))).toEqual({ what: 'Stopped' })
+    expect(gateDoing(row(['done-gate · you decide', 'you decide'], 'need'))).toBeNull()
+    expect(gateDoing(row())).toBeNull()
   })
 
   it('says a gate’s words on the row, its name apart so it goes whole, and nothing of one where none holds it', () => {

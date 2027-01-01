@@ -81,6 +81,7 @@ describe('what a look says', () => {
     expect(gateRow(red, undefined)).toEqual(['done-gate · you decide', 'you decide'])
     expect(gateRow(undefined, look())).toBeNull()
     expect(gateRow({ kind: 'theirs' } as never, look())).toBeNull()
+    expect(gateRow({ kind: 'reopened', gate: 'done-gate' } as never, look())).toBeNull()
   })
 })
 

@@ -140,6 +140,30 @@ describe('picking the shots', () => {
     )
   })
 
+  it('hands over a gate’s own looks first, ahead of every screen that only loads another changed file', () => {
+    const gates = ['gate-going', 'gate-clear', 'gate-red', 'gate-list-narrow']
+    const files = gates.flatMap((look) =>
+      ['phone', 'desk'].map((size) => `${look}-${size}-light.png`),
+    )
+    const loads = [
+      ...LOADS.map((one) =>
+        one.look === 'you' ? { ...one, loads: [...one.loads, `${NEXT}/agents.js`] } : one,
+      ),
+      ...files.map((file) => ({ file, look: lookOf(file), loads: [`${NEXT}/agents.js`] })),
+    ]
+    for (const one of ['gate-look.js', 'agent-head.css', 'agent-row.js', 'side.css']) {
+      const got = picked([...FILES, ...files], {
+        changed: [`${NEXT}/agents.js`, `${NEXT}/${one}`],
+        screens: TADE_SCREENS,
+        loads,
+      })
+      expect(
+        got.shots.map((shot) => shot.file),
+        one,
+      ).toEqual(files)
+    }
+  })
+
   it('falls back to every screen in order, capped, where nothing places a file', () => {
     const got = picked(FILES, { changed: ['src/elsewhere.css'], screens: {}, loads: null })
     expect(got.shots).toHaveLength(MOST)

@@ -908,6 +908,11 @@
 .look-asked {
   white-space: pre-wrap;
 }
+/* Not a person's own message, whose files stand at its right (`talk.css`). */
+.look-body .files {
+  justify-content: flex-start;
+  max-width: 100%;
+}
 .look-points {
   display: grid;
   gap: var(--s2);

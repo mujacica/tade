@@ -1,6 +1,5 @@
 import { appendFile, mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
-import { crc32, deflateSync } from 'node:zlib'
 import type { Outcome, WebActing } from '../src/acting.ts'
 import type { MenuItemIn } from '../src/agent-menu.ts'
 import { devicesPath } from '../src/devices.ts'
@@ -33,6 +32,7 @@ import {
   note,
   type Page,
   paired,
+  pictureOf,
   SCRATCH,
   SIZES,
   type Size,
@@ -56,29 +56,6 @@ const filtered = ONLY.looks.length + ONLY.sizes.length > 0
 const WORKING = 'parcel-api/refill-limiter'
 const ASKS = 'fieldnotes-ios/camera-crash'
 const APPROVE = 'parcel-api/webhook-retries'
-
-/** A picture of `wide` by `high`, as a file of its own. */
-function pictureOf(wide: number, high: number): Buffer {
-  const part = (kind: string, data: Buffer) => {
-    const body = Buffer.concat([Buffer.from(kind), data])
-    const out = Buffer.alloc(body.length + 8)
-    out.writeUInt32BE(data.length)
-    body.copy(out, 4)
-    out.writeUInt32BE(crc32(body), body.length + 4)
-    return out
-  }
-  const head = Buffer.alloc(13)
-  head.writeUInt32BE(wide, 0)
-  head.writeUInt32BE(high, 4)
-  head.set([8, 2], 8)
-  const rows = Buffer.alloc((wide * 3 + 1) * high)
-  for (let y = 0; y < high; y += 1)
-    for (let x = 0; x < wide; x += 1)
-      rows.set([60 + (x * 140) / wide, 110, 90 + (y * 130) / high], y * (wide * 3 + 1) + 1 + x * 3)
-  const start = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
-  const data = part('IDAT', deflateSync(rows))
-  return Buffer.concat([start, part('IHDR', head), data, part('IEND', Buffer.alloc(0))])
-}
 
 /** The files a page handed over (`/api/ask/file`), by name. */
 const handed: string[] = []

@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { describe, expect, it } from 'vitest'
+import { SIZES } from '../src/assets/next/sizes.js'
 import {
   AXE_CORE,
   axeRefused,
@@ -123,6 +124,15 @@ describe('the Desk walk', () => {
     expect(desk).toContain("name: 'drawer'")
     expect(desk).toContain("if ('phoneOnly' in look && size.name !== 'phone') continue")
     expect(desk).toContain("'drawer says disk'")
+  })
+})
+
+describe('the looks at a gate’s check', () => {
+  it('are in the walk the gate itself runs, and the list is looked at with its column at its narrowest', () => {
+    const desk = script('browser-desk.ts')
+    for (const name of ['gate-going', 'gate-clear', 'gate-red', 'gate-list-narrow'])
+      expect(desk, name).toContain(`name: '${name}'`)
+    expect(desk).toContain(`side: ${SIZES.side.min} }`)
   })
 })
 

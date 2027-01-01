@@ -255,8 +255,8 @@ export function gateRow(
   stands: GateStanding | undefined,
   look: GateLook | undefined,
 ): readonly string[] | null {
-  if (!stands || stands.kind === 'theirs') return null
-  if (stands.kind === 'reopened') return [`${stands.gate} · sent it back`, 'sent it back']
+  // Sent back, its row is its agent's own again (`withGates`).
+  if (!stands || stands.kind === 'theirs' || stands.kind === 'reopened') return null
   if (stands.kind === 'red') {
     const who = stands.decides === 'orchestrator' ? 'Tade decides' : 'you decide'
     return [`${stands.gate} · ${who}`, who]

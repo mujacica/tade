@@ -41,9 +41,16 @@ export interface Loaded {
  * there. Everything every screen draws — the frame, the rail — is `*`.
  */
 export const TADE_SCREENS: Readonly<Record<string, readonly string[]>> = {
-  'packages/web/src/assets/next/{frame,desk,rail,side,pane}.css': ['*'],
+  'packages/web/src/assets/next/{frame,desk,rail,pane}.css': ['*'],
   'packages/web/src/assets/next/{boot,rail,place,screens}.js': ['*'],
   'packages/web/src/assets/next/index.html': ['*'],
+  // A gate's own look: its message in the agent it checks, and its words on that agent's row.
+  'packages/web/src/assets/next/{gate-look.js,agent-head.css,agent-row.js,side.css}': [
+    'gate-going',
+    'gate-clear',
+    'gate-red',
+    'gate-list-narrow',
+  ],
   'packages/web/src/assets/next/machine-*.js': ['machine', 'machine-agent'],
   'packages/web/src/assets/next/{project-screen,queue-part,tree-*}.js': [
     'one-project',
@@ -213,8 +220,11 @@ export function picked(
     return { file, how: 'none' }
   })
   const matched = new Set(placed.flatMap((one) => ('looks' in one ? one.looks : [])))
+  // What a map names was chosen for the file; what merely loaded it may be every other screen.
+  const named = new Set(placed.flatMap((one) => (one.how === 'map' ? one.looks : [])))
   const order = [
-    ...looks.filter((look) => matched.has(look)),
+    ...looks.filter((look) => named.has(look)),
+    ...looks.filter((look) => matched.has(look) && !named.has(look)),
     ...looks.filter((look) => !matched.has(look)),
   ]
   const all = order.flatMap((look) => byLook.get(look) ?? [])

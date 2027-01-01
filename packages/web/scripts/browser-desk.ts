@@ -4,6 +4,7 @@ import { type Asked, waitingItems } from '@tade/core/pure'
 import type { Outcome, WebActing } from '../src/acting.ts'
 import { FALLBACK_ROOTS } from '../src/fields.ts'
 import { backgroundEndedOut, backgroundOut, footOut } from '../src/foot.ts'
+import { gateLooksOut } from '../src/gate-looks.ts'
 import type { ChatIn, TaskIn } from '../src/input.ts'
 import { HERE, type Place } from '../src/places.ts'
 import type { Host } from '../src/protocol.ts'
@@ -21,6 +22,7 @@ import type {
 } from '../src/threads-out.ts'
 import { Tickets } from '../src/tickets.ts'
 import { exitFor, said, sayReport, worstOf } from '../test/browser-plan.ts'
+import { GATE_CLEAR, GATE_GOING, GATE_LOOKS, GATE_RED, gateTasks } from '../test/desk-gate-world.ts'
 import { ACCOUNTS, AWAY } from '../test/desk-plain-world.ts'
 import { deskAgent, deskInput } from '../test/desk-world.ts'
 import { NOW } from '../test/fixtures.ts'
@@ -35,6 +37,7 @@ import {
   note,
   type Page,
   paired,
+  pictureOf,
   SCRATCH,
   SIZES,
   type Size,
@@ -62,6 +65,13 @@ const ACCESS_ASKED = 'surface-proposal:access-3f9a0c2d71e4b5a8c6d0'
 const THREAD_TASK = 'parcel-api/webhook-retries'
 const THREAD_KEY = `task:${THREAD_TASK}`
 const THREAD_CHANNEL = 'channel:releases'
+
+/** An agent a gate looked at, open beside its project's list. */
+const gateAt = (task: string) => `/?v=agents&j=signal-bot&t=${task}`
+
+/** What a gate's pictures are drawn as: a phone's shape and a desk's. */
+const GATE_PHONE = pictureOf(390, 844)
+const GATE_DESK = pictureOf(720, 450)
 
 const LOOKS = [
   { name: 'you', path: '/' },
@@ -135,6 +145,19 @@ const LOOKS = [
   // Somebody on Slack nobody here knows pressed Request access on their Link card: the
   // admin's question, a row of the Inbox among what asks them (`Surfaces.askForAccess`).
   { name: 'access-request', path: '/', waits: 'a.row:has-text("asks for access")' },
+  // A gate's check of an agent's finished work (`gate-look.js`): under way, ended clear, and
+  // ended red and opened onto its points; then the list with its column at its narrowest.
+  { name: 'gate-going', path: gateAt(GATE_GOING), waits: '.look.is-going' },
+  { name: 'gate-clear', path: gateAt(GATE_CLEAR), waits: '.look' },
+  {
+    name: 'gate-red',
+    path: gateAt(GATE_RED),
+    waits: '.look.is-found',
+    open: '.look-press',
+    opens: '.look-points li',
+    top: '.look',
+  },
+  { name: 'gate-list-narrow', path: '/?v=agents&j=signal-bot', waits: '.ag .ag-gate', side: 208 },
 ] as const
 
 const FIRST_START = 'harbor-web/empty-cart'
@@ -576,6 +599,7 @@ function worldIn(reach: Reach) {
   const command = Array.from({ length: 160 }, (_, at) => `echo "line ${at + 1}" >> notes.txt`)
   const tasks = [
     ...world.tasks,
+    ...gateTasks(world.tasks.find((one) => one.vitals !== undefined)?.vitals),
     {
       ...held,
       id: 'lumen-cli/very-long',
@@ -595,6 +619,13 @@ async function serve(home: string) {
     surface: { ...OFF, enabled: true, port: 0, acting: true, talking: true, installing: false },
     acting,
     threads: { read: readThreads },
+    gateLooks: {
+      read: async (task, at) => gateLooksOut(GATE_LOOKS.get(task) ?? [], at, []),
+      picture: async (_task, _at, file) => ({
+        type: 'image/png',
+        bytes: file.includes('phone') ? GATE_PHONE : GATE_DESK,
+      }),
+    },
     // What Settings' first page reads of the machine beside its list.
     accounts: { carry: async () => ACCOUNTS },
     awayThere: async () => AWAY(NOW),
@@ -666,6 +697,11 @@ async function run(): Promise<void> {
           if ('phoneOnly' in look && size.name !== 'phone') continue
           const where = `${look.name} @ ${size.name} ${dark ? 'dark' : 'light'}`
           try {
+            // The sidebar's width as this device keeps it (`sizes.js`), read as the page opens.
+            if ('side' in look)
+              await page.evaluate(
+                `localStorage.setItem('tade.next.sizes', '{"side":${look.side}}')`,
+              )
             await toTalk(page, origin, look.path)
             await page.waitForSelector('waits' in look ? look.waits : '.row', {
               state: 'attached',
@@ -694,6 +730,17 @@ async function run(): Promise<void> {
               )
               await page.waitForTimeout(100)
             }
+            if ('top' in look) {
+              await page.evaluate(
+                `document.querySelector(${JSON.stringify(look.top)}).scrollIntoView({ block: 'start' })`,
+              )
+              // Its pictures load as they come into view.
+              await until(
+                page,
+                `[...document.querySelectorAll(${JSON.stringify(`${look.top} img`)})].every((one) => one.complete)`,
+              )
+              await page.waitForTimeout(200)
+            }
             if (shots !== null) {
               await mkdir(shots, { recursive: true })
               const file = `${look.name}-${size.name}-${dark ? 'dark' : 'light'}.png`
@@ -715,6 +762,7 @@ async function run(): Promise<void> {
                 String(row),
               )
             }
+            if (look.name === 'gate-list-narrow') await gateWords(page, where)
             if (look.name === 'very-long-end') await scrolledUp(page, size, where)
             if (look.name === 'approve' || look.name === 'question') await told(page, where)
             if (look.name === 'long-command') await wrapped(page, where)
@@ -725,6 +773,8 @@ async function run(): Promise<void> {
             await edged(page, where)
           } catch (problem) {
             note('drawn', where, false, said(problem))
+          } finally {
+            if ('side' in look) await page.evaluate(`localStorage.removeItem('tade.next.sizes')`)
           }
         }
         note(
@@ -839,6 +889,27 @@ async function agentRows(page: Page, where: string): Promise<void> {
     drawn.length > 0 && broken.length === 0,
     broken.map((one) => `${one.name} ${JSON.stringify(one.lines)}`).join(', ') ||
       `${drawn.length} rows, two lines each at 390px`,
+  )
+}
+
+/** A gate's step on each row it holds, whole inside the one line its row shows, however narrow. */
+async function gateWords(page: Page, where: string): Promise<void> {
+  const rows = (await page.evaluate(`[...document.querySelectorAll('.ag .ag-gate')]
+    .filter((one) => one.getClientRects().length > 0 && one.checkVisibility())
+    .map((one) => {
+      const line = one.parentElement.getBoundingClientRect()
+      const step = one.lastChild.getBoundingClientRect()
+      const whole = step.left >= line.left - 1 && step.right <= line.right + 1 &&
+        step.top >= line.top - 1 && step.bottom <= line.bottom + 1 &&
+        step.right <= one.getBoundingClientRect().right + 1
+      return { said: one.textContent, whole }
+    })`)) as { said: string; whole: boolean }[]
+  const cut = rows.filter((one) => !one.whole).map((one) => one.said)
+  note(
+    'gate words',
+    where,
+    rows.length > 0 && cut.length === 0,
+    cut.join(', ') || 'every step whole',
   )
 }
 

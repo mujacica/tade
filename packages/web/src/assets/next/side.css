@@ -189,6 +189,7 @@
   display: flex;
   flex-flow: row wrap-reverse;
   align-content: flex-end;
+  width: min-content;
   height: 1lh;
   white-space: pre;
 }
@@ -215,6 +216,19 @@
 }
 .ag-z:empty {
   display: none;
+}
+/* A gate's step is whole before its size and its figures are: those wrap out of the one line seen. */
+.ag-s:has(> .ag-gate) {
+  flex-wrap: wrap;
+  align-items: flex-start;
+  height: 1lh;
+  overflow: hidden;
+}
+.ag-s:has(> .ag-gate) > .ag-z {
+  order: 1;
+}
+.ag-s:has(> .ag-gate) > .ag-r {
+  order: 2;
 }
 /* A mouse: the window's 43px rows; ⋯ and ■ under the pointer, over tokens and time. */
 @media (hover: hover) and (pointer: fine) {

@@ -737,7 +737,7 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
 
   /** What follows from the work having been read: what is not told, and what it waits on. */
   function aroundIn() {
-    pillIn(statePill, row, row.kind === 'task' ? work.doing() : null)
+    pillIn(statePill, row, gateDoing(row) ?? (row.kind === 'task' ? work.doing() : null))
     dock.foot(Date.now())
     decide.update()
     seat()
@@ -903,6 +903,13 @@ const PILL_TONES = {
   stall: 'is-work',
   fail: 'is-fail',
   done: 'is-done',
+}
+
+/** What is at work where a gate holds it: the gate, never the agent. Null where none is. */
+export function gateDoing(row) {
+  const gate = row.task?.gate
+  if (row.group !== 'work' || !(gate?.length > 0)) return null
+  return { what: gate.at(-1) === 'stopped' ? 'Stopped' : 'Checking' }
 }
 
 /** Its state in a word, on its tone (`MARK_WORDS`), or what it is doing now; nothing for none. */
