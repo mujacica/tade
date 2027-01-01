@@ -169,6 +169,7 @@ export function readerOf(ctx, changed) {
     if (body.why !== null) return
     held.file = body.file
     held.bytes = body.bytes
+    if (body.from === 0) held.house = body.house ?? null
     if (body.words !== '') held.pieces.push({ key: String(body.from), words: body.words })
   }
 

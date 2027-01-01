@@ -58,6 +58,29 @@
   text-underline-offset: 3px;
 }
 
+/* A project's own style, its colours and fonts put on what holds the document. */
+.is-house {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--doc-font, var(--ui));
+}
+.shared-doc.is-house {
+  padding: var(--s4);
+  border-radius: var(--r);
+}
+.is-house .ui-md .ui-md-h {
+  font-family: var(--doc-head, var(--ui));
+}
+.doc-logo {
+  display: block;
+  max-width: 200px;
+  max-height: 40px;
+  margin: 0 0 var(--s5);
+}
+.doc-read:not(.is-md) > .doc-logo {
+  display: none;
+}
+
 /* Its headings: room above, and close to what they head. */
 .is-md .ui-md .ui-md-h {
   margin: var(--s6) 0 var(--s2);
@@ -306,6 +329,13 @@
     overflow: auto;
     font-size: var(--fs2);
     color: var(--dim);
+  }
+  /* A logo heads the words, with the contents beside the two of them. */
+  .has-toc > .doc-toc.is-side {
+    grid-row: 1 / span 2;
+  }
+  .has-toc > :is(.doc-logo, .doc-pages) {
+    grid-column: 2;
   }
   .has-toc .doc-toc.is-side > b {
     display: block;

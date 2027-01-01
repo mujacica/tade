@@ -32,6 +32,7 @@ import {
 import { checksExtension } from '@tade/extension-checks'
 import { connectorsExtension } from '@tade/extension-connectors'
 import { depsExtension } from '@tade/extension-deps'
+import { designExtension } from '@tade/extension-design'
 import { doneGateExtension } from '@tade/extension-done-gate'
 import { jevExtension } from '@tade/extension-jev'
 import { mcpExtension, mcpSkillPaths } from '@tade/extension-mcp-skills'
@@ -226,6 +227,7 @@ export const BUILTIN_EXTENSIONS: readonly TadeExtension[] = [
   depsExtension,
   // On like the rest, though every run spends their plan: it says what one costs.
   doneGateExtension,
+  designExtension,
   // Off until somebody turns it on: it reaches whatever their claude.ai account does.
   connectorsExtension(),
   jevExtension,

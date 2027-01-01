@@ -172,8 +172,8 @@ export async function carryShared(
         file: wanted.data.file,
       })
       // The words alone: never the row, whose question, summary and decision are the person's.
-      const { words, from, next, bytes, file, why } = piece
-      return { body: { words, from, next, bytes, file, why } }
+      const { words, from, next, bytes, file, why, house } = piece
+      return { body: { words, from, next, bytes, file, why, ...(house ? { house } : {}) } }
     }
     case 'shared changes': {
       const wanted = ChangesWanted.safeParse(given)

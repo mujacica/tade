@@ -290,6 +290,7 @@ export function sharesScreen({ h, authed, counted = () => {} }) {
       file = got.body.file
       page.words(node, words)
       page.draw()
+      if (from === 0) page.house(got.body.house)
       if (got.body.next === null) return
       from = got.body.next
     }

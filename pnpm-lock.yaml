@@ -546,6 +546,24 @@ importers:
         specifier: ^2.9.1
         version: 2.9.1
 
+  packages/extensions/design:
+    dependencies:
+      '@tade/core':
+        specifier: workspace:*
+        version: link:../../core
+      '@tade/extension-done-gate':
+        specifier: workspace:*
+        version: link:../done-gate
+      '@tade/extensions-core':
+        specifier: workspace:*
+        version: link:../core
+      '@tade/web':
+        specifier: workspace:*
+        version: link:../../web
+      yaml:
+        specifier: ^2.9.1
+        version: 2.9.1
+
   packages/extensions/done-gate:
     dependencies:
       '@tade/checks-core':
@@ -1103,6 +1121,9 @@ importers:
       '@tade/extension-deps':
         specifier: workspace:*
         version: link:../extensions/deps
+      '@tade/extension-design':
+        specifier: workspace:*
+        version: link:../extensions/design
       '@tade/extension-done-gate':
         specifier: workspace:*
         version: link:../extensions/done-gate

@@ -12,6 +12,7 @@
     "@tade/extension-checks": "workspace:*",
     "@tade/extension-connectors": "workspace:*",
     "@tade/extension-deps": "workspace:*",
+    "@tade/extension-design": "workspace:*",
     "@tade/extension-done-gate": "workspace:*",
     "@tade/extension-jev": "workspace:*",
     "@tade/extension-mcp-skills": "workspace:*",

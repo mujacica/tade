@@ -202,7 +202,10 @@ export function docsPaneOf(
     const as = drawnAs(row.of.name)
     classOn(node, 'is-page', as === 'page')
     classOn(node, 'is-wide', ['picture', 'pdf', 'table'].includes(as))
-    if (as !== 'markdown') page.draw(false)
+    if (as !== 'markdown') {
+      page.draw(false)
+      page.house(null)
+    }
     if (['picture', 'pdf', 'table'].includes(as) && previewed(held, as)) return
     if (as === 'page' && pageIn(held)) {
       again.hidden = !written()
@@ -224,6 +227,7 @@ export function docsPaneOf(
         for (const said of piece.querySelectorAll('[data-picture]')) pictureOf(said)
       },
     )
+    if (as === 'markdown') page.house(held.house)
     if (drew) page.draw()
     again.hidden = !written()
     // What is not words has no preview here: its type, and the file itself.

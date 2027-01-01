@@ -1,6 +1,13 @@
 import { mkdir, symlink, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { ConfigSchema, type Document, type TadeEvent, taskDir, taskDocumentsDir } from '@tade/core'
+import {
+  ConfigSchema,
+  type Document,
+  houseStylePath,
+  type TadeEvent,
+  taskDir,
+  taskDocumentsDir,
+} from '@tade/core'
 import { THUMB_BYTES } from '@tade/protocol/attachments'
 import { DocumentSmallSaid, type DocumentsSaid, DocumentTileSaid } from '@tade/protocol/documents'
 import { DOCUMENT_PICTURE, DOCUMENT_PIECE, DOCUMENT_TILE, type DocumentOnly } from '@tade/web'
@@ -472,5 +479,38 @@ describe('an .html one, as the page it is', () => {
   it('is not drawn past what a page may be', async () => {
     await wrote('big.html', 'x'.repeat(2_000_001))
     expect((await page('big.html')).why).toBe('too long')
+  })
+})
+
+describe('its project’s house style', () => {
+  const style = async (text: string, project = 'app') => {
+    const path = houseStylePath(home, project)
+    await mkdir(dirname(path), { recursive: true })
+    await writeFile(path, text)
+  }
+  const ACME = `name: Acme
+colours:
+  light: { paper: '#ffffff', ink: '#111111', accent: '#15803d' }
+`
+
+  it('goes with the first words of a page, and with no others', async () => {
+    await wrote('a.md', `# A\n\n${'words\n\n'.repeat(40_000)}`)
+    expect((await piece('a.md')).house).toBeUndefined()
+    await style(ACME, 'site')
+    expect((await piece('a.md')).house).toBeUndefined()
+    await style(ACME)
+    const first = await piece('a.md')
+    expect(first.house).toMatchObject({ name: 'Acme', light: { link: '#15803d' }, dark: null })
+    expect(Buffer.byteLength(first.words)).toBeLessThan(DOCUMENT_PIECE)
+    expect((await piece('a.md', first.next ?? 0, first.file)).house).toBeUndefined()
+  })
+
+  it('is Tade’s and said where its own does not read', async () => {
+    await wrote('a.md', '# A')
+    await style('name: Acme')
+    const got = await piece('a.md')
+    expect(got).toMatchObject({ words: '# A', why: null })
+    expect(got.house).toBeUndefined()
+    expect(troubles.join()).toContain('app’s house style'.replace('’', "'"))
   })
 })

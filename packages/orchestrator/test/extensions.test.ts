@@ -302,6 +302,7 @@ ${more}`,
       'checks',
       'deps',
       'done-gate',
+      'design',
       'connectors',
       'jev',
       'models',
@@ -323,6 +324,7 @@ ${more}`,
       ['deps', 'ready'],
       // Off until somebody turns it on: every run spends their plan.
       ['done-gate', 'needs setup'],
+      ['design', 'ready'],
       // Off too: it reaches whatever their claude.ai account does.
       ['connectors', 'off'],
       ['jev', 'needs setup'],
@@ -366,6 +368,7 @@ ${more}`,
       'deps.updates': 'repository',
       // It reads this machine's journal and work, and shoots it here.
       'done-gate.finished': 'machine',
+      'design.handed-over': 'machine',
       // A judge reaches a model somewhere else, and reads this machine's agents.
       'jev.review': 'machine',
       'jev.circles': 'machine',

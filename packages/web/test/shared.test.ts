@@ -1,6 +1,12 @@
 import { readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { type GuestComment, SHARE_COMMENTS_MOST, type Share } from '@tade/core'
+import {
+  type GuestComment,
+  houseLook,
+  SHARE_COMMENTS_MOST,
+  type Share,
+  TADE_STYLE,
+} from '@tade/core'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { WebActing } from '../src/acting.ts'
 import { type DocumentPiece, noDocuments, type WebDocuments } from '../src/documents.ts'
@@ -84,7 +90,7 @@ interface Setup {
   clock: { now: number }
 }
 
-async function setup(acting?: WebActing): Promise<Setup> {
+async function setup(acting?: WebActing, read: WebDocuments = documents): Promise<Setup> {
   const clock = { now: Date.parse('2026-12-24T10:00:00Z') }
   const standing = { enabled: true, days: 7, comments: true }
   const sent: Setup['sent'] = []
@@ -109,7 +115,7 @@ async function setup(acting?: WebActing): Promise<Setup> {
   await mkdir(home, { recursive: true })
   const one = await start(acting === undefined ? {} : { acting: true }, {
     home,
-    documents,
+    documents: read,
     trees,
     owned: { sharing: sharing(home) },
     ...(acting === undefined ? {} : { acting }),
@@ -343,12 +349,27 @@ describe('a reader', () => {
     })
     const doc = await asReader(set.one, '/api/shared/document', token)
     expect(said(doc).words).toBe(`# Plan for ${TASK}/plan.md\n`)
+    expect(said(doc)).not.toHaveProperty('house')
     expect(doc.text).not.toContain('private question')
     const changes = await asReader(set.one, '/api/shared/changes', token)
     expect(said(changes).files).toHaveLength(1)
     expect(changes.text).not.toContain('secret')
     const diff = await asReader(set.one, '/api/shared/diff?path=src%2Fa.ts', token)
     expect(said(diff).words).toBe('+new\n-old\n')
+  })
+
+  it('draws a document in its project’s own style', async () => {
+    const house = houseLook(TADE_STYLE)
+    const branded = {
+      ...documents,
+      piece: async () => ({
+        ...(await documents.piece({ task: TASK, name: 'a.md', from: 0, file: '' })),
+        house,
+      }),
+    }
+    const set = await setup(undefined, branded)
+    const { token } = await made(set)
+    expect(said(await asReader(set.one, '/api/shared/document', token)).house).toEqual(house)
   })
 
   it('opens one thing and nothing else', async () => {

@@ -9,6 +9,9 @@ import {
   documentsDir,
   documentsIn,
   groupTitle,
+  type HouseLook,
+  houseLook,
+  houseStyleOf,
   membersOf,
   orchestratorFor,
   orchestratorName,
@@ -299,6 +302,18 @@ export function documentsFor(held: DocumentsHeld): WebDocuments {
       },
       BUDGET,
     )
+  /** Its project's own look, or null for Tade's; one that cannot be read is said and not drawn. */
+  const houseFor = async (task: string): Promise<HouseLook | null> => {
+    const project = task.split('/')[0] ?? ''
+    try {
+      const { style, own, problem } = await houseStyleOf(held.home, project)
+      if (problem !== null) held.trouble(task, new Error(`${project}'s house style: ${problem}`))
+      return own ? houseLook(style) : null
+    } catch (err) {
+      held.trouble(task, err instanceof Error ? err : new Error(String(err)))
+      return null
+    }
+  }
   /** The pictures in one's folder, newest first: what a set of them is, by name. */
   const beside = async (one: Document): Promise<string[]> => {
     const folder = dirname(one.path)
@@ -366,10 +381,25 @@ export function documentsFor(held: DocumentsHeld): WebDocuments {
       if (one.state !== 'written') return noDocument(one.state, row)
       try {
         if (!(await isOwn(held.home, one))) return noDocument('gone', row)
-        const got = await pieceOf(one.path, from, file, most)
+        // With the first words and out of their room, so an answer is no longer than it was. Only
+        // for a page: a device's frame is measured by who asks for `most`.
+        let house = from === 0 && most === undefined ? await houseFor(task) : null
+        const room = DOCUMENT_PIECE - (house === null ? 0 : JSON.stringify(house).length)
+        let got = await pieceOf(one.path, from, file, most ?? room)
+        if (got === 'long line' && house !== null) {
+          // The words before the look of them.
+          house = null
+          got = await pieceOf(one.path, from, file)
+        }
         if (typeof got === 'string') return noDocument(got, row)
         const { text } = cleanPiece(got, held.known())
-        return { ...got.at, row, words: shortenPaths(text, held.places(task)), why: null }
+        return {
+          ...got.at,
+          row,
+          words: shortenPaths(text, held.places(task)),
+          why: null,
+          ...(house === null ? {} : { house }),
+        }
       } catch (err) {
         if (isGone(err)) return noDocument('gone', row)
         unread(task, err)

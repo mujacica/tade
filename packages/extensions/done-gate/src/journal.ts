@@ -24,6 +24,8 @@ export const KEPT = [
   'said',
   'question_answered',
   'document_triaged',
+  // Read by the look at documents (`@tade/extension-design`), which shares this reader.
+  'document_ready',
   'inbox_handed',
 ] as const
 const PIECES = KEPT.map((type) => `"type":"${type}"`)

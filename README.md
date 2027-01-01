@@ -163,6 +163,11 @@ the agents spent — never graded by the agent that did it, and never remembered
   looking wrong is a red `done-gate` check, which the orchestrator sends back or overrules after
   looking at the shots — or you do, with `decides: person`. It never approves anything. A pull request Tade opens that changes a UI
   gets before and after screenshots of what changed; in a public repository, only of made-up data.
+- **House style.** Ask for one from a deck, a logo or a site, and say yes to it once: that project's
+  documents are drawn in it in the away view and on share links, and agents are given its colours,
+  fonts and tone for what they design. Each document, deck or video handed over is looked at, at phone
+  and desk width, and what is hard to read or looks generated goes back to the agent that wrote it,
+  never to you. Pages need the done-gate's browser, and a video's sound and frames need ffmpeg.
 - **Search.** `ctrl+k` finds agents, files and lines in every worktree, documents and actions.
 
 `ctrl+k` search · `tab` next agent · `ctrl+n` new agent · `ctrl+t` terminal ·

@@ -68,6 +68,43 @@ function rowsIn(frame) {
   }
 }
 
+/** What each of a house style's colours is called here. */
+const SHADES = {
+  '--bg': 'paper',
+  '--ink': 'ink',
+  '--dim': 'dim',
+  '--line': 'line',
+  '--line2': 'strong',
+  '--code': 'code',
+  '--st-here': 'link',
+}
+const family = (name, rest) => (name ? `"${name}", ${rest}` : '')
+
+/** What holds a document and nothing else: what a house style's paper fills. */
+function sheetOf(node) {
+  for (let at = node.parentNode; at?.classList; at = at.parentNode)
+    if (['scroll', 'file-view-body', 'shared-doc'].some((one) => at.classList.contains(one)))
+      return at
+  return node
+}
+
+/** A project's own style on what holds the document, or Tade's where there is none. */
+function housed(sheet, look) {
+  classOn(sheet, 'is-house', Boolean(look))
+  const put = (name, value) =>
+    value ? sheet.style.setProperty(name, value) : sheet.style.removeProperty(name)
+  for (const [name, of] of Object.entries(SHADES))
+    put(
+      name,
+      look && (look.dark ? `light-dark(${look.light[of]}, ${look.dark[of]})` : look.light[of]),
+    )
+  // One with no dark shade is light everywhere, and so is what it does not name.
+  put('color-scheme', look && !look.dark && 'light')
+  put('--doc-font', look && family(look.body, 'var(--ui)'))
+  put('--doc-head', look && family(look.headings, 'var(--ui)'))
+  put('--mono', look && family(look.mono, 'ui-monospace, monospace'))
+}
+
 /** The contents, drawn twice and seen once: beside the words, or folded in them. */
 function contents(kind) {
   const list = el('ol')
@@ -109,15 +146,32 @@ function contents(kind) {
  * `pages` is where a document's words are drawn, a `.ui-md` a piece:
  * `{ node, words(piece, text), draw(on) }`. `words` draws one piece; `draw`
  * lays out all that is there, asked again as more of it comes, and with false
- * where what is open is not Markdown.
+ * where what is open is not Markdown. `house` draws it in its project's own
+ * style (`house-style.ts`), and with nothing in Tade's again.
  */
 export function docPage(pages) {
   const side = contents('is-side')
   const fold = contents('is-fold')
   const node = into(el('div', { class: 'doc-read' }), side.node, pages)
+  let logo = null
+  let sheet = null
+  let drawn = null
   return {
     node,
     words: (piece, text) => markdownIn(piece, text, settled),
+    house(look) {
+      if ((look ?? null) === drawn) return
+      drawn = look ?? null
+      logo?.remove()
+      logo = null
+      if (sheet !== null) housed(sheet, null)
+      sheet = look ? sheetOf(node) : null
+      if (sheet === null) return
+      housed(sheet, look)
+      if (!look.logo) return
+      logo = el('img', { class: 'doc-logo', attrs: { src: look.logo, alt: look.name } })
+      pages.before(logo)
+    },
     draw(on = true) {
       classOn(node, 'is-md', on)
       const blocks = on

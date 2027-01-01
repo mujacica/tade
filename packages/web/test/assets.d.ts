@@ -2321,6 +2321,7 @@ declare module '*/assets/next/doc-page.js' {
     node: any
     words(piece: unknown, text: string): void
     draw(on?: boolean): void
+    house(look?: unknown): void
   }
 }
 

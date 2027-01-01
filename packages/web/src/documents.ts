@@ -1,4 +1,5 @@
 import type { Readable } from 'node:stream'
+import type { HouseLook } from '@tade/core'
 import { z } from 'zod'
 import { type Budget, textOf } from './page.ts'
 import { type Said, SaidSchema } from './said.ts'
@@ -195,6 +196,8 @@ export interface DocumentPiece {
   /** Which writing of the file this is of: a piece of another is `moved`. */
   file: string
   why: DocumentWhy | string | null
+  /** Its project's house style, with a document's first words; absent where that is Tade's own. */
+  house?: HouseLook
 }
 
 /** A picture a document shows, as a page's own data. */

@@ -349,6 +349,27 @@ describe('a document’s lines, and a reply’s', () => {
     expect(said.map((one) => one.textContent)).toEqual([words, words, words])
   })
 
+  it('is drawn in its project’s own style, and in Tade’s again with none', () => {
+    const { page, node } = laid('# The title')
+    const shade = {
+      paper: '#ffffff',
+      ink: '#111111',
+      link: '#15803d',
+      dim: '#444444',
+      line: '#dddddd',
+      strong: '#888888',
+      code: '#f4f4f4',
+    }
+    const look = { name: 'Acme', light: shade, dark: null, body: 'Inter', headings: 'Inter' }
+    page.house({ ...look, mono: null, logo: 'data:image/png;base64,AAAA' })
+    expect(node.classList.contains('is-house')).toBe(true)
+    expect(node.querySelector('.doc-logo')?.getAttribute('alt')).toBe('Acme')
+    page.house({ ...look, dark: { ...shade, paper: '#000000' }, logo: null })
+    expect(node.querySelector('.doc-logo')).toBeNull()
+    page.house(null)
+    expect(node.classList.contains('is-house')).toBe(false)
+  })
+
   it('keeps a document’s line that was ended on purpose', () => {
     expect(unwrapped('From: one\nTo: two')).toBe('From: one\nTo: two')
     expect(unwrapped('ended with two spaces  \nand on')).toBe('ended with two spaces\nand on')
