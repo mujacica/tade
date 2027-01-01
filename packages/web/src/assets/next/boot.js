@@ -58,6 +58,7 @@ import {
   HOME,
   MOVED_VIEWS,
   onCard,
+  onDocOfCard,
   onPlain,
   onShells,
   onThreads,
@@ -193,7 +194,14 @@ const ctx = {
       else go(up, 'replace')
     } else if (history.state?.opened === true && (!backToList(place) || fromPlan())) history.back()
     else if (place.item !== null || place.task !== null)
-      go(goneTo(place, null, true) ?? { ...place, item: null, task: null }, 'replace')
+      go(
+        goneTo(place, null, true) ?? {
+          ...place,
+          item: onDocOfCard(place) ? place.item : null,
+          task: null,
+        },
+        'replace',
+      )
     else if (place.view === 'plan')
       go({ ...HOME, view: 'agents', project: place.project }, 'replace')
     else if (onTree(place)) go(outOf(place), 'replace')
@@ -302,6 +310,8 @@ const inbox = inboxHeldOf(ctx, {
   monogramOf,
 })
 const card = inbox.card
+// What a file opened from the card is answered by (`doc-answer.js`).
+ctx.card = card
 const docs = docsLater(ctx)
 const screens = screensOf(ctx)
 const filter = filterOf(ctx)
@@ -411,6 +421,17 @@ const follow = () =>
 
 // ── where we are ────────────────────────────────────────────────────────────
 
+/** Where another project's tab goes on this machine, from the place and rows now. */
+function projectAt(name) {
+  return agentsAt.project(place, name, rows, chosen === HERE)
+}
+
+/** Record the agent being left before following the same rule as its tab. */
+function chooseProject(name) {
+  agentsAt.seen(place, chosen === HERE)
+  return projectAt(name)
+}
+
 /** Go somewhere: a screen or an agent opened is a step back can undo, a filter is not. */
 function go(asked, how, keeps = false) {
   const next = onMachine(asked, place)
@@ -470,7 +491,14 @@ function wireLinks() {
     const url = new URL(link.href)
     if (url.origin !== location.origin || url.pathname !== DESK) return
     event.preventDefault()
-    const next = placeOf(url.search)
+    let next = placeOf(url.search)
+    const changing =
+      next.project !== null &&
+      next.view === 'agents' &&
+      link.classList.contains('ptab') &&
+      !link.classList.contains('on')
+    // Only another project's tab uses the remembered agent; project-page links keep their aim.
+    if (changing) next = chooseProject(next.project)
     // The plan pressed again is the plan closed, back where it was opened.
     const shuts = place.view === 'plan' && next.view === 'agents' && next.task === null
     if (shuts && next.project === place.project) return ctx.back()
@@ -688,7 +716,7 @@ function draw() {
   document.body.classList.toggle('held', how === 'unreachable' || how === 'closed')
   const names = projectNames(projects)
   const project = projectNow(place, rows, names)
-  const tabs = tabsView(names, rows, cross ? null : project, place)
+  const tabs = tabsView(names, rows, cross ? null : project, place, projectAt)
   projectTabs.update(its?.length ? tabs.filter((one) => its.includes(one.key)) : tabs)
   side.update(
     agentsView(held.store, rows, project, place, now, side.hidesFinished(), side.scope(project)),
@@ -717,7 +745,11 @@ function draw() {
   list.update({
     sections,
     place,
-    open: read?.key ?? open?.key ?? (carded ? front.row.key : null),
+    open:
+      (onDocOfCard(place) ? front.row?.key : null) ??
+      read?.key ??
+      open?.key ??
+      (carded ? front.row.key : null),
     now,
     none: noneSaid(),
     reading: !held.store.had,
@@ -728,9 +760,12 @@ function draw() {
   // An answer still held keeps its line and Undo in view, with nothing after it.
   const holding = place.view === 'you' && !onScreen() && !onTalk() && card.holding()
   card.node.hidden = !(carded || holding) || read !== null || open !== null
-  if (!card.node.hidden) {
+  // What is open heads the page wherever the list and its heading are not drawn: an item, an agent or a document.
+  const heads = (alone && !split()) || overInbox()
+  // Kept as it stands under a file opened from it, which is answered by it (`doc-answer.js`).
+  if (!card.node.hidden || (read !== null && onDocOfCard(place))) {
     const here = placesIn(held.store.places).find((one) => one.id === HERE)?.name ?? ''
-    card.update({ row: front.row, queue: front.queue, now, machine: here })
+    card.update({ row: front.row, queue: front.queue, now, machine: here, alone: heads })
   }
   // Wide, with nothing open: the window's empty pane, never an agent nobody picked.
   const shownEmpty = emptyOf({
@@ -747,8 +782,6 @@ function draw() {
   if (empty) emptyPane.update({ inbox: shownEmpty.inbox, project })
   else emptyPane.rest()
   pane.node.hidden = screen || onTalk() || read !== null || empty || !card.node.hidden
-  // What is open heads the page wherever the list and its heading are not drawn: an agent or a document.
-  const heads = (alone && !split()) || overInbox()
   if (screen) screens.update({ store: held.store, rows, place, now, alone })
   else screens.rest()
   if (!screen && !pane.node.hidden)

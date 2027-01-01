@@ -24,6 +24,7 @@
     "@tade/extension-models": "workspace:*",
     "@tade/telemetry": "workspace:*",
     "@tade/harnesses-core": "workspace:*",
+    "@tade/mcp-broker": "workspace:*",
     "@tade/web": "workspace:*",
     "@tade/journal-index-core": "workspace:*"
   },

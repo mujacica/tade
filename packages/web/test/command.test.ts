@@ -26,6 +26,11 @@ function carries(said: string): string[] {
 }
 
 describe('the three places', () => {
+  it('reads the end of a tag as no path, and keeps the page after it', () => {
+    const page = '<path d="M0"/></svg><h1>The night</h1><p>One file</p><p class="end">'
+    expect(short(page)).toBe(page)
+  })
+
   it('are where the task works as `.`, Tade’s home as `~/.tade` and the home as `~`', () => {
     expect(short(`cat ${HOME}/code/checkout/src/a.ts`)).toBe('cat ./src/a.ts')
     expect(short(`cd ${HOME}/code/checkout && ls`)).toBe('cd . && ls')

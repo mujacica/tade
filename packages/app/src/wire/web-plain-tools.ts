@@ -64,6 +64,8 @@ export function offeredBy(page: PlainPage, tools: PlainFace['tools']): PlainPage
         return tools?.whole !== undefined && tools?.turnOn !== undefined
       case 'connect':
         return tools?.connect !== undefined
+      case 'delete':
+        return tools?.remove !== undefined
       default:
         return true
     }
@@ -72,7 +74,7 @@ export function offeredBy(page: PlainPage, tools: PlainFace['tools']): PlainPage
     all
       .filter((one) => can(one))
       .map((one) =>
-        off !== '' && (one.verb === 'tool' || one.verb === 'enable')
+        off !== '' && (one.verb === 'tool' || one.verb === 'enable' || one.verb === 'delete')
           ? // A link would be drawn before its off reason is read; a disabled
             // switch goes nowhere, including to the page that would turn it on.
             { ...one, to: null, off }
@@ -136,8 +138,10 @@ export function extensionsPage(
       up: LIST,
       parts: [{ ...newServerPart(around.servers), said: 'It stays off until you turn it on.' }],
     }
-  const needs = seen.filter((one) => one.needs !== null)
-  const rest = seen.filter((one) => one.needs === null)
+  // A server keeps its own on/off row even when it is broken; its problem is
+  // drawn on that row rather than moving it into a different bucket.
+  const needs = seen.filter((one) => one.needs !== null && one.source !== 'server')
+  const rest = seen.filter((one) => one.needs === null || one.source === 'server')
   const has = (source: ToolSeen['source'][], on: boolean) =>
     rest.filter((one) => source.includes(one.source) && one.on === on && one.decided)
   const add = rowOf(ADD_AT, 'Add your own', {
@@ -155,17 +159,26 @@ export function extensionsPage(
       [
         ...listed('needs', 'Needs you', needs),
         ...listed('extensions', 'Extensions', has(['tade', 'yours'], true)),
-        ...listed('servers', 'Tool servers', has(['server'], true)),
+        ...listed(
+          'servers',
+          'MCP servers on',
+          rest.filter((one) => one.source === 'server' && one.on),
+        ),
         ...listed('written', 'Written by Tade', [
           ...has(['written'], true),
           ...has(['written'], false),
         ]),
-        ...listed('off', 'Off', has(['tade', 'yours', 'server'], false)),
+        ...listed('off', 'Off', has(['tade', 'yours'], false)),
+        ...listed(
+          'mcp-servers',
+          'MCP servers',
+          rest.filter((one) => one.source === 'server' && !one.on),
+          around === null ? [] : [add],
+        ),
         ...listed(
           'more',
-          'More tool servers',
-          rest.filter((one) => !one.decided),
-          around === null ? [] : [add],
+          'More tools',
+          rest.filter((one) => one.source !== 'server' && !one.decided),
         ),
       ],
       wanted.from,

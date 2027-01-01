@@ -135,6 +135,12 @@ extensionConformance(() => connectorsExtension(), {
   env: { PATH: starter.path },
 })
 
+describe('the extension', () => {
+  it('is called Claude.ai without changing its id', () => {
+    expect(connectorsExtension()).toMatchObject({ name: 'connectors', title: 'Claude.ai' })
+  })
+})
+
 describe('what is connected', () => {
   it('names the account’s connectors, what is signed out, and nothing of this machine’s', async () => {
     const { call, asked, signedInFor, home, host } = await world()

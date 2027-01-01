@@ -71,6 +71,7 @@ export const NEEDS = {
   note: 'steer',
   tool: 'projects',
   connect: 'projects',
+  delete: 'projects',
   update: 'projects',
   reload: 'projects',
   chat: 'agents',

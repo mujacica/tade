@@ -542,7 +542,7 @@ export function plainScreen(ctx, shell) {
     }
     return press.sure === ''
       ? button(press.words, { does, ...(press.main === true ? { kind: 'main' } : {}) })
-      : sureButton(press.words, does, { sure: press.sure })
+      : sureButton(press.words, does, { sure: press.sure, what: press.what })
   }
 
   function formNode(press) {

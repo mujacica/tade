@@ -232,12 +232,7 @@ export function extensionEntries(
   written: readonly WrittenToolView[] = [],
   harness: readonly { name: string; where: string }[] = [],
   search = '',
-  /**
-   * The servers nobody has decided about: the catalogue, as one row. The ones
-   * somebody has decided about are among `views`, because a live source of
-   * tools belongs beside the others — and twelve entries nobody has looked at
-   * would triple the length of a list whose whole point is findability.
-   */
+  /** Every off server in one findable group; enabled servers are among `views`. */
   servers: readonly McpServerOffer[] = [],
 ): ExtensionEntry[] {
   const entries: ExtensionEntry[] = views
@@ -311,6 +306,10 @@ export interface McpServerShown {
   workflow: readonly string[]
   /** Whether a person has turned it on. */
   on: boolean
+  /** Whether its declaration is the catalogue's, somebody's own, or both. */
+  from: 'catalogue' | 'yours' | 'both'
+  /** A custom off server's exact removal preview, when a page reads it. */
+  removal?: { rev: string; what: string }
   /** Whether anybody has decided about it at all, either way. */
   decided: boolean
   /** What is wrong with it, or what has to happen first. */
@@ -333,13 +332,17 @@ export interface McpServerShown {
   signedIn: boolean
 }
 
-/** One server nobody has decided about, as the catalogue row offers it. */
+/** One off server, decided or not, as the MCP servers group offers it. */
 export interface McpServerOffer {
   name: string
   title: string
   description: string
   /** What somebody is doing when they reach for it. */
   workflow: readonly string[]
+  /** Whether its declaration is the catalogue's, somebody's own, or both. */
+  from: 'catalogue' | 'yours' | 'both'
+  /** Whether this Tade has a door for removing this custom off server. */
+  removable?: boolean
   /** How Tade would talk to it: the command, or the address. */
   how: string
   /** What it would need before it could work: a program, a credential. */
@@ -416,6 +419,7 @@ export function extensionControls(
     return servers.flatMap((server) => [
       ...(server.install ? [`install:${server.name}`] : []),
       `server:${server.name}`,
+      ...(server.removable ? [`remove-server:${server.name}`] : []),
     ])
   }
   const view = views.find((one) => one.name === chosen)
@@ -694,7 +698,7 @@ export function serverFacts(
 }
 
 /**
- * A server nobody has decided about, as the catalogue row offers it.
+ * An off server, decided or not, as the MCP servers row offers it.
  *
  * Between two of this module's own types, and so here rather than beside the
  * subject that reads the servers: a mapping is what a row *is*, and the page
@@ -706,6 +710,8 @@ export function serverOffer(server: McpServerShown): McpServerOffer {
     title: server.title,
     description: server.description,
     workflow: server.workflow,
+    from: server.from,
+    removable: server.removal !== undefined,
     how: server.how,
     needs: server.problem,
     install: server.install,
@@ -715,13 +721,12 @@ export function serverOffer(server: McpServerShown): McpServerOffer {
 }
 
 /**
- * A server somebody has decided about and nothing connected, as a row among
- * the extensions.
+ * A server that is on and nothing connected, as a row among the extensions.
  *
  * One that is on and working is already an extension — the broker made one of
- * it and the host loaded it — so this is the rest: the ones turned off, and
- * the ones turned on that cannot work yet. It says only what is true of a
- * server nothing has connected to, which is what it is and what it needs.
+ * it and the host loaded it — so this is the one turned on that cannot work
+ * yet. Off servers, decided or not, stay together in the MCP servers group.
+ * It says only what is true of a server nothing has connected to.
  */
 export function serverView(server: McpServerShown): ExtensionView {
   return {

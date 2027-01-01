@@ -539,6 +539,13 @@ describe('the whole Inbox on a glance', () => {
       expect(GlanceSchema.shape.waiting.unwrap().element.parse(one)).toEqual(one)
   })
 
+  it('says the document a question is about, and leaves out a name too long to open', () => {
+    const about = { task: 'tade/plan', name: 'plan.md' }
+    const long = { task: 'tade/plan', name: `${'x'.repeat(300)}.md` }
+    const said = waitingOf(snapshot([row({ about }), row({ about: long }), row({})]))
+    expect(said?.waiting.map((one) => one.about)).toEqual([about, undefined, undefined])
+  })
+
   it('is absent where the snapshot carries no Inbox, which is not "nothing waits"', () => {
     expect(waitingOf({ projects: [] } as never)).toBeNull()
   })

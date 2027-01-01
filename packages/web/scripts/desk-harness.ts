@@ -121,19 +121,18 @@ export interface Engine {
   close(): Promise<void>
 }
 
-/** A browser, or null with the reason written down where there is none here. */
+/** A browser, or null with the reason written down where there is none here. `TADE_BROWSER_ENGINE=webkit` asks for WebKit. */
 export async function engine(args: readonly string[] = []): Promise<Engine | null> {
   try {
+    const kind = process.env.TADE_BROWSER_ENGINE ?? 'chromium'
+    if (kind !== 'chromium' && kind !== 'webkit') throw new Error(`no browser called ${kind}`)
     const loaded = (await import(
       process.env.TADE_PLAYWRIGHT ?? import.meta.resolve('playwright')
-    )) as {
-      chromium: { launch(opts: object): Promise<Engine> }
-    }
+    )) as Record<'chromium' | 'webkit', { launch(opts: object): Promise<Engine> }>
     const path = process.env.TADE_BROWSER
-    return await loaded.chromium.launch({
+    return await loaded[kind].launch({
       headless: true,
-      withoutOwnTools: true,
-      chromiumSandbox: false,
+      ...(kind === 'chromium' ? { withoutOwnTools: true, chromiumSandbox: false } : {}),
       ...(args.length === 0 ? {} : { args }),
       ...(path === undefined ? {} : { executablePath: path }),
     })
@@ -142,6 +141,14 @@ export async function engine(args: readonly string[] = []): Promise<Engine | nul
     findings.push({ check: 'desk', where: '—', verdict: 'unrun', said: why })
     return null
   }
+}
+
+/** WebKit, as a phone and a tablet draw with: for a look Chrome's imitation of one gets wrong. */
+export async function webkit(): Promise<Engine> {
+  const loaded = (await import(
+    process.env.TADE_PLAYWRIGHT ?? import.meta.resolve('playwright')
+  )) as { webkit: { launch(opts: object): Promise<Engine> } }
+  return await loaded.webkit.launch({ headless: true })
 }
 
 /** Pair this browser with the machine, once, for every page after. */

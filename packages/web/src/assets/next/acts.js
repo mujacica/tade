@@ -102,8 +102,10 @@ export async function deliver(ctx, verb, body) {
   if (maybes.has(body.key))
     return { ok: false, said: `${said} It may have been done before.`, lost: true }
   // Words the machine did not take were not sent, whatever it was answered with.
-  // A removal's `did: false` is its failure and its reason, not a successful no-op.
-  const ok = came.ok && !((verb === 'steer' || verb === 'remove') && answer.body.did === false)
+  // `did: false` for a steer, removal or server deletion is a failure, not a successful no-op.
+  const ok =
+    came.ok &&
+    !((verb === 'steer' || verb === 'remove' || verb === 'delete') && answer.body.did === false)
   // What it came to, as the machine names it: a thread started is its key.
   return ok && typeof answer.body.rev === 'string'
     ? { ok, said, rev: answer.body.rev }

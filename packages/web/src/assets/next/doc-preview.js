@@ -138,8 +138,13 @@ export function previewOf(ctx, { as, of, bytes, scroll, more, place }) {
    * captions on where a file of them is beside it.
    */
   async function film() {
-    const heard = await fetch(docPath('captions', of), { credentials: 'same-origin' })
+    const [heard, listed] = await Promise.all([
+      fetch(docPath('captions', of), { credentials: 'same-origin' }),
+      ctx.ask('GET', docPath('files', of)),
+    ])
     if (over) return
+    // A phone draws nothing of a film before it plays: the picture made for it, or its first frame.
+    const poster = listed.status === 200 ? listed.body.files[0]?.poster : undefined
     const player = el('video', {
       class: 'doc-film',
       attrs: {
@@ -147,6 +152,7 @@ export function previewOf(ctx, { as, of, bytes, scroll, more, place }) {
         playsinline: '',
         preload: 'metadata',
         'aria-label': lastOf(of.name),
+        poster: poster && docPath('small', { task: of.task, name: poster }),
       },
     })
     if (heard.status === 200)
@@ -167,7 +173,7 @@ export function previewOf(ctx, { as, of, bytes, scroll, more, place }) {
       )
     })
     player.addEventListener('error', () => none('It could not be played here'))
-    player.setAttribute('src', docPath('film', of))
+    player.setAttribute('src', `${docPath('film', of)}${poster ? '' : '#t=0.001'}`)
     // Stopped, and what it was reading let go, where another document is opened.
     close = () => {
       player.pause()

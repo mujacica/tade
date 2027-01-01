@@ -21,6 +21,7 @@ import {
   keepYou,
   LOCAL,
   loadConfig,
+  mayHearTask,
   modelDetail,
   namesUnheard,
   nextConversation,
@@ -54,7 +55,7 @@ import {
   tellingOf,
 } from '@tade/orchestrator'
 import type { StatusCollector } from '@tade/status'
-import type { Workbench } from '@tade/workbench'
+import { documentsOf, type Workbench } from '@tade/workbench'
 import { livenessTableFrom } from '@tade/workbench/lane-liveness'
 import { Fresh, type GoingFresh } from './going-fresh.ts'
 import { againForToolsAt, TOOLS_AGAIN } from './tools-again.ts'
@@ -99,6 +100,7 @@ export type Holding = Pick<
       | 'backgroundTools'
       | 'handOff'
       | 'dismissHanded'
+      | 'documents'
       | 'showTerminal'
     >
   >
@@ -470,6 +472,8 @@ async function seat(o: OrchestratingOptions, id: string): Promise<Seat> {
     handOff: async (task) => (await held?.holding.handOff?.(task, id)) ?? { note: '', images: [] },
     // Called on what holds it, never taken off it: the window's is a method that reads `this`.
     removeAgents: (tasks) => part((one) => one.holding, 'removing agents').removeAgents(tasks),
+    // What its Inbox lists documents from, so `tade_documents` answers the same.
+    documents: async () => (await held?.holding.documents?.()) ?? null,
     dismissHanded: async (task, because) => {
       const holding = part((one) => one.holding, 'the Inbox')
       if (!holding.dismissHanded) throw new Error('the Inbox needs the Tade window open')
@@ -626,6 +630,26 @@ async function seat(o: OrchestratingOptions, id: string): Promise<Seat> {
     })
   }
 
+  /** The documents its briefing names: the window's own, less what it may not hear of. */
+  const documentsNow = async (): Promise<Pick<OrchestratorOptions, 'documents'>> => {
+    try {
+      const all = (await held?.holding.documents?.()) ?? null
+      if (all === null) return { documents: await documentsOf(mine) }
+      return {
+        documents: all.filter((one) => mayHearTask(client.config, id, one.task, client.owners)),
+      }
+    } catch (err) {
+      written({
+        type: 'warning',
+        task: null,
+        detail: {
+          message: `${ORCHESTRATOR_SAID}the documents waiting could not be read whole, so its briefing names them from the newest lines: ${err instanceof Error ? err.message : String(err)}`,
+        },
+      })
+      return {}
+    }
+  }
+
   const thinkerOptions = async (): Promise<OrchestratorOptions & { config: Config }> => {
     // Read again: a model chosen in the window is in the file, not in what was
     // loaded when this started.
@@ -685,6 +709,8 @@ async function seat(o: OrchestratingOptions, id: string): Promise<Seat> {
         })
       },
       journal,
+      // From the whole history, as the Inbox lists them: the lines above are its newest alone.
+      ...(await documentsNow()),
       // What it was tracking: the queue's own words, so the briefing and
       // tade_queue can never say different things.
       queue: await held?.queue.describe(hears()).catch(() => ''),

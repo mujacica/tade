@@ -210,7 +210,10 @@ body {
 .tade.is-compact .mh > .talk-fold {
   display: none;
 }
+/* agent.css's low-screen `.is-line .mh` is an agent's, but matches this head too once that sheet
+   is loaded. The greater specificity keeps `display: contents` from making every control its own row. */
 .tade.is-line > .mh {
+  display: flex;
   cursor: pointer;
 }
 /* The line is never a page: there is nothing to go back from. */

@@ -33,6 +33,7 @@ import {
   REMOVE_UNKNOWN,
   REMOVE_UNMERGED,
   type ReloadPanel,
+  type RemoveServerPanel,
   removalUnknown,
   removalWarns,
   removeAnswers,
@@ -563,6 +564,39 @@ export function forgetServer(panel: ForgetServerPanel, ctx: PanelContext): Drawn
       .build(),
   ]
   return box(`Forget ${name}?`, rows, width, skin, { corner: 'esc' })
+}
+
+/** Removing a custom off MCP server: the whole deletion, with nothing cut out of it. */
+export function removeServer(panel: RemoveServerPanel, ctx: PanelContext): Drawn {
+  const { skin } = ctx
+  const { width } = panelSize(ctx, { max: 86 })
+  const inner = width - 2
+  const pointer = ctx.pointer.hover
+    ? ctx.pointer
+    : { ...ctx.pointer, hover: { kind: 'control' as const, id: panel.field } }
+  const row = () => new Row(inner, skin, pointer)
+  const explanation = wrapTextWithAnsi(printable(panel.what), Math.max(10, inner - 2)).map((line) =>
+    row().space().text(line).build(),
+  )
+  const rows: { text: string; hits: Hit[] }[] = [
+    blank(inner),
+    ...explanation,
+    ...saidRows(panel.error, inner, row, skin),
+    row()
+      .right((r) =>
+        r
+          .button('Keep it', { kind: 'control', id: 'keep' })
+          .space()
+          .button(
+            panel.busy ? 'Removing…' : 'Remove',
+            { kind: 'control', id: 'remove' },
+            panel.busy ? 'off' : 'danger',
+          )
+          .space(),
+      )
+      .build(),
+  ]
+  return box(`Remove ${printable(panel.title)}?`, rows, width, skin, { corner: 'esc' })
 }
 
 export function confirmRemove(panel: ConfirmRemovePanel, ctx: PanelContext): Drawn {

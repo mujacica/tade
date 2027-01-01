@@ -50,7 +50,7 @@ import type { ScheduleRequest } from './schedules.ts'
 import type { Settings } from './settings.ts'
 import type { ActingDeps } from './web-acting.ts'
 import type { AwayDeps } from './web-deps.ts'
-import { documentName } from './web-documents.ts'
+import { documentName, documentsListed } from './web-documents.ts'
 import type { FinishDeps } from './web-finish.ts'
 import { revOf, sayRevOf } from './web-reviews.ts'
 import { addTodoAs, changeTodoAs, tickTodo } from './web-todos.ts'
@@ -541,7 +541,8 @@ export function pressActing(deps: ActingDeps & { presses: PressDoors }): PressAc
   async function discard(call: DiscardCall, from: From): Promise<Outcome> {
     const home = wire.opts.home
     const client = wire.opts.client
-    const one = (await documentsOf(client)).findLast(
+    const listed = (await documentsListed(wire.live ?? null)) ?? (await documentsOf(client))
+    const one = listed.findLast(
       (each) => each.task === call.task && documentName(home, each) === call.name,
     )
     if (one === undefined)

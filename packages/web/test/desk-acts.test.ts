@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { headActs, press, standing, sureOf } from '../src/assets/next/acts.js'
+import { deliver, headActs, press, standing, sureOf } from '../src/assets/next/acts.js'
 import { everyRow, MARK_WORDS } from '../src/assets/next/folds.js'
 import { MARK_GLYPHS, sureMain, sureQuestion } from '../src/assets/next/make.js'
 import { pressOn } from '../src/assets/next/work-acts.js'
@@ -129,6 +129,21 @@ describe('a press', () => {
     const { came } = await pressed('webhook-retries', 'stop', {}, 409)
     expect(came.ok).toBe(false)
     expect(came.said).not.toBe('')
+  })
+
+  it('treats a server deletion that did nothing as a failure, with its reason', async () => {
+    const answer = {
+      status: 200,
+      body: { did: false, rev: 'r2', said: 'Unsampled changed since this screen showed it' },
+    }
+    const ctx = {
+      ask: async () => answer,
+      sentence: () => answer.body.said,
+    }
+    await expect(deliver(ctx, 'delete', { key: 'abcdefgh12345678' })).resolves.toEqual({
+      ok: false,
+      said: 'Unsampled changed since this screen showed it',
+    })
   })
 })
 

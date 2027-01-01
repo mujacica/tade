@@ -4,27 +4,27 @@
    ✓│  search extensions          │ MCP servers                                                                    │────
   ▀▀│                             │ 4 servers nobody has turned on                                                 │    
   ▄▄│ ● Checks                   ▕│                                                                                │    
-   #│                            ▕│ Tool servers Tade knows about, none of them on. Turning one on is yours, and  █│    
-  ▀▀│ ● Dependencies             ▕│ nothing here holds it.                                                        █│    
-────│                            ▕│                                                                               █│    
-▖ ▄▄│ ● Jev                      ▕│ ○ Postgres  postgres                                   Install…     Turn on   █│    
-▌  M│                            ▕│   Read a database's schema and query it.                                      █│    
-▘ ▀▀│ ◐ Sentry                 ! ▕│   mcp-server-postgres ${project}                                              █│    
-    │                            ▕│   postgres needs a credential: paste one                                      █│    
-    │ ● Impeccable               ▕│   install: npm install --global @modelcontextprotocol/server-postgres         █│    
-    │                            ▕│   Its credential is a connection string, kept where credentials are kept.     █│    
-    │ ◐ Done-gate              ! ▕│                                                                               █│    
-    │                            ▕│ ○ GitHub  github                                                    Turn on   █│    
-────│ ✗ standup                ! ▕│   Issues, pull requests and code search on GitHub.                            █│    
-    │                            ▕│   https://api.githubcopilot.com/mcp/                                          █│╮   
-   ▦│ ● GitHub                   ▕│   github needs a credential: paste one                                        █││   
-   ≡│                            ▕│   Reviews, checks and merges are the Forge port’s, not this server’s.         █││   
-   ○│ ○ release-notes            ▕│                                                                               █│╯   
-    │                            ▕│ ○ Sentry (MCP)  sentry                                              Turn on   █│    
-━   │ · Written by Tade        1 ▕│   Errors, traces and releases in Sentry, as its own server answers them.      ▕│   ━
-    │                            ▕│   https://mcp.sentry.dev/mcp                                                  ▕│    
-    │▌· MCP servers            4 ▕│   sentry needs a credential: paste one                                        ▕│   ▕
-    │▌                           ▕│   Not the Sentry extension: that one is `sentry`, this is `mcp-sentry`.       ▕│   ▕
+   #│                            ▕│ Off MCP servers, decided or not · Turn on is yours · nothing here holds it.   █│    
+  ▀▀│ ● Dependencies             ▕│                                                                               █│    
+────│                            ▕│ ○ Postgres  postgres                                   Install…     Turn on   █│    
+▖ ▄▄│ ● Jev                      ▕│   Read a database's schema and query it.                                      █│    
+▌  M│                            ▕│   mcp-server-postgres ${project}                                              █│    
+▘ ▀▀│ ◐ Sentry                 ! ▕│   postgres needs a credential: paste one                                      █│    
+    │                            ▕│   install: npm install --global @modelcontextprotocol/server-postgres         █│    
+    │ ● Impeccable               ▕│   Its credential is a connection string, kept where credentials are kept.     █│    
+    │                            ▕│                                                                               █│    
+    │ ◐ Done-gate              ! ▕│ ○ GitHub  github                                                    Turn on   █│    
+    │                            ▕│   Issues, pull requests and code search on GitHub.                            █│    
+────│ ✗ standup                ! ▕│   https://api.githubcopilot.com/mcp/                                          █│    
+    │                            ▕│   github needs a credential: paste one                                        █│╮   
+   ▦│ ● GitHub                   ▕│   Reviews, checks and merges are the Forge port’s, not this server’s.         █││   
+   ≡│                            ▕│                                                                               █││   
+   ○│ ○ release-notes            ▕│ ○ Sentry (MCP)  sentry                                              Turn on   █│╯   
+    │                            ▕│   Errors, traces and releases in Sentry, as its own server answers them.      █│    
+━   │ · Written by Tade        1 ▕│   https://mcp.sentry.dev/mcp                                                  █│   ━
+    │                            ▕│   sentry needs a credential: paste one                                        ▕│    
+    │▌· MCP servers            4 ▕│   Not the Sentry extension: that one is `sentry`, this is `mcp-sentry`.       ▕│   ▕
+    │▌                           ▕│                                                                               ▕│   ▕
     │ · Agents' own            2 ▕│                                                                                │   ▕
     │                            ▕│ tab moves · ↑↓ reads · enter presses                                   Done    │   ▕
  ❯ w╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   ▕

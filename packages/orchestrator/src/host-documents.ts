@@ -1,4 +1,10 @@
-import { compactedSays, documentsWaitingSays, everyDocumentSays, triagedSays } from '@tade/core'
+import {
+  compactedSays,
+  type Document,
+  documentsWaitingSays,
+  everyDocumentSays,
+  triagedSays,
+} from '@tade/core'
 import {
   cleanupDocuments,
   deleteDocument,
@@ -22,14 +28,21 @@ import {
 
 type Handler = (params: Record<string, unknown>) => Promise<string>
 
-export function documentMethods(tade: Workbench): Record<string, Handler> {
+/**
+ * `held` is the window's own fold, the one its Inbox lists and its reminders are made from
+ * (`Decisions.documents`), so the list can never say none waits while either names one. The
+ * journal is read here only where nothing holds it.
+ */
+export function documentMethods(
+  tade: Workbench,
+  held?: () => Promise<readonly Document[] | null>,
+): Record<string, Handler> {
   return {
     'documents/list': async (p) => {
       // A file gone behind Tade's back is said as gone, never as waiting.
       await lookForGoneDocuments(tade)
-      return p.all === true
-        ? everyDocumentSays(await documentsOf(tade))
-        : documentsWaitingSays(await documentsOf(tade), Date.now())
+      const all = (await held?.()) ?? (await documentsOf(tade))
+      return p.all === true ? everyDocumentSays(all) : documentsWaitingSays(all, Date.now())
     },
     'documents/triage': async (p) =>
       triagedSays(

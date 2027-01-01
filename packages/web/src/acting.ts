@@ -605,6 +605,8 @@ export interface WebActing extends PressActing {
   enable(call: ToolCall, from: From): Promise<Outcome>
   /** Begin the browser sign-in of a tool server that has none kept. */
   connect(call: ConnectCall, from: From): Promise<Outcome>
+  /** Remove a custom off tool server and its kept credentials, only for the owner. */
+  delete(call: DeleteCall, from: From): Promise<Outcome>
   agent(call: AgentCall, from: From): Promise<Outcome>
   timer(call: TimerCall, from: From): Promise<Outcome>
   retell(call: RetellCall, from: From): Promise<Outcome>
@@ -638,6 +640,13 @@ export interface ToolCall {
 export interface ConnectCall {
   was: string
   name: string
+}
+
+/** A custom off tool server removed after its exact deletion was shown. */
+export interface DeleteCall {
+  was: string
+  name: string
+  confirm: true
 }
 
 /** Whether a tool server has a sign-in kept, in the word a Connect press's `was` carries. */
@@ -714,11 +723,14 @@ export interface BranchCall {
 export class Moved extends Error {
   /** What is true now, so the page can draw the truth rather than an error. */
   readonly rev: string
+  /** What the page is told of it, where the thrower wrote a sentence for it; else `gone`'s own. */
+  readonly told: string | undefined
 
-  constructor(said: string, rev: string) {
+  constructor(said: string, rev: string, told?: string) {
     super(said)
     this.name = 'Moved'
     this.rev = rev
+    this.told = told
   }
 }
 

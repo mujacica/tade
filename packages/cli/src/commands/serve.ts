@@ -449,6 +449,7 @@ export function registerServe(program: Command, io: Io, setExit: (code: number) 
             client,
             config: cfg.config,
             home,
+            configPath: cfg.path,
             cwd: process.cwd(),
             // Run from its repository, its away pages are told when Tade's own code moved.
             ...own,

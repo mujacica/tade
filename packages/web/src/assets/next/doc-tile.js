@@ -75,9 +75,19 @@ function pageSmall(box, doc) {
   )
 }
 
-/** A film stopped near its start, past what it fades in from: its first bytes and no more. */
+const playMark = () => into(el('span', { class: 'dt-play' }), el('span'))
+
+/**
+ * A film stopped near its start, past what it fades in from: its first bytes and no more. Where a
+ * picture was made for it, that, and no byte of the film.
+ */
 function filmSmall(box, doc) {
   const { task, name } = doc
+  if (doc.poster !== undefined) {
+    picturesIn(box, doc, [doc.poster])
+    classOn(box, 'is-poster', true)
+    return box.append(playMark())
+  }
   const film = el('video', {
     attrs: {
       muted: '',
@@ -91,7 +101,7 @@ function filmSmall(box, doc) {
     if (film.parentNode !== null) plainTile(box, name)
   })
   classOn(box, 'is-film', true)
-  box.replaceChildren(film, into(el('span', { class: 'dt-play' }), el('span')))
+  box.replaceChildren(film, playMark())
 }
 
 function picturesIn(box, doc, names) {
@@ -156,7 +166,8 @@ export function tilesOf(ctx, scroll) {
           el('span', { class: 'pill is-need', text: 'Decide' }),
         ),
       ),
-    fill(node, doc, { at, waits }) {
+    /** In the gallery by `at` and `waits`; elsewhere with its own address and the words under it. */
+    fill(node, doc, { at, waits, href: to, foot: said }) {
       const written = `${doc.task} ${doc.name} ${doc.at} ${doc.state}`
       const fresh = node.tadeWritten !== written
       node.tadeWritten = written
@@ -177,12 +188,13 @@ export function tilesOf(ctx, scroll) {
       const gone = doc.state === 'written' ? '' : ' · file is gone'
       textIn(
         foot.firstChild,
-        doc.set
-          ? `${project} · ${doc.set.pictures} pictures`
-          : `${project} · ${shortClockOf(doc.at)}${gone}`,
+        said ??
+          (doc.set
+            ? `${project} · ${doc.set.pictures} pictures`
+            : `${project} · ${shortClockOf(doc.at)}${gone}`),
       )
-      foot.lastChild.hidden = !waits
-      const href = pathOf({ ...HOME, view: 'docs', at, task: docIdOf(doc.task, doc.name) })
+      foot.lastChild.hidden = waits !== true
+      const href = to ?? pathOf({ ...HOME, view: 'docs', at, task: docIdOf(doc.task, doc.name) })
       if (node.getAttribute('href') !== href) node.setAttribute('href', href)
     },
   }

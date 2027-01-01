@@ -289,6 +289,8 @@ describe('the real folder', () => {
       'next/code-colour.js',
       // A table's rows, read with the gallery (`doc-tile.js`).
       'next/csv.js',
+      // A question answered over its opened document, read with the first one (`docs-pane.js`).
+      'next/doc-answer.js',
       // Only loaded when a document is first opened (`docs-pane.js`).
       'next/doc-comments.js',
       // What changed between two versions of one, read when two are first compared (`doc-versions.js`).
@@ -324,6 +326,8 @@ describe('the real folder', () => {
       'next/groups-page.js',
       // What came of a press handed to Tade: the panes that say it are all read later.
       'next/hand-line.js',
+      // The files an Inbox item comes with, read with the first card that has some (`inbox-card.js`).
+      'next/inbox-files.js',
       // What the orchestrator left in the background, read the first time its count is pressed.
       'next/job-open.js',
       'next/job-words.js',

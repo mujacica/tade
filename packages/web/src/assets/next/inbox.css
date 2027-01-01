@@ -256,6 +256,15 @@
   overflow-wrap: anywhere;
 }
 
+/* What it comes with: each a small preview, a name and what it is (`inbox-files.js`). */
+.icard-files {
+  display: grid;
+  gap: var(--s2);
+}
+.icard-files > * {
+  min-width: 0;
+}
+
 /* What comes after: each its glyph, agent and age, its project, and what it asks. */
 .up-next {
   display: grid;

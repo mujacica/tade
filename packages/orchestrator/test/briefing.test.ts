@@ -1,4 +1,4 @@
-import type { EventType, TadeEvent } from '@tade/core'
+import { documentsIn, type EventType, type TadeEvent } from '@tade/core'
 import { describe, expect, it } from 'vitest'
 import { composeBriefing, stillUnheardIn } from '../src/briefing.ts'
 
@@ -386,6 +386,23 @@ describe('what it opens knowing with several repositories', () => {
     expect(said).toContain(
       '- app/scope-audit produced /h/.tade/projects/app/tasks/scope-audit/scope-audit.md, and nothing has been done about it yet (finished 1h ago)',
     )
+  })
+
+  it('names the documents of the whole history, where its own lines are only the newest', () => {
+    // The newest lines hold one's removal and not the decision before it: read alone they
+    // say nobody decided, which is what put documents from December back in January.
+    const path = '/h/.tade/projects/app/documents/scope-audit/scope-audit.md'
+    const kept = { produces: path, written: true, kept: true }
+    const removed = event('task_removed', 'app/scope-audit', kept)
+    const decided = { path, by: 'person', decided: 'keep as it is' }
+    const whole = documentsIn([event('document_triaged', 'app/scope-audit', decided), removed])
+    const heading = 'nobody has decided about yet'
+    expect(composeBriefing({ now: NOW, events: [removed] })).toContain(heading)
+    expect(composeBriefing({ now: NOW, events: [removed], documents: whole })).not.toContain(
+      heading,
+    )
+    const open = documentsIn([removed])
+    expect(composeBriefing({ now: NOW, events: [], documents: open })).toContain(path)
   })
 
   it('says one an agent handed over before finishing, with what it asked', () => {

@@ -252,8 +252,8 @@ describe('what the client may never do', () => {
       // away for (`next/restart-hidden.js`), why no copy of the page was kept when
       // its bar was put away (`next/copy-hidden.js`), light, dark or the system's as
       // this device chose it (`next/theme.js`), the Agents list's Hide finished
-      // switch (`next/agent-lifecycle.js`), where the agents were last left, as an
-      // address of this page (`next/agents-at.js`), where each machine on the rail was
+      // switch (`next/agent-lifecycle.js`), where the agents were last left, as
+      // addresses of this page (`next/agents-at.js`), where each machine on the rail was
       // last left, so choosing it again lands there (`next/machine-at.js`), whether the desk rail's
       // orchestrators are folded (`next/rail.js`), and **the person's own words**, on
       // their yes: what they typed to Tade or an agent on the Desk and have not sent

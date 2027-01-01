@@ -1,10 +1,12 @@
 import { type Note, noteKey, RELOADING_AWAY, reloadWarning, scopesOf } from '@tade/core'
+import { ServerRemovalRefused } from '@tade/mcp-broker'
 import {
   type AgentCall,
   byOf,
   type ChatCall,
   type ConnectCall,
   cleanText,
+  type DeleteCall,
   type From,
   isCredential,
   Moved,
@@ -88,6 +90,7 @@ export type PlainActing = Pick<
   | 'open'
   | 'enable'
   | 'connect'
+  | 'delete'
   | 'agent'
   | 'timer'
   | 'retell'
@@ -117,6 +120,7 @@ export function plainActing(doors: PlainDoors): PlainActing {
     open: (call, from) => alone(() => open(doors, call, from, said)),
     enable: (call, from) => alone(() => enable(doors, call, from, said)),
     connect: (call) => alone(() => connect(doors, call, said)),
+    delete: (call, from) => alone(() => removeServer(doors, call, from, said)),
     agent: (call, from) => alone(() => agent(doors, call, from, said)),
     timer: (call, from) => alone(() => timer(doors.work, call, from, said)),
     retell: (call, from) => alone(() => retell(doors.work, call, from, said)),
@@ -245,6 +249,38 @@ async function connect(
   if (one.signedIn) return { did: false, rev: now, said: 'It is connected already.' }
   if (!one.on) throw new NotOffered(`${call.name} is off: turn it on first`)
   return { did: true, rev: now, said: said(await tools.connect(call.name)) }
+}
+
+/** Remove a custom off server after its exact deletion was shown, rechecking all of it. */
+async function removeServer(
+  doors: PlainDoors,
+  call: DeleteCall,
+  from: From,
+  said: (words: string) => string,
+): Promise<Outcome> {
+  const tools = doors.face().tools
+  if (tools?.remove === undefined) {
+    throw new NotOffered('this window has no door for removing a tool server')
+  }
+  try {
+    const { servers } = await tools.shown()
+    const one = servers.find((each) => each.name === call.name)
+    if (one === undefined) throw new NotThere(`there is no tool server called ${call.name}`)
+    if (one.on) throw new NotOffered(`${one.title} is on; turn it off before removing it`)
+    if (one.from === 'catalogue' || !one.removal) {
+      throw new NotOffered(`${one.title} has no custom entry or credentials to remove`)
+    }
+    if (one.removal.rev !== call.was) {
+      throw new Moved(`${call.name} changed since your screen showed it`, one.removal.rev)
+    }
+    const words = await tools.remove(call.name, call.was, byOf(from))
+    return { did: true, rev: 'gone', said: said(words) }
+  } catch (error) {
+    if (!(error instanceof ServerRemovalRefused)) throw error
+    if (error.kind === 'moved') throw new Moved(error.message, error.rev)
+    if (error.kind === 'gone') throw new NotThere(error.message)
+    throw new NotOffered(error.message)
+  }
 }
 
 async function update(

@@ -532,6 +532,10 @@ export function waitingOf(
       task: one.task === null ? null : cut(one.task, 300),
       ...(one.from === undefined ? {} : { from: cut(one.from, 120) }),
       doc: one.doc === null ? null : cut(one.doc, 300),
+      // A name cut short would open nothing: one too long is left out.
+      ...(one.about === undefined || one.about.name.length > 300
+        ? {}
+        : { about: { task: one.about.task, name: one.about.name } }),
       since: one.since === null ? null : iso(one.since),
       says: cut(one.says?.words ?? '', GLANCE_WAITING_WORDS),
       options: one.options.slice(0, 20).map((option) => cut(option, 300)),

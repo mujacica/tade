@@ -18,10 +18,11 @@ import { deliver, press, standing } from './acts.js'
 import { SPLIT } from './aside.js'
 import { channelStream } from './channel-stream.js'
 import { askInTime, readSaid } from './in-time.js'
+import { itemIdOf } from './inbox.js'
 import { cardActsOf } from './inbox-press.js'
 import { button, markIn as groupIn, markOf, onPocket, topHeading } from './make.js'
 import { sheetRead } from './pane-later.js'
-import { CATCH_UP, HOME, pathOf, UNREAD } from './place.js'
+import { CATCH_UP, docIdOf, HOME, pathOf, UNREAD } from './place.js'
 import {
   answersIn,
   asksOf,
@@ -1245,7 +1246,17 @@ export function threadsScreen(ctx, shell) {
     const answers = row === null ? [] : cardActsOf(ctx, row).answers
     const also = el('a', { text: row === null ? 'answered · Inbox ›' : 'also in Inbox ›' })
     also.setAttribute('href', pathOf(row === null ? HOME : { ...HOME, item: card.waiting }))
-    const said_ = [also.textContent, ...answers.map((one) => one.word)].join('\n')
+    // What it is about opens rendered, its answers with it, and Back is its card in the Inbox.
+    const about = row?.kind === 'doc' ? row.doc : (row?.waiting?.about ?? null)
+    const reads = el('a', { text: about === null ? '' : `¶ ${about.name}` })
+    if (about !== null)
+      reads.setAttribute(
+        'href',
+        pathOf({ ...HOME, item: itemIdOf(row), task: docIdOf(about.task, about.name) }),
+      )
+    const said_ = [also.textContent, reads.textContent, ...answers.map((one) => one.word)].join(
+      '\n',
+    )
     if (node.dataset.said === said_) return
     node.dataset.said = said_
     const presses = answers.map((one) => {
@@ -1258,7 +1269,7 @@ export function threadsScreen(ctx, shell) {
       })
       return press_
     })
-    node.replaceChildren(...presses, also)
+    node.replaceChildren(...presses, ...(about === null ? [] : [reads]), also)
   }
 
   /**

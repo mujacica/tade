@@ -1832,6 +1832,62 @@ describe('handed to Tade', () => {
   })
 })
 
+describe('a decided document that was handed to Tade', () => {
+  const at = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString()
+  const line = (minutes: number, type: string, detail: Record<string, unknown>, of = true) =>
+    ({
+      seq: 1_000 - minutes,
+      ts: at(minutes),
+      type,
+      urgency: 'notable',
+      task: of ? 'sentry/plan' : null,
+      lane: null,
+      run: null,
+      detail,
+    }) as TadeEvent
+  const path = '/nowhere/plan.md'
+  const key = `doc:sentry/plan:${path}`
+  const ready = line(90, 'document_ready', { produces: path })
+  const handed = line(31, 'inbox_handed', { keys: [key], said: 'settle it' }, false)
+  const back = line(20, 'inbox_back', { keys: [key] }, false)
+  const decided = line(80, 'document_triaged', { path, by: 'person', decided: 'keep it' })
+  const removed = line(40, 'task_removed', { produces: path, written: true, kept: true })
+
+  // The five of 1 Jan 2027 came back thirty minutes after they were handed over, to the second.
+  it.each([
+    ['the half hour', [handed]],
+    ['a turn that ended', [handed, back]],
+  ])('never comes back by %s, where an undecided one does', (_, after) => {
+    expect(windowWith([], [ready, ...after]).decisions.waiting()).toMatchObject([
+      { key, owner: 'person' },
+    ])
+    for (const before of [
+      [ready, decided, removed],
+      // Its finish not among the lines read.
+      [decided, removed],
+    ]) {
+      expect(windowWith([], [...before, ...after]).decisions.waiting()).toEqual([])
+    }
+  })
+
+  it('is settled where it is handed over again: said to be decided, and nobody is asked', async () => {
+    const w = windowWith([], [ready, decided, removed])
+    const from = { how: 'remote', device: 'abc' } as const
+    const said = expect.stringMatching(/^Already decided (today|on \d+ \w+)\.$/)
+    expect(await w.decisions.handAs({ was: 'r', item: key }, from)).toEqual({
+      did: false,
+      rev: 'r',
+      said,
+    })
+    expect(w.decisions.handedWith('settle it', 'abc', [key])).toEqual({ already: said })
+    w.decisions.turned(false)
+    w.decisions.turned(true)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(w.asked).toEqual([])
+    expect(w.appended).toEqual([])
+  })
+})
+
 describe('the card’s keys and Later', () => {
   const ask = (id: string, minute: number, recommended?: number): TadeEvent => ({
     seq: minute,

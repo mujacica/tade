@@ -254,7 +254,7 @@ export function connectorsExtension(options: { idleMs?: number } = {}): TadeExte
 
   return {
     name: 'connectors',
-    title: 'claude.ai connectors',
+    title: 'Claude.ai',
     description:
       'The connectors on your claude.ai account (Jira, Slack, Drive and the rest), called directly rather than through a conversation of their own.',
     summary: 'Slack, Jira, Drive and more',

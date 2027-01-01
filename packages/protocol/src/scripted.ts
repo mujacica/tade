@@ -17,6 +17,7 @@ import {
   DOCUMENT_VERSIONS_PAGE,
   type DocumentCaptionsSaid,
   type DocumentFileSaid,
+  type DocumentFilesSaid,
   type DocumentPieceSaid,
   type DocumentSaid,
   type DocumentSmallSaid,
@@ -154,6 +155,7 @@ export class ScriptedBackend implements LinkBackend {
     documentGallery: true,
     documentFiles: true,
     documentVersions: true,
+    handedOver: true,
     todos: true,
     machine: true,
     checkRows: true,
@@ -1297,6 +1299,26 @@ export function readDocumentsOf(
       bytes: was?.words.length ?? 0,
       file: was === undefined ? '' : 'f1',
       why: why ?? (was === undefined ? 'that version is not kept any more' : null),
+    }
+    return { body: JSON.stringify(said), refused: null }
+  }
+  if (ask.name === 'document files') {
+    const name = query.get('name') ?? ''
+    if (name === '' || name.split('/').some((part) => part === '' || part === '.' || part === '..'))
+      return { body: null, refused: 'that read was not one this machine answers' }
+    const one = documents.get(`${ask.task}\n${name}`)?.said
+    const rest = [...documents.values()].map((each) => each.said)
+    const files =
+      one === undefined
+        ? []
+        : [one, ...rest.filter((each) => each.task === one.task && each !== one)]
+    const said: DocumentFilesSaid = {
+      files,
+      all: files.length,
+      sources: 0,
+      from: 0,
+      next: null,
+      why: one === undefined ? 'there is no such document' : null,
     }
     return { body: JSON.stringify(said), refused: null }
   }

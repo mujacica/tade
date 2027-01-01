@@ -78,6 +78,8 @@ export interface WebDocumentReads {
     file: string,
     most: number,
   ): Promise<string>
+  /** Everything one's task handed over, from the `from`th on, as Away's `/api/document/files` (`document files`). */
+  files?(task: string, name: string, from: number, most: number): Promise<string>
 }
 
 /**
@@ -325,6 +327,9 @@ export const NO_DOCUMENT_READS = 'this Tade does not read documents'
 /** Why a document's small preview is not read here: this Tade draws no gallery for a device. */
 export const NO_DOCUMENT_GALLERY_READS = 'this Tade draws no small preview of a document'
 
+/** Why what a task handed over is not listed here. */
+const NO_HANDED_OVER_READS = 'this machine lists no files beside a document'
+
 /** Why a film or a PDF is not sent: this Tade reads none of their bytes for a device. */
 export const NO_DOCUMENT_FILE_READS = 'this Tade sends no film or PDF'
 
@@ -506,7 +511,8 @@ export async function readHere(
     ask.name === 'document file' ||
     ask.name === 'document captions' ||
     ask.name === 'document versions' ||
-    ask.name === 'document version'
+    ask.name === 'document version' ||
+    ask.name === 'document files'
   )
     return readDocuments(ask, query, documents, most)
   if (ask.name === 'work') {
@@ -684,6 +690,12 @@ async function readDocuments(
         : await documents.version?.(ask.task, name, version ?? '', Number(from), file, most)
     return body === undefined
       ? { body: null, refused: NO_DOCUMENT_VERSION_READS }
+      : { body, refused: null }
+  }
+  if (ask.name === 'document files') {
+    const body = await documents.files?.(ask.task, name, Number(from), most)
+    return body === undefined
+      ? { body: null, refused: NO_HANDED_OVER_READS }
       : { body, refused: null }
   }
   return {

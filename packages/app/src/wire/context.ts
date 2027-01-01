@@ -22,7 +22,7 @@ import type {
   ToolAnswer,
 } from '@tade/harnesses-core'
 import { copyText } from '@tade/input/clipboard'
-import type { ServerWhole } from '@tade/mcp-core'
+import type { OAuthStore, ServerWhole } from '@tade/mcp-core'
 import type { StatusCollector } from '@tade/status'
 import type { Reporter } from '@tade/telemetry'
 import type { Pusher, Signing } from '@tade/web'
@@ -296,6 +296,8 @@ export interface AppOptions {
   hold?: Hold
   /** Tade's state directory. */
   home: string
+  /** The loaded config file, which `--config` may place outside `home`. */
+  configPath?: string
   cwd?: string
   /**
    * Where the window looks at status: a child process of its own, made and
@@ -458,6 +460,8 @@ export interface AppOptions {
   mcpServers?: (config: Config) => readonly McpServerShown[]
   /** The same servers in full, read before one is turned on from a device. */
   mcpWhole?: (config: Config) => readonly ServerWhole[]
+  /** A team server's per-user OAuth store; absent, credentials stay in config. */
+  mcpRemoval?: { file: { store: OAuthStore; user?: string } }
   /**
    * End the sessions of each MCP server the config now has off — a program's
    * process with them — and open none of them again in this window
@@ -544,7 +548,7 @@ export interface AppOptions {
  * where Tade's config lives.
  */
 export function configPathOf(opts: AppOptions): string {
-  return join(opts.home, 'config.yaml')
+  return opts.configPath ?? join(opts.home, 'config.yaml')
 }
 
 /** The time of day something happened, the way news is said: `14:02`. */

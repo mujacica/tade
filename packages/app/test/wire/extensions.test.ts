@@ -28,12 +28,16 @@ function sentryServer(config: Config): McpServerShown {
   const entry = CATALOGUE.find((one) => one.name === 'sentry')
   if (!entry) throw new Error('the catalogue has no Sentry server in it')
   const written = config.mcp.servers[entry.name]
+  const overridden =
+    written !== undefined &&
+    Object.entries(written).some(([key, value]) => key !== 'enabled' && value !== undefined)
   return {
     name: entry.name,
     title: entry.title,
     description: entry.description,
     workflow: entry.workflow,
     on: written?.enabled === true,
+    from: overridden ? 'both' : 'catalogue',
     decided: written !== undefined,
     problem: null,
     how: entry.url ?? '',
@@ -50,7 +54,7 @@ function sentryServer(config: Config): McpServerShown {
 
 /** What the config says now, which is the only place a switch is written down. */
 function written(home: string): {
-  extensions?: Record<string, { enabled?: boolean }>
+  extensions?: Record<string, { enabled?: boolean; key?: string; oauth?: unknown }>
   mcp?: { servers?: Record<string, { enabled?: boolean }> }
 } {
   return parse(readFileSync(join(home, 'config.yaml'), 'utf8'))
@@ -162,16 +166,13 @@ describe('the window, and its extensions', () => {
     )
     const button = find('[▦]')
     click(button.col + 1, button.row)
-    // Two rows, both off, and one of their names is a prefix of the other —
-    // which is why neither is found with `find`, which takes the lowest line a
-    // label is on.
-    await until('both rows', () => {
-      const rows = screenOf(terminal.written)
-      return (
-        rows.some((row) => row.includes('○ Sentry (MCP)')) &&
-        rows.some((row) => row.includes('○ Sentry') && !row.includes('(MCP)'))
-      )
-    })
+    // The off server is inside MCP servers, not a second row beside the
+    // extension. One name is a prefix of the other, so the extension's row is
+    // found by its own mark rather than by a name alone.
+    await until('the extension row', () =>
+      screenOf(terminal.written).some((row) => row.includes('○ Sentry') && !row.includes('(MCP)')),
+    )
+    expect(screenOf(terminal.written).some((row) => row.includes('○ Sentry (MCP)'))).toBe(false)
     const rows = screenOf(terminal.written)
     const at = rows.findIndex((row) => row.includes('○ Sentry') && !row.includes('(MCP)'))
     click((rows[at]?.indexOf('○ Sentry') ?? 0) + 2, at)
@@ -196,7 +197,7 @@ describe('the window, and its extensions', () => {
     ])
   })
 
-  it('turns a server on from the row that is the server, which is `mcp-<it>`', async () => {
+  it('turns an off server on from the MCP servers group, which is the server’s own switch', async () => {
     terminal.columns = 120
     terminal.rows = 50
     const settings = {
@@ -217,9 +218,17 @@ describe('the window, and its extensions', () => {
     )
     const button = find('[▦]')
     click(button.col + 1, button.row)
-    await until('the server, as a row of its own', () =>
-      screenOf(terminal.written).some((row) => row.includes('Sentry (MCP)  mcp')),
+    await until('the extensions page', () =>
+      screenOf(terminal.written).some((row) => row.includes('MCP servers')),
     )
+    const group = find('MCP servers')
+    click(group.col + 1, group.row)
+    await until('the off server inside its group', () =>
+      screenOf(terminal.written).some((row) => row.includes('○ Sentry (MCP)')),
+    )
+    // A catalogue server with only an off decision has no custom entry to
+    // remove, so its row offers Turn on and not Remove.
+    expect(screenOf(terminal.written).some((row) => row.includes('Remove ]'))).toBe(false)
     const on = find('Turn on ]')
     click(on.col + 2, on.row)
     await until('it connects next start', () =>
@@ -235,6 +244,177 @@ describe('the window, and its extensions', () => {
     ])
   })
 
+  it('removes a custom server only after its whole deletion is read, with sessions closed first', async () => {
+    terminal.columns = 120
+    terminal.rows = 50
+    const configPath = join(home, 'config.yaml')
+    const settings = {
+      projects: { app: { root: repo.root } },
+      extensions: { 'mcp-unsampled': { key: 'pasted-secret' } },
+      mcp: {
+        servers: {
+          unsampled: {
+            url: 'https://mcp.invalid/mcp',
+            key_env: 'UNSAMPLED_TOKEN',
+            enabled: false,
+          },
+        },
+      },
+    }
+    writeFileSync(configPath, stringify(settings))
+    const before = readFileSync(configPath, 'utf8')
+    const config = ConfigSchema.parse(settings)
+    const extensions = await ExtensionHost.load({
+      builtin: [],
+      config: { extensions: config.extensions, projects: config.projects },
+      home,
+      env: {},
+    })
+    const shown = (now: Config, on: boolean): McpServerShown => ({
+      name: 'unsampled',
+      title: 'Unsampled',
+      description: 'A server somebody added.',
+      workflow: [],
+      on,
+      from: 'yours',
+      decided: true,
+      problem: null,
+      how: now.mcp.servers.unsampled?.url ?? '',
+      install: null,
+      note: null,
+      asked: null,
+      tools: [],
+      dropped: [],
+      fetches: false,
+      auth: 'env',
+      signedIn: false,
+    })
+    const ended: string[] = []
+    process.env.UNSAMPLED_TOKEN = 'from-the-environment'
+    try {
+      await start({
+        config,
+        extensions,
+        mcpServers: (now) =>
+          now.mcp.servers.unsampled ? [shown(now, now.mcp.servers.unsampled.enabled === true)] : [],
+        endServers: async () => {
+          // This is the awaited shutdown in removal's first phase. The entry
+          // is gone, but neither kind of credential may be gone yet.
+          const at = written(home)
+          ended.push(
+            `${at.mcp?.servers?.unsampled ? 'entry kept' : 'entry gone'}: ${at.extensions?.['mcp-unsampled']?.key ? 'key kept' : 'key gone'}`,
+          )
+        },
+      })
+      await until('the rail’s foot', () =>
+        screenOf(terminal.written).some((row) => row.includes('[▦]')),
+      )
+      const button = find('[▦]')
+      click(button.col + 1, button.row)
+      await until('the extensions page', () =>
+        screenOf(terminal.written).some((row) => row.includes('MCP servers')),
+      )
+      const group = find('MCP servers')
+      click(group.col + 1, group.row)
+      await until('the custom server in its group', () =>
+        screenOf(terminal.written).some((row) => row.includes('○ Unsampled')),
+      )
+      ended.length = 0
+      let remove = find('Remove ]')
+      click(remove.col + 2, remove.row)
+      await until('the exact deletion', () =>
+        screenOf(terminal.written).some((row) => row.includes('Remove Unsampled?')),
+      )
+      const rows = screenOf(terminal.written)
+      const explanation = rows.join('\n')
+      // The panel wraps beside the live window, so read its fragments on the
+      // rows they are drawn on rather than joining unrelated sidebar text.
+      expect(rows.some((row) => row.includes('the whole mcp.servers.unsampled entry in'))).toBe(
+        true,
+      )
+      expect(rows.some((row) => row.includes(configPath))).toBe(true)
+      expect(rows.some((row) => row.includes('pasted key at extensions.mcp-unsampled.key'))).toBe(
+        true,
+      )
+      expect(rows.some((row) => row.includes('no environment variable, which is'))).toBe(true)
+      expect(rows.some((row) => row.includes('never deleted.'))).toBe(true)
+      expect(explanation).not.toContain('pasted-secret')
+
+      // Keep is a real press, not a different route around the confirmation.
+      const keep = find('Keep it ]')
+      click(keep.col + 2, keep.row)
+      await until('the panel kept closed', () =>
+        screenOf(terminal.written).every((row) => !row.includes('Remove Unsampled?')),
+      )
+      expect(readFileSync(configPath, 'utf8')).toBe(before)
+      expect(ended).toEqual([])
+
+      // A screen whose revision moved cannot delete on its old confirmation.
+      remove = find('Remove ]')
+      click(remove.col + 2, remove.row)
+      await until('the first question again', () =>
+        screenOf(terminal.written).some((row) => row.includes('Remove Unsampled?')),
+      )
+      const moved = parse(before) as {
+        projects: typeof settings.projects
+        extensions: Record<string, { enabled?: boolean; key?: string }>
+        mcp: typeof settings.mcp
+      }
+      moved.extensions.other = { enabled: true }
+      writeFileSync(configPath, stringify(moved))
+      terminal.press('\t')
+      terminal.press('\r')
+      await until('the moved revision refused', () =>
+        screenOf(terminal.written).some((row) =>
+          row.includes('changed since your screen showed it'),
+        ),
+      )
+      expect(written(home).mcp?.servers?.unsampled).toBeDefined()
+      expect(written(home).extensions?.['mcp-unsampled']?.key).toBe('pasted-secret')
+      const keepMoved = find('Keep it ]')
+      click(keepMoved.col + 2, keepMoved.row)
+      await until('the moved question closed', () =>
+        screenOf(terminal.written).every((row) => !row.includes('Remove Unsampled?')),
+      )
+
+      // Reopen on the new revision, then use only the keyboard: Tab chooses
+      // Remove, Enter submits. Ordinary reloads from the external write are
+      // not the awaited shutdown this removal is about.
+      remove = find('Remove ]')
+      click(remove.col + 2, remove.row)
+      await until('the fresh question', () =>
+        screenOf(terminal.written).some((row) => row.includes('Remove Unsampled?')),
+      )
+      ended.length = 0
+      terminal.press('\t')
+      terminal.press('\r')
+      await until('the custom entry and its key gone', () => {
+        const after = written(home)
+        return (
+          after.mcp?.servers?.unsampled === undefined &&
+          after.extensions?.['mcp-unsampled']?.key === undefined &&
+          after.extensions?.['mcp-unsampled']?.oauth === undefined
+        )
+      })
+      expect(process.env.UNSAMPLED_TOKEN).toBe('from-the-environment')
+      expect(ended).toEqual(['entry gone: key kept'])
+      await until('the row reread out of the page', () =>
+        screenOf(terminal.written).every((row) => !row.includes('○ Unsampled')),
+      )
+      expect(await changes(client, 2)).toEqual([
+        { path: 'mcp.servers.unsampled', was: 'set', now: '', by: 'window' },
+        {
+          path: 'extensions.mcp-unsampled.key',
+          was: 'set',
+          now: 'not set',
+          by: 'window',
+        },
+      ])
+    } finally {
+      delete process.env.UNSAMPLED_TOKEN
+    }
+  })
+
   /**
    * A hosted server whose only sign-in is a browser flow, on and with none
    * kept: the row the Connect press is drawn on.
@@ -245,6 +425,7 @@ describe('the window, and its extensions', () => {
     description: 'A hosted server.',
     workflow: [],
     on: true,
+    from: 'yours',
     decided: true,
     problem: 'hosted needs you to sign in first',
     how: 'https://mcp.invalid/mcp',

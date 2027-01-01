@@ -107,6 +107,7 @@ describe('a server that signs in through a browser', () => {
         return null
       },
       async write() {},
+      async remove() {},
     }
     const brokered_ = made(
       {
@@ -178,6 +179,7 @@ describe('a server that signs in through a browser', () => {
               return null
             },
             async write() {},
+            async remove() {},
           }),
         },
         onSignIn: (server, signin) => told.push({ server, signin }),

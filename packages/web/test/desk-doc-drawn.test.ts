@@ -95,9 +95,18 @@ it('says a film could not be played here, with the file still to download', asyn
     vi.fn(async () => ({ status: 204 })),
   )
   const of = { task: 'app/x', name: 'tour.mp4' }
-  const { node } = previewOf({ paint() {} }, { as: 'film', of, bytes: 900 })
+  const ask = vi.fn(async () => ({
+    status: 200,
+    body: { files: [{ name: 'tour.mp4', poster: 'tour.jpg' }] },
+  }))
+  const { node } = previewOf({ paint() {}, ask }, { as: 'film', of, bytes: 900 })
   await vi.waitUntil(() => node.querySelector('video') !== null)
   expect(node.querySelector('track')).toBeNull()
+  // The picture made for it is there before it plays: a phone draws nothing of its own.
+  expect(node.querySelector('video').getAttribute('poster')).toBe(
+    '/api/document/small?task=app%2Fx&name=tour.jpg',
+  )
+  expect(node.querySelector('video').getAttribute('src')).not.toContain('#')
   node.querySelector('video').dispatchEvent(new StillEvent('error'))
   expect(node.querySelector('video')).toBeNull()
   expect(node.textContent).toContain('It could not be played here')

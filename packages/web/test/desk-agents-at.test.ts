@@ -156,3 +156,88 @@ describe('Back and Agents from an agent', () => {
 
   const at = () => placeOf(agent.slice(1))
 })
+
+// Choosing another project's tab follows the same rule at every size: from an
+// agent, open that project's last agent still here, else its list; from a list,
+// open its list. The current agent is never carried into another project's tab.
+describe('the last agent open in each project', () => {
+  const alpha = placeOf('?v=agents&j=alpha&t=alpha/one')
+  const beta = placeOf('?v=agents&j=beta&t=beta/two')
+  const rows = [
+    { kind: 'task', id: 'alpha/one', project: 'alpha', group: 'work', queued: null },
+    { kind: 'task', id: 'alpha/other', project: 'alpha', group: 'work', queued: null },
+    { kind: 'task', id: 'beta/two', project: 'beta', group: 'work', queued: null },
+  ]
+  const list = (project: string) => pathOf({ ...HOME, view: 'agents', project })
+
+  it('switches back and forth between two projects, and still does after a reload', () => {
+    const held = agentsAtHeld()
+    held.seen(alpha)
+    held.seen(beta)
+    expect(pathOf(held.project(beta, 'alpha', rows))).toBe(pathOf(alpha))
+    held.seen(held.project(beta, 'alpha', rows))
+    expect(pathOf(held.project(alpha, 'beta', rows))).toBe(pathOf(beta))
+
+    const reloaded = agentsAtHeld()
+    expect(pathOf(reloaded.project(alpha, 'beta', rows))).toBe(pathOf(beta))
+    expect(pathOf(reloaded.project(beta, 'alpha', rows))).toBe(pathOf(alpha))
+    expect(pathOf(reloaded.back({ ...HOME, view: 'agents' }))).toBe(pathOf(alpha))
+  })
+
+  it('remembers the latest agent in one project without replacing another project’s', () => {
+    const held = agentsAtHeld()
+    held.seen(alpha)
+    held.seen(beta)
+    const latest = { ...alpha, task: 'alpha/other' }
+    held.seen(latest)
+    expect(pathOf(held.project(beta, 'alpha', rows))).toBe(pathOf(latest))
+    expect(pathOf(held.project(latest, 'beta', rows))).toBe(pathOf(beta))
+  })
+
+  it('opens the list on a first visit and when the remembered agent was removed', () => {
+    const held = agentsAtHeld()
+    held.seen(alpha)
+    expect(pathOf(held.project(alpha, 'beta', rows))).toBe(list('beta'))
+
+    held.seen(beta)
+    const fewer = rows.filter((row) => row.id !== 'alpha/one')
+    expect(pathOf(held.project(beta, 'alpha', fewer))).toBe(list('alpha'))
+  })
+
+  it('opens the project’s list when the press came from a list, even with an agent remembered', () => {
+    const held = agentsAtHeld()
+    held.seen(alpha)
+    held.seen(beta)
+    const from = { ...HOME, view: 'agents', project: 'alpha' }
+    expect(pathOf(held.project(from, 'beta', rows))).toBe(list('beta'))
+  })
+
+  it('keeps another machine’s agents out of this machine’s memory', () => {
+    const held = agentsAtHeld()
+    held.seen({ ...beta, machine: 'build-box' }, false)
+    expect(pathOf(held.project(alpha, 'beta', rows))).toBe(list('beta'))
+
+    held.seen(beta)
+    expect(held.project({ ...alpha, machine: 'build-box' }, 'beta', rows, false)).toMatchObject({
+      machine: 'build-box',
+      project: 'beta',
+      task: null,
+    })
+  })
+
+  it('reads only this page’s own agent addresses for the project named', () => {
+    kept.set(
+      'tade.next.agentsAt',
+      JSON.stringify({
+        at: pathOf(beta),
+        projects: {
+          alpha: 'https://elsewhere.example/?v=agents&j=alpha&t=alpha/one',
+          beta: '/?m=build-box&v=agents&j=beta&t=beta/two',
+        },
+      }),
+    )
+    const held = agentsAtHeld()
+    expect(pathOf(held.project(beta, 'alpha', rows))).toBe(list('alpha'))
+    expect(pathOf(held.project(alpha, 'beta', rows))).toBe(list('beta'))
+  })
+})

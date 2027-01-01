@@ -180,6 +180,59 @@
   }
 }
 
+/* On an Inbox card (`inbox-files.js`): as many abreast as there is room for, one alone wide. */
+.if-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: var(--s3);
+}
+.if-tiles .dt-th {
+  height: 112px;
+}
+.if-tiles.is-one {
+  grid-template-columns: minmax(0, 360px);
+}
+.if-tiles.is-one .dt-th {
+  height: 170px;
+}
+.dt-th.is-poster {
+  position: relative;
+  padding: 0;
+}
+.dt-th.is-poster img {
+  object-fit: cover;
+}
+.if-apart > summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--dim);
+  cursor: pointer;
+}
+.if-apart > summary::before {
+  content: "▸";
+  width: 1.4em;
+}
+.if-apart[open] > summary::before {
+  content: "▾";
+}
+.if-apart li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+  padding: var(--s2) 0;
+  border-top: 1px solid var(--line);
+}
+.if-apart li > span {
+  display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.if-apart li > .btn {
+  flex: none;
+}
+
 /* What the list is narrowed to, and the search beside it where there is room. */
 .doc-narrow {
   display: flex;

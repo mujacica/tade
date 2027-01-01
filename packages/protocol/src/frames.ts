@@ -459,6 +459,13 @@ export const CAPABILITIES = [
    */
   'documentVersions',
   /**
+   * What waits comes with its files: the read `document files` (everything one document's task handed
+   * over, each with a film's poster and length, sources apart and last) and, on a glance's Inbox, the
+   * document a row that is not one is about (`GlanceWaiting.about`). Said by a server's welcome where
+   * it says `documents`; only a device whose hello says it is sent the field or answered the read.
+   */
+  'handedOver',
+  /**
    * The machine's to-do list (`place.ts`'s `todos` read, `todos.ts`): a
    * server that says it in its welcome answers it for its own place (`here`),
    * a page at a time, out of the rows its own Away's `/api/todos` answers

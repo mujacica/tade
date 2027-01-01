@@ -347,6 +347,40 @@ describe('a finish read where its gate let go of it', () => {
     expect(dones([done(T, T0)], T0 + GATE_PENDING_MS, true)).toEqual({ at: [0], held: [] })
   })
 
+  it('stays where it was for work from before its project had a gate, whatever came after', () => {
+    const late = T0 + GATE_PENDING_MS
+    const ever = T0 + 86_400_000
+    // Removed inside the minutes a gate has to speak, and after them.
+    for (const at of [T0 + 60_000, late]) {
+      expect(dones([done(T, T0), line('task_removed', T, at)], ever, true)).toEqual({
+        at: [0],
+        held: [],
+      })
+    }
+    const reopened = [done(T, T0), line('run_started', T, late, { told: true })]
+    expect(dones(reopened, ever, true)).toEqual({ at: [0], held: [] })
+    expect(gatesFrom(reopened, () => 'done-gate').has(T)).toBe(false)
+    expect(dones([...reopened, done(T, late + 1)], ever, true)).toEqual({
+      at: [0, GATE_PENDING_MS + 1],
+      held: [],
+    })
+    // Relaunched by a restart minutes after it finished, and told nothing.
+    const relaunched = [done(T, T0), line('run_started', T, T0 + 60_000)]
+    expect(dones(relaunched, T0 + 120_000, true)).toEqual({ at: [], held: [T] })
+    expect(dones(relaunched, ever, true)).toEqual({ at: [0], held: [] })
+    // Told to go on while a gate may still speak, it is work again; and a red stays red.
+    const soon = [done(T, T0), line('run_started', T, T0 + 60_000, { told: true })]
+    expect(dones(soon, ever, true)).toEqual({ at: [], held: [] })
+    const red1 = [done(T, T0), red(T, T0 + 1_000), line('task_removed', T, late)]
+    expect(dones(red1, ever, true)).toEqual({ at: [], held: [] })
+  })
+
+  it('keeps when its agent said it, for what was decided meanwhile', () => {
+    const lines = [done(T, T0), checking(T, T0 + 1_000), green(T0 + 5_000)]
+    const [one] = afterGates(lines, T0 + 9_000).events.filter((each) => each.type === 'task_done')
+    expect(one?.detail.said_at).toBe(new Date(T0).toISOString())
+  })
+
   it('is not held for ever by an agent Tade itself brought back', () => {
     const lines = [
       done(T, T0),

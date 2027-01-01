@@ -80,6 +80,8 @@ export interface ToolSeen {
   source: 'tade' | 'yours' | 'server' | 'written'
   /** Signed in through a browser: its keys are written by that, never typed. */
   signs?: boolean
+  /** A custom off server's Remove, with the exact deletion and its revision. */
+  removal?: PlainPress
   presses: PlainPress[]
   facts: { name: string; words: string }[]
   tools: readonly { name: string; summary: string }[]
@@ -194,6 +196,15 @@ export function serverSeen(one: McpServerShown, loaded: LoadedExtension | undefi
     decided: one.decided,
     source: 'server',
     signs: one.auth === 'oauth',
+    ...(one.removal
+      ? {
+          removal: pressOf('delete', 'Remove', one.removal.rev, {
+            typed: { name: one.name, confirm: true },
+            sure: `Remove ${one.title}?`,
+            what: one.removal.what,
+          }),
+        }
+      : {}),
     presses: [
       switchOf('server', one.name, one.on),
       ...(signs
@@ -254,6 +265,14 @@ export function toolPage(one: ToolSeen, around: ToolsAround | null): PlainPage {
       ],
     }),
   ]
+  if (one.removal) {
+    parts.push(
+      partOf('remove', 'Remove', {
+        said: one.removal.what,
+        presses: [one.removal],
+      }),
+    )
+  }
   const settings = around === null || !one.on ? [] : settingsOf(one, around)
   const asked =
     one.problem === null || one.install ? [] : settings.filter((each) => answers(one, each))

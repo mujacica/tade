@@ -25,6 +25,7 @@ import {
   NO_FOOT,
   NO_GLANCES,
   NO_GROUP_PAGES_HERE,
+  NO_HANDED_OVER,
   NO_HANDS_HERE,
   NO_HUNKS_HERE,
   NO_IN_THREAD,
@@ -229,6 +230,8 @@ const HERE_PLACE = 'here'
 const NO_TODOS_DEVICE = 'this device did not say it reads the to-do list (todos)'
 const NO_DOCUMENT_GALLERY_DEVICE =
   'this device did not say it draws the documents as a gallery (documentGallery)'
+const NO_HANDED_OVER_DEVICE =
+  'this device did not say it lists what a task handed over (handedOver)'
 const NO_DOCUMENT_FILES_DEVICE = 'this device did not say it opens a film or a PDF (documentFiles)'
 const NO_DOCUMENT_VERSIONS_DEVICE =
   'this device did not say it reads the versions of a document (documentVersions)'
@@ -428,6 +431,8 @@ export interface BackendCapabilities {
   looseDocuments?: boolean
   /** Whether it lists the pictures too (`DocumentSaid.set`) and answers each one's small preview (`DOCUMENT_GALLERY_READS`). */
   documentGallery?: boolean
+  /** Whether it lists all a document's task handed over (`document files`), and what a waiting row is about. */
+  handedOver?: boolean
   /** Whether it answers a film's and a PDF's own bytes, and a film's captions (`DOCUMENT_FILE_READS`). */
   documentFiles?: boolean
   /** Whether it answers the versions kept of a document, and what each was (`DOCUMENT_VERSION_READS`). */
@@ -1727,6 +1732,7 @@ export class LinkServer {
           documentGallery: frame.caps.documentGallery === true,
           documentFiles: frame.caps.documentFiles === true,
           documentVersions: frame.caps.documentVersions === true,
+          handedOver: frame.caps.handedOver === true,
           todos: frame.caps.todos === true,
           vitals: frame.caps.vitals === true,
           places: frame.caps.places === true,
@@ -1860,6 +1866,8 @@ class Peer {
   private readsDocumentFiles = false
   /** Whether its device reads the versions of a document (`documentVersions`), which no other is answered. */
   private readsDocumentVersions = false
+  /** Whether its device lists what a task handed over (`handedOver`), and reads `GlanceWaiting.about`. */
+  private readsHandedOver = false
   /** Whether its device reads the machine's to-do list (`todos`), which no other is sent. */
   private readsTodos = false
   /** Older clients read an agent's vitals on a strict `glanced` frame's task as malformed (`vitals`). */
@@ -2037,6 +2045,7 @@ class Peer {
       documentGallery?: boolean
       documentFiles?: boolean
       documentVersions?: boolean
+      handedOver?: boolean
       todos?: boolean
       vitals?: boolean
       places?: boolean
@@ -2096,6 +2105,7 @@ class Peer {
     this.readsDocumentGallery = offers.documentGallery === true
     this.readsDocumentFiles = offers.documentFiles === true
     this.readsDocumentVersions = offers.documentVersions === true
+    this.readsHandedOver = offers.handedOver === true
     this.readsTodos = offers.todos === true
     this.readsVitals = offers.vitals === true
     this.readsPlaces = offers.places === true
@@ -2206,6 +2216,7 @@ class Peer {
         documentGallery: this.drawsDocumentGallery,
         documentFiles: this.sendsDocumentFiles,
         documentVersions: this.keepsDocumentVersions,
+        handedOver: this.listsHandedOver,
         todos: this.saysTodos,
         commits: this.readsOwnCommits,
         hunks: this.readsOwnHunks,
@@ -2272,6 +2283,9 @@ class Peer {
               documentVersions:
                 caps.why.documentVersions ?? caps.why.documents ?? NO_DOCUMENT_VERSIONS,
             }),
+        ...(this.listsHandedOver
+          ? {}
+          : { handedOver: caps.why.handedOver ?? caps.why.documents ?? NO_HANDED_OVER }),
         ...(this.saysTodos
           ? {}
           : {
@@ -2637,6 +2651,11 @@ class Peer {
   /** Whether it reads the versions of a document (`documentVersions`), before a hello is counted. */
   private get keepsDocumentVersions(): boolean {
     return this.readsOwnDocuments && this.backend.capabilities.documentVersions === true
+  }
+
+  /** Whether it lists what a document's task handed over (`handedOver`), before a hello is counted. */
+  private get listsHandedOver(): boolean {
+    return this.readsOwnDocuments && this.backend.capabilities.handedOver === true
   }
 
   /** Whether its own to-do list can be read (`todos`), before its device's hello is counted. */
@@ -3364,6 +3383,7 @@ class Peer {
           createdAt: this.readsCreatedAt && this.saysOnGlance('createdAt'),
           taskWaits: this.readsTaskWaits && this.saysOnGlance('taskWaits'),
           inbox: this.readsInbox && this.saysOnGlance('inbox'),
+          about: this.readsHandedOver && this.listsHandedOver,
         })
         return this.out({ t: 'glanced', id: frame.id, glance })
       }
@@ -3593,6 +3613,19 @@ class Peer {
               refused: this.keepsDocumentVersions
                 ? NO_DOCUMENT_VERSIONS_DEVICE
                 : (caps(this.backend).documentVersions ?? NO_DOCUMENT_VERSIONS),
+            })
+          // What its task handed over only to a device that lists it (`handedOver`).
+          if (
+            frame.ask.name === 'document files' &&
+            !(this.readsHandedOver && this.listsHandedOver)
+          )
+            return this.out({
+              t: 'readed',
+              id: frame.id,
+              body: null,
+              refused: this.listsHandedOver
+                ? NO_HANDED_OVER_DEVICE
+                : (caps(this.backend).handedOver ?? NO_HANDED_OVER),
             })
           // The files beside them only for a device that reads their mark (`looseDocuments`), and
           // the pictures only for one that draws the gallery (`documentGallery`).

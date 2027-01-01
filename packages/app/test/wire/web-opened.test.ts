@@ -51,6 +51,17 @@ async function documentAt(task: string, name: string, text: string): Promise<str
   return path
 }
 
+describe('a file beside a document', () => {
+  it('opens in the document view too, by its task and name: a page, a film, a deck', async () => {
+    await documentAt('app/plan', 'plan.md', '# Plan')
+    const deck = join(taskDocumentsDir(tade, 'app/plan'), 'deck', 'a.html')
+    await mkdir(dirname(deck), { recursive: true })
+    await writeFile(deck, '<p>hi</p>')
+    const got = await openedFor(held()).piece({ path: deck, from: 0, file: '' })
+    expect(got.doc).toEqual({ task: 'app/plan', name: 'deck/a.html' })
+  })
+})
+
 describe('which file opens', () => {
   it('says where, as a page is shown it', () => {
     expect(rootsOf(held())).toEqual([

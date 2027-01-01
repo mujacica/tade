@@ -156,13 +156,20 @@ export function refuseUnread(): Refusal {
 /** The refusal for a kind, with its status and its sentence already decided. */
 export function refuse(
   error: ErrorKind,
-  extra: { after?: number; request?: string; rev?: string; needs?: readonly string[] } = {},
+  extra: {
+    after?: number
+    request?: string
+    rev?: string
+    needs?: readonly string[]
+    /** A sentence for a person in place of the kind's own (`Moved.told`): never an exception's. */
+    told?: string | undefined
+  } = {},
 ): Refusal {
   const { status, said } = SAID[error]
   return {
     status,
     error,
-    said,
+    said: extra.told ?? said,
     ...(extra.after === undefined ? {} : { after: extra.after }),
     ...(extra.request === undefined ? {} : { request: extra.request }),
     ...(extra.rev === undefined ? {} : { rev: extra.rev }),

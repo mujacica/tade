@@ -606,3 +606,39 @@ describe('when a task was made, on a glance', () => {
     expect(fitGlance(crowded, ROOM)).toEqual(fitGlance(without(crowded), ROOM))
   })
 })
+
+describe('the document a waiting row is about, on a glance', () => {
+  const row = {
+    key: 'asked:q1',
+    rev: '4',
+    kind: 'asked' as const,
+    sort: 'item' as const,
+    group: 'asks' as const,
+    owner: 'person' as const,
+    project: 'demo',
+    task: 'demo/plan',
+    doc: null,
+    since: null,
+    says: 'Which of the two?',
+    options: ['A', 'B'],
+    recommended: 0,
+    asked: 'q1',
+    answers: ['A', 'B'],
+    brief: null,
+    seen: false,
+    handed: null,
+    back: false,
+    later: null,
+    returned: false,
+  }
+  const about = { task: 'demo/plan', name: 'plan.md' }
+  const said: Glance = { ...glance(1, 0), waiting: [{ ...row, about }], waitingMore: 0 }
+  const reads = { asks: true, documents: true, vitals: true, inbox: true }
+
+  it('goes only to a device whose hello reads it, and the row is as it was to any other', () => {
+    expect(glanceFor(said, reads).waiting).toEqual([row])
+    const newer = glanceFor(said, { ...reads, about: true })
+    expect(newer.waiting?.[0]?.about).toEqual(about)
+    expect(GlanceSchema.parse(newer)).toEqual(newer)
+  })
+})

@@ -21,6 +21,7 @@ import {
   type TadeEvent,
   THIS_MAC_IS_LOOPBACK,
 } from '@tade/core'
+import { addressPath } from '@tade/core/addresses'
 import type { FrozenTade } from '@tade/extensions-core'
 import type { ToolAnswer } from '@tade/harnesses-core'
 import type { AttachmentFile } from '@tade/protocol/attachments'
@@ -167,7 +168,7 @@ import { Calls } from './web-calls.ts'
 import { CheckRecords } from './web-checks.ts'
 import { connectingFor } from './web-connect.ts'
 import type { AwayDeps } from './web-deps.ts'
-import { documentsFor, documentsHeld } from './web-documents.ts'
+import { documentsFor, documentsHeld, documentsListed } from './web-documents.ts'
 import { pagesBack } from './web-earlier.ts'
 import { keptFiles, pictureSaid, threadPictureSaid } from './web-files.ts'
 import { type Finding, findingFor } from './web-finding.ts'
@@ -462,6 +463,13 @@ export class Away implements Subject {
         devices: () => this.pushedTo(),
         // What the Inbox holds for the person, cleaned with the keys known here: what the Lock Screen says.
         waiting: () => this.deps.inbox?.(this.known()).waiting ?? [],
+        // One files come with opens them: its card, or the document itself (`addresses.ts`).
+        address: (key) => {
+          const one = this.deps.inbox?.(this.known()).waiting.find((each) => each.key === key)
+          const { task, doc, about } = one ?? {}
+          if (task && doc) return addressPath({ kind: 'document', task, name: doc })
+          return about ? addressPath({ kind: 'inbox', key }) : null
+        },
         machine: hereName,
         tell: (told) => void this.log(told),
       },
@@ -714,6 +722,7 @@ export class Away implements Subject {
       home: this.wire.opts.home,
       config: () => withActing(this.config()),
       seen: (task) => this.factsOn(task),
+      documents: () => documentsListed(this.wire.live ?? null),
       holdsFinish: (task) => this.wire.live?.holdsFinish(task) ?? false,
       refused: (task) => sendRefused(this.wire, task),
       projects: () => this.collections().projects,
@@ -1186,6 +1195,7 @@ export class Away implements Subject {
         home: this.wire.opts.home,
         config: () => this.config(),
         seen: (task) => this.factsOn(task),
+        documents: () => documentsListed(this.wire.live ?? null),
         refused: (task) => sendRefused(this.wire, task),
         projects: () => this.collections().projects,
         lifecycle: this.deps.lifecycle,

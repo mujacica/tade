@@ -1039,6 +1039,7 @@ describe('the heart, with no screen', () => {
       description: 'Designs',
       workflow: [],
       on: true,
+      from: 'yours',
       decided: true,
       problem: null,
       how: 'https://mcp.figma.com/mcp',

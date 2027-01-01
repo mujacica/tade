@@ -40,6 +40,9 @@ export interface DocumentIn {
   loose?: boolean
   /** A folder of pictures said as its newest one: the folder's name, and how many. */
   set?: { name: string; pictures: number } | null
+  /** A film's: the picture beside it with its name, and how many seconds it is. */
+  poster?: string
+  seconds?: number
 }
 
 export const DocumentRowSchema = z.strictObject({
@@ -66,6 +69,9 @@ export const DocumentRowSchema = z.strictObject({
   loose: z.boolean().optional(),
   /** A folder of pictures, listed as its newest one. Absent for anything else. */
   set: z.strictObject({ name: z.string(), pictures: z.int().positive() }).optional(),
+  /** A film's: the picture beside it with its name, and its whole seconds. Only among `files`. */
+  poster: z.string().optional(),
+  seconds: z.int().nonnegative().optional(),
   /** What deciding about it must still find true. Opaque, like a task's. */
   rev: z.string(),
 })
@@ -122,6 +128,8 @@ export function documentRow(one: DocumentIn, budget: Pick<Budget, 'text'>): Docu
           },
     ...(one.loose === true ? { loose: true } : {}),
     ...(one.set ? { set: one.set } : {}),
+    ...(one.poster === undefined ? {} : { poster: one.poster }),
+    ...(one.seconds === undefined ? {} : { seconds: one.seconds }),
     rev: documentRev(one),
   }
 }
@@ -170,6 +178,25 @@ export function documentKind(name: string): DocumentKind | null {
   if (FILM_NAME.test(name)) return 'videos'
   return TEXT_NAME.test(name) ? 'text' : null
 }
+
+/** What something was made from, or data and code beside it: listed apart, and last. */
+const SOURCE_NAME =
+  /(^|\/)(sources?|src)\/|\.(zip|tar|t?gz|bz2|xz|7z|rar|jsonl?|ya?ml|toml|xml|[cm]?[jt]sx?|py|rb|rs|go|java|kt|swift|c|h|cpp|sh|zsh|sql|css|patch|diff|ini|conf|env|log|vtt|srt)$/i
+export const isSource = (name: string): boolean => SOURCE_NAME.test(name)
+
+/** What one task handed over and wrote beside it, for the card of what is about it (`document files`). */
+export interface DocumentFiles {
+  /** The one that was asked about first, then the others handed over, then what is beside them. */
+  files: DocumentRow[]
+  /** What they were made from: apart, and last. */
+  sources: DocumentRow[]
+  why: DocumentWhy | string | null
+}
+export const noFiles = (why: DocumentFiles['why']): DocumentFiles => ({
+  files: [],
+  sources: [],
+  why,
+})
 
 /** One answer of the list: undecided first, newest first in each half; newest first where asked `by` date. */
 export interface DocumentsPage {
@@ -390,7 +417,16 @@ const PictureWanted = z.strictObject({
 })
 
 export type DocumentsKind =
-  'list' | 'piece' | 'picture' | 'html' | 'tile' | 'file' | 'film' | 'captions' | 'versions'
+  | 'list'
+  | 'piece'
+  | 'picture'
+  | 'html'
+  | 'tile'
+  | 'file'
+  | 'film'
+  | 'captions'
+  | 'versions'
+  | 'files'
 export interface DocumentsWanted {
   list: { from: number; of: string; by?: 'waiting' | 'date'; only?: DocumentOnly; q?: string }
   /**
@@ -415,6 +451,7 @@ export interface DocumentsWanted {
   film: { task: string; name: string; version?: string | undefined }
   captions: { task: string; name: string }
   versions: { task: string; name: string }
+  files: { task: string; name: string }
 }
 
 /** What a request's query asks for, or null where it asks for nothing there is. */
@@ -433,6 +470,7 @@ export function documentsWanted<K extends DocumentsKind>(
     film: DocumentAsked,
     captions: DocumentAsked,
     versions: DocumentAsked,
+    files: DocumentAsked,
   }[kind].safeParse(given)
   if (!read.success) return null
   const { from, ...rest } = read.data as { from?: string }
@@ -446,6 +484,8 @@ export interface WebDocuments {
   picture(wanted: DocumentsWanted['picture']): Promise<DocumentPicture>
   html(wanted: DocumentsWanted['html']): Promise<DocumentHtml>
   tile(wanted: DocumentsWanted['tile']): Promise<DocumentTile>
+  /** What was handed over with one, it first: its task's own documents folder, and no link out of it. */
+  files(wanted: DocumentsWanted['files']): Promise<DocumentFiles>
   /** Null where there is no such file to read. */
   file(wanted: DocumentsWanted['file']): Promise<DocumentFile | null>
   /** A film or a PDF, read from anywhere in it; null where there is no such one. */

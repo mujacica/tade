@@ -335,6 +335,18 @@ describe('what the window says back', () => {
     expect(answered.refusal?.said).toBe('something changed while you were looking')
   })
 
+  it('says a sentence written for the page in place of the plain one', async () => {
+    const made = window_({
+      park: () => Promise.reject(new Moved('x.md moved', 'p1', 'It was written again today.')),
+    })
+    const answered = await carryOut(ROUTE, BODY, await context(made.acting, {}, 'acted-told'))
+    expect(answered.refusal).toMatchObject({
+      error: 'gone',
+      rev: 'p1',
+      said: 'It was written again today.',
+    })
+  })
+
   it('turns a task that is not there into a `404`', async () => {
     const made = window_({ park: () => Promise.reject(new NotThere('no task file for tade/x')) })
     const answered = await carryOut(ROUTE, BODY, await context(made.acting, {}, 'acted-nothere'))

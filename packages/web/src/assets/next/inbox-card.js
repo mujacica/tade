@@ -26,8 +26,9 @@ import {
   upNextOf,
 } from './inbox.js'
 import { cardActsOf, handDraft, laterOf } from './inbox-press.js'
-import { button, linkButton } from './make.js'
-import { HOME, pathOf, placeOf } from './place.js'
+import { button, linkButton, topHeading } from './make.js'
+import { sheetRead } from './pane-later.js'
+import { docIdOf, HOME, pathOf, placeOf } from './place.js'
 import { agoSaid, STEER_MOST } from './words.js'
 
 /** How many come after the one in front, shown under it. */
@@ -134,6 +135,12 @@ export function inboxCardOf(ctx, opts) {
   const foot = el('p', { class: 'icard-keys' })
   // The document it is about, a link that reads it, under what it asks.
   const doc = el('a', { class: 'icard-doc' })
+  // It and what was handed over with it, drawn once their part is read (`inbox-files.js`); until
+  // then, and where it does not come, the link alone.
+  const files = el('section', { class: 'icard-files', attrs: { 'aria-label': 'Files' } })
+  files.hidden = true
+  let drawn = null
+  let fetching = false
   // The rest of its thread: the same agent's other items, and Take all where
   // more than one has a recommendation (the window's `Y`).
   const thread = el('section', {
@@ -144,7 +151,7 @@ export function inboxCardOf(ctx, opts) {
   const threadList = el('ul', { class: 'icard-thread-rows' })
   const takeAll = button('', { kind: 'icard-take-all', does: () => takeThread() })
   into(thread, threadHead, threadList, takeAll)
-  into(card, top, kind, asked, brief, doc, answers, thread, own, came, doors, whens, foot)
+  into(card, top, kind, asked, brief, doc, files, answers, thread, own, came, doors, whens, foot)
 
   const nextPart = el('section', { class: 'up-next', attrs: { 'aria-label': 'Up next' } })
   const nextHead = el('h3', { class: 'up-next-h' })
@@ -220,6 +227,26 @@ export function inboxCardOf(ctx, opts) {
    * sent, what the machine said was done, kept a while for Undo to hand to Tade.
    */
   let held = null
+
+  /** The card's files, read with the first that has some; asked again on a later card if that failed. */
+  async function filesIn() {
+    if (fetching) return
+    fetching = true
+    try {
+      const [made] = await Promise.all([
+        import('./inbox-files.js'),
+        sheetRead('docs-view-sheet', 'docs-view.css'),
+        sheetRead('doc-page-sheet', 'doc-page.css'),
+      ])
+      drawn = made.inboxFilesOf(ctx, files, scroll)
+      draw()
+    } catch (err) {
+      ctx.announce(`The files could not be drawn (${err?.message ?? err}).`)
+      setTimeout(() => {
+        fetching = false
+      }, DONE_MS)
+    }
+  }
 
   /** Say the held answer over the card: what it is, and Undo while it can be. */
   function sayHeld() {
@@ -510,12 +537,18 @@ export function inboxCardOf(ctx, opts) {
     hand.hidden = !handing() || away
     foot.hidden = globalThis.matchMedia?.('(pointer: fine)').matches !== true
     textIn(foot, keysSaid(acts, row, leaves, choosing, threadTakes().length))
-    // A document with a question on it reads by this link, the open door above saying Read it.
-    const reads = row.kind === 'doc' && acts.open !== null
-    doc.hidden = !reads
-    if (reads) {
-      textIn(doc, `¶ ${row.doc?.name ?? 'the document'} · read it`)
-      if (doc.getAttribute('href') !== acts.open) doc.setAttribute('href', acts.open)
+    // The document it is, or is about: with its files where they are drawn, else this link.
+    const about = row.kind === 'doc' ? row.doc : (row.waiting?.about ?? null)
+    files.hidden = about === null || drawn === null
+    doc.hidden = about === null || drawn !== null
+    if (about !== null) {
+      const id = itemIdOf(row)
+      textIn(doc, `¶ ${about.name} · read it`)
+      const href = pathOf({ ...HOME, item: id, task: docIdOf(about.task, about.name) })
+      if (doc.getAttribute('href') !== href) doc.setAttribute('href', href)
+      const of = { task: about.task, name: about.name, row: row.kind === 'doc' ? about : null }
+      if (drawn !== null) drawn.update(of, id)
+      else void filesIn()
     }
 
     // The thread: the same agent's other items, each a link to its card.
@@ -584,6 +617,7 @@ export function inboxCardOf(ctx, opts) {
     node,
     /** `{ row, queue, now, machine }`: the item in front, the ones it steps through, and this machine's name. */
     update(next) {
+      topHeading(title, next.alone)
       const other = next.row?.key !== shown
       shown = next.row?.key ?? null
       view = { ...next, acts: next.row === null ? null : cardActsOf(ctx, next.row) }
@@ -644,6 +678,37 @@ export function inboxCardOf(ctx, opts) {
     },
     step,
     type: () => box.focus(),
+    /** What is asked and its answers, for a file opened from here: the same presses, the same words. */
+    answering() {
+      if (view === null || view.row === null) return null
+      const { row, acts } = view
+      const id = itemIdOf(row)
+      return {
+        id,
+        said: kindOf(row).said,
+        asked: askedOf(row),
+        sending,
+        // One that changes settings is pressed where what it changes is said.
+        answers: acts.answers
+          .filter((one) => !one.sets?.length)
+          .map((one) => ({ ...one, go: () => void answer(one.go, one.word) })),
+        words:
+          acts.words === null
+            ? null
+            : {
+                word: acts.words.word,
+                typed: typed.get(id) ?? '',
+                type(said) {
+                  if (said === '') typed.delete(id)
+                  else typed.set(id, said)
+                },
+                go() {
+                  const said = (typed.get(id) ?? '').trim()
+                  if (said !== '') void answer(() => acts.words.go(said), 'Answered')
+                },
+              },
+      }
+    },
   }
 }
 

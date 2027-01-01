@@ -18,6 +18,7 @@ import {
   orchestratorsOf,
   perCompany,
   type TadeEvent,
+  type Triage,
   taskDir,
   taskDocumentsDir,
   waitingDocuments,
@@ -42,8 +43,10 @@ import {
   documentKind,
   documentRow,
   FILM_NAME,
+  isSource,
   noDocument,
   noDocuments,
+  noFiles,
   noPicture,
   noTile,
   noVersions,
@@ -88,6 +91,32 @@ export function documentsHeld(events: readonly TadeEvent[]): Document[] {
   const all = documentsIn(events)
   FOLDED.set(events, { size: events.length, all })
   return all
+}
+
+/**
+ * Every document as the window lists it, once its lines have been read: what the Inbox's card, a
+ * press on it and `tade_documents` all answer from, so none disagrees. Null with nothing held.
+ */
+export async function documentsListed(
+  live: { listsRead: Promise<void>; queueFacts(): { events: readonly TadeEvent[] } } | null,
+): Promise<readonly Document[] | null> {
+  if (!live) return null
+  await live.listsRead
+  return documentsHeld(live.queueFacts().events)
+}
+
+/** What a press on a document somebody has decided about already is told. */
+export function alreadyDecided(triage: Triage, now: number): string {
+  return `Already decided ${dayOn(Date.parse(triage.at), now)}${triage.approved ? ': it was approved' : ''}.`
+}
+
+/** The day something happened, inside a sentence: `today`, `on 25 December`. */
+export function dayOn(at: number, now: number): string {
+  if (!Number.isFinite(at)) return 'before'
+  const day = new Date(at)
+  if (day.toDateString() === new Date(now).toDateString()) return 'today'
+  const far = Math.abs(now - at) > 300 * 24 * 60 * 60_000
+  return `on ${day.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', ...(far ? { year: 'numeric' } : {}) })}`
 }
 
 /** Whose documents can be listed apart: each orchestrator's where there are several, then every other group's. */
@@ -138,8 +167,18 @@ export async function looseFiles(
 }
 
 async function looseIn(home: string, project: string, had: ReadonlySet<string>) {
+  return looseUnder(documentsDir(home, project), project, null, had, LOOSE_MOST)
+}
+
+/** The files under one folder: a project's documents, or one task's where `of` names it. */
+async function looseUnder(
+  root: string,
+  project: string,
+  of: string | null,
+  had: ReadonlySet<string>,
+  most: number,
+): Promise<Document[]> {
   const out: Document[] = []
-  const root = documentsDir(home, project)
   const into = async (folder: string, task: string | null, deep: number): Promise<void> => {
     const entries = await readdir(folder, { withFileTypes: true }).catch((err: unknown) => {
       // No document was ever written there, or the folder went while it was read.
@@ -148,7 +187,7 @@ async function looseIn(home: string, project: string, had: ReadonlySet<string>) 
     })
     for (const one of entries) {
       const path = join(folder, one.name)
-      if (one.name.startsWith('.') || out.length >= LOOSE_MOST) continue
+      if (one.name.startsWith('.') || out.length >= most) continue
       if (one.isDirectory() && deep < LOOSE_DEEP)
         await into(path, task ?? `${project}/${one.name}`, deep + 1)
       else if (one.isFile() && task !== null && !had.has(path)) {
@@ -157,8 +196,88 @@ async function looseIn(home: string, project: string, had: ReadonlySet<string>) 
       }
     }
   }
-  await into(root, null, 0)
+  await into(root, of, of === null ? 0 : 1)
   return out
+}
+
+/** What one task handed over, and what its folder has beside it. */
+export interface HandedOver {
+  one: Document
+  set: PictureSet | null
+  /** A film's: the picture beside it with its name. */
+  poster: Document | null
+}
+
+/** Films first, then what is read whole, then the pictures: what somebody opens before the rest. */
+const IN_TURN = ['videos', 'pages', 'text', 'tables', 'pictures'] as const
+
+/**
+ * Everything one task handed over, `first` in front, with what it wrote beside them in its own
+ * documents folder: a film's picture and captions are part of it and no files of their own, a
+ * folder of pictures is one, and what they were made from is apart. All of it, however many: a
+ * folder that is a link is not the task's, and nothing in it is listed.
+ */
+export async function handedOver(
+  home: string,
+  known: readonly Document[],
+  task: string,
+  first: string,
+): Promise<{ files: HandedOver[]; sources: Document[] }> {
+  const told = known
+    .filter((one) => one.task === task && one.state !== 'deleted' && one.state !== 'gone')
+    .sort((a, b) => b.at.localeCompare(a.at) || a.path.localeCompare(b.path))
+  const folder = taskDocumentsDir(home, task)
+  const is = await lstat(folder).catch((err: unknown) => {
+    if (isGone(err)) return null
+    throw err
+  })
+  const had = new Set(told.map((one) => one.path))
+  const project = task.slice(0, task.indexOf('/'))
+  const beside = is?.isDirectory()
+    ? await looseUnder(folder, project, task, had, Number.POSITIVE_INFINITY)
+    : []
+  const films = [...told, ...beside].filter((one) => FILM_NAME.test(one.path))
+  const stems = new Set(films.map((one) => one.path.replace(FILM_NAME, '')))
+  const partOf = (path: string) => {
+    const stem = path.replace(/(\.captions)?\.(jpe?g|png|webp|vtt|srt)$/i, '')
+    return stem !== path && stems.has(stem)
+  }
+  const own = beside.filter((one) => !partOf(one.path))
+  const sourced = (one: Document) => isSource(documentName(home, one))
+  // What somebody is asked about is never put apart, whatever it is.
+  const apart = (one: Document) => sourced(one) && documentName(home, one) !== first
+  const sets = inSets(
+    home,
+    own
+      .filter((one) => !apart(one))
+      .sort((a, b) => b.at.localeCompare(a.at) || a.path.localeCompare(b.path)),
+  )
+  // One with no viewer here comes after everything that has one.
+  const turn = (one: Document) => {
+    const kind = documentKind(one.path)
+    return kind === null ? IN_TURN.length : IN_TURN.indexOf(kind)
+  }
+  const row = (one: Document, set: PictureSet | null): HandedOver => {
+    const stem = FILM_NAME.test(one.path) ? one.path.replace(FILM_NAME, '') : null
+    const poster =
+      beside.find(
+        (each) =>
+          PICTURE_NAME.test(each.path) &&
+          partOf(each.path) &&
+          stem !== null &&
+          each.path.replace(PICTURE_NAME, '') === stem,
+      ) ?? null
+    return { one, set, poster }
+  }
+  const files = [
+    ...told.filter((one) => !apart(one)).map((one) => row(one, null)),
+    ...[...sets].sort(([a], [b]) => turn(a) - turn(b)).map(([one, set]) => row(one, set)),
+  ]
+  const asked = files.filter(({ one }) => documentName(home, one) === first)
+  return {
+    files: [...asked, ...files.filter((one) => !asked.includes(one))],
+    sources: [...told, ...own].filter(apart).sort((a, b) => a.path.localeCompare(b.path)),
+  }
 }
 
 /** The pictures of one folder, listed once: the newest stands for them, and is what opens. */
@@ -296,7 +415,8 @@ export function documentsFor(held: DocumentsHeld): WebDocuments {
     if (!Object.hasOwn(held.config().projects, task.split('/')[0] ?? '')) return 'none'
     if (name.split('/').some((part) => part.startsWith('.'))) return 'none'
     const file = await looseAt(task, join(taskDocumentsDir(held.home, task), name))
-    if (file === null) return 'none'
+    // Nor one a folder that is a link leads to.
+    if (file === null || !(await isOwn(held.home, file))) return 'none'
     loose.add(file)
     return file
   }
@@ -305,6 +425,7 @@ export function documentsFor(held: DocumentsHeld): WebDocuments {
    * of it. Only a page or Markdown has one; anything else goes by its name.
    */
   const titles = new Map<string, { of: string; title: string | null }>()
+  const lengths = new Map<string, { of: string; seconds: number | null }>()
   const titled = async (one: Document): Promise<void> => {
     const of = `${one.at} ${one.bytes}`
     if (one.documentTitle || one.state !== 'written' || titles.get(one.path)?.of === of) return
@@ -364,6 +485,21 @@ export function documentsFor(held: DocumentsHeld): WebDocuments {
       .filter((each) => each !== null)
       .sort((a, b) => b.at.localeCompare(a.at) || a.path.localeCompare(b.path))
       .map((each) => documentName(held.home, each))
+  }
+  /** How long a film is, by its own file, read once for each writing of it; null where it does not say. */
+  const secondsOf = async (one: Document): Promise<number | null> => {
+    if (!FILM_NAME.test(one.path) || one.state !== 'written') return null
+    const of = `${one.at} ${one.bytes}`
+    const was = lengths.get(one.path)
+    if (was?.of === of) return was.seconds
+    try {
+      const seconds = (await isOwn(held.home, one)) ? await filmSeconds(one.path) : null
+      lengths.set(one.path, { of, seconds })
+      return seconds
+    } catch (err) {
+      if (!isGone(err)) unread(one.task, err)
+      return null
+    }
   }
   const unread = (task: string, err: unknown) =>
     held.trouble(task, err instanceof Error ? err : new Error(String(err)))
@@ -446,6 +582,32 @@ export function documentsFor(held: DocumentsHeld): WebDocuments {
         waiting: waiting.size,
         from,
         scopes,
+      }
+    },
+
+    async files({ task, name }) {
+      const every = all()
+      if (every === null) return noFiles('early')
+      const one = await found(task, name)
+      if (typeof one === 'string') return noFiles(one)
+      try {
+        const got = await handedOver(held.home, every, task, name)
+        for (const each of [...got.files.map((file) => file.one), ...got.sources])
+          if (!every.includes(each)) loose.add(each)
+        await allTitled(got.files.map((file) => file.one))
+        const long = await Promise.all(got.files.map((file) => secondsOf(file.one)))
+        return {
+          files: got.files.map((file, n) => ({
+            ...rowOf(file.one, file.set),
+            ...(file.poster === null ? {} : { poster: documentName(held.home, file.poster) }),
+            ...(long[n] == null ? {} : { seconds: long[n] }),
+          })),
+          sources: got.sources.map((each) => rowOf(each)),
+          why: null,
+        }
+      } catch (err) {
+        unread(task, err)
+        return noFiles('unread')
       }
     },
 
@@ -628,7 +790,7 @@ export function documentsFor(held: DocumentsHeld): WebDocuments {
     async captions({ task, name }) {
       const one = FILM_NAME.test(name) ? await found(task, name) : 'none'
       if (typeof one === 'string' || one.state !== 'written') return null
-      for (const ending of ['.vtt', '.srt']) {
+      for (const ending of ['.vtt', '.captions.vtt', '.srt']) {
         try {
           if (!(await isOwn(held.home, one))) return null
           const read = await readWhole(one.path.replace(FILM_NAME, ending), DOCUMENT_HTML)
@@ -688,6 +850,47 @@ async function pageWords(path: string): Promise<Pick<Read, 'before' | 'piece' | 
     before: '',
     piece: words.slice(0, end),
     after: words.slice(end, end + DOCUMENT_ASIDE),
+  }
+}
+
+/**
+ * How long an `.mp4` is, by its `mvhd` box: only the boxes' heads are read on the way to it, so
+ * however long the film is this is a few small reads. Null where the file says none.
+ */
+async function filmSeconds(path: string): Promise<number | null> {
+  const handle = await opened(path)
+  try {
+    const { size } = await fileIn(handle)
+    const head = Buffer.alloc(16)
+    let end = size
+    // A file of nothing but empty boxes is no film.
+    for (let at = 0, looks = 0; at + 8 <= end && looks < 200; looks++) {
+      const { bytesRead } = await handle.read(head, 0, 16, at)
+      if (bytesRead < 8) return null
+      const said = head.readUInt32BE(0)
+      const wide = said === 1 && bytesRead === 16
+      const long = wide ? Number(head.readBigUInt64BE(8)) : said === 0 ? end - at : said
+      const type = head.toString('latin1', 4, 8)
+      if (long < 8) return null
+      if (type === 'moov') {
+        end = Math.min(end, at + long)
+        at += wide ? 16 : 8
+        continue
+      }
+      if (type === 'mvhd') {
+        const box = Buffer.alloc(32)
+        const got = await handle.read(box, 0, 32, at + 8)
+        if (got.bytesRead < 32) return null
+        const later = box[0] === 1
+        const scale = box.readUInt32BE(later ? 20 : 12)
+        const units = later ? Number(box.readBigUInt64BE(24)) : box.readUInt32BE(16)
+        return scale === 0 ? null : Math.round(units / scale)
+      }
+      at += long
+    }
+    return null
+  } finally {
+    await handle.close()
   }
 }
 
@@ -841,6 +1044,8 @@ async function isOwn(home: string, one: Document): Promise<boolean> {
   const real = await realpath(dirname(one.path))
   for (const folder of [taskDocumentsDir(home, one.task), taskDir(home, one.task)]) {
     if (!isInside(folder, one.path)) continue
+    // The task's folder is a folder: a link in its place leads to somebody else's files.
+    if ((await lstat(folder)).isSymbolicLink()) return false
     const root = await realpath(folder)
     return real === root || isInside(root, real)
   }

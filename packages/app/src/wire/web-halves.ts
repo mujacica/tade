@@ -19,7 +19,7 @@ import { annotateActing } from './web-annotate.ts'
 import type { ThreadSaidFile } from './web-asking.ts'
 import { type Talking, type TalkWith, talkSkills, webAsking } from './web-asking.ts'
 import { steeringFor } from './web-beat.ts'
-import { decideActing } from './web-decide.ts'
+import { type DecideDeps, decideActing } from './web-decide.ts'
 import { keptFiles } from './web-files.ts'
 import { type FinishDeps, finishActing } from './web-finish.ts'
 import { type Lifecycle, lifecycleActing, projectSeen } from './web-lifecycle.ts'
@@ -77,6 +77,8 @@ export interface Halving {
   always?: ActingDeps['always']
   /** Whether a gate holds a task's finish now (`Live.holdsFinish`). */
   holdsFinish?: ActingDeps['holdsFinish']
+  /** The documents as this window lists them, which a press on one is checked against. */
+  documents?: DecideDeps['documents']
   /** Words a device said in a thread (`thread-reads.ts`): null once handed on, or why not. */
   threadSay?: (
     thread: string,
@@ -216,14 +218,19 @@ function actingFor(deps: Halving): ServerOptions['acting'] {
     ...lifecycleActing(doors),
     ...agentActing({ ...doors, menus: () => menusOf(deps.lifecycle) }),
     ...queueActing({ ...doors, work: deps.tade }),
-    ...decideActing({ ...doors, work: deps.tade }),
+    ...decideActing({ ...doors, work: deps.tade, documents: deps.documents }),
     ...finishActing(deps.finish),
     // A file edited on a page, written over the same trees the page read it from.
     ...saveActing(deps.finish),
     // Comments on a change's lines, said with the hunks read out of those trees again.
     ...reviewActing({ ...doors, held: deps.finish.held, refused: deps.refused }),
     // Comments on a document's passages, to the task the journal says wrote it.
-    ...annotateActing({ ...doors, work: deps.tade, refused: deps.refused }),
+    ...annotateActing({
+      ...doors,
+      work: deps.tade,
+      documents: deps.documents,
+      refused: deps.refused,
+    }),
     ...deps.plain,
     ...pressActing({ ...doors, presses: deps.presses }),
     // The Threads place's own buttons, pressed on a device (`thread-reads.ts`).

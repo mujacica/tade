@@ -1,6 +1,14 @@
 import { join } from 'node:path'
 import { ProcessTerminal, type Terminal } from '@earendil-works/pi-tui'
-import { type Arming, agentOfThread, closeBy, NEW_AGENT, TADE, type Unclosed } from '@tade/core'
+import {
+  type Arming,
+  agentOfThread,
+  closeBy,
+  type Document,
+  NEW_AGENT,
+  TADE,
+  type Unclosed,
+} from '@tade/core'
 import type { ExtensionWorkbench } from '@tade/extensions-core'
 import { type FaceCapabilities, faceSkin, NOBODY_LOOKING, ON_THIS_MACHINE } from './faces.ts'
 import { Grammar } from './grammar.ts'
@@ -28,7 +36,7 @@ import {
   type Wiring,
   type WorkerImageFile,
 } from './wire/context.ts'
-import { Documents } from './wire/documents.ts'
+import { Documents, elsewhere } from './wire/documents.ts'
 import type { Earlier } from './wire/earlier.ts'
 import { Extensions } from './wire/extensions.ts'
 import { FaceScreen } from './wire/face-screen.ts'
@@ -314,6 +322,7 @@ export class App {
                     turnOff: (kind, name, by) => this.extensions.turnOffAway(kind, name, by),
                     whole: (kind, name) => this.extensions.wholeAway(kind, name),
                     turnOn: (kind, name, by) => this.extensions.turnOnAway(kind, name, by),
+                    remove: (name, was, by) => this.extensions.removeAway(name, was, by),
                     connect: async (name) => this.extensions.connectAway(name),
                   },
                 }
@@ -346,8 +355,11 @@ export class App {
     this.agents = this.heart.agents
     this.projects = this.heart.projects
     this.plans = new Plans(this.wire, { from: () => this.intake.factory().runFrom })
-    // `o` on a document's card reads it where any file is read here.
-    this.heart.decisions.reads = (path) => this.files.openFile(path)
+    // `o` on a document's card, and a press on a file of it, opens it as Documents does.
+    this.heart.decisions.reads = (path) => {
+      if (elsewhere(path) !== '') void this.files.showInApp(path)
+      else this.files.openFile(path)
+    }
     this.search = new Search(this.wire, {
       settings: () => this.settings.rows(),
       copyLink: (of, server) => this.heart.links.copy(of, server),
@@ -521,6 +533,9 @@ export class App {
       size: () => this.faceRoom(),
       skin: this.skinNow,
       takeConfig: () => this.heart.takeConfig(),
+      serverRemoval: (name) => this.settings.serverRemoval(name),
+      removeServer: (name, was, by) =>
+        this.settings.removeServer({ name, was, by, customOnly: true }),
       dateOf: (at) => this.window.dateOf(at),
       anchored: (next) => this.screens.anchored(next),
       openPlace: (target) => this.files.openPlace(target),
@@ -1041,6 +1056,11 @@ export class App {
   /** What the orchestrator's watch tools do, answered from this window. */
   watchTools(): WatchTools {
     return this.heart.watchTools()
+  }
+
+  /** Every document tasks produced, as the Inbox lists them. */
+  documents(): Promise<readonly Document[] | null> {
+    return this.heart.documents()
   }
 
   /** Put away a stopped agent's Inbox item the person handed to this orchestrator. */

@@ -157,7 +157,7 @@ export interface OrchestratorDeps {
     said: string,
     device: string | null,
     keys?: readonly string[],
-  ) => string | boolean | null | undefined
+  ) => string | boolean | { already: string } | null | undefined
   /**
    * The orchestrator moved (`over: false`: it is working on a turn) or a turn
    * ended (`over: true`), however: what was handed and the turn left unsettled
@@ -1079,7 +1079,7 @@ export class Orchestrator implements Subject {
     said: string,
     device: string,
     keys: readonly string[],
-  ): string | boolean | null | undefined {
+  ): string | boolean | { already: string } | null | undefined {
     return this.deps.sent?.(said, device, keys)
   }
 

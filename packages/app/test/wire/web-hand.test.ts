@@ -38,6 +38,27 @@ describe('an Inbox hand-over from away', () => {
     expect(events).toEqual(['handed'])
   })
 
+  it('says a document was decided already, and starts no turn about it', async () => {
+    const events: string[] = []
+    const asking = webAsking({
+      talking: () => true,
+      devices: () => [device],
+      seen: () => ({ busy: false }),
+      ask: async () => {
+        events.push('ask')
+      },
+      stop: async () => false,
+      said: () => events.push('said'),
+      theirs: () => events.push('theirs'),
+      handed: () => ({ already: 'Already decided on 25 December.' }),
+      now: () => 0,
+    })
+    expect(
+      await asking.ask({ was: 'b0', said: 'Settle this.', inbox: ['doc:a/b:/p.md'] }, from),
+    ).toMatchObject({ did: false, said: 'Already decided on 25 December.' })
+    expect(events).toEqual([])
+  })
+
   it('records an accepted hand before the person’s line and the turn', async () => {
     const events: string[] = []
     const asking = webAsking({

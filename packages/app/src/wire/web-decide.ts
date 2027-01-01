@@ -1,4 +1,4 @@
-import type { Document } from '@tade/core'
+import type { Document, Triage } from '@tade/core'
 import {
   type DecideCall,
   documentRev,
@@ -11,12 +11,17 @@ import {
 } from '@tade/web'
 import { type DocumentDeps, documentsOf, triageDocument } from '@tade/workbench'
 import type { ActingDeps } from './web-acting.ts'
-import { documentName } from './web-documents.ts'
+import { alreadyDecided, dayOn, documentName } from './web-documents.ts'
 
 // The window's end of what a page decides about a document, from the away
 // view's Inbox or the window's DECISIONS alike (`decisions.ts` presses through
-// here). What is read again at the act is the journal: the document is still
-// the writing that was on the screen and nobody has decided about it since.
+// here). What is read again at the act is the list the card was drawn from
+// (`documentsListed`), never another reading of the journal: on 1 Jan 2027 the
+// two differed, and every press on a document long decided was refused as changed.
+//
+// **A press is always answered.** One decided already says so and when, as an
+// answer and not a refusal, so it leaves the screen; only a newer writing than
+// the one on the screen is refused, with a sentence saying that.
 //
 // **The person decides, and it is written down once, here, as theirs.** An
 // answer in their own words, a button that is the whole decision — approve,
@@ -38,15 +43,27 @@ export interface DecideDoors extends DocumentDeps {
   home: string
 }
 
+export interface DecideDeps extends ActingDeps {
+  work: DecideDoors
+  /** The documents as the card lists them (`documentsListed`); the journal's where absent or null. */
+  documents?: (() => Promise<readonly Document[] | null>) | undefined
+}
+
 /** What is written down where a button alone says it. */
 const WORDS = { approve: 'Approved', nothing: 'Closed: nothing to do' } as const
 
-export function decideActing(deps: ActingDeps & { work: DecideDoors }): Pick<WebActing, 'decide'> {
+export function decideActing(deps: DecideDeps): Pick<WebActing, 'decide'> {
   const busy = new Set<string>()
   return {
     async decide(call, from) {
       const which = `${call.task} ${call.name}`
-      if (busy.has(which)) throw new Moved(`${call.name} is being decided about`, call.was)
+      if (busy.has(which)) {
+        throw new Moved(
+          `${call.name} is being decided about`,
+          call.was,
+          'It is being decided right now: look again in a moment.',
+        )
+      }
       busy.add(which)
       try {
         return await decide(deps, call, from)
@@ -58,27 +75,35 @@ export function decideActing(deps: ActingDeps & { work: DecideDoors }): Pick<Web
 }
 
 async function decide(
-  deps: ActingDeps & { work: DecideDoors },
+  deps: DecideDeps,
   call: DecideCall,
   // The device is on the act's own line (`web_did`); the decision is the person's.
   _from: From,
 ): Promise<Outcome> {
-  const one = (await documentsOf(deps.work)).findLast(
-    (each) => each.task === call.task && documentName(deps.work.home, each) === call.name,
-  )
+  const named = (each: Document) =>
+    each.task === call.task && documentName(deps.work.home, each) === call.name
+  const kept = (await documentsOf(deps.work)).findLast(named)
+  const one = (await deps.documents?.())?.findLast(named) ?? kept
   if (one === undefined) {
     throw new NotThere(`there is no document of ${call.task} called ${call.name}`)
   }
   const now = revOf(one)
-  if (now !== call.was) {
-    throw new Moved(`${call.name} was written or decided about since that screen was drawn`, now)
+  // A decision the journal has and this window has not heard yet is a decision.
+  const triaged = one.triaged ?? kept?.triaged ?? null
+  const rewritten = (Date.parse(one.at) || 0) > writtenAt(call.was)
+  if (triaged !== null && (call.decision !== 'approve' || triaged.approved)) {
+    return { did: false, rev: now, said: decidedSays(triaged, call, deps.now()) }
   }
-  if (one.triaged !== null && (call.decision !== 'approve' || one.triaged.approved)) {
-    throw new NotOffered(`${call.name} is decided about already`)
+  if (rewritten) {
+    throw new Moved(
+      `${call.name} was written again since that screen was drawn`,
+      now,
+      `It was written again ${dayOn(Date.parse(one.at), deps.now())}, after the version you were shown. The new version is here now: read it, then decide.`,
+    )
   }
   // Answered already and with Tade: a second answer before it acted would be two.
   if (one.answered !== undefined) {
-    throw new NotOffered(`${call.name} was answered already, and Tade is acting on it`)
+    return { did: false, rev: now, said: 'Answered already, and Tade is acting on it.' }
   }
   if (call.decision !== 'nothing' && one.state !== 'written') {
     throw new NotOffered(`there is no file of ${call.name} to decide about`)
@@ -105,3 +130,17 @@ export const ANSWERED = 'Decided, in your words: Tade tells its agent or queues 
 
 const revOf = (one: Document): string =>
   documentRev({ at: Date.parse(one.at) || 0, decided: one.triaged })
+
+/** When the writing a revision names was written (`documentRev`); 0 where it does not say. */
+function writtenAt(rev: string): number {
+  const at = /^d([0-9a-z]+)\.[uad]$/.exec(rev)?.[1]
+  return at === undefined ? 0 : Number.parseInt(at, 36)
+}
+
+/** That it was decided already, and that words sent with the press went nowhere. */
+function decidedSays(triaged: Triage, call: DecideCall, now: number): string {
+  const said = alreadyDecided(triaged, now)
+  return call.said.trim() === ''
+    ? said
+    : `${said} Your words were not added: say them to Tade if they change anything.`
+}

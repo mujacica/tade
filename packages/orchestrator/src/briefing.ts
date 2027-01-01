@@ -3,6 +3,7 @@ import {
   ago,
   askedIn,
   askedOpen,
+  type Document,
   documentsIn,
   type Effort,
   effortSays,
@@ -65,6 +66,12 @@ export interface BriefingInput {
    * this is a fold of the journal.
    */
   efforts?: readonly Effort[]
+  /**
+   * Every document, out of the whole history: `events` is its newest lines, and a removal among
+   * them with the decision before them reads as a document nobody decided about. Left out, they
+   * are folded from `events`.
+   */
+  documents?: readonly Document[]
 }
 
 /** Enough to recognise the thread, few enough that nobody skips the section. */
@@ -218,7 +225,7 @@ export function composeBriefing(input: BriefingInput): string | null {
   // the only way to clear a line was to queue work, which is the incentive
   // backwards. One whose task was removed is still named, because a document
   // destroyed before anybody read it is a fact and not an absence.
-  const waiting = waitingDocuments(documentsIn(told), input.now)
+  const waiting = waitingDocuments(input.documents ?? documentsIn(told), input.now)
   if (waiting.length > 0) {
     sections.push(
       [

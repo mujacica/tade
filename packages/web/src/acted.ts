@@ -194,7 +194,8 @@ export async function carryOut(route: Route, body: unknown, ctx: Acted): Promise
     // nothing after it, so a repeat of this key is `unsure` rather than a
     // second attempt. That is the fail-closed half, and it is why the claim is
     // written before the act rather than after it.
-    if (error instanceof Moved) return no(ctx, asked, refuse('gone', { rev: error.rev }))
+    if (error instanceof Moved)
+      return no(ctx, asked, refuse('gone', { rev: error.rev, told: error.told }))
     if (error instanceof NotThere) return no(ctx, asked, refuse('no_such'))
     // It began and how it ended is not known: the key stands as `unsure`.
     if (error instanceof Unsure) return no(ctx, asked, refuse('unsure'))

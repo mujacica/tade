@@ -22,7 +22,7 @@ import { confluenceExtension } from '@tade/extension-confluence'
 import { intakeExtension } from '@tade/extension-intake'
 import { notionExtension } from '@tade/extension-notion'
 import type { ExtensionWorkbench } from '@tade/extensions-core'
-import { shownServers, wholeServers } from '@tade/mcp-broker'
+import { makeOAuthStore, shownServers, wholeServers } from '@tade/mcp-broker'
 import {
   brokerFor,
   extensionWorkbench,
@@ -706,6 +706,8 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
         client,
         config,
         home,
+        configPath,
+        mcpRemoval: { file: { store: makeOAuthStore('file', { home }), user } },
         cwd: home,
         // What agents said, out of the server's one index, inside what this person may see.
         said: saidOnServer(server, user),

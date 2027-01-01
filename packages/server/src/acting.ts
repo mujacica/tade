@@ -1,6 +1,14 @@
 import { createHash } from 'node:crypto'
+import { join } from 'node:path'
+import { byOf } from '@tade/core'
 import type { EventInput } from '@tade/core/event-input'
 import type { TadeEvent } from '@tade/core/events'
+import {
+  makeOAuthStore,
+  removeServer as removeMcpServer,
+  type ServerRemovalPlan,
+  ServerRemovalRefused,
+} from '@tade/mcp-broker'
 import type { Item, Outcome as WireOutcome } from '@tade/protocol/frames'
 import {
   COMMIT_READS,
@@ -15,6 +23,7 @@ import {
   AtMachine,
   boundTo,
   type ConnectCall,
+  type DeleteCall,
   type From,
   Moved,
   NotOffered,
@@ -36,6 +45,7 @@ import {
 import { bodyPlace, HERE, NoSuchPlace, PLACE_ID, type PlaceSource } from '@tade/web/places'
 import type { Verb } from '@tade/web/verbs'
 import type { ThreadActing } from '@tade/web/verbs-threads'
+import { changeOf, heldIn } from '@tade/workbench/config-changes'
 import { NoTaskFile, ParkMovedOn, readTaskFile, setParked } from '@tade/workbench/tasks'
 import { connectMcpSignIn, type McpSignIn, mcpSignIns } from './mcp-oauth.ts'
 
@@ -52,18 +62,19 @@ import { connectMcpSignIn, type McpSignIn, mcpSignIns } from './mcp-oauth.ts'
 // files, so `park` is real, refused by `was` when the task moved on since the
 // screen showed it; and it holds the door a tool server's browser sign-in
 // begins through (`mcp-oauth.ts`, the one the desk's Setup row presses), so
-// `connect` is real too, begun for the asking user. Every other verb answers
-// in a sentence rather than pretending.
+// `connect` is real too, begun for the asking user. The owner can also delete
+// a custom off server and its per-user grant through that door. Every other
+// verb answers in a sentence rather than pretending.
 // **No verb asks for a passkey of its own** (the two doors, as the away view's):
 // a browser's session is its passkey login, local Tade's its device key, and
 // the server checks every act by who the device is (`refuses`) whatever it says.
 
 /**
  * What a verb answers while no Tade of the asker's holds the server: only
- * `park` and `connect` are the server's own.
+ * `park`, `connect` and the owner's `delete` are the server's own.
  */
 export const NOT_ON_THE_SERVER_YET =
-  'the server cannot do that yet: your Tade on it is not running, and until it is only park and connect are done here'
+  'the server cannot do that yet: your Tade on it is not running, and until it is only park, connect and delete are done here'
 
 /** What a read of the server's own agents' work answers while no Tade of the asker's holds it. */
 export const NO_READS_YET =
@@ -93,6 +104,8 @@ export async function serverTaskRev(home: string, task: string): Promise<string 
 export interface SignInDoor {
   rows(user: string): Promise<McpSignIn[]>
   begin(user: string, server: string): Promise<string>
+  /** Remove a custom off server and this user's whole kept grant, if the door has one. */
+  remove?(user: string, server: string, was: string): Promise<ServerRemovalPlan>
 }
 
 /**
@@ -107,6 +120,16 @@ export interface SignInDoor {
 export function signInDoor(home: string, origin: () => string | null): SignInDoor {
   return {
     rows: (user) => mcpSignIns({ home, user }),
+    remove: (user, server, was) =>
+      removeMcpServer(
+        {
+          configPath: join(home, 'config.yaml'),
+          file: { store: makeOAuthStore('file', { home }), user },
+        },
+        server,
+        async () => {},
+        { was, customOnly: true },
+      ),
     begin: async (user, server) => {
       const now = origin()
       if (now === null)
@@ -167,6 +190,31 @@ class ServerActing {
       did: true,
       rev: now,
       said: `Open ${url} in a browser to finish signing in to ${one.title}`,
+    }
+  }
+
+  /** The owner's removal of a custom off server, while no held Tade answers. */
+  async delete(call: DeleteCall, from: From): Promise<Outcome> {
+    const door = this.signIn
+    if (door?.remove === undefined) {
+      throw new NotOffered('this server has no door for removing a tool server')
+    }
+    const path = join(this.home, 'config.yaml')
+    const before = heldIn(path)
+    try {
+      const done = await door.remove(this.user, call.name, call.was)
+      for (const one of done.writes) {
+        const change = changeOf(before, one.key, one.value, byOf(from), one.secret)
+        if (change) {
+          await this.append({ type: 'config_changed', actor: this.user, detail: { ...change } })
+        }
+      }
+      return { did: true, rev: 'gone', said: done.said }
+    } catch (error) {
+      if (!(error instanceof ServerRemovalRefused)) throw error
+      if (error.kind === 'moved') throw new Moved(error.message, error.rev)
+      if (error.kind === 'gone') throw new NotThere(error.message)
+      throw new NotOffered(error.message)
     }
   }
 
@@ -340,7 +388,11 @@ export class ServerActs {
     const ownerRefused = this.ownerRefusal(verb, asker.user)
     if (ownerRefused !== null) return { outcome: null, again: false, refused: ownerRefused }
     if (ownerOnly && asker.paired !== true) {
-      return { outcome: null, again: false, refused: 'only a proven owner device may reload Tade' }
+      return {
+        outcome: null,
+        again: false,
+        refused: `only a proven owner device may ${asked.verb === 'reload' ? 'reload Tade' : `${asked.verb} a tool server`}`,
+      }
     }
     // The person may act at all; that Tade's projects are its own, never this server's grants.
     const refused = this.refuses(asker.user, null)
@@ -576,9 +628,10 @@ export class ServerActs {
   private refuses: (user: string, task: string | null) => string | null = () => null
 
   private ownerRefusal(verb: Verb, user: string): string | null {
-    return verb.ownerOnly === true && !this.owner(user)
+    if (verb.ownerOnly !== true || this.owner(user)) return null
+    return verb.name === 'reload'
       ? 'only the owner may reload Tade from Away'
-      : null
+      : `only the owner may ${verb.name} a tool server from Away`
   }
 
   /** Each user's own Tade's reads of its own agents' work, while it holds the server (`holdReads`). */

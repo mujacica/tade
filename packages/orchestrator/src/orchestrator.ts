@@ -1,7 +1,16 @@
 import { stat } from 'node:fs/promises'
 import { basename, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import type { Arm, Config, Effort, Note, TadeEvent, ThinkingLevel, Unsubscribe } from '@tade/core'
+import type {
+  Arm,
+  Config,
+  Document,
+  Effort,
+  Note,
+  TadeEvent,
+  ThinkingLevel,
+  Unsubscribe,
+} from '@tade/core'
 import {
   accountModelsDir,
   byOf,
@@ -133,6 +142,8 @@ export interface OrchestratorOptions {
    * facts; without it the briefing is only what the queue says.
    */
   journal?: readonly TadeEvent[]
+  /** Every document tasks produced, out of the whole history (`BriefingInput.documents`). */
+  documents?: readonly Document[]
   /**
    * What is queued and scheduled, in the queue's own words — the same answer
    * `tade_queue` gives. Only a window has a queue, so only a window has this.

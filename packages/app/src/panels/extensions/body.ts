@@ -156,12 +156,10 @@ export function extensionBody(
     // The clause and not the sentence: this is a list with a `Turn on` beside
     // every row, and three lines true of all of them under each is the
     // footnote nobody reads. The whole of it is on the row you open.
-    wrap(
-      `Tool servers Tade knows about, none of them on. Turning one on is yours, and ${SERVER_HELD_BY_NOTHING}.`,
-      1,
-    )
+    wrap(`Off MCP servers, decided or not · Turn on is yours · ${SERVER_HELD_BY_NOTHING}.`, 1)
     for (const server of facts.servers) {
       lines.push(blank(form))
+      const buttons = (server.install ? 14 : 0) + (server.removable ? 9 : 0) + 9
       const title = row()
         .space()
         .text('○', skin.hint)
@@ -169,20 +167,23 @@ export function extensionBody(
         // The room the buttons pinned at the right need, measured before the
         // name is cut: a row that does not fit drops its right-hand group,
         // and the button that turns a server on is not one to lose.
-        .text(
-          cap(printable(server.title), Math.max(8, form - (server.install ? 36 : 22))),
-          skin.you,
-        )
+        .text(cap(printable(server.title), Math.max(8, form - buttons)), skin.you)
         .text(`  ${printable(server.name)}`, skin.hint)
       title.right((r) => {
         // The line that installs it is run in a lane you are looking at, and
         // never behind a spinner.
         if (server.install) r.button('Install…', control(`install:${server.name}`)).space()
         r.button('Turn on', control(`server:${server.name}`), 'primary').space()
+        if (server.removable) {
+          r.button('Remove', control(`remove-server:${server.name}`), 'danger').space()
+        }
       })
       lines.push({
         ...title.build(),
-        on: focused === `server:${server.name}` || focused === `install:${server.name}`,
+        on:
+          focused === `server:${server.name}` ||
+          focused === `install:${server.name}` ||
+          focused === `remove-server:${server.name}`,
       })
       wrap(server.description, 3)
       wrap(server.how, 3, skin.hint)

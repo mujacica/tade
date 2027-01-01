@@ -13,6 +13,16 @@ export {
 } from './door.ts'
 export { MCP_TRANSPORTS, makeOAuthStore, makeTransport, OAUTH_STORES } from './registry.ts'
 export {
+  planServerRemoval,
+  type RemovalFile,
+  removeServer,
+  type ServerRemovalOptions,
+  type ServerRemovalPhase,
+  type ServerRemovalPlan,
+  ServerRemovalRefused,
+  type ServerRemovalWrite,
+} from './removal.ts'
+export {
   fetchesCode,
   type ServerShown,
   type ShownOptions,

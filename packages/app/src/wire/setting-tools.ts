@@ -54,6 +54,8 @@ export interface SettingWriting {
   account(name: string, harness: string | null, by: string, said: string): Promise<string>
   /** Add an account that is a folder the person already has. */
   addIn(name: string, folder: string, by: string, said: string): Promise<string>
+  /** Remove or reset a whole MCP entry, absent where this Tade has no such door. */
+  removeServer?(name: string, by: string, said: string): Promise<string>
 }
 
 /**
@@ -176,6 +178,10 @@ export async function askedSetting(
   page: SettingWriting,
   req: { path: string; value: string; said: string },
 ): Promise<string> {
+  const whole = /^mcp\.servers\.([A-Za-z0-9_-]+)$/.exec(req.path.trim())
+  if (whole?.[1] !== undefined && req.value === '') {
+    return removeWholeServer(wire, page, whole[1], req.said)
+  }
   const entry = mapEntry(page.rows(), req.path.trim(), req.value)
   if (entry !== null) return askedSetting(wire, page, { ...req, ...entry })
   const rawPath = req.path.trim()
@@ -243,6 +249,54 @@ export async function askedSetting(
     return page.addIn(inFolder, req.value.trim(), 'orchestrator', said)
   const kept = await defaultRouteKept(wire, page, path, said)
   return `${kept}${await page.write(path, req.value, 'orchestrator', said)}`
+}
+
+/**
+ * Emptying one exact `mcp.servers.<name>` path removes or resets that whole
+ * entry. It is not a map write and never a credential write: the person's own
+ * recent line must name the server and a removal/reset word, and the door
+ * rechecks what is actually declared before deleting anything.
+ */
+async function removeWholeServer(
+  wire: Wiring,
+  page: SettingWriting,
+  name: string,
+  accounted: string,
+): Promise<string> {
+  const said = accounted.trim()
+  if (said === '') {
+    throw new Error(
+      `${name} is only removed when somebody asks for it. Pass what they said, word for word.`,
+    )
+  }
+  const row: Setting = {
+    path: `mcp.servers.${name}`,
+    title: `${name} server`,
+    means: 'the whole server entry; empty removes it or returns a catalogue entry to undecided',
+    value: 'set',
+    fallback: '',
+    type: { kind: 'text', placeholder: '' },
+    live: true,
+    saidTogether: [
+      [name, 'remove'],
+      [name, 'delete'],
+      [name, 'reset'],
+      [name, 'undecided'],
+    ],
+  }
+  const authorized = namedBy(row, await saidLately(wire, LINES_LOOKED_BACK))
+  if (authorized === null) {
+    throw new Error(
+      `nothing they have said asks to remove or reset ${name}. Their own words must name ${name} and removing, deleting, resetting or returning it to undecided.`,
+    )
+  }
+  if (page.removeServer === undefined) {
+    throw new Error('this Tade has no door for removing a whole tool server entry')
+  }
+  // The account above is only the tool's contract. What is written beside the
+  // deletion is the line of theirs that actually authorized it, never a
+  // forged `said` that merely claims those words were spoken.
+  return page.removeServer(name, 'orchestrator', authorized)
 }
 
 /** An account's harness row: adding one, or taking it away (`accountToAdd`). */

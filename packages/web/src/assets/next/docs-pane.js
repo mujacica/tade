@@ -5,6 +5,7 @@
 import { keyOf } from '../controls.js'
 import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { actionList } from './agent-action-list.js'
+import { docAnswerOf } from './doc-answer.js'
 import { docPage } from './doc-page.js'
 import { noPreview, previewOf } from './doc-preview.js'
 import {
@@ -25,7 +26,7 @@ import { copyLink } from './link-copy.js'
 import { button, foldable, sureButton, topHeading } from './make.js'
 import { sheetRead } from './pane-later.js'
 import { opensPicture } from './picture-open.js'
-import { docIdOf, HOME, pathOf } from './place.js'
+import { docIdOf, HOME, onDocOfCard, pathOf } from './place.js'
 import { whySaid } from './words.js'
 import { hostsOf, parts } from './work.js'
 import { pressOn, standingOn } from './work-acts.js'
@@ -102,7 +103,9 @@ export function docsPaneOf(
   into(col, meta, again, page.node, foot)
   into(scroll, col)
   const decide = decideOf()
-  into(node, head, scroll, decide.node)
+  // Opened from an Inbox card, what is asked there is answered here (`doc-answer.js`).
+  const answer = ctx.card ? docAnswerOf(ctx.card) : null
+  into(node, head, scroll, decide.node, answer?.node)
 
   let row = null
   let view = null
@@ -163,7 +166,7 @@ export function docsPaneOf(
     if (row === null) return
     // One the machine has no record of is gone: its list, as a gone agent is (`goneTo`).
     // Deleted or never written is still there to be closed, so it is drawn.
-    if (reader.held().why === 'none') ctx.go({ ...ctx.place(), task: null, item: null }, 'replace')
+    if (reader.held().why === 'none') ctx.go({ ...ctx.place(), task: null }, 'replace')
     else draw()
   })
   scroll.addEventListener('scroll', () => near(), { passive: true })
@@ -254,7 +257,7 @@ export function docsPaneOf(
           bytes,
           scroll,
           more,
-          place: { view: from, at },
+          place: { view: from, at, item: view.place.item ?? null },
         }),
       }
       pages.replaceChildren(shown.node)
@@ -713,7 +716,10 @@ export function docsPaneOf(
       parts([drawnAs(row.of.name) === 'page' ? 'Scripts and links out are off' : '', unnoted]),
     )
     meta.hidden = meta.textContent === ''
-    decide.update()
+    const asked = onDocOfCard(view.place) && answer?.update({ off: written() }) === true
+    if (answer !== null) answer.node.hidden = !asked
+    if (asked) decide.node.hidden = true
+    else decide.update()
     noted()
     renews()
     // With its own words in, whether there is room for the next.
@@ -754,6 +760,6 @@ export function docsPaneOf(
       drawn = is
       draw()
     },
-    type: () => decide.type(),
+    type: () => (answer === null || answer.node.hidden ? decide : answer).type(),
   }
 }

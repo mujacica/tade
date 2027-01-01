@@ -4,8 +4,10 @@ import {
   DOCUMENT_TILE,
   documentKind,
   documentRow,
+  isSource,
   noDocument,
   noDocuments,
+  noFiles,
   noPicture,
   noTile,
   noVersions,
@@ -222,6 +224,18 @@ export function documentsWorld(most = 1_200): WebDocuments & { written: Map<stri
       if (one === undefined || one.state !== 'written') return noTile(one?.state ?? 'none')
       const words = WORDS[asked.name] ?? WORDS_MORE.get(asked.name) ?? ''
       return { ...noTile(null), words: words.slice(0, DOCUMENT_TILE) }
+    },
+    files: async ({ task, name }) => {
+      const its = [...written.values()].filter((one) => one.task === task)
+      const first = its.find((one) => one.name === name)
+      if (first === undefined) return noFiles('none')
+      const rows = [first, ...its.filter((one) => one !== first)]
+      const apart = (one: DocumentIn) => one !== first && isSource(one.name)
+      return {
+        files: rows.filter((one) => !apart(one)).map(row),
+        sources: rows.filter(apart).map(row),
+        why: null,
+      }
     },
     file: async (asked) => {
       const one = at(asked)

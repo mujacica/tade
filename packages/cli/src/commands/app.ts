@@ -344,6 +344,7 @@ export function registerApp(program: Command, io: Io, setExit: (code: number) =>
           client,
           config: cfg.config,
           home,
+          configPath: cfg.path,
           cwd: process.cwd(),
           // Read here, once: the window never reads the environment for it.
           keptBy: keptByService(process.env, process.platform),

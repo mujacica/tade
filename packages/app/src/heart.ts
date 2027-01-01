@@ -7,6 +7,7 @@ import {
   askedInInbox,
   channelConfigId,
   channelsNamed,
+  type Document,
   keptFromCleanup,
   loadConfig,
   mayHearPlace,
@@ -128,9 +129,15 @@ import { ProjectsHere } from './wire/projects-here.ts'
 import { Queue, type QueueTools } from './wire/queue.ts'
 import { type SaidReading, saidThrough } from './wire/said.ts'
 import { Schedules, type WatchTools } from './wire/schedules.ts'
+import { withServerRemoval } from './wire/server-removal.ts'
 import { type ServerTools, serverTools } from './wire/server-tools.ts'
 import { type Servers, serversFor } from './wire/servers.ts'
-import { Settings, type SettingsDeps, type SettingTools } from './wire/settings.ts'
+import {
+  type ConfigReload,
+  Settings,
+  type SettingsDeps,
+  type SettingTools,
+} from './wire/settings.ts'
 import { Stalls } from './wire/stalls.ts'
 import { SteersUnread } from './wire/steers-unread.ts'
 import { Stucks } from './wire/stuck.ts'
@@ -823,6 +830,7 @@ export class Heart {
     })
     this.settings = new Settings(this.wire, {
       ...face.settings,
+      takeConfig: (mode) => this.takeConfig(mode),
       tellThinking: (level) => this.orchestrator.tellThinking(level),
       // A project's links under its name, with Change, Remove and Add, as away's page has them.
       links: () => this.projectLinks,
@@ -1443,6 +1451,9 @@ export class Heart {
         // the server's own door. A window with a screen's face overrides it, as
         // it does the updates above.
         ...this.opts.plain,
+        ...(this.opts.plain?.tools
+          ? { tools: withServerRemoval(this.opts.plain.tools, this.settings) }
+          : {}),
         ...face.away.plain,
         runNow: (id) => this.schedules.runNow(id, true),
       },
@@ -1895,19 +1906,28 @@ export class Heart {
    * the end of a server's session; the orchestrator is started again where
    * what it can call changed. Nothing that was not loaded is loaded.
    */
-  async takeConfig(): Promise<void> {
+  async takeConfig(mode: ConfigReload = 'ordinary'): Promise<void> {
     const host = this.wire.opts.extensions
-    if (!host) return
+    const removal = mode !== 'ordinary'
+    // Ordinary reloads keep their original fire-and-forget session shutdown.
+    // Removal's first phase awaits it while credentials are still present;
+    // its second takes the final config without ending sessions again. With
+    // no host an ordinary reload had nothing to reload before.
+    if (!host && !removal) return
     const offered = () =>
       host
-        .specs('orchestrator')
+        ?.specs('orchestrator')
         .map((one) => one.name)
-        .join()
+        .join() ?? ''
     const before = offered()
     const loaded = await loadConfig(configPathOf(this.wire.opts))
     if (!loaded.ok) throw new Error(loaded.issues[0]?.message ?? 'the config would not load')
-    this.settings.use(loaded.config)
-    await host.reconfigure(loaded.config.extensions)
+    this.settings.use(loaded.config, !removal)
+    if (removal) host?.useServers(loaded.config.mcp.servers)
+    await host?.reconfigure(loaded.config.extensions)
+    if (mode === 'remove-sessions') {
+      await this.wire.opts.endServers?.(loaded.config.mcp.servers)
+    }
     if (offered() !== before) void this.wire.opts.restartThinker?.()
   }
 
@@ -1991,6 +2011,11 @@ export class Heart {
     )
     this.gatedAt = { at: now, of }
     return of
+  }
+
+  /** Every document tasks produced, as the Inbox lists them. */
+  documents(): Promise<readonly Document[] | null> {
+    return this.decisions.documents()
   }
 
   /** Put away a stopped agent's Inbox item the person handed to this orchestrator. */

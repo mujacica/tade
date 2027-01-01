@@ -53,7 +53,7 @@ import {
   type Verb,
   verbFor,
 } from '../src/verbs.ts'
-import { BRANCH } from '../src/verbs-machine.ts'
+import { BRANCH, DELETE } from '../src/verbs-machine.ts'
 import { actingStub, BASE, facts } from './harness.ts'
 
 // The table of what a device may ask for, and the shape of an ask.
@@ -154,6 +154,7 @@ const BODIES: Readonly<Record<string, Record<string, unknown>>> = {
   tool: { ...MACHINE, kind: 'server', name: 'linear', on: false },
   enable: { ...MACHINE, kind: 'server', name: 'linear' },
   connect: { ...MACHINE, name: 'linear' },
+  delete: { ...MACHINE, name: 'linear', confirm: true },
   update: { ...MACHINE, what: 'check' },
   reload: { ...MACHINE, was: '0', stops: 0, confirm: false },
   chat: { ...MACHINE, change: 'open', chat: 'claude-code' },
@@ -372,6 +373,7 @@ describe('the verb table', () => {
         ['open', 'projects'],
         ['enable', 'projects'],
         ['connect', 'projects'],
+        ['delete', 'projects'],
         ['agent', 'agents'],
         ['timer', 'agents'],
         ['retell', 'agents'],
@@ -606,6 +608,26 @@ describe('what each verb will and will not read', () => {
     }
   })
 
+  it('removes a tool server only on the owner’s literal second press', async () => {
+    expect(DELETE.ownerOnly).toBe(true)
+    const body = bodyFor(DELETE)
+    expect(DELETE.read(body).ok).toBe(true)
+    for (const confirm of [false, 0, 1, 'true', null, undefined]) {
+      expect(DELETE.read({ ...body, confirm }).ok, String(confirm)).toBe(false)
+    }
+    let received: unknown = null
+    const acting = actingStub({
+      delete: (call) => {
+        received = call
+        return Promise.resolve<Outcome>({ did: true, rev: 'gone', said: 'removed' })
+      },
+    })
+    const got = DELETE.read(body)
+    if (!got.ok) throw new Error('the delete body did not parse')
+    await got.asked.run(acting, { how: 'remote', device: '00112233445566aa' })
+    expect(received).toEqual({ was: MACHINE.was, name: 'linear', confirm: true })
+  })
+
   it('names a model, a level and an account, never a sentence', () => {
     // A name out of a list the machine offered, asked again at the act: the
     // body bounds its shape so nothing that reads as an instruction or a path
@@ -734,6 +756,7 @@ describe('the lifecycle verbs', () => {
       'open',
       'enable',
       'connect',
+      'delete',
       'later',
       'seen',
       'dismiss',
@@ -1232,6 +1255,7 @@ describe('the route table', () => {
       '/api/act/open',
       '/api/act/enable',
       '/api/act/connect',
+      '/api/act/delete',
       '/api/act/agent',
       '/api/act/timer',
       '/api/act/retell',

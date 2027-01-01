@@ -403,6 +403,10 @@ export const NO_DOCUMENT_FILES =
 export const NO_DOCUMENT_VERSIONS =
   'that Tade is older than this device and keeps no version of a document: update it'
 
+/** Why what a task handed over is not listed: the server's welcome does not say `handedOver`. */
+export const NO_HANDED_OVER =
+  'that Tade is older than this device and lists no files beside a document: update it'
+
 /** Why no file beside the documents is listed: the server's welcome does not say `looseDocuments`. */
 export const NO_LOOSE_DOCUMENTS =
   'that Tade is older than this device and lists only the documents its agents handed over: update it'
@@ -982,9 +986,15 @@ export class LinkClient {
     const gallery = own && (ask.name === 'document tile' || ask.name === 'document small')
     const files = own && (ask.name === 'document file' || ask.name === 'document captions')
     const versions = own && (ask.name === 'document versions' || ask.name === 'document version')
+    const handed = own && ask.name === 'document files'
     const documents =
       own &&
-      (ask.name === 'documents' || ask.name === 'document piece' || gallery || files || versions)
+      (ask.name === 'documents' ||
+        ask.name === 'document piece' ||
+        gallery ||
+        files ||
+        versions ||
+        handed)
     if (welcome !== null && documents && welcome.caps.documents !== true)
       throw new Error(welcome.why.documents ?? NO_DOCUMENTS_HERE)
     if (welcome !== null && gallery && welcome.caps.documentGallery !== true)
@@ -993,6 +1003,8 @@ export class LinkClient {
       throw new Error(welcome.why.documentFiles ?? NO_DOCUMENT_FILES)
     if (welcome !== null && versions && welcome.caps.documentVersions !== true)
       throw new Error(welcome.why.documentVersions ?? NO_DOCUMENT_VERSIONS)
+    if (welcome !== null && handed && welcome.caps.handedOver !== true)
+      throw new Error(welcome.why.handedOver ?? NO_HANDED_OVER)
     // `place.ts`'s `TODOS_READS`, said again.
     const todos = own && ask.name === 'todos'
     if (welcome !== null && todos && welcome.caps.todos !== true)
@@ -1432,6 +1444,8 @@ export class LinkClient {
           documentFiles: true,
           // And the versions kept of a document, and what each was (`documentVersions`).
           documentVersions: true,
+          // And everything a document's task handed over, and what a waiting question is about (`handedOver`).
+          handedOver: true,
           // And the machine's to-do list, a page at a time (`todos`).
           todos: true,
           // And the places, the plan limits and today's spend on a glance.

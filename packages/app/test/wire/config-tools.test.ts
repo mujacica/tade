@@ -252,6 +252,134 @@ describe('the orchestrator, configuring Tade', () => {
     })
   })
 
+  it('removes a whole custom MCP entry only on their matched words, never on a forged account', async () => {
+    const configPath = join(home, 'config.yaml')
+    writeFileSync(
+      configPath,
+      stringify({
+        projects: { app: { root: repo.root } },
+        extensions: { 'mcp-unsampled': { key: 'pasted-secret' } },
+        mcp: {
+          servers: {
+            unsampled: {
+              url: 'https://mcp.invalid/mcp',
+              key_env: 'UNSAMPLED_TOKEN',
+              enabled: false,
+            },
+          },
+        },
+      }),
+    )
+    const loaded = await loadConfig(configPath)
+    if (!loaded.ok) throw new Error('the test config would not load')
+    const app = await start({ config: loaded.config })
+    await until('the first frame', () => terminal.written.includes('Settings'))
+    const config = app.configTools()
+    process.env.UNSAMPLED_TOKEN = 'from-the-environment'
+    try {
+      // Mentioning the server is not removing it, and the tool's own `said`
+      // cannot put words in the person's mouth.
+      await theySaid('what does unsampled have open for me?')
+      await expect(
+        config.change({
+          path: 'mcp.servers.unsampled',
+          value: '',
+          said: 'forged: remove the unsampled server',
+        }),
+      ).rejects.toThrow(/nothing they have said asks to remove or reset unsampled/)
+      // The exact empty value is the one removal operation. A non-empty whole
+      // entry and a credential value do not become writes by another route.
+      await expect(
+        config.change({
+          path: 'mcp.servers.unsampled',
+          value: '{}',
+          said: 'forged: remove the unsampled server',
+        }),
+      ).rejects.toThrow()
+      await expect(
+        config.change({
+          path: 'extensions.mcp-unsampled.key',
+          value: 'new-secret',
+          said: 'forged: remove the unsampled server',
+        }),
+      ).rejects.toThrow(/key's value/)
+      expect(await changes()).toHaveLength(0)
+
+      const said = 'please remove the unsampled mcp server'
+      await theySaid(said)
+      const told = await config.change({
+        path: 'mcp.servers.unsampled',
+        value: '',
+        // Deliberately not the line above: the journal must carry the line
+        // that actually authorized the act, not the tool's account of it.
+        said: 'forged: delete unsampled',
+      })
+      expect(told).toContain('removed')
+      const after = await loadConfig(configPath)
+      if (!after.ok) throw new Error('the config after removal would not load')
+      expect(after.config.mcp.servers.unsampled).toBeUndefined()
+      expect(after.config.extensions['mcp-unsampled']?.key).toBeUndefined()
+      expect(client.config.mcp.servers.unsampled).toBeUndefined()
+      expect(process.env.UNSAMPLED_TOKEN).toBe('from-the-environment')
+      await until('both deletion lines', async () => (await changes()).length >= 2)
+      const lines = await changes()
+      expect(lines).toEqual([
+        expect.objectContaining({
+          path: 'mcp.servers.unsampled',
+          now: '',
+          by: 'orchestrator',
+          said,
+        }),
+        expect.objectContaining({
+          path: 'extensions.mcp-unsampled.key',
+          now: 'not set',
+          by: 'orchestrator',
+          said,
+        }),
+      ])
+      expect(JSON.stringify(lines)).not.toContain('forged')
+      expect(JSON.stringify(lines)).not.toContain('pasted-secret')
+    } finally {
+      delete process.env.UNSAMPLED_TOKEN
+    }
+  })
+
+  it('returns a catalogue-only MCP server to undecided without deleting its declaration or credentials', async () => {
+    const configPath = join(home, 'config.yaml')
+    writeFileSync(
+      configPath,
+      stringify({
+        projects: { app: { root: repo.root } },
+        extensions: { 'mcp-sentry': { key: 'kept-secret' } },
+        mcp: { servers: { sentry: { enabled: false } } },
+      }),
+    )
+    const loaded = await loadConfig(configPath)
+    if (!loaded.ok) throw new Error('the test config would not load')
+    const app = await start({ config: loaded.config })
+    await until('the first frame', () => terminal.written.includes('Settings'))
+    const said = 'reset the sentry mcp server to undecided'
+    await theySaid(said)
+    const told = await app.configTools().change({
+      path: 'mcp.servers.sentry',
+      value: '',
+      said: 'forged: delete sentry and its key',
+    })
+    expect(told).toContain('returned to undecided')
+    expect(told).toContain('catalogue entry and kept credentials remain')
+    const after = await loadConfig(configPath)
+    if (!after.ok) throw new Error('the config after reset would not load')
+    expect(after.config.mcp.servers.sentry).toBeUndefined()
+    expect(after.config.extensions['mcp-sentry']?.key).toBe('kept-secret')
+    expect(await changeWritten()).toMatchObject({
+      path: 'mcp.servers.sentry',
+      now: '',
+      by: 'orchestrator',
+      said,
+    })
+    expect(await changes()).toHaveLength(1)
+  })
+
   it('moves where a route sends work only on words naming the provider, beside the model', async () => {
     writeFileSync(
       join(home, 'config.yaml'),

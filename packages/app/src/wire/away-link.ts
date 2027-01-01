@@ -228,6 +228,8 @@ function capabilitiesOf(deps: AwayLinkDeps): BackendCapabilities {
     // And a film's and a PDF's own bytes, a part at a time, as its player and its PDF reader ask them.
     documentFiles: deps.read !== undefined,
     documentVersions: deps.read !== undefined,
+    // And everything a document's task handed over, and the document a waiting question is about.
+    handedOver: deps.read !== undefined,
     todos: deps.read !== undefined,
     // And which part of the list each is in, as its To-do page groups them.
     todoParts: deps.read !== undefined,
@@ -328,6 +330,7 @@ function capabilitiesOf(deps: AwayLinkDeps): BackendCapabilities {
             documentGallery: NOT_DOCUMENTS,
             documentFiles: NOT_DOCUMENTS,
             documentVersions: NOT_DOCUMENTS,
+            handedOver: NOT_DOCUMENTS,
             todos: NOT_TODOS,
             todoParts: NOT_TODOS,
             todoWork: NOT_TODOS,

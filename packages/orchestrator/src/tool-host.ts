@@ -5,12 +5,14 @@ import {
   AGENT_STARTS,
   type Arm,
   capSays,
+  type Document,
   type DoneRule,
   expandHome,
   inboxProvenance,
   inboxWaiting,
   type LaneId,
   LOCAL,
+  mayHearTask,
   OutOfReach,
   OWN_SIGN_IN,
   type Plan,
@@ -100,6 +102,8 @@ export interface ToolHostOptions {
    * sentence saying where, and the pictures among them.
    */
   handOff?: (task: string) => Promise<{ note: string; images: readonly WorkerImage[] }>
+  /** Every document as the window folds it for its Inbox, or null where no window holds one. */
+  documents?: () => Promise<readonly Document[] | null>
   /** Put away a stopped agent's Inbox item the person handed over, with why: what came of it. */
   dismissHanded?: (task: string, because: string) => Promise<string>
   /** Remove a batch through the window's own agent subject: each one's error, or null, in order. */
@@ -325,7 +329,13 @@ export class ToolHost {
         return `${String(p.task)} is marked finished. Where a gate checks its project's work, it counts once the gate has answered.`
       },
       // Documents tasks produced: `host-documents.ts`, where the boundary is.
-      ...documentMethods(tade),
+      ...documentMethods(tade, async () => {
+        const all = (await opts.documents?.()) ?? null
+        return (
+          all?.filter((one) => mayHearTask(whole.tade.config, id, one.task, whole.tade.owners)) ??
+          null
+        )
+      }),
       // Questions as Inbox items: `host-inbox.ts`.
       ...inboxMethods(tade),
       'inbox/dismiss': async (p) => {

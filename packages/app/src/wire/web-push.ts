@@ -179,6 +179,8 @@ export interface Pushes {
    * say it (`liveItemsOf`): the Inbox's own items, in its order. None where not given.
    */
   liveItems?: () => readonly LiveItem[]
+  /** The address of an item files come with, by its key (a card, a document), or null. */
+  address?: (key: string) => string | null
   /**
    * Whether this Away is served behind a Tade Server's address, where the
    * server's own devices are pushed to whatever this home's `surfaces.web`
@@ -619,6 +621,12 @@ export class WebPush {
     return item === undefined ? notice : { ...notice, item }
   }
 
+  /** A browser's notice about an item files come with opens that card, never its conversation. */
+  private addressed(notice: Notice): Notice {
+    const at = notice.about === undefined ? null : (this.deps.address?.(notice.about) ?? null)
+    return at === null ? notice : { ...notice, opens: at }
+  }
+
   /** A send that went: counted against the hour, and its keys never sent again. */
   private marked(standing: Standing, keys: readonly string[]): void {
     standing.failures = 0
@@ -738,7 +746,7 @@ export class WebPush {
           auth: push.auth,
           opens: this.deps.opens?.(push.device) ?? null,
         }
-        answer = await this.senderNow().send(to, notice)
+        answer = await this.senderNow().send(to, this.addressed(notice))
       } else {
         const to: DeviceTo = { service: push.service, token: push.token, sandbox: push.sandbox }
         answer = await this.apnsSenderNow().send(to, this.withItem(notice))
@@ -1290,6 +1298,8 @@ export interface Pushed {
   /** What waits on the person, already cleaned, and this machine's name: absent where not held. */
   waiting?: () => readonly Waiting[]
   machine?: () => string
+  /** The address of an item files come with, by its key (a card, a document), or null. */
+  address?: (key: string) => string | null
   /** One line for the journal, through the window's own writer. */
   tell: (told: Parameters<Pushes['tell']>[0]) => void
 }
@@ -1338,6 +1348,7 @@ export function pushFor(
     tasks: () => away.tasks().map((task) => noticeable(task, away.thread?.(task.id))),
     ...(away.found ? { found: away.found } : {}),
     ...(away.replied ? { replied: away.replied } : {}),
+    ...(away.address ? { address: away.address } : {}),
     liveTasks: () => away.tasks().map(liveTaskOf),
     // Counted only for what is followed, and only once its tree moved (`live-lines.ts`).
     liveLines: (followed) => {

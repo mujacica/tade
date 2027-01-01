@@ -50,6 +50,11 @@ import {
 } from '@tade/core'
 import type { SuggestedSetting } from '@tade/core/model-suggestions'
 import { intakeGroup } from '@tade/core/settings-intake'
+import {
+  planServerRemoval,
+  removeServer as removeMcpServer,
+  type ServerRemovalOptions,
+} from '@tade/mcp-broker'
 import { inTime, isCredential } from '@tade/web'
 import { CREDENTIAL, changeOf, foldConfigChanges, heldIn } from '@tade/workbench/config-changes'
 import { BUMP_GROUP } from '../bump-history.ts'
@@ -76,7 +81,7 @@ import { keysPanel } from '../panels/small/state.ts'
 import { ACTED, writeSetting } from '../settings.ts'
 import { tadeDid } from '../transcript.ts'
 import { shownBumps } from './bump-history.ts'
-import { recordChange } from './config-written.ts'
+import { recordChange, recordWritten } from './config-written.ts'
 import {
   type Actions,
   configPathOf,
@@ -110,8 +115,13 @@ import { DomainLook } from './web-domain.ts'
 
 export type { SettingTools } from './setting-tools.ts'
 
+/** How a config read is taken: ordinarily, or in one of removal's two phases. */
+export type ConfigReload = 'ordinary' | 'remove-sessions' | 'remove-written'
+
 /** What this subject needs from the rest of the window. */
 export interface SettingsDeps {
+  /** Read and apply the config again, awaiting session shutdown only in removal's first phase. */
+  takeConfig?(mode?: ConfigReload): Promise<void>
   /** Ask each harness for its accounts again: a sign-in made elsewhere counts. */
   loadAccounts(): void
   /**
@@ -618,6 +628,7 @@ export class Settings implements Subject {
       write: (path, value, by, said) => this.write(path, value, by, said),
       account: (name, harness, by, said) => this.account(name, harness, by, said),
       addIn: (name, folder, by, said) => this.addIn(name, folder, by, said),
+      removeServer: (name, by, said) => this.removeServer({ name, by, said }),
     }
   }
 
@@ -683,6 +694,45 @@ export class Settings implements Subject {
     return configPathOf(this.wire.opts)
   }
 
+  private removalOptions(): ServerRemovalOptions {
+    return { configPath: this.path, ...this.wire.opts.mcpRemoval }
+  }
+
+  /** A custom off server's removal preview; enabled and catalogue-only rows have no Remove. */
+  async serverRemoval(name: string): Promise<{ rev: string; what: string } | null> {
+    const plan = await planServerRemoval(this.removalOptions(), name)
+    return plan?.custom && !plan.on ? { rev: plan.rev, what: plan.what } : null
+  }
+
+  /** Remove or reset a whole server entry, with its kept credentials, through the one write path. */
+  async removeServer(asked: {
+    name: string
+    was?: string
+    by: string
+    said?: string
+    customOnly?: boolean
+  }): Promise<string> {
+    const before = heldIn(this.path)
+    const done = await removeMcpServer(
+      this.removalOptions(),
+      asked.name,
+      async (config, phase) => {
+        if (this.deps.takeConfig) {
+          await this.deps.takeConfig(phase === 'sessions' ? 'remove-sessions' : 'remove-written')
+        } else {
+          this.use(config, false)
+          this.wire.opts.extensions?.useServers(config.mcp.servers)
+          await this.wire.opts.extensions?.reconfigure(config.extensions)
+          if (phase === 'sessions') await this.wire.opts.endServers?.(config.mcp.servers)
+        }
+        this.deps.setupChanged()
+      },
+      { ...(asked.was !== undefined ? { was: asked.was } : {}), customOnly: asked.customOnly },
+    )
+    recordWritten(this.wire, before, done.writes, asked.by, asked.said ?? '')
+    return done.said
+  }
+
   /**
    * Open the Settings page: on a category, on one project of the Projects page
    * or one source of Intake's, or on everything matching `search`.
@@ -703,7 +753,7 @@ export class Settings implements Subject {
    * run and what they are told: a setting saved here that only the window saw
    * would say "applies now" and apply to nothing.
    */
-  use(config: Config): void {
+  use(config: Config, endServers = true): void {
     this.wire.opts.config = config
     this.wire.opts.client.config = config
     // What this machine is called, at once: the next carry, claim and push say it.
@@ -718,8 +768,10 @@ export class Settings implements Subject {
     this.wire.opts.extensions?.useRouting(routingOf(config))
     // And an MCP server turned off, by whichever door: off is at once, and so
     // is the end of its session, and of its program where it runs one.
-    this.wire.opts.extensions?.useServers(config.mcp.servers)
-    void this.wire.opts.endServers?.(config.mcp.servers)
+    if (endServers) {
+      this.wire.opts.extensions?.useServers(config.mcp.servers)
+      void this.wire.opts.endServers?.(config.mcp.servers)
+    }
     // The machine is held awake or let go here rather than in the button, so
     // the page, the button and a tool changing it on somebody's word all reach
     // the machine the same way.

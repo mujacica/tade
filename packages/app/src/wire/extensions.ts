@@ -30,6 +30,7 @@ import {
   type WrittenToolView,
 } from '../panels/extensions/state.ts'
 import { extensionsScrollable } from '../panels/extensions/view.ts'
+import { type RemoveServerPanel, removeServerPanel } from '../panels/small/state.ts'
 import type { Skin } from '../skin.ts'
 import { sinceOf } from '../spend.ts'
 import { fromThinker, problem, ran, said, tadeDid } from '../transcript.ts'
@@ -82,6 +83,10 @@ export interface ExtensionsDeps {
    * everywhere it is held, the extensions with it (`Heart.takeConfig`).
    */
   takeConfig(): Promise<void>
+  /** A custom off server's exact removal preview, read when it is offered. */
+  serverRemoval?(name: string): Promise<{ rev: string; what: string } | null>
+  /** Remove a custom off server and its kept credentials, rechecking `was`. */
+  removeServer?(name: string, was: string, by: string): Promise<string>
   /** A moment, said the way this window says moments. */
   dateOf(at: number): string
   /** Scrolled back, what you are reading stays where it is while new lines arrive. */
@@ -277,6 +282,7 @@ export class Extensions implements Subject {
     return {
       extensions: (panel, choice) => this.fromExtensions(panel, choice ?? ''),
       'extension-setup': (panel) => this.saveSetup(panel),
+      'remove-server': (panel) => this.removeServerSubmitted(panel),
       'row-summary': (panel, choice) => this.rows.from(panel, choice ?? ''),
     }
   }
@@ -352,15 +358,25 @@ export class Extensions implements Subject {
     return view
   }
 
-  /** The servers nobody has decided about: the catalogue, as one row. */
+  /**
+   * Every off server, decided or not, together in the MCP servers group. A
+   * frame cannot await a preview, so the window offers Remove from the door
+   * and provenance and reads the exact deletion on the press. Away attaches
+   * that preview in `shownAway()`, where `serverOffer()` reads it instead.
+   */
   serverOffers(): McpServerOffer[] {
-    return this.servers.filter((server) => !server.decided).map(serverOffer)
+    return this.servers
+      .filter((server) => !server.on)
+      .map((server) => ({
+        ...serverOffer(server),
+        removable: this.deps.serverRemoval !== undefined && server.from !== 'catalogue',
+      }))
   }
 
-  /** The ones somebody decided about that nothing connected, as rows of their own. */
+  /** The enabled ones nothing connected, including broken ones, as rows of their own. */
   private serverViews(loaded: readonly string[]): ExtensionView[] {
     return this.servers
-      .filter((server) => server.decided && !loaded.includes(`mcp-${server.name}`))
+      .filter((server) => server.on && !loaded.includes(`mcp-${server.name}`))
       .map(serverView)
   }
 
@@ -411,9 +427,26 @@ export class Extensions implements Subject {
     await this.reread()
     return {
       extensions: this.wire.opts.extensions?.list() ?? [],
-      servers: this.servers,
+      servers: await Promise.all(
+        this.servers.map(async (server) => {
+          if (server.on || server.from === 'catalogue' || this.deps.serverRemoval === undefined)
+            return server
+          const removal = await this.deps.serverRemoval(server.name)
+          return removal === null ? server : { ...server, removal }
+        }),
+      ),
       written: this.writtenViews(),
     }
+  }
+
+  /** One custom server removed from a page, its exact preview rechecked at the act. */
+  async removeAway(name: string, was: string, by: string): Promise<string> {
+    if (this.deps.removeServer === undefined) {
+      throw new Error('this Tade has no door for removing a tool server')
+    }
+    const said = await this.deps.removeServer(name, was, by)
+    await this.reread()
+    return said
   }
 
   /** One turned off from a page. Turning one on grants it, which is done here. */
@@ -541,7 +574,24 @@ export class Extensions implements Subject {
           this.wire.put(openSchedule({ ...this.wire.state, panel: null }, name))
           this.wire.draw()
           return
-        // A server nobody had decided about, turned on from the catalogue.
+        case 'remove-server': {
+          const server = this.serverNamed(name)
+          if (!server || server.on || server.from === 'catalogue') {
+            return stay('Only a custom server that is off can be removed')
+          }
+          if (this.deps.serverRemoval === undefined) {
+            return stay('this Tade has no door for removing a tool server')
+          }
+          const removal = await this.deps.serverRemoval(name)
+          if (removal === null) return stay('Only a custom server that is off can be removed')
+          this.wire.put({
+            ...this.wire.state,
+            panel: removeServerPanel(name, server.title, removal.rev, removal.what, panel),
+          })
+          this.wire.draw()
+          return
+        }
+        // Every off server, decided or not, turned on from the MCP servers group.
         case 'server':
           return stay(await this.turnServer(name, true))
         // The line that installs a server's program, run where you can watch
@@ -620,6 +670,25 @@ export class Extensions implements Subject {
     } catch (err) {
       stay(why(err))
     }
+  }
+
+  /** Carry out the removal exactly as the confirmation showed it, or say what moved. */
+  private async removeServerSubmitted(panel: RemoveServerPanel): Promise<void> {
+    try {
+      if (this.deps.removeServer === undefined) {
+        throw new Error('this Tade has no door for removing a tool server')
+      }
+      const said = await this.deps.removeServer(panel.server, panel.rev, 'window')
+      this.readServers()
+      this.wire.put({ ...this.wire.state, panel: panel.back ?? null })
+      notify(this.wire, said)
+    } catch (error) {
+      this.wire.put({
+        ...this.wire.state,
+        panel: { ...panel, busy: false, error: why(error) },
+      })
+    }
+    this.wire.draw()
   }
 
   /**

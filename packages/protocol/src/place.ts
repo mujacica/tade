@@ -433,7 +433,9 @@ export function fitPlaceView(view: PlaceView, most: number): PlaceView {
  * the query `name=…&from=N&file=…` (`document file`), and a film's captions, `name=…&from=N`
  * (`document captions`), and to one whose hello says `documentVersions` the versions kept of one,
  * `name=…&from=N` (`document versions`), and one's words, `name=…&version=…&from=N&file=…`
- * (`document version`); and the machine's
+ * (`document version`),
+ * and to one whose hello says `handedOver` everything its task handed over,
+ * `name=…&from=N` (`document files`); and the machine's
  * to-do list (`todos.ts`), `task` `here` and the query `from=N` (`todos`),
  * to a device whose hello says `todos`; one task's
  * newest commits, `task` its task and nothing in the query (`commits`);
@@ -462,6 +464,7 @@ export const READS = [
   'document captions',
   'document versions',
   'document version',
+  'document files',
   'todos',
   'commits',
   'hunks',
@@ -540,6 +543,7 @@ export const DOCUMENT_READS: readonly ReadName[] = [
   'document captions',
   'document versions',
   'document version',
+  'document files',
 ]
 
 /** The gallery's reads of one document (`documentGallery`): a small preview of it, and a picture made small. */

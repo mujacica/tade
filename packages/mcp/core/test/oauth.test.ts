@@ -69,6 +69,9 @@ function memory(): OAuthStore & { grant: OAuthGrant | null; writes: number } {
       held.grant = grant
       held.writes += 1
     },
+    async remove() {
+      held.grant = null
+    },
   }
 }
 

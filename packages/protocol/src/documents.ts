@@ -250,3 +250,36 @@ export const DocumentVersionsSaid = z.strictObject({
   why: z.string().max(300).nullable(),
 })
 export type DocumentVersionsSaid = z.infer<typeof DocumentVersionsSaid>
+
+/** The most files one `document files` read answers: the rest are asked for `from` its `next`. */
+export const DOCUMENT_HANDED_PAGE = 40
+
+/**
+ * One file a document's task handed over, or left beside its documents: `DocumentSaid`, always with
+ * its `loose` and `set`, and what only a card of files says of one.
+ */
+export const DocumentHanded = DocumentSaid.extend({
+  /** A film's own poster, by its name in the same task: read small with `document small`. Absent where it has none. */
+  poster: z.string().min(1).max(300).optional(),
+  /** How long a film plays, in whole seconds, as its file says. Absent where it does not. */
+  seconds: z.int().nonnegative().optional(),
+  /** What something was made from, such as an archive: drawn apart and last. */
+  source: z.literal(true).optional(),
+})
+export type DocumentHanded = z.infer<typeof DocumentHanded>
+
+/**
+ * A `document files` read's answer (`handedOver`): everything the task that wrote one document
+ * handed over, in the order a card draws it, as Away's `/api/document/files` answers it: the
+ * document asked about first, then the rest, then the sources. `all` counts every one and `sources`
+ * how many of those are sources. A film's poster and captions are never rows of their own.
+ */
+export const DocumentFilesSaid = z.strictObject({
+  files: z.array(DocumentHanded).max(DOCUMENT_HANDED_PAGE),
+  all: z.int().nonnegative(),
+  sources: z.int().nonnegative(),
+  from: z.int().nonnegative(),
+  next: z.int().nonnegative().nullable(),
+  why: z.string().max(300).nullable(),
+})
+export type DocumentFilesSaid = z.infer<typeof DocumentFilesSaid>

@@ -72,6 +72,7 @@ import {
   quitClick,
   quitKey,
   type ReloadPanel,
+  type RemoveServerPanel,
   reloadClick,
   reloadKey,
 } from './panels/small/state.ts'
@@ -106,6 +107,7 @@ export type Panel =
   | PromptPanel
   | ConfirmPanel
   | ForgetServerPanel
+  | RemoveServerPanel
   | FindPanel
   | KeysPanel
   | QuitPanel
@@ -169,7 +171,7 @@ export interface PanelInputs {
   extensions?: readonly ExtensionView[]
   /** What each harness loads by itself, which Tade only lists. */
   harnessExtensions?: readonly { name: string; where: string }[]
-  /** The MCP servers nobody has decided about: the catalogue, as one row. */
+  /** Every off MCP server, decided or not, together in one group. */
   servers?: readonly McpServerOffer[]
   /**
    * The furthest the Extensions panel's right-hand side can be scrolled: how
@@ -257,6 +259,7 @@ export function panelKey(
   if (panel.kind === 'confirm-remove') return confirmRemoveKey(panel, key)
   if (panel.kind === 'close-done') return confirmKey(panel, key)
   if (panel.kind === 'forget-server') return confirmKey(panel, key)
+  if (panel.kind === 'remove-server') return confirmKey(panel, key)
   return diffKey(panel, key, data, inputs)
 }
 
@@ -308,7 +311,12 @@ export function panelClick(panel: Panel, control: string, inputs: PanelInputs = 
   if (panel.kind === 'find') return findClick(panel, control, inputs.found ?? 0)
   if (panel.kind === 'prompt') return promptClick(panel, control)
   if (panel.kind === 'confirm-remove') return confirmRemoveClick(panel, control)
-  if (panel.kind === 'confirm' || panel.kind === 'close-done' || panel.kind === 'forget-server')
+  if (
+    panel.kind === 'confirm' ||
+    panel.kind === 'close-done' ||
+    panel.kind === 'forget-server' ||
+    panel.kind === 'remove-server'
+  )
     return confirmClick(panel, control)
   return diffClick(panel, control, inputs)
 }

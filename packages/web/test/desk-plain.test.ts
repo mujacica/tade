@@ -1,6 +1,8 @@
 import { reloadWarning as panelWarning } from '@tade/core'
 import { describe, expect, it } from 'vitest'
+import { StillDocument, StillEvent } from '../scripts/still-dom.ts'
 import { AccountsCall } from '../src/accounts.ts'
+import { sureButton } from '../src/assets/next/make.js'
 import {
   bodyOf,
   filledIn,
@@ -85,6 +87,58 @@ describe('the plain screens', () => {
       }
     }
     expect(n).toBeGreaterThan(200)
+  })
+
+  it('sends a server removal only on its confirmed second press, with nothing added to other bodies', () => {
+    const had = Object.getOwnPropertyDescriptor(globalThis, 'document')
+    const doc = new StillDocument()
+    Object.defineProperty(globalThis, 'document', {
+      value: doc,
+      configurable: true,
+      writable: true,
+    })
+    try {
+      const what =
+        'the whole mcp.servers.unsampled entry; the kept pasted key; no environment variable, which is never deleted.'
+      const press = {
+        verb: 'delete',
+        typed: { name: 'unsampled', confirm: true },
+        was: 'r1',
+        about: '',
+      }
+      const sent: Record<string, unknown>[] = []
+      const node = sureButton('Remove', () => sent.push(bodyOf(press, {}, KEY, 4)), {
+        sure: 'Remove Unsampled? Press again',
+        what,
+      })
+      doc.body.append(node)
+      node.dispatchEvent(new StillEvent('click'))
+      expect(sent).toEqual([])
+      const confirm = doc.querySelector('dialog.confirm')
+      expect(confirm?.textContent).toContain('Remove Unsampled?')
+      expect(confirm?.textContent).toContain(what)
+      const yes = confirm
+        ?.querySelectorAll('button')
+        .find((one: { classList: { contains: (name: string) => boolean } }) =>
+          one.classList.contains('is-loss'),
+        )
+      expect(yes).toBeDefined()
+      yes?.dispatchEvent(new StillEvent('click'))
+      expect(sent).toEqual([
+        { name: 'unsampled', confirm: true, was: 'r1', key: KEY, rev: 4, machine: 'here' },
+      ])
+      expect(verbFor('delete')?.read(sent[0]).ok).toBe(true)
+      expect(bodyOf({ typed: { name: 'linear' }, was: 'r2', about: '' }, {}, KEY, 5)).toEqual({
+        name: 'linear',
+        was: 'r2',
+        key: KEY,
+        rev: 5,
+        machine: 'here',
+      })
+    } finally {
+      if (had) Object.defineProperty(globalThis, 'document', had)
+      else Reflect.deleteProperty(globalThis, 'document')
+    }
   })
 
   it('want what is not filled in, unless it may be empty', () => {

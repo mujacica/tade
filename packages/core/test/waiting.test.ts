@@ -380,6 +380,27 @@ describe('documents and proposals', () => {
     expect(fold([ready, ask('doc:unsampled/other')])).toHaveLength(2)
   })
 
+  it('says which document a question or a proposal is about: linked, never guessed', () => {
+    const ready = (of: string, path: string, minute: number, more = {}) =>
+      event('document_ready', of, { produces: path, ...more }, minute)
+    const ask = (about: string | null, of: string | null = null) =>
+      event('question_asked', of, { id: 'q9', question: 'Which?', about, to: 'person' }, 9)
+    const on = (events: TadeEvent[], tasks: WaitingTask[] = []) =>
+      fold(events, tasks).find((one) => one.kind !== 'document')?.aboutDocument
+    const settled = event('document_triaged', 'tade/a', { path: 'p/a.md', decided: 'read' }, 3)
+    const a = ready('tade/a', 'p/a.md', 1)
+    // Decided already, so the question is an item of its own: still about it.
+    expect(on([a, settled, ask('doc:tade/a:p/a.md')])).toEqual({ task: 'tade/a', path: 'p/a.md' })
+    expect(on([a, settled, ask('doc:tade/a')])).toEqual({ task: 'tade/a', path: 'p/a.md' })
+    expect(on([a, settled, ask(null)])).toBeUndefined()
+    // A blocked agent's own newest, and never a command's yes or no.
+    const own = [ready('tade/b', 'p/old.md', 1), ready('tade/b', 'p/new.md', 2)]
+    const stands = (mark: WaitingTask['mark']) =>
+      on(own, [task({ task: 'tade/b', mark, reason: 'stopped' })])
+    expect(stands('needs-you')).toEqual({ task: 'tade/b', path: 'p/new.md' })
+    expect(stands('failed')).toBeUndefined()
+  })
+
   it('joins a question an agent asked to the document it handed over, and its stop with it', () => {
     const path = 'p/plan.md'
     const ready = event('document_ready', 'tade/plan', { produces: path, waits: true }, 1)

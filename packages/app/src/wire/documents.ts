@@ -29,7 +29,7 @@ export interface DocumentsDeps {
 const MOST = 100
 
 /** What no terminal draws, and where it opens instead; empty for one that is read here. */
-function elsewhere(path: string): string {
+export function elsewhere(path: string): string {
   if (HTML.test(path) || /\.svg$/i.test(path)) return 'opens in the browser'
   return PICTURE_NAME.test(path) || /\.pdf$/i.test(path) ? 'opens in its app' : ''
 }

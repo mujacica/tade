@@ -20,7 +20,7 @@ import {
   upNextOf,
 } from '../src/assets/next/inbox.js'
 import { UNDO_MS } from '../src/assets/next/inbox-card.js'
-import { HOME } from '../src/assets/next/place.js'
+import { HOME, placeOf } from '../src/assets/next/place.js'
 import { emptyStore } from '../src/assets/store.js'
 import { fakeTade, noTade } from './fake-tade.ts'
 import { NOW, project as projectFixture } from './fixtures.ts'
@@ -644,7 +644,7 @@ describe('the card’s own words', () => {
     Reflect.set(globalThis, 'matchMedia', was.match)
   })
 
-  async function cardWith() {
+  async function cardWith(about: { task: string; name: string } | null = null) {
     const { inboxCardOf } = await import('../src/assets/next/inbox-card.js')
     const posted: Record<string, unknown>[] = []
     const ctx = {
@@ -670,6 +670,7 @@ describe('the card’s own words', () => {
         options: ['A tile', 'A page'],
         recommended: 1,
         says: { words: 'Which?' },
+        ...(about === null ? {} : { about }),
       },
     })
     const card = inboxCardOf(ctx, { step: () => {}, answered: () => {} })
@@ -685,7 +686,7 @@ describe('the card’s own words', () => {
     const settled = () => vi.advanceTimersByTimeAsync(0)
     // Advance the hold and let its async send settle, never sleep past the test timeout.
     const sent = () => vi.advanceTimersByTimeAsync(UNDO_MS)
-    return { node, box, type, enter, posted, settled, sent }
+    return { card, node, box, type, enter, posted, settled, sent }
   }
 
   it('is the same box as every composer: one line, the arrow inside it, quiet while empty', async () => {
@@ -698,6 +699,34 @@ describe('the card’s own words', () => {
     expect(send.matches('.is-quiet')).toBe(true)
     at.type('neither')
     expect(send.matches('.is-quiet')).toBe(false)
+  })
+
+  it('links what it is about, opened with the card kept in the address', async () => {
+    const at = await cardWith({ task: 'app/plan', name: 'plan.md' })
+    const link = at.node.querySelector('.icard-doc') as StillElement
+    expect(link.getAttribute('href')).toBe('/?t=doc:app/plan:plan.md&i=asked:q1')
+    expect(placeOf('?t=doc:app/plan:plan.md&i=asked:q1')).toMatchObject({
+      task: 'doc:app/plan:plan.md',
+      item: 'asked:q1',
+    })
+    // An agent's own conversation is nobody's card.
+    expect(placeOf('?t=app/plan&i=asked:q1').item).toBeNull()
+  })
+
+  it('is answered over an opened file by the same words and the same presses', async () => {
+    const at = await cardWith()
+    at.type('half a thought')
+    const over = at.card.answering()
+    expect(over).toMatchObject({ id: 'asked:q1', words: { typed: 'half a thought' } })
+    expect(over?.answers.map((one) => [one.word, one.main])).toEqual([
+      ['A tile', false],
+      ['A page', true],
+    ])
+    over?.words?.type('the whole thought')
+    at.card.answering()?.words?.go()
+    await at.sent()
+    expect(at.posted).toHaveLength(1)
+    expect(at.posted[0]).toMatchObject({ id: 'q1', words: 'the whole thought' })
   })
 
   it('sends on Enter at a keyboard, never with shift or mid-composition', async () => {

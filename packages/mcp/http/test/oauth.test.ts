@@ -50,6 +50,9 @@ function memory(): OAuthStore & { grant: OAuthGrant | null } {
     async write(_server, grant) {
       held.grant = grant
     },
+    async remove() {
+      held.grant = null
+    },
   }
 }
 

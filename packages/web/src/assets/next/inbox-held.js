@@ -21,7 +21,7 @@ import {
 } from './inbox.js'
 import { inboxCardOf } from './inbox-card.js'
 import { answerOn, sayLooked } from './inbox-press.js'
-import { onCard } from './place.js'
+import { onCard, onDocOfCard } from './place.js'
 import { placesIn } from './rail.js'
 
 /**
@@ -45,6 +45,8 @@ export function inboxHeldOf(ctx, { place, go, replace, keyOf, monogramOf }) {
   const answeredHere = new Map()
   /** The card's items, in order, as last drawn: where an item that went was (`cardIn`). */
   let cardBefore = []
+  /** Whether the page has been told what waits yet. */
+  let had = false
   const skipped = () => new Set(answeredHere.keys())
 
   const card = inboxCardOf(ctx, {
@@ -175,6 +177,7 @@ export function inboxHeldOf(ctx, { place, go, replace, keyOf, monogramOf }) {
     waiting,
     /** The sections inside the place's filter, with what was answered at their foot. */
     sections(store, now) {
+      had = store.had
       const done = answeredRows(store.inbox, keyOf, now)
       return inboxOf(rows, place(), seen, now, done, store.inbox?.left ?? null)
     },
@@ -189,11 +192,18 @@ export function inboxHeldOf(ctx, { place, go, replace, keyOf, monogramOf }) {
         if (!still.has(id) || now - at > ANSWERED_HOLDS_MS) answeredHere.delete(id)
       const queue = cardQueue(sections, skipped())
       const at = place()
+      // A file opened from its card: that item and no other, as it can be answered over it. One
+      // that went is not followed until the card is in front again.
+      if (onDocOfCard(at)) {
+        const of = queue.find((one) => itemIdOf(one) === at.item) ?? null
+        return { row: of, queue }
+      }
       const wanted = at.view === 'you' && at.task === null && (at.item !== null || !alone)
       const row = wanted ? cardIn(queue, at.item, cardBefore) : null
       cardBefore = queue.map(itemIdOf)
-      // The address says what is in front, so a reload lands on it.
-      if (at.item !== null && wanted && itemIdOf(row ?? { key: '' }) !== at.item)
+      // The address says what is in front, so a reload lands on it. Before the first snapshot nothing
+      // is known to have gone, and a notification's item is not given up for another.
+      if (had && at.item !== null && wanted && itemIdOf(row ?? { key: '' }) !== at.item)
         replace({ ...at, item: row === null ? null : itemIdOf(row) })
       return { row, queue }
     },

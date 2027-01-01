@@ -242,6 +242,9 @@ importers:
       '@tade/journal-index-core':
         specifier: workspace:*
         version: link:../journal-index/core
+      '@tade/mcp-broker':
+        specifier: workspace:*
+        version: link:../mcp/broker
       '@tade/protocol':
         specifier: workspace:*
         version: link:../protocol

@@ -113,7 +113,7 @@ export async function allowedPath(held: OpenedHeld, asked: string): Promise<stri
   return null
 }
 
-/** The document the journal knows at this path, to open it in its own view. */
+/** The document at this path, to open it in its own view: one handed over, or one beside it. */
 function documentAt(
   held: OpenedHeld,
   real: string,
@@ -128,7 +128,12 @@ function documentAt(
     if (inside === '' || inside.startsWith('..')) continue
     return { task: one.task, name: inside.split(sep).join('/') }
   }
-  return null
+  // A page, a film or a PDF written beside one is drawn there too, by its type.
+  const rest = relative(join(realTade, 'projects'), real).split(sep)
+  const [project = '', folder, task = '', ...name] = rest
+  if (folder !== 'documents' || name.length === 0 || !held.projects().includes(project)) return null
+  if ([task, ...name].some((part) => part.startsWith('.'))) return null
+  return { task: `${project}/${task}`, name: name.join('/') }
 }
 
 export function openedFor(held: OpenedHeld): WebOpened {

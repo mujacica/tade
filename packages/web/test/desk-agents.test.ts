@@ -94,6 +94,37 @@ describe('the tabs', () => {
     expect(tabs.filter((one) => one.on).map((one) => one.name)).toEqual([names[0]])
     expect(tabs[0]?.href).toContain('v=agents')
   })
+
+  it('never carries the open agent into another project’s tab', () => {
+    const open = rows.find((row) => row.kind === 'task')
+    const other = names.find((name) => name !== open?.project)
+    if (!open || !other) throw new Error('two projects with an agent are needed')
+    const from = { ...HOME, view: 'agents' as const, project: open.project, task: open.id }
+    const tab = tabsView(names, rows, open.project, from).find((one) => one.name === other)
+    expect(placeOf(tab?.href.slice(1) ?? '')).toMatchObject({
+      view: 'agents',
+      project: other,
+      task: null,
+    })
+  })
+
+  it('uses the remembered agent supplied for another project’s tab', () => {
+    const open = rows.find((row) => row.kind === 'task')
+    const other = names.find((name) => name !== open?.project)
+    const remembered = rows.find((row) => row.kind === 'task' && row.project === other)
+    if (!open || !other || !remembered) throw new Error('two projects with an agent are needed')
+    const from = { ...HOME, view: 'agents' as const, project: open.project, task: open.id }
+    const destination = {
+      ...HOME,
+      view: 'agents' as const,
+      project: other,
+      task: remembered.id,
+    }
+    const tab = tabsView(names, rows, open.project, from, (name) =>
+      name === other ? destination : { ...HOME, view: 'agents', project: name },
+    ).find((one) => one.name === other)
+    expect(placeOf(tab?.href.slice(1) ?? '')).toMatchObject(destination)
+  })
 })
 
 describe('the side', () => {

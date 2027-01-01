@@ -151,11 +151,23 @@ not duplicate something Tade already does better through a port of its own.
   `ps` look behind it, were taken out; one that does declare it brings them back. A lamp for brokered
   servers was built first and taken out too: it sat grey saying "you have one server and it is off",
   which is true and is not what anybody was asking.
-- **The page is the Extensions page.** A server somebody decided about is a row among the
-  extensions (`ExtensionView.server`); the rest are the catalogue behind one group row. What a
-  server's row says comes from `shownServers`, and it says only what is true — a server that is
-  off was never connected, so it has no tools, no version and no "last asked"; one that was on as
-  the window opened and was turned off since says it is disconnected (`McpServerView.startedOn`).
+- **The page is the Extensions page.** An enabled server keeps its own row among the extensions
+  (`ExtensionView.server`), including one that is broken; every off server, decided or undecided,
+  is together under `MCP servers` with `Turn on`. What a server's row says comes from
+  `shownServers`, and it says only what is true — a server that is off was never connected, so it
+  has no tools, no version and no "last asked"; one that was on as the window opened and was turned
+  off since says it is disconnected (`McpServerView.startedOn`).
+- **Removing a custom off server says exactly what goes.** The window and Away offer `Remove` only
+  with a door and a fresh preview from `planServerRemoval` (`mcp/broker/src/removal.ts`): the whole
+  `mcp.servers.<name>` entry, each pasted key or OAuth grant actually kept, and what stays when the
+  catalogue also declares the name. No environment variable is ever deleted. `removeServer`
+  rechecks the revision and enabled state, closes sessions while the credentials are still present,
+  and only then deletes them through `writeSetting` and `OAuthStore.remove`; a failure restores the
+  config and grant. Catalogue-only rows have no custom entry to remove in the window or Away. The
+  orchestrator may empty that exact whole path only on the person's own recent words naming the
+  server and removal: a custom entry is removed, a catalogue-only decision returns to undecided and
+  its declaration and credentials stay. Away's closed `delete` verb is owner-only, strict-bodied and
+  carries `confirm: true` plus the preview revision; a crafted press is refused at the act.
 
 ## Offers found in other clients
 

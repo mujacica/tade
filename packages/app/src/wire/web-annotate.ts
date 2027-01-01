@@ -1,3 +1,4 @@
+import type { Document } from '@tade/core'
 import {
   type AnnotateCall,
   type From,
@@ -37,6 +38,8 @@ export type AnnotateActing = Pick<WebActing, 'annotate'>
 
 export interface AnnotateDeps extends Pick<ActingDeps, 'seen'>, SendDeps {
   work: DocumentDeps & { home: string }
+  /** As the page listed them (`documentsListed`); the journal's where absent or null. */
+  documents?: (() => Promise<readonly Document[] | null>) | undefined
 }
 
 export function annotateActing(deps: AnnotateDeps): AnnotateActing {
@@ -45,7 +48,8 @@ export function annotateActing(deps: AnnotateDeps): AnnotateActing {
 
 async function annotate(deps: AnnotateDeps, call: AnnotateCall, from: From): Promise<Outcome> {
   return onTask(deps, call, async (facts) => {
-    const one = (await documentsOf(deps.work)).findLast(
+    const listed = (await deps.documents?.()) ?? (await documentsOf(deps.work))
+    const one = listed.findLast(
       (each) => each.task === call.task && documentName(deps.work.home, each) === call.name,
     )
     if (one === undefined) {

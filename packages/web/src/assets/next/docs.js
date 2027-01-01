@@ -21,6 +21,7 @@ export function docPath(kind, asked) {
     page: '/api/document/page',
     tile: '/api/document/tile',
     small: '/api/document/small',
+    files: '/api/document/files',
     file: '/api/document/file',
     film: '/api/document/film',
     captions: '/api/document/captions',

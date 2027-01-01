@@ -16,6 +16,7 @@ import {
   DOCUMENT_VERSIONS_PAGE,
   DocumentCaptionsSaid,
   DocumentFileSaid,
+  DocumentFilesSaid,
   DocumentPieceSaid,
   DocumentSmallSaid,
   type DocumentsSaid,
@@ -474,6 +475,110 @@ describe('files beside the documents, that nobody handed over', () => {
     expect((await read().piece({ task: 'closed/one', name: 'x.md', from: 0, file: '' })).why).toBe(
       'none',
     )
+  })
+})
+
+describe('what was handed over with one', () => {
+  const beside = async (name: string, text: string | Buffer, task = TASK) => {
+    await mkdir(dirname(pathOf(name, task)), { recursive: true })
+    await writeFile(pathOf(name, task), text)
+  }
+  const files = (name: string, task = TASK) => read().files({ task, name })
+  /** An mp4's own boxes, as far as how long it is: 68 seconds at a thousand a second. */
+  const film = () => {
+    const box = (type: string, of: Buffer) => {
+      const head = Buffer.alloc(8)
+      head.writeUInt32BE(of.length + 8)
+      head.write(type, 4, 'latin1')
+      return Buffer.concat([head, of])
+    }
+    const header = Buffer.alloc(32)
+    header.writeUInt32BE(1_000, 12)
+    header.writeUInt32BE(68_000, 16)
+    return Buffer.concat([box('ftyp', Buffer.alloc(8)), box('moov', box('mvhd', header))])
+  }
+
+  it('lists it first, then a film with its picture and length, a deck, and the sources apart', async () => {
+    await wrote('plan.md', '# The plan')
+    await beside('tour.mp4', film())
+    await beside('tour.jpg', PNG)
+    await beside('tour.captions.vtt', 'WEBVTT')
+    await beside('deck.html', '<title>The deck</title>')
+    await beside('notes.docx', 'x')
+    for (const n of [1, 2, 3, 4]) await beside(`shots/${n}.png`, 'x')
+    await beside('source.zip', 'x')
+    await beside('parts/make.ts', 'x')
+    await beside('.env', 'x')
+    await wrote('other.md', 'x', 'app/other')
+    const got = await files('plan.md')
+    expect(got.why).toBeNull()
+    expect(got.files.map((one) => one.set?.name ?? one.name)).toEqual([
+      'plan.md',
+      'tour.mp4',
+      'deck.html',
+      'shots',
+      'notes.docx',
+    ])
+    expect(got.files[1]).toMatchObject({ poster: 'tour.jpg', seconds: 68 })
+    expect(got.files[2]).toMatchObject({ title: { words: 'The deck' } })
+    expect(got.sources.map((one) => one.name)).toEqual(['parts/make.ts', 'source.zip'])
+    expect(JSON.stringify(got)).not.toContain(home)
+    // The very list as a device reads it, a page at a time, its poster one picture made small.
+    const reads = documentReads(() => read())
+    const page = async (from: number) =>
+      DocumentFilesSaid.parse(
+        JSON.parse((await reads.files?.(TASK, 'plan.md', from, 64_000)) ?? ''),
+      )
+    const said = await page(0)
+    expect(said).toMatchObject({ all: 7, sources: 2, next: null, why: null })
+    expect(said.files.map((one) => [one.name, one.source])).toEqual([
+      ...got.files.map((one) => [one.name, undefined]),
+      ['parts/make.ts', true],
+      ['source.zip', true],
+    ])
+    expect(said.files[1]).toMatchObject({ poster: 'tour.jpg', seconds: 68, loose: true })
+    expect(said.files[3]?.set).toEqual({ name: 'shots', pictures: 4 })
+    expect((await page(5)).files.map((one) => one.name)).toEqual(['parts/make.ts', 'source.zip'])
+    const short = DocumentFilesSaid.parse(
+      JSON.parse((await reads.files?.(TASK, 'plan.md', 0, 1_500)) ?? ''),
+    )
+    expect(short.next).toBe(short.files.length)
+    const poster = DocumentSmallSaid.parse(
+      JSON.parse((await reads.small?.(TASK, 'tour.jpg')) ?? ''),
+    )
+    expect(poster.why).toBeNull()
+    const gone = DocumentFilesSaid.parse(
+      JSON.parse((await reads.files?.(TASK, '../other/other.md', 0, 64_000)) ?? ''),
+    )
+    expect(gone).toMatchObject({ files: [], all: 0, why: expect.any(String) })
+    // A source asked about is what is asked about, and no source of it.
+    expect((await files('source.zip')).files[0]?.name).toBe('source.zip')
+    expect(troubles).toEqual([])
+  })
+
+  it('lists every one, however many', async () => {
+    await wrote('plan.md', 'x')
+    await Promise.all(Array.from({ length: 620 }, (_, n) => beside(`n${n}.md`, 'x')))
+    expect((await files('plan.md')).files).toHaveLength(621)
+  })
+
+  it('reaches nothing outside the task’s own folder, nor through a link in it', async () => {
+    await wrote('plan.md', 'x')
+    const outside = join(home, 'outside')
+    await mkdir(outside)
+    await writeFile(join(outside, 'secret.md'), 'x')
+    await symlink(join(outside, 'secret.md'), pathOf('link.md'))
+    await symlink(outside, pathOf('more'))
+    expect((await files('plan.md')).files.map((one) => one.name)).toEqual(['plan.md'])
+    for (const name of ['link.md', 'more/secret.md', '../../../outside/secret.md'])
+      expect(await files(name), name).toEqual({ files: [], sources: [], why: 'none' })
+    // The folder itself a link: not the task's, so nothing in it is.
+    await mkdir(dirname(pathOf('', 'app/linked')), { recursive: true })
+    await symlink(outside, taskDocumentsDir(home, 'app/linked'))
+    expect((await files('secret.md', 'app/linked')).why).toBe('none')
+    const asked = { task: 'app/linked', name: 'secret.md', from: 0, file: '' }
+    expect((await read().piece(asked)).words).toBe('')
+    expect((await files('x.md', 'closed/one')).why).toBe('none')
   })
 })
 

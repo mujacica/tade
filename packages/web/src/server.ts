@@ -32,6 +32,7 @@ import {
   FILM_NAME,
   noDocument,
   noDocuments,
+  noFiles,
   noPicture,
   noTile,
   noVersions,
@@ -750,6 +751,8 @@ export function webServer(opts: ServerOptions): WebServer {
         return documents('picture', req, res)
       case 'document page':
         return documentPage(req, res)
+      case 'document files':
+        return documents('files', req, res)
       case 'document tile':
         return documents('tile', req, res)
       case 'document small':
@@ -1457,6 +1460,10 @@ export function webServer(opts: ServerOptions): WebServer {
       versions: async () => {
         const wanted = documentsWanted('versions', query)
         return wanted === null ? null : (half?.versions(wanted) ?? noVersions('off'))
+      },
+      files: async () => {
+        const wanted = documentsWanted('files', query)
+        return wanted === null ? null : (half?.files(wanted) ?? noFiles('off'))
       },
     }
     const got = await read[kind]()

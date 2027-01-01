@@ -94,6 +94,16 @@ describe('the file store', () => {
     expect(await store.read(SERVER, 'u_1')).toBeNull()
   })
 
+  it('removes the whole grant for one user and no other', async () => {
+    const root = await home()
+    const store = makeFileOAuthStore({ home: root })
+    await store.write(SERVER, GRANT, 'u_1')
+    await store.write(SERVER, GRANT, 'u_2')
+    await store.remove(SERVER, 'u_1')
+    expect(await store.read(SERVER, 'u_1')).toBeNull()
+    expect(await store.read(SERVER, 'u_2')).toEqual(GRANT)
+  })
+
   it('refuses a user id that would walk out of the directory', async () => {
     const root = await home()
     const store = makeFileOAuthStore({ home: root })
@@ -206,6 +216,23 @@ describe('the config store', () => {
     const store = makeConfigOAuthStore({ home: root, configPath: '/home/config.yaml', env: {} })
     await expect(store.read(SERVER, 'u_1')).rejects.toThrow('per user')
     await expect(store.write(SERVER, GRANT, 'u_1')).rejects.toThrow('per user')
+  })
+
+  it('removes the key and the whole grant, not merely its tokens', async () => {
+    const root = await home()
+    const { written, write, settings } = door()
+    const store = makeConfigOAuthStore({
+      home: root,
+      configPath: '/home/config.yaml',
+      write,
+      settings: settings(),
+      env: {},
+    })
+    await store.write(SERVER, GRANT)
+    written.clear()
+    await store.remove(SERVER)
+    expect(written.get('extensions.mcp-hosted.key')).toBeUndefined()
+    expect(written.get('extensions.mcp-hosted.oauth')).toBeUndefined()
   })
 
   it('takes a sign-in away by writing nothing', async () => {

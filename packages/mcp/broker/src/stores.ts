@@ -230,6 +230,9 @@ export function makeFileOAuthStore(options: OAuthStoreOptions): OAuthStore {
     async write(server, grant, user) {
       await kept(grantPath(options.home, server, user), JSON.stringify(grant, null, 2))
     },
+    async remove(server, user) {
+      rmSync(grantPath(options.home, server, user), { force: true })
+    },
   }
 }
 
@@ -340,6 +343,12 @@ export function makeConfigOAuthStore(options: OAuthStoreOptions): OAuthStore {
         `${at}.${GRANT_KEY}`,
         Object.keys(beside).length > 0 ? JSON.stringify(beside) : undefined,
       )
+    },
+    async remove(server, user) {
+      noUser(user)
+      const at = `extensions.mcp-${server.name}`
+      write(path, `${at}.key`, undefined)
+      write(path, `${at}.${GRANT_KEY}`, undefined)
     },
   }
 }

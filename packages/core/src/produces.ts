@@ -240,6 +240,12 @@ export function documentsIn(events: readonly TadeEvent[]): Document[] {
   }
   /** Documents last handed over by their agent in a run that has not been started again since. */
   const handed = new Set<string>()
+  /**
+   * The last decision about each path, whether or not a line before it handed
+   * the document over: its finish may be held by a gate, or not be among the
+   * lines read, and what somebody decided is never asked of them again.
+   */
+  const verdicts = new Map<string, Triage>()
   for (const event of events) {
     const task = event.task
     if (!task) continue
@@ -268,6 +274,8 @@ export function documentsIn(events: readonly TadeEvent[]): Document[] {
           ...fresh(task, path, event.ts),
           state: kept ? 'written' : 'gone',
           removedAt: kept ? null : event.ts,
+          // A removal hands nothing over: what was decided before it stands.
+          triaged: verdicts.get(keyOf(task, path)) ?? null,
         })
       }
       continue
@@ -278,6 +286,8 @@ export function documentsIn(events: readonly TadeEvent[]): Document[] {
       const from = said(event.detail.from)
       const to = said(event.detail.into)
       const one = mine.find((o) => o.path === from)
+      const before = verdicts.get(keyOf(task, from))
+      if (before && to) verdicts.set(keyOf(task, to), before)
       if (!one || !to) continue
       out.delete(keyOf(task, from))
       one.path = to
@@ -387,18 +397,20 @@ export function documentsIn(events: readonly TadeEvent[]): Document[] {
       // the flag that goes unset, and one with no path would clear every
       // document the task ever produced off the strength of its task id.
       if (!path || !decided) continue
+      const triaged: Triage = {
+        by: said(event.detail.by) || 'unknown',
+        decided,
+        at: event.ts,
+        approved: event.detail.approved === true,
+      }
+      verdicts.set(keyOf(task, path), triaged)
       for (const one of mine) {
         if (one.path !== path) continue
         // **A triage is about the document as of the finish it was read
         // against.** A task reopened and finished again has written something
         // else, and a verdict on what it used to say is not a verdict on that.
         if (when(event.ts) < when(one.at)) continue
-        one.triaged = {
-          by: said(event.detail.by) || 'unknown',
-          decided,
-          at: event.ts,
-          approved: event.detail.approved === true,
-        }
+        one.triaged = triaged
       }
       continue
     }
@@ -427,6 +439,10 @@ export function documentsIn(events: readonly TadeEvent[]): Document[] {
     const was = mine.find((one) => one.path === path)
     const carried = was && handed.has(keyOf(task, path)) ? was : null
     handed.delete(keyOf(task, path))
+    // Decided while a gate held this finish: after its agent said it, before it was let go.
+    const saidAt = said(event.detail.said_at)
+    const before = verdicts.get(keyOf(task, path))
+    const meanwhile = saidAt && before && when(before.at) >= when(saidAt) ? before : null
     keep({
       ...fresh(task, path, event.ts),
       state: missing ? 'missing' : 'written',
@@ -436,7 +452,7 @@ export function documentsIn(events: readonly TadeEvent[]): Document[] {
       bytes: typeof event.detail.bytes === 'number' ? event.detail.bytes : null,
       followed: carried?.followed ?? [],
       reused: carried?.reused ?? false,
-      triaged: carried?.triaged ?? null,
+      triaged: carried?.triaged ?? meanwhile,
       ...(carried?.answered ? { answered: carried.answered } : {}),
     })
   }

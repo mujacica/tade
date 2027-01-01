@@ -25,6 +25,7 @@ import {
   type KeySpend,
   keySpendFrom,
   type LookSays,
+  letGoAt,
   noSpend,
   pricesFrom,
   type Queued,
@@ -443,6 +444,10 @@ export class Live {
   private refreshing: Promise<void> | null = null
   /** The whole-history lists being read (`histories.ts`), which the first look waits on. */
   private reading: Promise<void> = Promise.resolve()
+  /** When they have been, for a reader that would answer "none" out of lists not read yet. */
+  get listsRead(): Promise<void> {
+    return this.reading
+  }
   /** Whether they have been: before it, a figure folded out of them is unknown, not nought. */
   private read = false
   /** Events heard while they were being read, counted once they have been. */
@@ -606,7 +611,7 @@ export class Live {
     }
     if (gateHolds(stands, this.now())) return
     this.unsaid.delete(task)
-    const at = { ...said, seq: by.seq, ts: by.ts }
+    const at = letGoAt(said, by)
     this.journal.push(at)
     this.inbox.push(at)
     this.queueEvents.push(at)

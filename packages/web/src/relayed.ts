@@ -90,7 +90,12 @@ export async function carryRelayed(
   // The device id is only for attribution. Without the server's attestation,
   // including on an older link, even a repeat of an owner-only act is refused.
   if (asked.ownerOnly === true && on.owner !== true) {
-    return refused(on, asked, name, 'only a proven owner device may reload Tade')
+    return refused(
+      on,
+      asked,
+      name,
+      `only a proven owner device may ${name === 'reload' ? 'reload Tade' : `${name} a tool server`}`,
+    )
   }
   if (asked.project === '' && asked.machine !== true)
     return refused(on, asked, name, `${asked.verb} names no project`)
@@ -145,7 +150,7 @@ export async function carryRelayed(
       outcome = {
         did: false,
         rev: error instanceof Moved ? error.rev : 'gone',
-        said: error.message,
+        said: error instanceof Moved ? (error.told ?? error.message) : error.message,
       }
     } else if (SAID.some((kind) => error instanceof kind)) {
       // Refused in the acting half's words. An `Unsure` leaves its key standing.

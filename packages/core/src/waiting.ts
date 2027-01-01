@@ -154,6 +154,11 @@ export interface Waiting {
   later?: { at: number; until: number | null } | null
   /** Back from later by itself: its time came, or what it asks changed. Drawn first, marked. */
   returned?: boolean
+  /**
+   * The document it is about, where it is not one itself (`documentAbout`): what a question is put
+   * about, what proposed work follows, or what its own agent handed over. Absent where none is known.
+   */
+  aboutDocument?: { task: string; path: string }
 }
 
 /** What the fold needs of one task: values every surface already holds. */
@@ -956,8 +961,14 @@ export function waitingItems(input: {
               },
               whole.options,
             )
+      const on = documentAbout(
+        item,
+        input.documents ?? [],
+        (input.asked ?? []).find((one) => one.id === askedId)?.about ?? null,
+      )
       return {
         ...whole,
+        ...(on === null ? {} : { aboutDocument: on }),
         brief,
         owner: holder,
         group: questioned && holder === 'person' ? 'asks' : groupOf(item.kind, holder),
@@ -1047,6 +1058,34 @@ export function documentOf(
   const rest = item.key.slice('doc:'.length)
   const cut = rest.indexOf(':')
   return cut < 0 ? null : { task: rest.slice(0, cut), path: rest.slice(cut + 1) }
+}
+
+/** The kinds whose files are part of what is decided: never a command's yes or no, nor a red check. */
+const WITH_FILES: ReadonlySet<WaitingKind> = new Set(['asked', 'proposal', 'blocked', 'held'])
+
+/**
+ * The document an item that is not one is about: the one its question names (`about`), else the
+ * newest its own task handed over, else the one that task follows. What is linked, never a
+ * guess from its words.
+ */
+export function documentAbout(
+  item: Pick<Waiting, 'kind' | 'task'>,
+  documents: readonly Document[],
+  about: string | null,
+): { task: string; path: string } | null {
+  if (!WITH_FILES.has(item.kind)) return null
+  const there = documents.filter((one) => one.state === 'written')
+  const named = /^(?:doc|document):([^:]+)(?::(.+))?$/.exec(about?.trim() ?? '')
+  const found =
+    (named &&
+      there.findLast(
+        (one) => one.task === named[1] && (named[2] === undefined || one.path === named[2]),
+      )) ??
+    (item.task === null
+      ? undefined
+      : (there.findLast((one) => one.task === item.task) ??
+        there.findLast((one) => one.followed.includes(item.task ?? ''))))
+  return found ? { task: found.task, path: found.path } : null
 }
 
 /** What counts as waiting on the person: every item that is theirs. */

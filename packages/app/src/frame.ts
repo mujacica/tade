@@ -677,6 +677,16 @@ export interface Frame {
    * hands it to Tade to undo. Said over the card that came after it.
    */
   inboxHeld?: { said: string; sending: boolean; until: number } | null
+  /**
+   * What was handed over with the document the card in front is about, but it
+   * (`Decisions.filesOf`): each opened by a press, and what they were made from apart.
+   */
+  inboxFiles?: {
+    key: string
+    files: readonly { path: string; name: string; said: string }[]
+    sources: readonly string[]
+    said: string
+  } | null
   inboxBox?: {
     key: string
     lines: readonly string[]

@@ -138,6 +138,7 @@ async function made(over: Over = {}) {
       : {}),
     liveTasks: () => liveTasks,
     liveItems: () => liveItems,
+    address: (key) => (key === 'asked:q-files' ? '/i/asked%3Aq-files' : null),
     liveLines: (followed) => {
       linesAsked.push([...followed])
       return liveLines
@@ -395,6 +396,27 @@ describe('one notification, sent', () => {
     it_.sees([task({ state: 'failed' })])
     await it_.beat(() => it_.pusher.sent.length === 2)
     expect(it_.pusher.sent.map((one) => one.to.endpoint)).toHaveLength(2)
+  })
+})
+
+describe('a question files come with', () => {
+  const question = (key: string): LiveItem => ({
+    ...{ key, kind: 'asked', from: 'plan', machine: 'laptop', says: 'Which cut?' },
+    ...{ task: 'shop/plan', rev: 'r1', options: [], recommended: null, asked: 'q' },
+  })
+  it.each([
+    ['asked:q-files', '/i/asked%3Aq-files'],
+    ['asked:q-plain', '/t/shop/plan'],
+  ])('opens a browser where they are drawn: %s', async (key, opens) => {
+    const it_ = await made({ web: { push_details: true } })
+    await it_.push.open()
+    await it_.push
+      .half()
+      .subscribe({ endpoint: ENDPOINT, ...KEYS }, { how: 'remote', device: DEVICE })
+    await it_.beat()
+    it_.itemsSee([question(key)])
+    await it_.beat(() => it_.pusher.sent.length >= 1)
+    expect(it_.pusher.sent[0]?.notice.opens).toBe(opens)
   })
 })
 

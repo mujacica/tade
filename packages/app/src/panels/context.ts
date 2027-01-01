@@ -49,6 +49,7 @@ import {
   prompt,
   quit,
   reload,
+  removeServer,
 } from './small/view.ts'
 import { spend } from './spend/view.ts'
 import { rowSummary } from './summary/view.ts'
@@ -209,7 +210,7 @@ export interface PanelContext {
   extensions: readonly ExtensionView[]
   /** Extensions and servers each harness loads itself, which Tade only lists. */
   harnessExtensions: readonly { name: string; where: string }[]
-  /** The MCP servers nobody has decided about: the catalogue, as one row. */
+  /** Every off MCP server, decided or not, together in one group. */
   servers: readonly McpServerOffer[]
   /** The tools Tade wrote for itself, on or off. */
   written: readonly WrittenToolView[]
@@ -320,6 +321,8 @@ export function drawPanel(panel: Panel, ctx: PanelContext): PanelDrawing {
       return { panel: confirm(panel, ctx), popups: [] }
     case 'forget-server':
       return { panel: forgetServer(panel, ctx), popups: [] }
+    case 'remove-server':
+      return { panel: removeServer(panel, ctx), popups: [] }
     case 'find':
       return { panel: find(panel, ctx), popups: [] }
     case 'keys':

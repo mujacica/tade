@@ -182,6 +182,7 @@ const acting: WebActing = {
   open: (call) => did('open', call),
   enable: (call) => did('enable', call),
   connect: (call) => did('connect', call),
+  delete: (call) => did('delete', call),
   agent: (call) => did('agent', call),
   timer: (call) => did('timer', call),
   retell: (call) => did('retell', call),

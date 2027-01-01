@@ -157,6 +157,14 @@ export function gateStep(
       // Brought back by Tade itself after a crash or a restart: nobody sent it
       // back to work, and read as that it would be held for ever.
       if (event.type === 'run_started' && event.detail.back === true) return
+      // Nor did anybody where it was told nothing and no gate has looked: a
+      // relaunch, as every restart was written before it said `back`.
+      if (event.type === 'run_started' && was.run === '' && event.detail.told !== true) return
+      // Its time ran out before this: it had finished, and no gate held it any more.
+      if (event.type === 'run_started' && !gateHolds(was, timeOf(event))) {
+        gates.delete(task)
+        return
+      }
       if (event.type === 'gate_settled' && event.detail.how !== 'sent back') {
         gates.delete(task)
         return
@@ -210,6 +218,13 @@ export function heldFinished<T>(
 }
 
 const READS: ReadonlySet<string> = new Set(GATE_READS)
+/** The lines that end or begin a task's work, which a hold that had already ended says nothing about. */
+const MOVES_ON: ReadonlySet<string> = new Set([
+  'task_done',
+  'run_started',
+  'task_created',
+  'task_removed',
+])
 
 /**
  * The same lines with every `task_done` where its gate let go of it, which is
@@ -219,6 +234,15 @@ const READS: ReadonlySet<string> = new Set(GATE_READS)
  * list, the briefing and the cleanups fold, so none says finished of work
  * that is being checked. A reader that was not handed the gate's own lines
  * (`GATE_READS`) gets its lines back as they are.
+ *
+ * `gated` is the gates as they are **now**, and the lines may be older than the
+ * gate: a finish no gate ever spoke of stays where it is once its time ran out
+ * or its task went. Dropped there, every finish from before the done-gate came
+ * on by default was missing at the next start, and the documents decided about
+ * since stood in the Inbox again (1 Jan 2027).
+ *
+ * A finish let go later keeps when its agent said it (`detail.said_at`), which
+ * is what a decision about its document is compared with.
  */
 export function afterGates(
   events: readonly TadeEvent[],
@@ -234,6 +258,16 @@ export function afterGates(
     const at = out.push(event) - 1
     const { task } = event
     if (!task || !READS.has(event.type)) continue
+    const waits = held.get(task)
+    if (waits && MOVES_ON.has(event.type)) {
+      const stood = gates.get(task)
+      const went = event.type === 'task_removed' || event.type === 'task_created'
+      if (!gateHolds(stood, timeOf(event)) || (went && stood?.run === '')) {
+        out[waits.at] = waits.done
+        held.delete(task)
+        said.set(task, waits.at)
+      }
+    }
     gateStep(gates, event, gated)
     const stands = gates.get(task)
     if (event.type === 'task_done') {
@@ -255,7 +289,7 @@ export function afterGates(
       const kept = held.get(task)
       if (!kept) continue
       held.delete(task)
-      said.set(task, out.push({ ...kept.done, seq: event.seq, ts: event.ts }) - 1)
+      said.set(task, out.push(letGoAt(kept.done, event)) - 1)
     }
   }
   const still = new Set<string>()
@@ -265,6 +299,11 @@ export function afterGates(
     else out[at] = done
   }
   return { events: out.filter((one) => one !== null), held: still }
+}
+
+/** A held finish as it reads once `by` let it go: at that line, with when its agent said it kept. */
+export function letGoAt(done: TadeEvent, by: Pick<TadeEvent, 'seq' | 'ts'>): TadeEvent {
+  return { ...done, seq: by.seq, ts: by.ts, detail: { ...done.detail, said_at: done.ts } }
 }
 
 /** What a task reads as while a gate holds it, in a few words for its row. */

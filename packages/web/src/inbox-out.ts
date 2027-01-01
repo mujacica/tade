@@ -40,6 +40,11 @@ export const WaitingRowSchema = z.strictObject({
   task: z.string().nullable(),
   /** A document's name inside its task's folder, as the page's document rows name it. */
   doc: z.string().nullable(),
+  /**
+   * The document something that is not one is about (`Waiting.aboutDocument`), as the page's document
+   * routes name it: its card shows it and what was handed over with it. Absent where there is none.
+   */
+  about: z.strictObject({ task: z.string().max(300), name: z.string().max(400) }).optional(),
   /** When it began waiting (ms), or null where nothing said. */
   since: z.number().nullable(),
   says: SaidSchema.nullable(),
@@ -153,6 +158,8 @@ export type InboxOut = z.infer<typeof InboxOutSchema>
 export interface InboxIn {
   waiting: readonly (Waiting & {
     doc: string | null
+    /** The document it is about, where it is not one itself, by its name and never its path. */
+    about?: { task: string; name: string }
     /** What the orchestrator that asked is called, where there are several. */
     from?: string
     /** Where its card is in the threads (`waitingPlaces`), where it is in one. */
@@ -250,6 +257,7 @@ export function inboxOut(inbox: InboxIn, budget: Pick<Budget, 'text'>): InboxOut
       ...(one.from === undefined ? {} : { from: one.from.slice(0, 120) }),
       task: one.task,
       doc: one.doc,
+      ...(one.about === undefined ? {} : { about: one.about }),
       since: one.since,
       says: textOf(one.says, budget.text),
       options: one.options.slice(0, 20).map((option) => textOf(option, 120)?.words ?? ''),

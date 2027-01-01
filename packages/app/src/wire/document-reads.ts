@@ -2,6 +2,7 @@ import { THUMB_BYTES } from '@tade/protocol/attachments'
 import {
   DOCUMENT_CAPTIONS_PIECE,
   DOCUMENT_FILE_PIECE,
+  DOCUMENT_HANDED_PAGE,
   DOCUMENT_READ_PIECE,
   DOCUMENT_TILE_PICTURES,
   DOCUMENT_TILE_WORDS,
@@ -10,6 +11,8 @@ import {
   DOCUMENTS_READ_PAGE,
   type DocumentCaptionsSaid,
   type DocumentFileSaid,
+  type DocumentFilesSaid,
+  type DocumentHanded,
   type DocumentPieceSaid,
   type DocumentSaid,
   type DocumentSmallSaid,
@@ -300,6 +303,34 @@ export function documentReads(
         why: documents === undefined ? DOCUMENT_WHYS.off : null,
       }
       return JSON.stringify(said)
+    },
+
+    async files(task, name, from, most) {
+      const documents = half()
+      const got = (await documents?.files({ task, name })) ?? { files: [], sources: [], why: 'off' }
+      const handed = (row: (typeof got.files)[number], source: boolean): DocumentHanded => ({
+        // Waiting is the list's to say, as it is of a piece.
+        ...documentSaid(row, false, true, true),
+        ...(row.poster === undefined || row.poster.length > 300 ? {} : { poster: row.poster }),
+        ...(row.seconds === undefined ? {} : { seconds: row.seconds }),
+        ...(source ? { source: true as const } : {}),
+      })
+      const every = [
+        ...got.files.map((row) => handed(row, false)),
+        ...got.sources.map((row) => handed(row, true)),
+      ]
+      const out = (kept: DocumentHanded[]): DocumentFilesSaid => ({
+        files: kept,
+        all: every.length,
+        sources: got.sources.length,
+        from,
+        next: from + kept.length < every.length ? from + kept.length : null,
+        why: whySaid(got.why),
+      })
+      let kept = every.slice(from, from + DOCUMENT_HANDED_PAGE)
+      while (kept.length > 1 && bytes(JSON.stringify(out(kept))) > most)
+        kept = kept.slice(0, Math.ceil(kept.length / 2))
+      return JSON.stringify(out(kept))
     },
   }
 }

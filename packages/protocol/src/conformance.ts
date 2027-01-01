@@ -26,6 +26,7 @@ import {
   DOCUMENT_TILE_PICTURES,
   DocumentCaptionsSaid,
   DocumentFileSaid,
+  DocumentFilesSaid,
   DocumentPieceSaid,
   DocumentSmallSaid,
   DocumentsSaid,
@@ -3550,6 +3551,42 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       expect(gone.words).toBe('')
       expect(gone.why).toBeTruthy()
       const climbed = await read(newer.raw, 'l2', 'document versions', task, 'name=../plan.md')
+      expect(climbed.body).toBeNull()
+      expect(newer.raw.closed).toBeNull()
+    })
+
+    it('lists what a document’s task handed over only to a device whose hello says handedOver', async () => {
+      const device = await linkDevice(server)
+      const token = await sessionOf(server, device)
+      const read = async (raw: Raw, id: string, task: string, query: string) => {
+        raw.send({
+          t: 'read',
+          id,
+          place: 'here',
+          ask: { name: 'document files', task, n: null, query },
+        })
+        return raw.next('readed', (frame) => frame.id === id)
+      }
+      const older = await socket(token, { documentFiles: true })
+      const refused = await read(older.raw, 'h0', 'demo/plan', 'name=a.mp4')
+      expect(refused.body).toBeNull()
+      expect(refused.refused).toBeTruthy()
+      expect(older.raw.closed).toBeNull()
+      const newer = await socket(token, { handedOver: true })
+      if (!server.filmed || newer.welcome.caps.handedOver !== true) {
+        if (newer.welcome.caps.handedOver !== true)
+          expect(newer.welcome.why.handedOver).toBeTruthy()
+        return
+      }
+      const { task, name } = await server.filmed({ bytes: new Uint8Array([1]), captions: '' })
+      const said = DocumentFilesSaid.parse(
+        JSON.parse((await read(newer.raw, 'h1', task, `name=${name}`)).body ?? '{}'),
+      )
+      // The one asked about is first, and every other is its own task's.
+      expect(said.files[0]).toMatchObject({ task, name })
+      expect(said.files.every((one) => one.task === task)).toBe(true)
+      expect(said.why).toBeNull()
+      const climbed = await read(newer.raw, 'h2', task, 'name=../a.mp4')
       expect(climbed.body).toBeNull()
       expect(newer.raw.closed).toBeNull()
     })

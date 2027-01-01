@@ -6,7 +6,6 @@ import {
   chatTaskOf,
   devServerUrl,
   documentSize,
-  documentsIn,
   expandHome,
   type PastLimit,
   pastLimitSays,
@@ -72,6 +71,7 @@ import type { ThereDoor } from './server-agent.ts'
 import { type Waker, wakerOf } from './sleep.ts'
 import { askStartSize, sizeItems, taskStartSizes } from './start-size.ts'
 import { wireAbout } from './talk-wire.ts'
+import { documentsHeld } from './web-documents.ts'
 
 /**
  * Agents removed at once behind the list. Each is mostly stopping its agent and
@@ -864,14 +864,14 @@ export class Agents implements Subject {
    * to put in front of somebody closing its agent — or null where there is
    * none.
    *
-   * Out of the journal the window already holds, so it costs no look at the
-   * disk: the fold is pure and the question is asked at the moment of the
-   * press, not kept.
+   * Out of the list the Inbox is folded from, so it costs no look at the disk
+   * and says the same: the window's newest lines alone may hold a removal
+   * and not the decision before it.
    */
   private unreadDocument(task: string): string | null {
-    const events = this.wire.live?.events
+    const events = this.wire.live?.queueFacts().events
     if (!events) return null
-    const waiting = waitingDocuments(documentsIn(events), Date.now()).filter(
+    const waiting = waitingDocuments(documentsHeld(events), Date.now()).filter(
       (one) => one.task === task && one.state === 'written',
     )
     if (waiting.length === 0) return null

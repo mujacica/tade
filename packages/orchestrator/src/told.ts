@@ -44,7 +44,16 @@ export interface Telling {
 
 export type TellingInput = Pick<
   OrchestratorOptions,
-  'config' | 'now' | 'extensions' | 'journal' | 'queue' | 'efforts' | 'person' | 'whose' | 'tells'
+  | 'config'
+  | 'now'
+  | 'extensions'
+  | 'journal'
+  | 'queue'
+  | 'efforts'
+  | 'documents'
+  | 'person'
+  | 'whose'
+  | 'tells'
 > & {
   home: string
   /** The tools it wrote for itself that load beside Tade's own. */
@@ -73,6 +82,7 @@ export function tellingOf(opts: TellingInput): Telling {
     projects: Object.keys(config?.projects ?? {}),
     ...(opts.efforts ? { efforts: opts.efforts } : {}),
     ...(opts.queue ? { queue: opts.queue } : {}),
+    ...(opts.documents ? { documents: opts.documents } : {}),
   })
   // Read, never counted here: what it is told must be the same bytes at every
   // start while nothing changed, and counting is `keepYou`'s, at a fresh start.

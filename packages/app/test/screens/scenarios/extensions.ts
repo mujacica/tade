@@ -321,8 +321,8 @@ function extensionFacts() {
       { name: 'plan-mode', where: '~/.pi/agent/extensions' },
       { name: 'linear', where: '~/.claude.json (Claude Code)' },
     ],
-    // The catalogue: servers somebody could turn on, none of them on. Taken
-    // from the shipped one rather than written out here, for the same reason
+    // Off catalogue servers, decided or not. Taken from the shipped one rather
+    // than written out here, for the same reason
     // the extensions are taken from the extensions: a copy of a claim goes
     // stale without anything failing.
     // One that needs a program installed first, so the page shows the line
@@ -333,6 +333,7 @@ function extensionFacts() {
         title: entry.title,
         description: entry.description,
         workflow: entry.workflow,
+        from: 'catalogue' as const,
         how: entry.url ?? [entry.command ?? '', ...(entry.args ?? [])].join(' '),
         needs:
           entry.auth && entry.auth !== 'none'
@@ -506,9 +507,9 @@ export const EXTENSION_SCREENS: Scenario[] = [
   {
     name: 'mcp-servers',
     about:
-      'The MCP servers Tade knows about, none of them on: what each one is for, how Tade would ' +
-      'talk to it, and what turning it on would need. A server somebody turned on is a row of ' +
-      'its own up among the extensions, because it is a live source of tools like any other.',
+      'Every off MCP server, decided or not, together: what each one is for, how Tade would ' +
+      'talk to it, and what turning it on would need. An enabled server keeps a row of its own ' +
+      'up among the extensions, because it is a live source of tools like any other.',
     state: { ...base(), panel: extensionsPanel(SERVERS) },
     frame: frame({ panel: extensionFacts() }),
   },

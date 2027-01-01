@@ -9,7 +9,7 @@ import {
 } from '@tade/core'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { WebActing } from '../src/acting.ts'
-import { type DocumentPiece, noDocuments, type WebDocuments } from '../src/documents.ts'
+import { type DocumentPiece, noDocuments, noFiles, type WebDocuments } from '../src/documents.ts'
 import { type Asking, allowed, type Guarding } from '../src/guard.ts'
 import { CSRF_HEADER, SHARE_HEADER } from '../src/request.ts'
 import { routeFor } from '../src/routes.ts'
@@ -59,6 +59,7 @@ const documents: WebDocuments = {
   html: async () => ({ html: '', why: 'none' }),
   picture: async () => ({ type: '', data: '', why: 'none' }),
   tile: async () => ({ words: '', pictures: [], why: 'none' }),
+  files: async () => noFiles('none'),
   file: async () => null,
   ranged: async () => null,
   captions: async () => null,
@@ -391,7 +392,11 @@ describe('a reader', () => {
       (await asReader(set.one, '/api/shared/document?task=app%2Fother&name=x.md', token)).status,
     ).toBe(400)
     // A token is no session: every device's route is still the door it always was.
-    for (const path of ['/api/snapshot', '/api/documents', '/api/tree/file?project=app&path=a']) {
+    for (const path of [
+      '/api/snapshot',
+      '/api/documents',
+      '/api/document/files?task=app%2Fx&name=plan.md',
+    ]) {
       expect((await asReader(set.one, path, token)).status, path).toBe(401)
     }
     const act = await asReader(set.one, '/api/shares', token, {

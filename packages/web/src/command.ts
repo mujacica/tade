@@ -146,6 +146,9 @@ function startAt(text: string, at: number, roots: readonly Root[]): number | nul
     if (roots.some((root) => root.deep && rootHere(text, at, root.at))) return at
     const before = text[at - 1] ?? ''
     if (before === '/') return null
+    // A tag's own end (`<path d="M0"/>`): after a quote it read as a path up to the next one, and a
+    // page lost what it said between them.
+    if (text[at + 1] === '>') return null
     if (before === ':' && text[at + 1] === '/') {
       const scheme = schemeBefore(text, at - 1)
       if (scheme === null) return at

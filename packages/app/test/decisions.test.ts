@@ -307,6 +307,31 @@ describe('the main pane', () => {
     expect(new Set(picks.map((hit) => (hit.target as { name: string }).name)).size).toBe(2)
   })
 
+  it('lists what was handed over with what a question is about, each opened by a press', () => {
+    const path = '/h/.tade/projects/unsampled/documents/cheaper/options.md'
+    const item: Waiting = { ...asked, aboutDocument: { task: 'unsampled/cheaper', path } }
+    const frame = {
+      ...frameOf([item]),
+      inboxFiles: {
+        key: item.key,
+        files: [{ path: '/h/tour.mp4', name: 'tour.mp4', said: 'film' }],
+        sources: ['source.zip'],
+        said: '',
+      },
+    }
+    const drawn = renderDecision(frame, item, 90, 30, COLOUR, NO_POINTER)
+    const text = drawn.rows.map(plain)
+    const at = text.findIndex((row) => row.includes('¶ options.md  read it'))
+    expect(text[at + 1]).toContain('¶ tour.mp4  film')
+    expect(text[at + 2]).toContain('made from source.zip')
+    expect(
+      drawn.hits.find((hit) => hit.row === at + 1 && hit.target.kind === 'action')?.target,
+    ).toEqual({
+      kind: 'action',
+      name: `${DECISIONS_ACTIONS.file}/h/tour.mp4`,
+    })
+  })
+
   it('links a document a question is about, to read it in the window', () => {
     const doc: Waiting = {
       ...asked,

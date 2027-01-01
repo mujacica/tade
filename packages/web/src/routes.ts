@@ -437,6 +437,14 @@ export const ROUTES: readonly Route[] = [
     needs: 'read',
     mutates: false,
   },
+  // What was handed over with one, for the Inbox's card: no byte of any, only their rows.
+  {
+    method: 'GET',
+    path: '/api/document/files',
+    name: 'document files',
+    needs: 'read',
+    mutates: false,
+  },
   {
     method: 'GET',
     path: '/api/document/small',

@@ -5,6 +5,7 @@ import type {
   BranchCall,
   ChatCall,
   ConnectCall,
+  DeleteCall,
   NoteCall,
   OpenCall,
   ReloadCall,
@@ -77,6 +78,11 @@ const EnableBody = z.strictObject({
   name: Name.regex(/^[A-Za-z0-9_-]+$/),
 })
 const ConnectBody = z.strictObject({ ...Rest, name: Name.regex(/^[A-Za-z0-9_-]+$/) })
+const DeleteBody = z.strictObject({
+  ...Rest,
+  name: Name.regex(/^[A-Za-z0-9_-]+$/),
+  confirm: z.literal(true),
+})
 const UpdateBody = z.strictObject({ ...Rest, what: z.string().regex(/^[A-Za-z0-9_.@/ -]{1,80}$/) })
 const ReloadBody = z.strictObject({
   ...Rest,
@@ -279,6 +285,25 @@ export const CONNECT: Verb = verb(
   },
 )
 
+/**
+ * Remove a custom off tool server and the credentials Tade kept for it. The
+ * exact deletion and its revision were shown first; the owner's second press
+ * carries the literal, and the door checks both again at the act.
+ */
+export const DELETE: Verb = verb(
+  'delete',
+  'projects',
+  'remove a custom off tool server and its kept credentials, the owner alone',
+  DeleteBody,
+  ({ name, confirm }) => ({ name, confirm }),
+  () => 'removed a tool server',
+  ({ was, name, confirm }): Asked['run'] => {
+    const call: DeleteCall = { was, name, confirm }
+    return (acting, from) => acting.delete(call, from)
+  },
+  true,
+)
+
 /** Ask what is current, or type an update into a terminal at the machine. */
 export const UPDATE: Verb = verb(
   'update',
@@ -444,6 +469,7 @@ export const MACHINE_VERBS: readonly Verb[] = [
   OPEN,
   ENABLE,
   CONNECT,
+  DELETE,
   NEW_AGENT,
   TIMER,
   RETELL,

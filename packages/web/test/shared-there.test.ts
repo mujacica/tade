@@ -1,7 +1,7 @@
 import type { Share } from '@tade/core'
 import { describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
-import { type DocumentPiece, noDocuments, type WebDocuments } from '../src/documents.ts'
+import { type DocumentPiece, noDocuments, noFiles, type WebDocuments } from '../src/documents.ts'
 import { ShareStore, shareDigest } from '../src/share-store.ts'
 import { carrySharedThere, type SharedThereAsk, sharesPut } from '../src/shared.ts'
 import { NOTHING, type WebTrees } from '../src/trees.ts'
@@ -28,6 +28,7 @@ const documents: WebDocuments = {
   html: async () => ({ html: '', why: 'none' }),
   picture: async () => ({ type: '', data: '', why: 'none' }),
   tile: async () => ({ words: '', pictures: [], why: 'none' }),
+  files: async () => noFiles('none'),
   file: async () => null,
   ranged: async () => null,
   captions: async () => null,

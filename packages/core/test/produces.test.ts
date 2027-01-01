@@ -353,6 +353,48 @@ describe('a document somebody has decided about', () => {
     expect(waitingDocuments(documentsIn([produced(1), triaged(2)]), now)).toEqual([])
   })
 
+  it('stays decided where its finish was not among the lines read and its task was removed', () => {
+    const gone = (minute: number) =>
+      event(
+        'task_removed',
+        'app/audit',
+        { produces: 'notes/audit.md', written: true, kept: true },
+        minute,
+      )
+    const now = Date.UTC(2026, 8, 15, 10)
+    const [one] = documentsIn([triaged(2), gone(3)])
+    expect(one?.triaged).toMatchObject({ by: 'person', at: at(2) })
+    expect(waitingDocuments([one!], now)).toEqual([])
+    // Moved between the two, it is the same document.
+    const into = { from: 'notes/audit.md', into: '/h/b.md' }
+    const moved = documentsIn([
+      triaged(2),
+      event('document_moved', 'app/audit', into, 3),
+      event('task_removed', 'app/audit', { produces: '/h/b.md', written: true, kept: true }, 4),
+    ])
+    expect(waitingDocuments(moved, now)).toEqual([])
+    // Nobody decided, or only about another document of its: still listed.
+    expect(waitingDocuments(documentsIn([gone(3)]), now)).toHaveLength(1)
+    const other = { path: 'notes/other.md', by: 'person', decided: 'fine' }
+    const both = documentsIn([event('document_triaged', 'app/audit', other, 2), gone(3)])
+    expect(waitingDocuments(both, now).map((each) => each.path)).toEqual(['notes/audit.md'])
+  })
+
+  it('keeps a decision made while a gate held the finish, and none from before that finish', () => {
+    const now = Date.UTC(2026, 8, 15, 10)
+    const letGo = (said: number, minute: number) => {
+      const done = produced(minute)
+      return { ...done, detail: { ...done.detail, said_at: at(said) } }
+    }
+    expect(waitingDocuments(documentsIn([triaged(2), letGo(1, 3)]), now)).toEqual([])
+    expect(waitingDocuments(documentsIn([produced(1), triaged(5), letGo(4, 6)]), now)).toEqual([])
+    // Decided about what it said before, then finished again: asked again.
+    expect(waitingDocuments(documentsIn([produced(1), triaged(2), letGo(4, 6)]), now)).toHaveLength(
+      1,
+    )
+    expect(waitingDocuments(documentsIn([triaged(2), produced(3)]), now)).toHaveLength(1)
+  })
+
   it('needs a sentence: a record with none is not a record', () => {
     const [one] = documentsIn([produced(1), triaged(2, '   ')])
     expect(one?.triaged).toBe(null)

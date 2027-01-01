@@ -73,6 +73,8 @@ export interface PlainPress {
   asks: PlainAsk[]
   /** What the second press says, where it asks once more. Empty is at once. */
   sure: string
+  /** Exactly what a destructive second press deletes, where that needs saying. */
+  what?: string
   /** Why it cannot be pressed now, or the empty string. */
   off: string
   /**
@@ -388,6 +390,7 @@ export function plainOut(page: PlainPage, known: readonly string[]): PlainPage {
     ...one,
     words: clean(one.words),
     sure: clean(one.sure),
+    ...(one.what === undefined ? {} : { what: clean(one.what) }),
     off: clean(one.off),
     tade: clean(one.tade),
     asks: one.asks.map(ask),

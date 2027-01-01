@@ -8,7 +8,6 @@ import {
 } from '@tade/core'
 import { type DecideCall, documentRev, noFacts } from '@tade/web'
 import { beforeEach, describe, expect, it } from 'vitest'
-import type { ActingDeps } from '../../src/wire/web-acting.ts'
 import { decideActing } from '../../src/wire/web-decide.ts'
 import { documentsHeld } from '../../src/wire/web-documents.ts'
 
@@ -40,6 +39,7 @@ function say(type: string, detail: Record<string, unknown>, task = TASK) {
 }
 
 const deps = () => ({
+  now: () => Date.parse('2026-12-02T10:00:00Z'),
   seen: (task: string) => (task === TASK ? { ...noFacts(), agents } : null),
   steering: () =>
     how === null
@@ -59,8 +59,7 @@ const deps = () => ({
     },
   },
 })
-const acting = () =>
-  decideActing(deps() as unknown as ActingDeps & Parameters<typeof decideActing>[0])
+const acting = () => decideActing(deps() as unknown as Parameters<typeof decideActing>[0])
 const doc = () => documentsHeld(lines).at(-1)
 const rev = () => {
   const one = doc()
@@ -122,8 +121,15 @@ describe('approving one', () => {
     await decide({ decision: 'nothing' })
     await decide()
     expect(written()).toHaveLength(2)
-    await expect(decide()).rejects.toThrow('decided about already')
-    await expect(decide({ decision: 'nothing' })).rejects.toThrow('decided about already')
+    // Pressed again it is answered, never refused, so it leaves the screen it was pressed on.
+    const already = {
+      did: false,
+      rev: rev(),
+      said: 'Already decided on 1 December: it was approved.',
+    }
+    expect(await decide()).toEqual(already)
+    expect(await decide({ decision: 'nothing' })).toEqual(already)
+    expect(written()).toHaveLength(2)
   })
 })
 
@@ -179,8 +185,14 @@ describe('answering it in words', () => {
     agents = 0
     how = null
     await decide({ decision: 'answer', said: 'B' })
-    await expect(decide({ decision: 'answer', said: 'C' })).rejects.toThrow('decided about already')
-    await expect(decide({ decision: 'nothing' })).rejects.toThrow('decided about already')
+    expect(await decide({ decision: 'answer', said: 'C' })).toMatchObject({
+      did: false,
+      said: 'Already decided on 1 December. Your words were not added: say them to Tade if they change anything.',
+    })
+    expect(await decide({ decision: 'nothing' })).toMatchObject({
+      did: false,
+      said: 'Already decided on 1 December.',
+    })
     expect(written()).toHaveLength(1)
   })
 })
@@ -190,7 +202,11 @@ describe('what was read', () => {
     ready()
     const was = rev()
     ready()
-    await expect(decide({ was })).rejects.toMatchObject({ name: 'Moved', rev: rev() })
+    await expect(decide({ was })).rejects.toMatchObject({
+      name: 'Moved',
+      rev: rev(),
+      told: expect.stringMatching(/^It was written again on 1 December, .*read it, then decide\.$/),
+    })
     await decide({ decision: 'nothing' })
     await expect(decide({ was: 'd0.u' })).rejects.toMatchObject({ name: 'Moved', rev: rev() })
     expect(written()).toHaveLength(1)

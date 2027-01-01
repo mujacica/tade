@@ -132,6 +132,10 @@ export const HOME = Object.freeze({
 /** Whether a place has an Inbox item's card in front, rather than an agent or a screen. */
 export const onCard = (place) => place.view === 'you' && place.task === null && place.item !== null
 
+/** Whether a place is a document opened from an Inbox item's card, which it goes back to. */
+export const onDocOfCard = (place) =>
+  place.view === 'you' && (place.item ?? null) !== null && docOf(place.task) !== null
+
 const uniq = (list) => [...new Set(list)].sort()
 
 /** The place an address names. A word it does not know is left out, never guessed at. */
@@ -151,7 +155,9 @@ export function placeOf(search) {
   const view =
     (takes && !shells && project === null) || (timeline && !query.get('w')) ? 'projects' : asked
   const task = query.get('t')
-  const item = (view === 'you' || view === 'todos') && !task ? query.get('i') : null
+  // A document opened from an item's card keeps the card, which Back leads to.
+  const carded = !task || (view === 'you' && docOf(task) !== null)
+  const item = (view === 'you' || view === 'todos') && carded ? query.get('i') : null
   const section = agents && SECTIONS.includes(query.get('s')) ? query.get('s') : null
   const known = [VIEWS, TREE_VIEWS, PLAIN_VIEWS, MOVED_VIEWS].some((all) => all.includes(view))
   return moved({
@@ -251,8 +257,8 @@ export function pathOf(place) {
   for (const one of uniq(place.projects)) query.append('p', one)
   if (place.byProject) query.set('by', 'project')
   if (place.task !== null) query.set('t', place.task)
-  else if (['you', 'todos'].includes(place.view) && (place.item ?? null) !== null)
-    query.set('i', place.item)
+  const carded = place.task === null ? ['you', 'todos'].includes(place.view) : onDocOfCard(place)
+  if (carded && (place.item ?? null) !== null) query.set('i', place.item)
   const said = query.toString().replaceAll('%2F', '/').replaceAll('%7E', '~').replaceAll('%3A', ':')
   return said === '' ? DESK : `${DESK}?${said}`
 }

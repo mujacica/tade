@@ -183,6 +183,10 @@ function windowOf(asked: unknown[]): WebDocuments {
       asked.push(wanted)
       return { words: 'Plan', pictures: [], why: null }
     },
+    files: async (wanted) => {
+      asked.push(wanted)
+      return { files: [row()], sources: [], why: null }
+    },
     file: async (wanted) => {
       asked.push(wanted)
       if (wanted.name === 'none.md') return null
@@ -342,6 +346,7 @@ describe('the routes', () => {
       '/api/documents?from=0',
       '/api/document/read?task=app/plan&name=plan.md',
       '/api/document/picture?task=app/plan&name=plan.md&src=a.png',
+      '/api/document/files?task=app/plan&name=plan.md',
     ]
     for (const path of paths) expect((await ask(one, path)).status, path).toBe(401)
     expect(asked).toEqual([])
@@ -353,16 +358,18 @@ describe('the routes', () => {
       { documents: [{ name: 'plan.md' }], waiting: 1 },
       { words: '# Plan', row: { task: 'app/plan' } },
       { type: 'image/png', data: 'AAAA' },
+      { files: [{ name: 'plan.md' }], sources: [] },
     ])
-    expect(asked).toHaveLength(3)
+    const reads = asked.length
     for (const path of [
       '/api/documents?from=x',
       '/api/document/read?name=a',
       '/api/document/picture',
+      '/api/document/files?task=app/plan&name=../x',
     ]) {
       expect((await ask(one, path, { headers })).status, path).toBe(400)
     }
-    expect(asked).toHaveLength(3)
+    expect(asked).toHaveLength(reads)
   })
 
   it('draws an .html one in a frame of its own: no script, nothing loaded, and only the Desk frames it', async () => {

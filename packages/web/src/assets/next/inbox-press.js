@@ -13,6 +13,7 @@ import {
   inboxGroupOf,
   isDismissable,
   isLeftovers,
+  itemIdOf,
   itemRev,
   LEFTOVERS_KEY,
   questionOf,
@@ -225,7 +226,7 @@ export function cardActsOf(ctx, row) {
       ? pathOf({ ...HOME, ...row.tree, task: null })
       : row.id === null || row.id === undefined
         ? null
-        : pathOf({ ...HOME, task: row.id })
+        : pathOf({ ...HOME, task: row.id, item: row.kind === 'doc' ? itemIdOf(row) : null })
   const agent = row.kind === 'task' || (row.kind === 'asked' && row.id !== null)
   const where =
     row.kind === 'doc'

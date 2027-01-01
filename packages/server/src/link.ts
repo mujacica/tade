@@ -371,6 +371,8 @@ export class ServerBackend implements LinkBackend {
       documentFiles: true,
       // And what each was when it was handed over before.
       documentVersions: true,
+      // And everything a document's task handed over, and what each waiting row is about.
+      handedOver: true,
       // A to-do list belongs to one machine, never this server's shared journal. A linked
       // laptop answers its own through the relay above; the server's own place says none.
       todos: false,

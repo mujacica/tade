@@ -1,7 +1,9 @@
 import { noActivity } from '@tade/core/activity'
-import type { PlainPage, PlainPress } from '@tade/web'
+import { ServerRemovalRefused } from '@tade/mcp-broker'
+import { Moved, NotOffered, type PlainPage, type PlainPress } from '@tade/web'
 import { NoLinkRuns } from '@tade/workbench/link-start'
 import { describe, expect, it } from 'vitest'
+import { withServerRemoval } from '../../src/wire/server-removal.ts'
 import { settingsScreens } from '../../src/wire/web-plain.ts'
 import { plainActing } from '../../src/wire/web-plain-acts.ts'
 import {
@@ -12,7 +14,7 @@ import {
   startPage,
 } from '../../src/wire/web-plain-rest.ts'
 import { needsLine, serverSeen } from '../../src/wire/web-plain-tool.ts'
-import { extensionsPage, offeredBy } from '../../src/wire/web-plain-tools.ts'
+import { extensionsPage, offeredBy, type ToolsShown } from '../../src/wire/web-plain-tools.ts'
 import { updatesPage, updatesRev } from '../../src/wire/web-plain-updates.ts'
 import { usagePage } from '../../src/wire/web-plain-usage.ts'
 import { queuedPage, waitsTyped } from '../../src/wire/web-plain-work.ts'
@@ -534,6 +536,19 @@ describe('extensions and tool servers', () => {
     unknownSettings: [],
     description: 'What it is',
   })
+  const server = (over: object = {}) => ({
+    name: 'linear',
+    title: 'Linear',
+    on: false,
+    decided: false,
+    problem: null,
+    install: 'npm i linear',
+    how: 'npx linear --all-of-it',
+    tools: [],
+    description: 'Issues',
+    note: 'Read this',
+    ...over,
+  })
   const shown = {
     extensions: [
       extension('sentry', 'ready'),
@@ -542,21 +557,16 @@ describe('extensions and tool servers', () => {
       { ...extension('brokered', 'ready'), source: 'mcp' },
     ],
     servers: [
-      {
-        name: 'linear',
-        title: 'Linear',
-        on: false,
-        decided: false,
-        problem: null,
-        install: 'npm i linear',
-        how: 'npx linear --all-of-it',
-        tools: [],
-        description: 'Issues',
-        note: 'Read this',
-      },
+      server(),
+      server({
+        name: 'broken-server',
+        title: 'Broken server',
+        on: true,
+        problem: 'It threw.',
+      }),
     ],
     written: [{ name: 'mine', why: 'Because', path: '~/x.ts', on: true }],
-  } as never
+  } as unknown as ToolsShown
 
   it('offers only the server switch, disabled with why where its owner alone may flip it', () => {
     const reason = 'Only the server’s owner can turn tool servers on or off.'
@@ -589,9 +599,10 @@ describe('extensions and tool servers', () => {
     ).toEqual([
       ['Needs you', true, ['bad']],
       ['Extensions', true, ['sentry']],
+      ['MCP servers on', true, ['Broken server']],
       ['Written by Tade', true, ['Mine']],
       ['Off', true, ['weather']],
-      ['More tool servers', true, ['Linear']],
+      ['MCP servers', true, ['Linear']],
     ])
     expect(rowsOf(page)[0]).toMatchObject({
       said: 'It could not start',
@@ -605,6 +616,151 @@ describe('extensions and tool servers', () => {
     // No tool is named before its own page.
     expect(JSON.stringify(page)).not.toContain('sentry_look')
     expect(extensionsPage(shown, { ...WANTED, at: 'one/server/gone' }).why).toContain('not here')
+  })
+
+  it('puts Add your own with the off MCP servers, not under unrelated tools', () => {
+    const around = {
+      servers: [],
+      settings: [],
+      fields: () => ({}),
+      watches: [],
+      actions: [],
+      projects: [],
+    }
+    const page = extensionsPage(shown, WANTED, around)
+    expect(
+      page.parts.find((part) => part.key === 'mcp-servers')?.rows.map((row) => row.name),
+    ).toEqual(['Linear', 'Add your own'])
+    expect(page.parts.some((part) => part.key === 'more')).toBe(false)
+  })
+
+  it('offers Remove only with its door, carrying the exact deletion and literal confirmation', () => {
+    const what =
+      'the whole mcp.servers.unsampled entry in /tmp/config.yaml; no environment variable, which is never deleted.'
+    const custom = {
+      ...shown,
+      servers: [
+        server({
+          name: 'unsampled',
+          title: 'Unsampled',
+          from: 'yours',
+          decided: true,
+          removal: { rev: 'r1', what },
+        }),
+      ],
+    } as unknown as ToolsShown
+    const page = extensionsPage(custom, { ...WANTED, at: 'one/server/unsampled' })
+    const part = page.parts.find((each) => each.key === 'remove')
+    expect(part?.said).toBe(what)
+    expect(part?.presses[0]).toMatchObject({
+      verb: 'delete',
+      was: 'r1',
+      typed: { name: 'unsampled', confirm: true },
+      sure: 'Remove Unsampled?',
+      what,
+    })
+    const tools: Parameters<typeof offeredBy>[1] = {
+      shown: async () => custom,
+      remove: async () => 'removed',
+    }
+    expect(pressesOf(offeredBy(page, tools)).filter((one) => one.verb === 'delete')).toHaveLength(1)
+    expect(
+      pressesOf(offeredBy(page, { shown: async () => custom })).filter(
+        (one) => one.verb === 'delete',
+      ),
+    ).toEqual([])
+    const reason = 'Only the server’s owner can turn tool servers on or off.'
+    const base = { ...tools, switchOff: reason }
+    const settings = {
+      serverRemoval: async () => {
+        throw new Error('a non-owner must not even read a removal preview')
+      },
+      removeServer: async () => {
+        throw new Error('a non-owner must not be handed a removal door')
+      },
+    }
+    expect(withServerRemoval(base, settings as never)).toBe(base)
+  })
+
+  it('carries Remove through the live Away door, rechecking the row and revision at the act', async () => {
+    const custom = {
+      ...shown,
+      servers: [
+        server({
+          name: 'unsampled',
+          title: 'Unsampled',
+          from: 'yours',
+          decided: true,
+          removal: { rev: 'r1', what: 'the whole entry and kept key' },
+        }),
+      ],
+    }
+    const removed: string[] = []
+    const acting = doing({
+      face: () => ({
+        tools: {
+          shown: async () => custom,
+          remove: async (name: string, was: string, by: string) => {
+            removed.push(`${name}:${was}:${by}`)
+            return 'Unsampled removed'
+          },
+        },
+      }),
+    })
+    expect(await acting.delete({ name: 'unsampled', was: 'r1', confirm: true }, FROM)).toEqual({
+      did: true,
+      rev: 'gone',
+      said: 'Unsampled removed',
+    })
+    expect(removed).toHaveLength(1)
+    expect(removed[0]).toContain(`unsampled:r1:`)
+    expect(removed[0]).toContain(FROM.device)
+
+    // A crafted press for a catalogue row, an old revision, or no door is
+    // refused before the removal door runs.
+    const catalogue = doing({
+      face: () => ({
+        tools: {
+          shown: async () => ({
+            ...custom,
+            servers: [{ ...custom.servers[0], from: 'catalogue' }],
+          }),
+          remove: async () => {
+            throw new Error('a catalogue reset is not the Away Remove door')
+          },
+        },
+      }),
+    })
+    await expect(
+      catalogue.delete({ name: 'unsampled', was: 'r1', confirm: true }, FROM),
+    ).rejects.toBeInstanceOf(NotOffered)
+    await expect(
+      acting.delete({ name: 'unsampled', was: 'old', confirm: true }, FROM),
+    ).rejects.toMatchObject({ rev: 'r1' })
+    expect(removed).toHaveLength(1)
+    const noDoor = doing({ face: () => ({ tools: { shown: async () => custom } }) })
+    await expect(
+      noDoor.delete({ name: 'unsampled', was: 'r1', confirm: true }, FROM),
+    ).rejects.toBeInstanceOf(NotOffered)
+
+    // The shared broker can move between the page's read and its write; that
+    // remains a Moved answer with the new revision, not a second deletion.
+    const moved = doing({
+      face: () => ({
+        tools: {
+          shown: async () => custom,
+          remove: async () => {
+            throw new ServerRemovalRefused('moved', 'Unsampled moved', 'r2')
+          },
+        },
+      }),
+    })
+    await expect(
+      moved.delete({ name: 'unsampled', was: 'r1', confirm: true }, FROM),
+    ).rejects.toEqual(expect.objectContaining({ rev: 'r2' }))
+    await expect(
+      moved.delete({ name: 'unsampled', was: 'r1', confirm: true }, FROM),
+    ).rejects.toBeInstanceOf(Moved)
   })
 
   it('are turned off at once, and on only from the page that shows all of one', () => {

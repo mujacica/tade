@@ -351,6 +351,21 @@ describe('a read of the documents agents wrote', () => {
       expect(await read(ask, none)).toEqual({ body: null, refused: NO_DOCUMENT_VERSION_READS })
   })
 
+  it('lists what a document’s task handed over from where it is asked, or says it lists none', async () => {
+    const { documents } = documentsOf()
+    const asked: unknown[] = []
+    const files = async (...args: unknown[]) => {
+      asked.push(args)
+      return '{}'
+    }
+    const one = doc('document files', 'shop/plan', 'name=plan.md&from=40')
+    const read = (half: WebDocumentReads) => readHere(one, undefined, signal, MOST, half)
+    expect(await read({ ...documents, files })).toEqual({ body: '{}', refused: null })
+    expect(asked).toEqual([['shop/plan', 'plan.md', 40, MOST]])
+    const none = await read({ list: documents.list, piece: documents.piece })
+    expect(none).toEqual({ body: null, refused: 'this machine lists no files beside a document' })
+  })
+
   it('refuses a query its route would not take, and a name that climbs out of its folder', async () => {
     const { documents, asked } = documentsOf()
     const refused = { body: null, refused: 'that read was not one this machine answers' }
@@ -376,6 +391,8 @@ describe('a read of the documents agents wrote', () => {
       doc('document versions', 'shop/plan', 'name=plan.md&version=2-17-ab'),
       doc('document version', 'shop/plan', 'name=plan.md'),
       doc('document version', 'shop/plan', 'name=plan.md&version=..%2Fplan.md'),
+      doc('document files', 'shop/plan', 'name=..%2Fa.mp4'),
+      doc('document files', 'shop/plan', 'name=a.mp4&file=1'),
       doc('document file', 'shop/plan', 'name=a.mp4&from=-1'),
     ])
       expect(await readHere(one, undefined, signal, MOST, documents)).toEqual(refused)

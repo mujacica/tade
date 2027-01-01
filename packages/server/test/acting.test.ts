@@ -1,11 +1,25 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { loadConfig } from '@tade/core'
 import type { EventInput, TadeEvent } from '@tade/core/events'
 import { taskDir } from '@tade/core/home'
+import {
+  makeOAuthStore,
+  planServerRemoval,
+  type ServerRemovalPlan,
+  ServerRemovalRefused,
+} from '@tade/mcp-broker'
+import { declared, type OAuthGrant } from '@tade/mcp-core'
 import type { WebActing } from '@tade/web'
 import { describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
-import { NOT_ON_THE_SERVER_YET, ServerActs, type SignInDoor, serverTaskRev } from '../src/acting.ts'
+import {
+  NOT_ON_THE_SERVER_YET,
+  ServerActs,
+  type SignInDoor,
+  serverTaskRev,
+  signInDoor,
+} from '../src/acting.ts'
 
 // The acts a device may ask of the server, in process: park and a tool
 // server's browser sign-in are the ones that run; every other verb is answered
@@ -259,5 +273,172 @@ describe('what a device may ask the server to do', () => {
     })
     expect(refused.outcome).toBeNull()
     expect(refused.refused).toContain('begins no browser sign-in')
+  })
+
+  it('removes a tool server for the owner alone, and journals the deletion without its key', async () => {
+    const removed: string[] = []
+    const plan: ServerRemovalPlan = {
+      name: 'unsampled',
+      title: 'Unsampled',
+      from: 'yours',
+      on: false,
+      custom: true,
+      rev: 'r1',
+      what: 'the whole mcp.servers.unsampled entry and the kept key',
+      said: 'Unsampled and any kept credentials were removed.',
+      writes: [
+        { key: 'mcp.servers.unsampled', value: undefined },
+        { key: 'extensions.mcp-unsampled.key', value: undefined, secret: true },
+      ],
+    }
+    const door: SignInDoor = {
+      rows: async () => [],
+      begin: async () => '',
+      remove: async (user, server, was) => {
+        removed.push(`${user}:${server}:${was}`)
+        return plan
+      },
+    }
+    const { home, acts: server, lines } = await acts(door, (user) => user === me.user)
+    writeFileSync(
+      join(home, 'config.yaml'),
+      'mcp:\n  servers:\n    unsampled:\n      enabled: false\nextensions:\n  mcp-unsampled:\n    key: never-journal-this\n',
+    )
+    const body = {
+      machine: 'here',
+      name: 'unsampled',
+      was: 'r1',
+      confirm: true,
+      key: key(),
+      rev: 0,
+    }
+    const guest = { user: 'u_2', device: 'fedcba9876543210' }
+    expect(await server.act(guest, 'delete', { ...body, key: key() })).toMatchObject({
+      outcome: null,
+      refused: 'only the owner may delete a tool server from Away',
+    })
+    expect(await server.act(me, 'delete', { ...body, key: key(), confirm: false })).toMatchObject({
+      outcome: null,
+      refused: 'malformed',
+    })
+    expect(removed).toEqual([])
+    const once = key()
+    const did = await server.act(me, 'delete', { ...body, key: once })
+    expect(did).toMatchObject({
+      refused: null,
+      outcome: { did: true, rev: 'gone', said: plan.said },
+    })
+    expect(await server.act(me, 'delete', { ...body, key: once })).toMatchObject({
+      again: true,
+      outcome: { did: true },
+    })
+    expect(removed).toEqual(['u_1:unsampled:r1'])
+    const changes = lines.filter((line) => line.type === 'config_changed')
+    expect(changes).toHaveLength(2)
+    expect(changes.map((line) => line.detail)).toEqual([
+      {
+        path: 'mcp.servers.unsampled',
+        was: 'set',
+        now: '',
+        by: `device ${me.device}`,
+      },
+      {
+        path: 'extensions.mcp-unsampled.key',
+        was: 'set',
+        now: 'not set',
+        by: `device ${me.device}`,
+      },
+    ])
+    expect(JSON.stringify(lines)).not.toContain('never-journal-this')
+  })
+
+  it('answers a removal screen that moved on, and refuses one with no door', async () => {
+    const moved: SignInDoor = {
+      rows: async () => [],
+      begin: async () => '',
+      remove: async () => {
+        throw new ServerRemovalRefused(
+          'moved',
+          'Unsampled changed since this screen showed it',
+          'r2',
+        )
+      },
+    }
+    const { acts: server } = await acts(moved, (user) => user === me.user)
+    const body = {
+      machine: 'here',
+      name: 'unsampled',
+      was: 'r1',
+      confirm: true,
+      key: key(),
+      rev: 0,
+    }
+    expect(await server.act(me, 'delete', body)).toMatchObject({
+      refused: null,
+      outcome: { did: false, rev: 'r2', said: 'Unsampled changed since this screen showed it' },
+    })
+    const { acts: without } = await acts(undefined, (user) => user === me.user)
+    expect(await without.act(me, 'delete', { ...body, key: key() })).toMatchObject({
+      outcome: null,
+      refused: 'this server has no door for removing a tool server',
+    })
+  })
+
+  it('uses the real config path and removes only the asking user’s kept grant', async () => {
+    const home = tmp('tade-server-remove-')
+    const configPath = join(home, 'config.yaml')
+    writeFileSync(
+      configPath,
+      'mcp:\n  servers:\n    unsampled:\n      url: https://mcp.invalid/mcp\n      enabled: false\nextensions:\n  mcp-unsampled:\n    key: never-journal-this\n',
+    )
+    const loaded = await loadConfig(configPath)
+    if (!loaded.ok) throw new Error('the test config would not load')
+    const declaration = declared({ servers: loaded.config.mcp.servers }).find(
+      (one) => one.declaration.name === 'unsampled',
+    )?.declaration
+    if (!declaration) throw new Error('the test server would not be declared')
+    const store = makeOAuthStore('file', { home })
+    const grant: OAuthGrant = {
+      client: { client_id: 'client-1', redirect_uris: ['http://127.0.0.1/cb'] },
+      tokens: { access_token: 'access-secret', refresh_token: 'refresh-secret' },
+    }
+    await store.write(declaration, grant, me.user)
+    await store.write(declaration, grant, 'u_2')
+    const plan = await planServerRemoval(
+      { configPath, file: { store, user: me.user } },
+      'unsampled',
+    )
+    if (!plan) throw new Error('the test server has no removal plan')
+    const lines: EventInput[] = []
+    const server = await ServerActs.open({
+      home,
+      epoch: 'e1',
+      append: async (line) => {
+        lines.push(line)
+        return { ...line, seq: lines.length } as unknown as TadeEvent
+      },
+      tell: () => {},
+      signIn: signInDoor(home, () => null),
+      owner: (user) => user === me.user,
+    })
+    const did = await server.act(me, 'delete', {
+      machine: 'here',
+      name: 'unsampled',
+      was: plan.rev,
+      confirm: true,
+      key: key(),
+      rev: 0,
+    })
+    expect(did).toMatchObject({ refused: null, outcome: { did: true, rev: 'gone' } })
+    const after = await loadConfig(configPath)
+    if (!after.ok) throw new Error('the config after removal would not load')
+    expect(after.config.mcp.servers.unsampled).toBeUndefined()
+    expect(after.config.extensions['mcp-unsampled']?.key).toBeUndefined()
+    expect(await store.read(declaration, me.user)).toBeNull()
+    expect(await store.read(declaration, 'u_2')).toEqual(grant)
+    expect(lines.filter((line) => line.type === 'config_changed')).toHaveLength(2)
+    expect(JSON.stringify(lines)).not.toContain('never-journal-this')
+    expect(JSON.stringify(lines)).not.toContain('access-secret')
+    expect(JSON.stringify(lines)).not.toContain('refresh-secret')
   })
 })

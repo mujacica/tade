@@ -688,6 +688,13 @@ export const GlanceWaiting = z.strictObject({
   from: z.string().max(120).optional(),
   /** A document's name in its task's folder, as the `document piece` read and `decide` name it. */
   doc: z.string().max(300).nullable(),
+  /**
+   * The document a row that is not one is about — a question's, a proposal's — by the task that
+   * wrote it and its name there, as the `document files` and `document piece` reads take them: what
+   * its card draws. Only to a hello that says `handedOver`; absent where it is about none, and on
+   * a document's own row, which is `task` and `doc`.
+   */
+  about: z.strictObject({ task: z.string().max(300), name: z.string().max(300) }).optional(),
   since: When.nullable(),
   /** What it asks, in one plain line: an agent's or a harness's words, as material. */
   says: z.string().max(GLANCE_WAITING_WORDS),
@@ -1122,6 +1129,8 @@ export interface GlanceReads {
   taskWaits?: boolean
   /** The whole Inbox (`Glance.waiting`). */
   inbox?: boolean
+  /** The document a waiting row that is not one is about (`GlanceWaiting.about`, by `handedOver`). */
+  about?: boolean
 }
 
 /**
@@ -1229,7 +1238,10 @@ export function glanceFor(glance: Glance, reads: GlanceReads): Glance {
     ...(reads.talks === true && talks !== undefined ? { talks } : {}),
     ...(reads.models === true && models !== undefined ? { models } : {}),
     ...(reads.inbox === true && waiting !== undefined
-      ? { waiting, waitingMore: waitingMore ?? 0 }
+      ? {
+          waiting: reads.about === true ? waiting : waiting.map(({ about: _about, ...one }) => one),
+          waitingMore: waitingMore ?? 0,
+        }
       : {}),
     tasks: tasks.map(row),
     ...(reads.asks && asked !== undefined

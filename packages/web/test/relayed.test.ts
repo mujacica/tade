@@ -122,6 +122,45 @@ describe('a verb a server relayed down', () => {
     expect(reloaded).toEqual([ctx.by])
   })
 
+  it('requires the server’s owner attestation before removing a tool server, and replays it once', async () => {
+    const removed: string[] = []
+    const ctx = await on({
+      acting: actingStub({
+        delete: async (call, from) => {
+          removed.push(`${call.name}:${call.was}:${from.how === 'remote' ? from.device : 'local'}`)
+          return { did: true, rev: 'gone', said: 'removed' }
+        },
+      }),
+    })
+    const body = {
+      machine: 'here',
+      name: 'unsampled',
+      was: 'r1',
+      confirm: true,
+      key: 'abcdefgh12345678',
+      rev: 40,
+    }
+    expect(await carryRelayed('delete', body, ctx)).toMatchObject({
+      outcome: null,
+      refused: 'only a proven owner device may delete a tool server',
+    })
+    expect(await carryRelayed('delete', { ...body, owner: true }, ctx)).toMatchObject({
+      outcome: null,
+      refused: 'malformed',
+    })
+    expect(removed).toEqual([])
+    expect(await carryRelayed('delete', body, { ...ctx, owner: true })).toMatchObject({
+      outcome: { did: true, rev: 'gone' },
+      again: false,
+      refused: null,
+    })
+    expect(await carryRelayed('delete', body, { ...ctx, owner: true })).toMatchObject({
+      outcome: { did: true },
+      again: true,
+    })
+    expect(removed).toEqual([`unsampled:r1:${ctx.by}`])
+  })
+
   it('is one hop: a body that names another place is never carried on', async () => {
     const ctx = await on()
     const answer = await carryRelayed('park', { ...PARK, place: 'lab' }, ctx)

@@ -191,7 +191,7 @@ export function hushPress(one: ScheduleView, hushed: boolean): PlainPress[] {
   ]
 }
 
-/** Extensions › Tool servers: one of your own written down, off until it is turned on. */
+/** Extensions › MCP servers: one of your own written down, off until it is turned on. */
 export function newServerPart(servers: readonly string[]): PlainPart {
   return partOf('new', '', {
     presses: [

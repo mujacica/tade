@@ -173,13 +173,14 @@ const HARNESS_PIECES = [
   { name: 'linear', where: '~/.claude.json (Claude Code)' },
 ]
 
-/** The catalogue: servers nobody has decided about, each with what it is for. */
+/** Off catalogue servers, decided or not, each with what it is for. */
 const SERVERS: McpServerOffer[] = [
   {
     name: 'github',
     title: 'GitHub',
     description: 'Issues, pull requests and code search on GitHub.',
     workflow: ['Ask about an issue by number and get what it actually says.'],
+    from: 'catalogue',
     how: 'https://api.githubcopilot.com/mcp/',
     needs: 'github needs a credential: paste one, or set $GITHUB_TOKEN',
     install: null,
@@ -191,6 +192,7 @@ const SERVERS: McpServerOffer[] = [
     title: 'SQLite',
     description: 'Read a database that is a file.',
     workflow: [],
+    from: 'catalogue',
     how: 'mcp-server-sqlite',
     needs: null,
     install: 'pipx install mcp-server-sqlite',
@@ -611,9 +613,9 @@ describe('the extensions page at any width', () => {
     }
   })
 
-  it('offers the catalogue as one row, with every server off and what each needs', () => {
+  it('groups every off server, decided or not, with what each needs', () => {
     const said = wholePage(extensionsPanel(SERVERS_ROW))
-    expect(said).toContain('none of them on')
+    expect(said).toContain('Off MCP servers, decided or not')
     for (const server of SERVERS) {
       expect(said).toContain(server.title)
       expect(said).toContain(server.description)
@@ -629,7 +631,7 @@ describe('the extensions page at any width', () => {
     ])
     expect(said).toContain('needs a credential')
     expect(said).toContain('Turn on')
-    // One row in the list, not twelve: the list stays findable.
+    // One group in the list, not twelve rows: the list stays findable.
     const rows = plainRows(drawnAt(extensionsPanel(SERVERS_ROW))).join('\n')
     expect(rows).toContain('MCP servers')
     // The clause once over the whole list, never three lines under each of

@@ -341,6 +341,40 @@ export function forgetServerPanel(server: string): ForgetServerPanel {
   return { kind: 'forget-server', server, field: 'keep', busy: false, error: null }
 }
 
+/** A custom off MCP server removed only after its exact deletion was read. */
+export interface RemoveServerPanel {
+  kind: 'remove-server'
+  server: string
+  title: string
+  rev: string
+  /** The whole deletion, including what stays and that no environment variable is deleted. */
+  what: string
+  back?: Panel
+  field: 'keep' | 'remove'
+  busy: boolean
+  error: string | null
+}
+
+export function removeServerPanel(
+  server: string,
+  title: string,
+  rev: string,
+  what: string,
+  back?: Panel,
+): RemoveServerPanel {
+  return {
+    kind: 'remove-server',
+    server,
+    title,
+    rev,
+    what,
+    ...(back ? { back } : {}),
+    field: 'keep',
+    busy: false,
+    error: null,
+  }
+}
+
 /**
  * What is known about a note besides its words: the headline it was given,
  * what it is about, who said it and when. When it was said and what it said
@@ -665,7 +699,7 @@ function checking(panel: ConfirmRemovePanel): boolean {
 }
 
 export function confirmKey(
-  panel: ConfirmPanel | CloseDonePanel | ForgetServerPanel,
+  panel: ConfirmPanel | CloseDonePanel | ForgetServerPanel | RemoveServerPanel,
   key: string | undefined,
 ): PanelOutcome {
   if (panel.busy) return stay(panel)
@@ -823,7 +857,7 @@ export function promptClick(panel: PromptPanel, control: string): PanelOutcome {
 
 /** The three panels that ask before doing something: keep it, or go ahead. */
 export function confirmClick(
-  panel: ConfirmPanel | CloseDonePanel | ForgetServerPanel,
+  panel: ConfirmPanel | CloseDonePanel | ForgetServerPanel | RemoveServerPanel,
   control: string,
 ): PanelOutcome {
   if (control === 'keep') return closedTo(panel)
@@ -834,7 +868,9 @@ export function confirmClick(
 }
 
 /** Closed: back to the panel it was opened over, where it was opened over one. */
-function closedTo(panel: ConfirmPanel | CloseDonePanel | ForgetServerPanel): PanelOutcome {
-  const back = panel.kind === 'confirm' ? panel.back : undefined
+function closedTo(
+  panel: ConfirmPanel | CloseDonePanel | ForgetServerPanel | RemoveServerPanel,
+): PanelOutcome {
+  const back = panel.kind === 'confirm' || panel.kind === 'remove-server' ? panel.back : undefined
   return back === undefined ? close : { panel: back, submit: false }
 }

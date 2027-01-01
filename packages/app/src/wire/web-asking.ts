@@ -155,7 +155,7 @@ export interface Talking {
     said: string,
     device: string,
     keys: readonly string[],
-  ): string | boolean | null | undefined
+  ): string | boolean | { already: string } | null | undefined
   /**
    * A bare yes or no that could be for a waiting command or for the
    * orchestrator: written down and answered with how to answer each, and
@@ -367,7 +367,7 @@ export interface AskingDeps {
     said: string,
     device: string,
     keys: readonly string[],
-  ) => string | boolean | null | undefined
+  ) => string | boolean | { already: string } | null | undefined
   /** What a device handed over (`web-files.ts`): kept, and its path by the id it was given. */
   files?: {
     keep(name: string, bytes: Buffer): Promise<string>
@@ -482,6 +482,9 @@ export function webAsking(whole: AskingDeps): WebAsking {
             rev: chatRev({ busy: deps.seen().busy }),
             said: 'That Inbox item is already with Tade.',
           }
+        }
+        if (typeof handed === 'object') {
+          return { did: false, rev: chatRev({ busy: deps.seen().busy }), said: handed.already }
         }
         if (typeof handed === 'string') material = handed
       }

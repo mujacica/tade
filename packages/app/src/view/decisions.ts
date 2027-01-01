@@ -117,6 +117,8 @@ export const DECISIONS_ACTIONS = {
   agent: 'decision-agent:',
   /** Followed by the item's key: its document where it has one, else its agent. */
   open: 'decision-open:',
+  /** Followed by a path: a file handed over with the card's document, opened by its type. */
+  file: 'decision-file:',
   /**
    * The chosen one handed to Tade: the line to the orchestrator opened, with
    * the item attached; or every ticked one, from the ticked pane.
@@ -855,7 +857,7 @@ function cardRows(
   rows.push(blank(width))
   // The document it is about, a link that reads it here (the file panel,
   // Markdown laid out): the decision and what it is about in one place.
-  const doc = documentOf(item)
+  const doc = documentOf(item) ?? item.aboutDocument ?? null
   // Read in the window's own file panel, as a file pressed anywhere else is.
   const read: Target = { kind: 'file', path: doc?.path ?? '' }
   if (doc !== null && machineOf(item) === null) {
@@ -867,7 +869,24 @@ function cardRows(
       read,
     )
     link.text('  read it', skin.hint, read)
-    rows.push(link.build(), blank(width))
+    rows.push(link.build())
+    // What was handed over with it, a row each: a film, a deck, its pictures.
+    const more = frame.inboxFiles?.key === item.key ? frame.inboxFiles : null
+    for (const one of more?.files ?? []) {
+      const opens: Target = { kind: 'action', name: `${DECISIONS_ACTIONS.file}${one.path}` }
+      const row = new Row(width, skin, pointer).space(3).text('¶ ', skin.hint, opens)
+      row.text(
+        shortened(printable(one.name), Math.max(4, width - 10 - widthOf(one.said))),
+        sameTarget(pointer.hover, opens) ? skin.link : skin.signal,
+        opens,
+      )
+      row.text(`  ${one.said}`, skin.hint, opens)
+      rows.push(row.build())
+    }
+    const made = more?.said || (more?.sources.length ? `made from ${more.sources.join(', ')}` : '')
+    for (const line of made ? wrapWords(printable(made), Math.max(10, width - 8)) : [])
+      rows.push(new Row(width, skin, pointer).space(5).text(line, skin.hint).build())
+    rows.push(blank(width))
   }
   // The answers: a button each, numbered, three columns apart where they fit
   // on one row and a row each, wrapped whole, where they do not.

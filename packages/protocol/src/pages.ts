@@ -104,6 +104,8 @@ export const PlainPressSaid = z.strictObject({
   typed: Typed,
   asks: z.array(PlainAskSaid).max(20),
   sure: Words(1_000),
+  /** Exactly what a destructive second press deletes; additive and optional on the wire. */
+  what: Words(4_000).optional(),
   off: Words(1_000),
   /** Where it is off and Tade can do it, what Tade is asked in words; empty where only the machine can. */
   tade: Words(1_000),

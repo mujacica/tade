@@ -99,11 +99,14 @@ export function countsOf(rows, project) {
  * wheel, so two projects on one page never wear the same. In Agents the chosen
  * one leads to its plan where it has one, and away from it again (`more`, `open`).
  */
-export function tabsView(names, rows, chosen, place) {
+export function tabsView(names, rows, chosen, place, projectAt = null) {
   return names.map((name, at) => {
     const on = name === chosen
     const open = on && place.view === 'plan'
     const more = open || (on && place.view === 'agents' && waitsIn(rows, name).length > 0)
+    const next = on
+      ? { ...HOME, view: 'agents', project: name, task: place.task, machine: place.machine }
+      : (projectAt?.(name) ?? { ...HOME, view: 'agents', project: name, machine: place.machine })
     return {
       key: name,
       name,
@@ -112,10 +115,7 @@ export function tabsView(names, rows, chosen, place) {
       counts: countsOf(rows, name),
       more,
       open,
-      href:
-        more && !open
-          ? pathOf(planPlace(name))
-          : pathOf({ ...HOME, view: 'agents', project: name, task: place.task }),
+      href: more && !open ? pathOf(planPlace(name)) : pathOf(next),
     }
   })
 }

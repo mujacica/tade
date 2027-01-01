@@ -91,6 +91,8 @@ export interface OAuthGrant {
 export interface OAuthStore {
   read(server: ServerDeclaration, user?: string): Promise<OAuthGrant | null>
   write(server: ServerDeclaration, grant: OAuthGrant, user?: string): Promise<void>
+  /** Delete the whole kept grant, not just its tokens, for one server and user. */
+  remove(server: ServerDeclaration, user?: string): Promise<void>
 }
 
 /** What the flow needs from the world, handed in rather than imported. */

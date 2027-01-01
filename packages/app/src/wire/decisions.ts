@@ -66,6 +66,7 @@ import {
   cleanText,
   type DismissCall,
   dismissRev,
+  documentKind,
   documentRev,
   type From,
   type HandCall,
@@ -111,7 +112,14 @@ import { showAgent } from './opening.ts'
 import type { ProposalRequest } from './proposals.ts'
 import type { ThereDoor } from './server-agent.ts'
 import { askStartSize, sizeItems, taskStartSizes } from './start-size.ts'
-import { documentName, documentsHeld, readDocumentBrief } from './web-documents.ts'
+import {
+  alreadyDecided,
+  documentName,
+  documentsHeld,
+  documentsListed,
+  handedOver,
+  readDocumentBrief,
+} from './web-documents.ts'
 
 const startsProposal = (item: Waiting): boolean =>
   item.kind === 'proposal' && waitingAnswers(item)[0] === 'Start'
@@ -130,6 +138,23 @@ const startsProposal = (item: Waiting): boolean =>
 // keyboard (`{ how: 'local' }`): an approval, a yes/no or a form in a lane, a
 // document. So a press here and a press on a phone are one door, checked
 // against the same row and written down the same way.
+
+/** How long the files listed for the card in front stand before they are looked for again. */
+const FILES_LOOK_MS = 60_000
+
+const KIND_SAID = {
+  videos: 'film',
+  pages: 'page',
+  text: 'document',
+  tables: 'table',
+  pictures: 'picture',
+}
+/** What a file handed over is, in the TUI's word for it. */
+function kindSaid(path: string): string {
+  if (/\.pdf$/i.test(path)) return 'PDF'
+  const kind = documentKind(path)
+  return kind === null ? 'file' : KIND_SAID[kind]
+}
 
 /**
  * How long an answer on the card is held before it is written: `u` takes it
@@ -294,6 +319,22 @@ export class Decisions implements Subject {
 
   private events(): readonly TadeEvent[] {
     return this.wire.live?.queueFacts().events ?? []
+  }
+
+  /**
+   * Every document, from the very fold the Inbox and what is told again (`undecided.ts`) are made
+   * of: what `tade_documents` answers from, so the three cannot disagree. Null with nothing held.
+   */
+  async documents(): Promise<readonly Document[] | null> {
+    return documentsListed(this.wire.live ?? null)
+  }
+
+  /** What is said of a document named by its item's key that is decided already; null for anything else. */
+  private decidedAlready(key: string): string | null {
+    const one = documentsHeld(this.events()).findLast(
+      (doc) => `doc:${doc.task}:${doc.path}` === key,
+    )
+    return one?.triaged ? alreadyDecided(one.triaged, this.wire.now()) : null
   }
 
   /** What agents left, as lists, in the projects open here: one in a closed project waits on nobody. */
@@ -511,6 +552,46 @@ export class Decisions implements Subject {
     return waiting.filter((one) => !keys.has(one.key))
   }
 
+  /** What was handed over with the document the card in front is about, as last listed. */
+  private files: (NonNullable<Frame['inboxFiles']> & { at: number }) | null = null
+
+  /**
+   * The files handed over with the document of the card in front, but that one: listed once as it
+   * comes to the front and again now and then, off the frame. Null until they are.
+   */
+  private filesOf(item: Waiting | undefined): Frame['inboxFiles'] {
+    const doc = item && (documentOf(item) ?? item.aboutDocument)
+    if (!item || !doc || isThere(doc.task)) return null
+    const { key } = item
+    const held = this.files?.key === key ? this.files : null
+    if (held !== null && this.wire.now() - held.at < FILES_LOOK_MS) return held
+    const next = { ...(held ?? { key, files: [], sources: [], said: '' }), at: this.wire.now() }
+    this.files = next
+    const { home } = this.wire.opts
+    void handedOver(home, documentsHeld(this.events()), doc.task, documentName(home, doc))
+      .then(({ files, sources }) => ({
+        files: files
+          .filter(({ one }) => one.path !== doc.path)
+          .map(({ one, set }) => {
+            const name = documentName(home, one)
+            if (!set) return { path: one.path, name, said: kindSaid(one.path) }
+            return { path: one.path, name: set.name || name, said: `${set.pictures} pictures` }
+          }),
+        sources: sources.map((one) => documentName(home, one)),
+        said: '',
+      }))
+      .catch((err: unknown) => ({
+        files: [],
+        sources: [],
+        said: `its other files could not be listed: ${why(err)}`,
+      }))
+      .then((got) => {
+        if (this.files === next) this.files = { ...next, ...got }
+        this.wire.draw()
+      })
+    return next
+  }
+
   /** Start the bounded local reads, and answer the pieces already read. */
   private readBriefs(documents: readonly Document[]): ReadonlyMap<string, string> {
     const text = new Map<string, string>()
@@ -658,13 +739,18 @@ export class Decisions implements Subject {
           one.kind === 'document'
             ? docs.findLast((each) => `doc:${each.task}:${each.path}` === one.key)
             : undefined
+        const { aboutDocument: on, ...rest } = one
+        const about = on && docs.findLast((each) => each.task === on.task && each.path === on.path)
         return {
-          ...one,
+          ...rest,
           ...this.askedBy(one),
           says: clean(one.says),
           options: one.options.map(clean),
           ...(one.brief ? { brief: clean(one.brief) } : {}),
           doc: doc ? documentName(this.wire.opts.home, doc) : null,
+          ...(about
+            ? { about: { task: about.task, name: documentName(this.wire.opts.home, about) } }
+            : {}),
           handed: one.handed ? { ...one.handed, said: clean(one.handed.said) } : null,
           ...filedThread(links, one.key),
         }
@@ -728,7 +814,13 @@ export class Decisions implements Subject {
     this.look(this.waiting())
     // Kept by the lines it is folded from (`answeredNow`): folding the week's
     // answers again every frame was ~30 ms of each while DECISIONS was open.
-    return { waiting, answered: this.answeredNow(), inboxPulse, inboxHeld: this.heldNow() }
+    return {
+      waiting,
+      answered: this.answeredNow(),
+      inboxPulse,
+      inboxHeld: this.heldNow(),
+      inboxFiles: this.filesOf(waiting.find((one) => one.key === this.wire.state.decision)),
+    }
   }
 
   /** The held answer as the card draws it, or null once it has said its piece. */
@@ -912,20 +1004,24 @@ export class Decisions implements Subject {
    * The person's words went to Tade (`OrchestratorDeps.sent`): the items named
    * with them are written down as handed (`inbox_handed`), once per item and
    * revision. The returned text is Tade's material for the turn, under its own
-   * heading; null tells the asking door not to send a duplicate turn.
+   * heading; null tells the asking door not to send a duplicate turn, and
+   * `already` that nothing is left to settle: its document was decided.
    */
   handedWith(
     said: string,
     device: string | null,
     keys: readonly string[] = [],
     id: string = TADE,
-  ): string | null {
+  ): string | { already: string } | null {
     const chosen = keys.flatMap((key) => {
       const one = this.item(key)
       return one ? [one] : []
     })
     const fresh = this.claim(chosen, id)
-    if (fresh.length === 0) return null
+    if (fresh.length === 0) {
+      const already = keys.map((key) => this.decidedAlready(key)).find((one) => one !== null)
+      return already ? { already } : null
+    }
     this.recordHand(
       fresh,
       said,
@@ -1056,6 +1152,7 @@ export class Decisions implements Subject {
         }
         openAgent(key)
       },
+      [DECISIONS_ACTIONS.file]: (path) => this.reads?.(path),
       [DECISIONS_ACTIONS.hand]: () => this.hand(),
       // Later: its choices up on the card, picked by number; pressed again, put away.
       [DECISIONS_ACTIONS.later]: () => {
@@ -1167,7 +1264,8 @@ export class Decisions implements Subject {
   ): boolean {
     const fresh = this.claim(items, id)
     if (fresh.length === 0) {
-      notify(this.wire, 'That one is already with Tade.')
+      const already = items.map((one) => this.decidedAlready(one.key)).find((one) => one !== null)
+      notify(this.wire, already ?? 'That one is already with Tade.')
       this.wire.draw()
       return false
     }
@@ -1506,7 +1604,11 @@ export class Decisions implements Subject {
    */
   async handAs(call: HandCall, from: From): Promise<Outcome> {
     const item = this.waiting().find((one) => one.key === call.item)
-    if (item === undefined) throw new NotThere('that one is not waiting any more')
+    if (item === undefined) {
+      const already = this.decidedAlready(call.item)
+      if (already !== null) return { did: false, rev: call.was, said: already }
+      throw new NotThere('that one is not waiting any more')
+    }
     const now = itemRev(item.rev)
     if (now !== call.was) throw new Moved('that one has changed since it was drawn', now)
     if (item.owner === 'later')

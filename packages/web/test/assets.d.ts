@@ -1411,6 +1411,7 @@ declare module '*/assets/next/agents.js' {
     rows: readonly Row[],
     chosen: string | null,
     place: Place,
+    projectAt?: (project: string) => Place,
   ): {
     key: string
     name: string
@@ -1517,6 +1518,13 @@ declare module '*/assets/next/over.js' {
   export function dialogOf(klass: string, label: string, opts?: { swipe?: boolean }): any
 }
 
+declare module '*/assets/next/findable.js' {
+  export function findableOf(
+    ctx: unknown,
+    parts: unknown,
+  ): (every: boolean) => { key: string; does: () => void }[]
+}
+
 declare module '*/assets/next/find.js' {
   export const FIND_PAGE: number
   export interface Found {
@@ -1588,6 +1596,14 @@ declare module '*/assets/next/frame.js' {
 }
 
 declare module '*/assets/next/agents-at.js' {
+  import type { Place } from '*/assets/next/place.js'
+  export interface AgentRow {
+    kind: string
+    id: string
+    project: string
+    group?: string
+    queued?: unknown
+  }
   export function agentsAtOf(place: unknown): string | null
   export function agentsAtIn(kept: unknown): string | null
   export function agentsAtKept(): string | null
@@ -1596,6 +1612,7 @@ declare module '*/assets/next/agents-at.js' {
     at(here?: boolean): string | null
     seen(place: unknown, here?: boolean): void
     back(fallback: unknown, from?: unknown): any
+    project(from: Place, project: string, rows: readonly AgentRow[], here?: boolean): Place
   }
   export function goneTo(place: unknown, open: unknown, had: boolean): any
   export function backToList(place: unknown): boolean
@@ -2335,6 +2352,19 @@ declare module '*/assets/next/csv.js' {
   export function csvRows(text: string): string[][]
 }
 
+declare module '*/next/inbox-held.js' {
+  // biome-ignore lint/suspicious/noExplicitAny: what the page holds, asked a part at a time
+  export function inboxHeldOf(ctx: object, at: object): any
+}
+
+declare module '*/assets/next/inbox-files.js' {
+  export function lengthSaid(seconds: number): string
+  export function fileSaid(doc: object): string
+  export function openedFrom(item: string, of: { task: string; name: string }): string
+  // biome-ignore lint/suspicious/noExplicitAny: nodes of whichever document a test installs
+  export function inboxFilesOf(ctx: any, node: any, scroll: unknown): { update(...of: any[]): void }
+}
+
 declare module '*/assets/next/doc-tile.js' {
   export function dayHead(at: number, now: number): string
   export function byDay<T extends { at: string }>(
@@ -2468,6 +2498,14 @@ declare module '*/assets/next/acts.js' {
     session: unknown,
   ): { verb: string; word: string; sure?: boolean; typed: Record<string, unknown> }[]
   export function sureOf(verb: string, word: string, task: unknown): string
+  export function deliver(
+    ctx: {
+      ask(method: string, path: string, body: Record<string, unknown>): Promise<unknown>
+      sentence(answer: unknown): string
+    },
+    verb: string,
+    body: Record<string, unknown>,
+  ): Promise<{ ok: boolean; said: string; rev?: string; lost?: boolean; unsure?: boolean }>
   export function press(
     ctx: {
       ask(method: string, path: string, body: Record<string, unknown>): Promise<unknown>
@@ -3190,6 +3228,14 @@ declare module '*/assets/next/inbox-card.js' {
     update(view: { row: unknown; queue: readonly unknown[]; now: number; machine: string }): void
     forget(): void
     holding(): boolean
+    answering(): {
+      id: string
+      said: string
+      asked: string
+      sending: boolean
+      answers: { word: string; main: boolean; go(): void }[]
+      words: { word: string; typed: string; type(said: string): void; go(): void } | null
+    } | null
     undo(): void
     takeAll(): void
     pick(n: number): void
@@ -3688,6 +3734,11 @@ declare module '*/assets/next/make.js' {
     opts?: { swipe?: boolean; outside?: any; handle?: any },
   ): { close: () => void }
   export function confirmsOn(name: string): void
+  export function sureButton(
+    words: string,
+    does: () => void,
+    opts?: { sure?: string; what?: string },
+  ): any
   export function sureQuestion(words: string, sure: string | undefined): string
   export function sureMain(words: string, on?: string): string
 }
