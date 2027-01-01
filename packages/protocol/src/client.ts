@@ -235,6 +235,10 @@ export const NO_THREAD_OWNERS_HERE =
 export const NO_CHANNEL_STREAM_HERE =
   'that Tade is older than this device and shows no channel’s messages: update it'
 
+/** Why no thread says how its work goes: the server's welcome does not say `threadUpdates`. */
+export const NO_THREAD_UPDATES_HERE =
+  'that Tade is older than this device and does not say how the work in a thread goes: update it'
+
 /** Why a glance says nothing of what a finished task's agent said: the welcome does not say `finishSaid`. */
 export const NO_FINISH_SAID =
   'that Tade is older than this device and does not say what was said when a task finished: update it'
@@ -1447,6 +1451,8 @@ export class LinkClient {
           threadOwners: true,
           // And a channel's messages, who may be asked there and who answers (`channelStream`).
           channelStream: true,
+          // And how the work asked for in a thread goes (`threadUpdates`).
+          threadUpdates: true,
           // And the one line of what each of the orchestrator's tools answered (`toolPreview`).
           toolPreview: true,
           // And each schedule's last thread on a look (`sides`).

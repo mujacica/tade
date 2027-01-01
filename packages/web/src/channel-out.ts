@@ -3,10 +3,12 @@ import {
   asksWaiting,
   channelStream,
   newestSaid,
+  type ReactionState,
   type StreamState,
   streamState,
   type ThreadLine,
 } from '@tade/core/pure'
+import { askSaysOut, type LiveOut, liveOut, markOut, stateSaysOut } from './thread-updates-out.ts'
 import {
   type FileOut,
   isoOf,
@@ -48,7 +50,8 @@ export interface RootOut {
   faces: { id: string; name: string }[]
   replies: number | null
   replied: string | null
-  state: { is: StreamState; who: string | null } | null
+  state: { is: StreamState; who: string | null; says?: string } | null
+  mark?: ReactionState
   unread: boolean
   followed: boolean
   muted: boolean
@@ -82,6 +85,7 @@ export interface AskOut {
   at: string
   ahead?: number
   failed?: string
+  says?: string
 }
 
 /** Work made in a thread, as `ThreadJobSaid`. */
@@ -92,6 +96,7 @@ export interface JobOut {
   doing?: string
   model?: string
   at: string
+  live?: LiveOut
 }
 
 /** What the window knows of one agent for its card: all that is known of it now. */
@@ -139,6 +144,8 @@ export function channelOut(
     roots: page.roots.map(({ thread, line, replies, replied, faces }): RootOut => {
       const owner = more?.owners?.ofThread(thread.key) ?? ''
       const state = streamState(thread, working)
+      const who = state?.who == null ? null : nameOf(state.who, more)
+      const mark = markOut(thread, line, input)
       const from = line.from ?? (line.by === 'agent' ? (line.task ?? thread.task) : null)
       return {
         thread: thread.key,
@@ -164,7 +171,8 @@ export function channelOut(
         state:
           state === null
             ? null
-            : { is: state.state, who: state.who === null ? null : nameOf(state.who, more) },
+            : { is: state.state, who, ...stateSaysOut(thread, state, who, input) },
+        ...(mark === null ? {} : { mark }),
         unread: thread.unread > 0,
         followed: thread.followed,
         muted: thread.muted,
@@ -239,6 +247,7 @@ export function asksOut(
     at: isoOf(one.at),
     ...(one.ahead > 0 ? { ahead: one.ahead } : {}),
     ...(one.failed === undefined ? {} : { failed: cut(input.clean(one.failed), 400) }),
+    ...askSaysOut(one, nameOf(one.to, input.more), one.ahead, input),
   }))
 }
 
@@ -248,13 +257,15 @@ export function jobsOut(
   input: Pick<ThreadsIn, 'clean' | 'more'>,
   jobOf: (task: string) => JobIn,
 ): JobOut[] {
-  const made = new Map<string, number>()
+  const made = new Map<string, number>(thread.jobs.map((job) => [job.task, job.at]))
   for (const line of thread.lines)
     if (line.type === 'conversation_attached' && line.task && !made.has(line.task))
       made.set(line.task, line.at)
-  return [...made].slice(0, JOBS_MOST).map(([task, at]) => {
+  // The newest, where there are more: the ones still going.
+  return [...made].slice(-JOBS_MOST).map(([task, at]) => {
     const { title, doing, model } = jobOf(task)
     const state = input.more?.calledState?.(task) ?? 'unknown'
+    const live = liveOut(thread, task, input)
     const said = doing === null ? '' : input.clean(doing).replace(/\s+/g, ' ').trim()
     return {
       task,
@@ -263,6 +274,7 @@ export function jobsOut(
       ...(state === 'working' && said !== '' ? { doing: cut(said, 120) } : {}),
       ...(model ? { model: cut(model, 40) } : {}),
       at: isoOf(at),
+      ...(live === undefined ? {} : { live }),
     }
   })
 }

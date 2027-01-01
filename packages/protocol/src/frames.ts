@@ -635,6 +635,14 @@ export const CAPABILITIES = [
    */
   'channelStream',
   /**
+   * How work asked for in a thread goes: on `thread`, each job's live message (`live`), the mark
+   * under a person's message (`mark`), which lines are milestones (`milestone`, `url`) and who is
+   * thinking in words (`says`); on `channel`, a message's `mark` and its state's `says`. Said by a
+   * server's welcome where it says `channelStream`, read by a device whose hello says it; an older
+   * device gets none of them.
+   */
+  'threadUpdates',
+  /**
    * What a tool answered, in one cleaned line (`TOOL_PREVIEW_MOST`): the
    * `preview` on the orchestrator's tool line (`TOOL_TYPE`), as the away page
    * draws it under the call. Said by a server's welcome, read by a device whose

@@ -1,3 +1,4 @@
+import type { LiveIn, ThreadAsk } from '@tade/core'
 import {
   type Askable,
   askableFirst,
@@ -57,6 +58,7 @@ import type {
   ThreadCall,
 } from '@tade/web/verbs-threads'
 import type { Asked, StartAsk } from './thread-talk.ts'
+import { answeringNow } from './thread-updates.ts'
 import { agentOfThread, type Threads, type ThreadsShown } from './threads.ts'
 
 // The threads for a paired device (`tade/1`'s `places`, `threads` and `thread`
@@ -94,6 +96,8 @@ export interface ThreadReadsDeps {
   start(req: StartAsk): Promise<Asked>
   retry?(thread: string, line: number | null, by: string): Promise<void>
   ahead?(orchestrator: string, line: number): number
+  /** Whether an orchestrator is at a question's turn now (`ThreadTalk.answering`). */
+  answering?(orchestrator: string, line: number): boolean
   /** Who can be asked in a thread, or in a new one of a channel (`askable.ts`). */
   askable?(at: { thread: string | null; channel: string | null }): Promise<Askable[]>
   /** Start a topic's own agent, or bring back the one it had (`threadAgentIn`). */
@@ -134,6 +138,8 @@ export interface ThreadReadsMore {
   calledState?(task: string): ThreadCalledState
   /** What is known of an agent, for its card in the thread that made it. */
   jobOf?(task: string): JobIn
+  /** What is known now of work made in a thread (`liveInOf`), for its live message and the marks. */
+  liveIn?(task: string): LiveIn
   /** What a topic's own agent knows (design §9.2): read from the journal, the notes and its channel's files. */
   knows?(thread: string): Promise<ThreadKnowsIn>
   /** Start a topic's own agent fresh, told only the thread (`freshThreadAgent`): what it did, in words. */
@@ -259,6 +265,17 @@ export class ThreadReads implements WebThreadReads {
               ? { calledState: (task: string) => m.calledState?.(task) ?? 'unknown' }
               : {}),
             ...(m.jobOf ? { jobOf: (task: string) => m.jobOf?.(task) as JobIn } : {}),
+            ...(m.liveIn
+              ? {
+                  liveIn: (task: string) => m.liveIn?.(task) as LiveIn,
+                  answering: (ask: ThreadAsk) =>
+                    answeringNow(
+                      ask,
+                      (id, line) => this.deps.answering?.(id, line) ?? false,
+                      (task) => m.calledState?.(task) ?? 'unknown',
+                    ),
+                }
+              : {}),
             ahead: (to: string, line: number) => this.deps.ahead?.(to, line) ?? 0,
             wordsAt: (thread, n) => {
               const file = m.words(thread)

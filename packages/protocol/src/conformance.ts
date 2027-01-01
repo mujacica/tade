@@ -4368,6 +4368,38 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
             expect(line).not.toHaveProperty(field)
       })
 
+      it('says how its work goes only to a device whose hello reads it (threadUpdates)', async () => {
+        const on = await inChannel()
+        if (on === null) return
+        const { rev: thread } = await on.ask('who is there?')
+        await on.answered(thread)
+        const marked = async (reads: boolean) => {
+          const { raw, welcome } = await socket(on.token, {
+            ...CAPS,
+            ...(reads ? { threadUpdates: true } : {}),
+          })
+          raw.send({
+            t: 'read',
+            id: 'm0',
+            place: 'here',
+            ask: readOf('thread', `thread=${encodeURIComponent(thread)}`),
+          })
+          const got = await raw.next('readed', (frame) => frame.id === 'm0')
+          const { lines } = ThreadViewSaid.parse(JSON.parse(got.body ?? '{}'))
+          return {
+            says: welcome.caps.threadUpdates === true,
+            why: welcome.why.threadUpdates,
+            lines,
+          }
+        }
+        const older = await marked(false)
+        for (const line of older.lines)
+          for (const field of ['mark', 'milestone', 'url']) expect(line).not.toHaveProperty(field)
+        const newer = await marked(true)
+        if (newer.says) expect(newer.lines.find((line) => line.to?.length)?.mark).toBe('done')
+        else expect(newer.why).toBeTruthy()
+      })
+
       it('shows a message typed there, with its answer only in its thread', async () => {
         const on = await inChannel()
         if (on === null) return

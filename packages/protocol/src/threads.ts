@@ -487,6 +487,37 @@ export const RecentThreadsSaid = z.strictObject({
 })
 export type RecentThreadsSaid = z.infer<typeof RecentThreadsSaid>
 
+/** How what a message asked for stands, one at a time (`@tade/core`'s `REACTION_STATES`): drawn with its word. */
+export const THREAD_MARKS = ['seen', 'working', 'needs_you', 'done', 'failed', 'declined'] as const
+
+/** What a line of its own says of work made in a thread (`@tade/core`'s `THREAD_MILESTONES`). */
+export const THREAD_MILESTONES = [
+  'asks',
+  'review',
+  'checks-passed',
+  'checks-failed',
+  'finished',
+  'failed',
+  'stopped',
+] as const
+
+/** How a piece of work's live message stands (`@tade/core`'s `THREAD_LIVE_STATES`). */
+export const THREAD_LIVES = [
+  'queued',
+  'working',
+  'needs-you',
+  'idle',
+  'parked',
+  'done',
+  'failed',
+  'stopped',
+  'declined',
+  'unknown',
+] as const
+
+/** The most of an agent's own steps a live message lists. */
+export const THREAD_STEPS_MOST = 12
+
 /** One line of a thread. */
 export const ThreadLineSaid = z.strictObject({
   /** The journal's seq; an agent's own words, which the journal does not hold, are 0. */
@@ -530,6 +561,19 @@ export const ThreadLineSaid = z.strictObject({
   answers: z.int().nonnegative().optional(),
   /** The task made here at this line: drawn as its card (`ThreadViewSaid.jobs`), not as a notice. */
   job: z.string().max(300).optional(),
+  /**
+   * The mark under a person's message: how what it asked for stands (`THREAD_MARKS`); absent, none.
+   * This and the two after it only to a device whose hello says `threadUpdates`.
+   */
+  mark: z.enum(THREAD_MARKS).optional(),
+  /** What this line says of work made in the thread, where it is one of those (`THREAD_MILESTONES`). */
+  milestone: z.enum(THREAD_MILESTONES).optional(),
+  /** Where it is to be read: the review a `review` milestone opened. */
+  url: z
+    .string()
+    .max(500)
+    .regex(/^https?:\/\//)
+    .optional(),
 })
 export type ThreadLineSaid = z.infer<typeof ThreadLineSaid>
 
@@ -615,6 +659,38 @@ export type ThreadCalledSaid = z.infer<typeof ThreadCalledSaid>
 export const THREAD_JOBS_MOST = 20
 export const THREAD_ASKS_MOST = 20
 
+/**
+ * One piece of work's live message (`threadUpdates`): one for each job, changed in place and never
+ * a line of the thread. A time is a total and when the turn began, so the reader counts the seconds.
+ */
+export const ThreadLiveSaid = z.strictObject({
+  is: z.enum(THREAD_LIVES),
+  /** What it does now while it works, else its state in words. Never empty. */
+  says: z.string().min(1).max(120),
+  /** `ms` in ended turns, `since` when the turn under way began; `atLeast` where some could not be read. */
+  worked: z
+    .strictObject({ ms: z.number().nonnegative(), since: When.nullable(), atLeast: z.boolean() })
+    .nullable(),
+  /** Its own to-do steps: how many of how many, and at most `THREAD_STEPS_MOST` around the one it is on. */
+  steps: z
+    .strictObject({
+      done: z.int().nonnegative(),
+      of: z.int().positive(),
+      list: z
+        .array(
+          z.strictObject({
+            text: z.string().max(200),
+            state: z.enum(['waiting', 'doing', 'done']),
+          }),
+        )
+        .max(THREAD_STEPS_MOST),
+    })
+    .nullable(),
+  /** When it ended; null while it has not, or where that was not written down. */
+  ended: When.nullable(),
+})
+export type ThreadLiveSaid = z.infer<typeof ThreadLiveSaid>
+
 /** Work made in a thread, as its card says it: one card however much it does (`channelStream`). */
 export const ThreadJobSaid = z.strictObject({
   task: z.string().min(3).max(240),
@@ -626,6 +702,8 @@ export const ThreadJobSaid = z.strictObject({
   model: z.string().max(40).optional(),
   /** When it was made here. */
   at: When,
+  /** Its live message: only to a device whose hello says `threadUpdates`. */
+  live: ThreadLiveSaid.optional(),
 })
 export type ThreadJobSaid = z.infer<typeof ThreadJobSaid>
 
@@ -640,6 +718,8 @@ export const ThreadAskSaid = z.strictObject({
   ahead: z.int().positive().optional(),
   /** Why nobody answered: it waits for `retry`, not for them. */
   failed: z.string().max(400).optional(),
+  /** It in words, for the thread's foot: only to a device whose hello says `threadUpdates`. */
+  says: z.string().max(300).optional(),
 })
 export type ThreadAskSaid = z.infer<typeof ThreadAskSaid>
 
@@ -699,8 +779,15 @@ export const RootSaid = z.strictObject({
   replied: When.nullable(),
   /** What is happening in it, and who it is about; null where nothing is. */
   state: z
-    .strictObject({ is: z.enum(ROOT_STATES), who: z.string().max(120).nullable() })
+    .strictObject({
+      is: z.enum(ROOT_STATES),
+      who: z.string().max(120).nullable(),
+      /** It in words. This and `mark` only to a device whose hello says `threadUpdates`. */
+      says: z.string().max(300).optional(),
+    })
     .nullable(),
+  /** The mark under it, as on its line in the thread (`ThreadLineSaid.mark`). */
+  mark: z.enum(THREAD_MARKS).optional(),
   /** Words in it the person has not seen: a dot, never a number. */
   unread: z.boolean(),
   followed: z.boolean(),
@@ -1029,6 +1116,13 @@ export const ChannelAnswersActBody = z.strictObject({
 })
 export type ChannelAnswersActBody = z.infer<typeof ChannelAnswersActBody>
 
+/** A record without one of its fields; anything else as it is. */
+const without = (one: unknown, field: string): unknown => {
+  if (one === null || typeof one !== 'object') return one
+  const { [field]: _gone, ...rest } = one as Record<string, unknown>
+  return rest
+}
+
 /** The fields of a thread only a device whose hello says `threadModels` is sent. */
 const THREAD_V2 = [
   'model',
@@ -1044,7 +1138,7 @@ const THREAD_V2 = [
 /**
  * A threads read's answer as one device is told it: the second shape's fields
  * (`threadModels`), whose a channel is (`threadOwners`), who answers and what waits
- * (`channelStream`) and a line's `files`
+ * (`channelStream`), how its work goes (`threadUpdates`) and a line's `files`
  * (`attachments`) only where its hello reads them, since an older one reads a field it does not know as malformed.
  * An answer that does not parse as JSON is handed on as it is: the schema
  * already held it there.
@@ -1057,6 +1151,7 @@ export function threadsToldTo(
     threadOwners: boolean
     attachments: boolean
     channelStream: boolean
+    threadUpdates: boolean
   },
 ): string {
   if (Object.values(reads).every(Boolean)) return body
@@ -1122,24 +1217,37 @@ export function threadsToldTo(
       if (!reads.threadModels) delete out.waited
       if (!reads.channelStream)
         for (const field of ['from', 'who', 'to', 'answers', 'job']) delete out[field]
+      if (!reads.threadUpdates) for (const field of ['mark', 'milestone', 'url']) delete out[field]
       return out
     })
     const { knows, agents, asks, jobs, ...view } = said
     return JSON.stringify({
       ...view,
       ...(reads.threadModels ? { knows, agents } : {}),
-      ...(reads.channelStream ? { asks, jobs } : {}),
+      ...(reads.channelStream
+        ? reads.threadUpdates
+          ? { asks, jobs }
+          : {
+              asks: list(asks, (one) => without(one, 'says')),
+              jobs: list(jobs, (one) => without(one, 'live')),
+            }
+        : {}),
       thread: thread(said.thread),
       lines,
     })
   }
-  if (name === 'channel' && !reads.attachments)
+  if (name === 'channel')
     return JSON.stringify({
       ...said,
       roots: list(said.roots, (one) => {
         if (one === null || typeof one !== 'object') return one
-        const { files: _files, ...rest } = one as Record<string, unknown>
-        return rest
+        const out = { ...(one as Record<string, unknown>) }
+        if (!reads.attachments) delete out.files
+        if (!reads.threadUpdates) {
+          delete out.mark
+          out.state = without(out.state, 'says')
+        }
+        return out
       }),
     })
   if (name === 'recent threads')

@@ -279,6 +279,9 @@ function capabilitiesOf(deps: AwayLinkDeps): BackendCapabilities {
     // And a channel's messages, who may be asked there and who answers (`channelStream`).
     channelStream:
       deps.read !== undefined && deps.threadSay !== undefined && deps.threadModels === true,
+    // And how the work asked for in a thread goes (`threadUpdates`).
+    threadUpdates:
+      deps.read !== undefined && deps.threadSay !== undefined && deps.threadModels === true,
     why: {
       ...LAPTOP_CAPABILITIES.why,
       ...(deps.shells === undefined ? { terminal: NOT_SHELLS, shells: NOT_SHELLS } : {}),
@@ -301,6 +304,7 @@ function capabilitiesOf(deps: AwayLinkDeps): BackendCapabilities {
             threadModels: NOT_THREAD_MODELS,
             threadOwners: NOT_THREAD_OWNERS,
             channelStream: NOT_CHANNELS,
+            threadUpdates: NOT_CHANNELS,
           }),
       ...(deps.peek === undefined ? { peeks: NOT_PEEKED } : {}),
       ...Object.fromEntries(

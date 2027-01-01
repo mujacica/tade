@@ -377,6 +377,7 @@ function threadsFor(wire: Wiring): AwayDeps['threads'] {
     channelModelSet: async () => 'set',
     calledState: () => 'working',
     jobOf: () => ({ title: null, doing: null, model: null }),
+    liveIn: () => ({ called: 'working', doing: null, worked: null }),
     fileOf: async (id) =>
       id === THREAD_FILE_ID ? { name: ATTACHED.name, picture: true, path: '/kept/file' } : null,
     // A stood-in agent's state word, what it knows and its fresh start: the window's own shapes.

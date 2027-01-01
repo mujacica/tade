@@ -1,11 +1,15 @@
 import type {
+  LiveIn,
   Places,
   PlaceView,
+  ReactionState,
   ScheduleHome,
   Thread,
   ThreadArea,
+  ThreadAsk,
   ThreadFold,
   ThreadLine,
+  ThreadMilestone,
   Waiting,
 } from '@tade/core/pure'
 import { automationsIn, threadKind } from '@tade/core/pure'
@@ -20,6 +24,7 @@ import {
   newestIn,
   type WithOut,
 } from './channel-out.ts'
+import { lineUpdateOut } from './thread-updates-out.ts'
 
 // The threads as a device reads them (`tade/1`'s `places`, `threads` and
 // `thread` reads, `@tade/protocol`'s `threads.ts`; THREADS.md §7): out of the
@@ -242,6 +247,9 @@ export interface ThreadLineOut {
   to?: string[]
   answers?: number
   job?: string
+  mark?: ReactionState
+  milestone?: ThreadMilestone
+  url?: string
 }
 
 export interface ThreadViewOut {
@@ -401,6 +409,10 @@ export interface ThreadsMore {
   ahead?(to: string, line: number): number
   /** What is known of an agent for its card in the thread that made it. */
   jobOf?(task: string): JobIn
+  /** What is known now of work made in a thread (`liveOf`); absent, no live message and no mark is said. */
+  liveIn?(task: string): LiveIn
+  /** Whether whoever a question went to is on it now. */
+  answering?(ask: ThreadAsk): boolean
 }
 
 const cut = (text: string, most: number): string => {
@@ -835,6 +847,7 @@ export function threadViewOut(
         ...(line.task ? { task: line.task } : {}),
         ...(line.waited === undefined ? {} : { waited: line.waited }),
         ...(input.more === undefined ? {} : lineMoreOut(line, thread, input)),
+        ...lineUpdateOut(thread, line, input),
         ...(line.owner && input.more?.owners ? { owner: line.owner } : {}),
         ...(line.files && line.files.length > 0
           ? {

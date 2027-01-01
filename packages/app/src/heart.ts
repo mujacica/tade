@@ -147,6 +147,7 @@ import {
 import {
   answeringNow,
   type LiveSources,
+  liveInOf,
   liveInsOf,
   livesOf,
   marksOf,
@@ -644,6 +645,8 @@ export class Heart {
           model: model === null ? null : modelLabel(model),
         }
       },
+      // Its live message: how it stands, what it does and how long it has worked.
+      liveIn: (task) => liveInOf(this.liveSources(), task),
       // What it knows (design §9.2): the journal, the notes it is told, its channel's summaries.
       knows: (thread) => threadKnowsOf(client, thread, client.memory.all()),
       // Start fresh: its conversation set aside whole, a new one told only the thread.
@@ -1281,6 +1284,7 @@ export class Heart {
       start: (req) => this.threadTalk.start(req),
       retry: (thread, line, by) => this.threadTalk.retry(thread, line, by),
       ahead: (id, line) => this.threadTalk.ahead(id, line),
+      answering: (id, line) => this.threadTalk.answering(id, line),
       askable: (at) => this.askableAt(at),
       startAgent: async (thread, prompt) => {
         const got = await threadAgentIn(this.wire.opts.client, thread, prompt ? { prompt } : {})

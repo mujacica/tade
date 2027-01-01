@@ -58,6 +58,7 @@ import {
   NO_THREAD_COMMANDS_HERE,
   NO_THREAD_MODELS_HERE,
   NO_THREAD_OWNERS_HERE,
+  NO_THREAD_UPDATES_HERE,
   NO_THREADS_HERE,
   NO_TODO_PARTS,
   NO_TODO_WORK,
@@ -545,6 +546,8 @@ export interface BackendCapabilities {
   threadOwners?: boolean
   /** Whether it answers a channel's messages and who may be asked there (`channelStream`): only with `threads`. */
   channelStream?: boolean
+  /** Whether its threads say how their work goes (`threadUpdates`): only with `channelStream`. */
+  threadUpdates?: boolean
   /**
    * Whether its orchestrator's tool lines carry the one cleaned line of what
    * each answered (`TOOL_TYPE`'s `preview`).
@@ -1717,6 +1720,7 @@ export class LinkServer {
           threadModels: frame.caps.threadModels === true,
           threadOwners: frame.caps.threadOwners === true,
           channelStream: frame.caps.channelStream === true,
+          threadUpdates: frame.caps.threadUpdates === true,
           notices: frame.caps.notices === true,
           toolPreview: frame.caps.toolPreview === true,
           answers: frame.caps.answers === true,
@@ -1856,6 +1860,8 @@ class Peer {
   private readsThreadOwners = false
   /** Whether its device reads a channel as its messages (`channelStream`), which no other is sent. */
   private readsChannelStream = false
+  /** Whether its device reads how a thread's work goes (`threadUpdates`), which no other is sent. */
+  private readsThreadUpdates = false
   /** Older clients read a `code` on a strict `refused` or `closed` frame as malformed (`reasons`). */
   private readsReasons = false
   private readsToolPreview = false
@@ -2014,6 +2020,7 @@ class Peer {
       threadModels?: boolean
       threadOwners?: boolean
       channelStream?: boolean
+      threadUpdates?: boolean
       notices?: boolean
       toolPreview?: boolean
       sides?: boolean
@@ -2067,6 +2074,7 @@ class Peer {
     this.readsThreadModels = offers.threadModels === true
     this.readsThreadOwners = offers.threadOwners === true
     this.readsChannelStream = offers.channelStream === true
+    this.readsThreadUpdates = offers.threadUpdates === true
     this.readsReasons = offers.reasons === true
     this.readsToolPreview = offers.toolPreview === true
     this.readsAnswers = offers.answers === true
@@ -2158,6 +2166,7 @@ class Peer {
         threadModels: this.saysThreadModels,
         threadOwners: this.saysThreadOwners,
         channelStream: this.saysChannelStream,
+        threadUpdates: this.saysThreadUpdates,
         toolPreview: this.saysToolPreview,
         always: caps.always === true && caps.acts,
         holds: true,
@@ -2227,6 +2236,9 @@ class Peer {
         ...(this.saysChannelStream
           ? {}
           : { channelStream: caps.why.channelStream ?? NO_CHANNEL_STREAM_HERE }),
+        ...(this.saysThreadUpdates
+          ? {}
+          : { threadUpdates: caps.why.threadUpdates ?? NO_THREAD_UPDATES_HERE }),
         ...(this.takesHands ? {} : { hands: caps.why.hands ?? NO_HANDS_HERE }),
         ...(this.takesSteerFiles
           ? {}
@@ -2785,6 +2797,11 @@ class Peer {
     return this.readsOwnThreads && this.backend.capabilities.channelStream === true
   }
 
+  /** Whether its threads say how their work goes (`threadUpdates`). */
+  private get saysThreadUpdates(): boolean {
+    return this.saysChannelStream && this.backend.capabilities.threadUpdates === true
+  }
+
   /** Whether its reads carry the TUI's colours (`spans`): from any device but a node. */
   private get colours(): boolean {
     return (
@@ -2804,6 +2821,7 @@ class Peer {
       threadModels: this.readsThreadModels && this.saysThreadModels,
       threadOwners: this.readsThreadOwners && this.saysThreadOwners,
       channelStream: this.readsChannelStream && this.saysChannelStream,
+      threadUpdates: this.readsThreadUpdates && this.saysThreadUpdates,
       attachments: this.readsAttachments && this.readsOwnAttachments,
     })
   }

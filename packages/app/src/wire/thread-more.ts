@@ -76,6 +76,8 @@ export interface ThreadMoreDeps {
   fresh?: ThreadReadsMore['fresh']
   /** What an agent's card says (`channelStream`). */
   jobOf?: ThreadReadsMore['jobOf']
+  /** What is known now of work made in a thread (`liveInOf`). */
+  liveIn?: ThreadReadsMore['liveIn']
 }
 
 /** The pictures a device may draw: the kinds a model takes (`images.ts`). */
@@ -194,6 +196,7 @@ export class ThreadMore implements ThreadReadsMore {
   readonly fresh?: ThreadReadsMore['fresh']
   readonly calledState?: ThreadReadsMore['calledState']
   readonly jobOf?: ThreadReadsMore['jobOf']
+  readonly liveIn?: ThreadReadsMore['liveIn']
 
   constructor(deps: ThreadMoreDeps) {
     this.deps = deps
@@ -202,6 +205,7 @@ export class ThreadMore implements ThreadReadsMore {
     if (deps.calledState) this.calledState = deps.calledState
     if (deps.fresh) this.fresh = deps.fresh
     if (deps.jobOf) this.jobOf = deps.jobOf
+    if (deps.liveIn) this.liveIn = deps.liveIn
   }
 
   modelOf(thread: { key: string; home: string; model?: unknown }): ThreadModelOut | null {

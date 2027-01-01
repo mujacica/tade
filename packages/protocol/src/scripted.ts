@@ -164,6 +164,7 @@ export class ScriptedBackend implements LinkBackend {
     threadModels: true,
     threadOwners: true,
     channelStream: true,
+    threadUpdates: true,
     toolPreview: true,
     hunks: true,
     settings: true,

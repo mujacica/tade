@@ -570,8 +570,19 @@ export class ScriptedThreads {
           lines: one.lines.map((line) => ({
             ...line,
             who: line.from ? nameOf(line.from) : whoOf(line.by),
+            ...(line.to?.length
+              ? {
+                  mark: one.asks.some((ask) => ask.line === line.seq)
+                    ? ('working' as const)
+                    : ('done' as const),
+                }
+              : {}),
           })),
-          asks: one.asks.map((ask) => ({ ...ask, name: nameOf(ask.to) })),
+          asks: one.asks.map((ask) => ({
+            ...ask,
+            name: nameOf(ask.to),
+            says: `${nameOf(ask.to)} ${ask.failed ? 'could not answer' : 'is thinking…'}`,
+          })),
           jobs: one.lines.flatMap((line) =>
             line.job
               ? [
@@ -582,6 +593,13 @@ export class ScriptedThreads {
                     doing: 'Running the tests',
                     model: 'Opus 5.5',
                     at: line.at,
+                    live: {
+                      is: 'working' as const,
+                      says: 'Running the tests',
+                      worked: { ms: 60_000, since: line.at, atLeast: false },
+                      steps: null,
+                      ended: null,
+                    },
                   },
                 ]
               : [],

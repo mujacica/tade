@@ -11,6 +11,7 @@ const told = (name: string, body: unknown, threadOwners: boolean, threadModels =
       threadOwners,
       attachments: true,
       channelStream: true,
+      threadUpdates: true,
     }),
   )
 const owners = [{ id: 'northwind', name: 'Northwind', accounts: ['nw-team'] }]
