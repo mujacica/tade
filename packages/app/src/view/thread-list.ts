@@ -159,7 +159,5 @@ export function factsOf(
  * words), or null where there is none. Read when the thread is opened, before
  * opening it settles what is unread.
  */
-export function firstUnreadAt(thread: Thread, seenUpTo: number): number | null {
-  for (const line of thread.lines) if (line.at > seenUpTo && countsUnread(line)) return line.at
-  return null
-}
+export const firstUnreadAt = (thread: Pick<Thread, 'fresh'>): number | null =>
+  thread.fresh[0]?.at ?? null

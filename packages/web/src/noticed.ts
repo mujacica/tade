@@ -394,6 +394,8 @@ export interface RepliedNow {
   tells: boolean
   /** Whether the person is looking at it now, on any surface: then nothing rings. */
   open: boolean
+  /** Whether that reply has been read, on any device: nothing rings for it, and what rang is cleared. */
+  read: boolean
   /** What it is called, and how its channel is called: only ever used with `push_details` on. */
   title: string
   channel: string
@@ -418,7 +420,7 @@ export function repliedBetween(
   const out: Change[] = []
   for (const one of now) {
     const before = was.get(one.thread) ?? 0
-    if (one.repliedAt <= before || !one.tells || one.open) continue
+    if (one.repliedAt <= before || !one.tells || one.open || one.read) continue
     const words = one.says.replace(/\s+/g, ' ').trim()
     const says = words.length > REPLY_SAYS_MOST ? `${words.slice(0, REPLY_SAYS_MOST - 1)}…` : words
     out.push({
@@ -432,6 +434,17 @@ export function repliedBetween(
     })
   }
   return out
+}
+
+/**
+ * The threads a notice is about where it is of replies alone, by its keys (`keyOf`), or null: what
+ * may be cleared once every one of them is read.
+ */
+export function repliesIn(keys: readonly string[]): string[] | null {
+  const of = keys.map((key) => key.split('\n'))
+  return of.length > 0 && of.every(([, what]) => what === 'replied')
+    ? of.map(([thread]) => thread ?? '')
+    : null
 }
 
 /** What `repliedBetween` reads next beat: each thread's newest reply, by key. */
@@ -588,7 +601,7 @@ export function postedOf(notice: Notice): {
     ...(opens === null || notice.rev === undefined || notice.rev.length > 128
       ? {}
       : { rev: notice.rev }),
-    // A reply has no task address, but its thread is what Reply answers in.
+    // Its thread is what Reply answers in.
     ...(notice.thread === undefined || threadKind(notice.thread) === null
       ? {}
       : { thread: notice.thread }),
@@ -638,8 +651,8 @@ export function noticeFor(all: readonly Change[], noticing: Noticing): Noticed {
   // One Inbox item alone is its own kind — a question is `asked`, a document
   // `document` — so a native app offers that kind's answers; else the worst's.
   const only = fresh.length === 1 ? fresh[0]?.item : undefined
-  // What a tap opens: the named task, or the task an item is about — a
-  // question nobody's task put, a finding and a reply open the page's root.
+  // What a tap opens: the named task, a reply's thread, or the task an item is about — a
+  // question nobody's task put and a finding open the page's root.
   const opensTask =
     named === null || named.what === 'found' || named.what === 'replied'
       ? null
@@ -653,8 +666,11 @@ export function noticeFor(all: readonly Change[], noticing: Noticing): Noticed {
       body: bodyOf(fresh, noticing.details),
       tag: NOTICE_TAG,
       category: only?.kind ?? NOTICE_CATEGORIES[worst],
-      // A finding and a reply are no task, so a notice naming one opens the page's root.
       ...(opensTask === null ? {} : { opens: addressPath({ kind: 'task', task: opensTask }) }),
+      // A reply is in its thread, opened at its first unread line.
+      ...(named?.what === 'replied' && thread !== undefined
+        ? { opens: addressPath({ kind: 'thread', key: thread }) }
+        : {}),
       ...(named?.rev === undefined || named.what === 'found' || named.what === 'replied'
         ? {}
         : { rev: named.rev }),

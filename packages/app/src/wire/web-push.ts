@@ -49,6 +49,7 @@ import {
   readPushes,
   repliedBetween,
   repliedWas,
+  repliesIn,
   rootOf,
   type Signing,
   sendable,
@@ -227,6 +228,8 @@ export interface Pushes {
   posts?: {
     devices: () => readonly string[]
     post: (device: string, notice: Notice) => number
+    /** Take away the notification of these threads' replies, read on another device. */
+    clear?: (device: string, threads: readonly string[]) => void
   }
 }
 
@@ -235,6 +238,8 @@ interface Standing {
   sentAt: number[]
   keys: string[]
   failures: number
+  /** The threads the notification on it now is of, where that is replies alone: cleared once all are read. */
+  replies: string[] | null
 }
 
 /**
@@ -433,7 +438,8 @@ export class WebPush {
     const apns = live.pushes.some((one) => one.service !== 'web') && this.apnsNow() !== null
     const reachable = live.pushes.filter((one) => (one.service === 'web' ? signed : apns))
     if (reachable.length === 0 && posting.length === 0) return
-    const { changes, answered } = this.changesNow()
+    const { changes, answered, read } = this.changesNow()
+    this.clearRead(reachable, posting, read)
     if (changes.length === 0 && !answered) return
     for (const push of reachable) {
       // A silent refresh is not an alert: it is not spent against the
@@ -480,7 +486,8 @@ export class WebPush {
       this.itemsWas = null
       return
     }
-    const { changes } = this.changesNow()
+    const { changes, read } = this.changesNow()
+    this.clearRead([], posting, read)
     if (changes.length === 0) return
     for (const device of posting) this.postOne(device, changes)
   }
@@ -492,7 +499,7 @@ export class WebPush {
    * here. The first beat has nothing to differ from, so it learns what is
    * there and says nothing: silence, deliberately.
    */
-  private changesNow(): { changes: Change[]; answered: boolean } {
+  private changesNow(): { changes: Change[]; answered: boolean; read: ReadonlySet<string> } {
     const tasks = this.deps.tasks()
     const found = this.deps.found?.() ?? []
     const before = this.was
@@ -510,7 +517,8 @@ export class WebPush {
     this.foundWas = new Set(found.map((one) => one.key))
     this.repliedWas = repliedWas(replied)
     this.itemsWas = keys
-    if (before === null) return { changes: [], answered: false }
+    const read = new Set(replied.filter((one) => one.read).map((one) => one.thread))
+    if (before === null) return { changes: [], answered: false, read }
     // Every Inbox item that began to wait on the person is news of its own
     // kind — a `tade_ask` question names no task, so no task's transition
     // ever told it — and an item on a task is that task's one notice.
@@ -522,6 +530,37 @@ export class WebPush {
         ...repliedBetween(repliedBefore, replied),
       ]),
       answered,
+      read,
+    }
+  }
+
+  /**
+   * Take a notification of replies away from each device once every thread it is of was read, on
+   * any of them: down the socket of one that posts its own, and by a silent push to a native app.
+   * A browser may be sent nothing that draws nothing, so there it is its open page's to do.
+   */
+  private clearRead(
+    pushes: readonly Push[],
+    posting: readonly string[],
+    read: ReadonlySet<string>,
+  ): void {
+    const gone = (device: string): string[] | null => {
+      const { replies } = this.standingOf(device)
+      return replies?.every((thread) => read.has(thread)) ? replies : null
+    }
+    for (const device of posting) {
+      const threads = gone(device)
+      if (threads === null) continue
+      this.deps.posts?.clear?.(device, threads)
+      this.standingOf(device).replies = null
+    }
+    for (const push of pushes) {
+      const threads = gone(push.device)
+      // One refresh at a time: with one still out, the next beat clears it.
+      if (threads === null || push.service === 'web' || this.wakingTo.has(push.device)) continue
+      this.standingOf(push.device).replies = null
+      // A push service keeps what it is handed, so it is told a thread only where details are on.
+      void this.wakeOne(push, this.deps.config().surfaces.web.push_details ? threads : [])
     }
   }
 
@@ -585,6 +624,8 @@ export class WebPush {
     standing.failures = 0
     standing.sentAt.push(this.deps.now())
     standing.keys.push(...keys)
+    // One tag: this notification took the place of the last, whatever that one was of.
+    standing.replies = repliesIn(keys)
     if (standing.keys.length > KEPT_KEYS) {
       standing.keys = standing.keys.slice(standing.keys.length - KEPT_KEYS)
     }
@@ -627,13 +668,13 @@ export class WebPush {
    * independent of the alert sender's failure count: a broken alert must not
    * leave the phone's widgets and activities stale as well.
    */
-  private async wakeOne(push: Push): Promise<void> {
+  private async wakeOne(push: Push, read?: readonly string[]): Promise<void> {
     if (push.service === 'web' || this.wakingTo.has(push.device)) return
     if (this.deps.reach(push.device) === null) return
     this.wakingTo.add(push.device)
     try {
       const to: DeviceTo = { service: push.service, token: push.token, sandbox: push.sandbox }
-      const answer = await this.apnsSenderNow().background(to)
+      const answer = await this.apnsSenderNow().background(to, read)
       if (answer.kind === 'sent') {
         this.deps.tell({
           type: 'web_pushed',
@@ -1200,7 +1241,7 @@ export class WebPush {
   private standingOf(device: string): Standing {
     const held = this.standing.get(device)
     if (held !== undefined) return held
-    const made: Standing = { sentAt: [], keys: [], failures: 0 }
+    const made: Standing = { sentAt: [], keys: [], failures: 0, replies: null }
     this.standing.set(device, made)
     return made
   }

@@ -145,7 +145,7 @@ describe('the ─ New ─ rule', () => {
       said(30, 'agent', 'a'),
       said(40, 'orchestrator', 'b'),
     ]
-    expect(firstUnreadAt(thread('topic:n', { lines }), 15)).toBe(30)
-    expect(firstUnreadAt(thread('topic:n', { lines }), 40)).toBeNull()
+    expect(firstUnreadAt({ fresh: lines.slice(2) })).toBe(30)
+    expect(firstUnreadAt({ fresh: [] })).toBeNull()
   })
 })

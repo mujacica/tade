@@ -750,6 +750,8 @@ export class Orchestrator {
    * 26 December, and nothing ever acted on them.
    */
   private unanswered: Unanswered[] = []
+  /** The turn in flight has heard words of the person's (`forPerson`): let go as it ends. */
+  private onTheirs = false
   /** A compaction happened since the unanswered words were last said in full: the next prompt says them. */
   private unansweredOwed = false
   /** A reminder of them is on its way (`remindUnanswered`), so two compactions send one. */
@@ -949,6 +951,7 @@ export class Orchestrator {
         // while a call from the turn is still in the air.
         orchestrator.leased = null
         orchestrator.apart = null
+        orchestrator.onTheirs = false
         orchestrator.working = false
         // Nothing is queued at an `idle`, so every word of theirs said before it
         // was heard: one this turn spoke after is answered.
@@ -968,6 +971,7 @@ export class Orchestrator {
       } else if (signal.type === 'failed') {
         orchestrator.leased = null
         orchestrator.apart = null
+        orchestrator.onTheirs = false
         orchestrator.working = false
         orchestrator.gone = signal.error
         emit({ type: 'failed', reason: signal.error })
@@ -975,6 +979,7 @@ export class Orchestrator {
       } else if (signal.type === 'exited') {
         orchestrator.leased = null
         orchestrator.apart = null
+        orchestrator.onTheirs = false
         orchestrator.working = false
         orchestrator.gone ??=
           signal.code === 0 ? 'it stopped' : `it exited with code ${signal.code}`
@@ -1201,7 +1206,16 @@ export class Orchestrator {
     const skip = midTurn && this.quietOn === null ? 1 : 0
     const one: Unanswered = { words, at: Date.now(), device, spokenSince: false, skip }
     this.unanswered.push(one)
+    this.onTheirs = true
     return one
+  }
+
+  /**
+   * Whether the turn in flight is on the person's own words, here or from a device of theirs: what
+   * it makes is work they asked for (`theirs`). A schedule's turn, or one on an agent's news, is not.
+   */
+  get forPerson(): boolean {
+    return this.working && this.onTheirs
   }
 
   /** The unanswered words the turn in flight may be told again: its own alone, where it is `apart`. */
@@ -1312,6 +1326,7 @@ export class Orchestrator {
     if (!this.unansweredOwed || this.owing().length === 0) return
     const was = this.working
     this.working = true
+    this.onTheirs = true
     try {
       await this.say(REMINDED, [], was ? { whenBusy: 'steer' } : undefined)
     } catch (err) {

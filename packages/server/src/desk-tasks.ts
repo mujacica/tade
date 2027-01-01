@@ -73,6 +73,7 @@ export function deskOfAddress(path: string, machine: string | null): string | nu
     return said === '' ? '/' : `/?${said}`
   }
   if (of.kind === 'inbox') return desk({})
+  if (of.kind === 'thread') return desk({ v: 'threads', at: of.key })
   const about = of.kind === 'finding' ? findingAbout(of.key) : { task: of.task, project: '' }
   if (about === null) return desk({})
   if (about.task === '') return desk({ v: 'project', name: about.project })

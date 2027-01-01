@@ -900,6 +900,11 @@ export class Orchestrator implements Subject {
     return this.thinker?.busy?.() ?? false
   }
 
+  /** Whether the turn in flight is on the person's own words (`Thinker.forPerson`). */
+  forPerson(): boolean {
+    return this.thinker?.forPerson?.() ?? false
+  }
+
   /** Whose turn is in flight, as `byOf` writes it. Empty for none. */
   whose(): string {
     return whoseTurn(this.thinker)

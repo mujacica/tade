@@ -47,6 +47,8 @@ export function deskOf(of: Addressed): string {
       return desk(new URLSearchParams({ t: `doc:${of.task}:${of.name}` }))
     case 'inbox':
       return desk(new URLSearchParams({ i: inboxItemOf(of.key) }))
+    case 'thread':
+      return desk(new URLSearchParams({ v: 'threads', at: of.key }))
     case 'finding': {
       // Its task's checks, where the automatic review is drawn, with the
       // finding named after `#` so its row is the one shown (`tree-findings.js`).

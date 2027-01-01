@@ -1362,10 +1362,18 @@ export const EventType = z.enum([
   'thread_restored',
   /**
    * Somebody looked at a thread (`thread`, `upTo` in ms, `surface`, `by`):
-   * what unread is folded from, as `inbox_seen` is for the Inbox. Never
-   * compacted: dropped, old lines would be unread again.
+   * what unread is folded from, as `inbox_seen` is for the Inbox. `line` is the
+   * newest line that was on the screen, so one that arrives meanwhile stays
+   * new; a look from before 1 Jan 2027 names none. Never compacted: dropped,
+   * old lines would be unread again — nor are the three after it.
    */
   'thread_seen',
+  /** A thread put back to unread from a line on (`thread`, `line`, `by`): Keep unread, and the Undo of reading it. */
+  'thread_unseen',
+  /** *Mark all as read* (`id`, `line`, `by`): every thread, up to that line of the journal. */
+  'threads_seen',
+  /** That one taken back (`id`, `by`): every thread reads as it did without it. */
+  'threads_unseen',
   /**
    * Nobody is answering in a thread as they should (`thread`, `why`): its own
    * agent did not start, or its orchestrator could not answer. `says` is drawn
@@ -1885,6 +1893,9 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   thread_archived: 'routine',
   thread_restored: 'routine',
   thread_seen: 'routine',
+  thread_unseen: 'routine',
+  threads_seen: 'routine',
+  threads_unseen: 'routine',
   // Routine: its thread says it, where the person is reading, and its answer follows.
   thread_trouble: 'routine',
   thread_with: 'routine',

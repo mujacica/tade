@@ -157,6 +157,8 @@ export interface Thinker {
   arm?(): Arm
   /** Whether a turn is in flight, so a surface says *still answering* rather than guessing. */
   busy?(): boolean
+  /** Whether that turn is on the person's own words: what it makes is work they asked for. */
+  forPerson?(): boolean
   /** Why this harness cannot answer a paired device, or null when it can. */
   unarmed?(): string | null
   /** The sign-in it was started as, null for its harness's own: a swap moves it where this differs. */

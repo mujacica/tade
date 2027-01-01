@@ -13,11 +13,14 @@ import {
   channelOf,
   DEFAULT_PLACE,
   globMatches,
+  isNewTo,
   NEW_THREAD,
   type PlaceKey,
   type Places,
   placeKey,
   projectOfPlace,
+  type ReadMark,
+  readMarks,
   sectionOf,
   startedNamed,
   type ThreadModelTold,
@@ -851,8 +854,16 @@ export interface Thread {
   /** When it began and when anything last happened in it (ms). */
   first: number
   last: number
-  /** Words an agent or the orchestrator said here since the person last looked (`countsUnread`). */
+  /** Words an agent or the orchestrator said here since the person last looked (`countsUnread`): how many `fresh` holds. */
   unread: number
+  /** The lines that count unread, oldest first: NEW is drawn over the first of them. */
+  fresh: readonly ThreadLine[]
+  /** How far the person has read it: what `fresh` is counted after. */
+  read: ReadMark
+  /** Whether it holds work the person asked Tade for, as the line that made it says (`theirs`). */
+  theirs: boolean
+  /** The schedule that made it, by id (`automationOf`): a thread a person or Tade made has none. */
+  automation?: string
   /** Inbox items whose thread this is and that wait on the person. */
   waiting: number
   /** What it is linked to by hand: `pr:…`, `sentry:…`, a document. */
@@ -1250,6 +1261,9 @@ export class ThreadFolder {
       first: at,
       last: at,
       unread: 0,
+      fresh: [],
+      read: { line: 0, upTo: 0 },
+      theirs: false,
       waiting: 0,
       subjects: [],
       pinned: false,
@@ -1304,6 +1318,7 @@ export class ThreadFolder {
       thread.asks = [...own.asks, ...thread.asks]
       thread.jobs = [...own.jobs, ...thread.jobs]
       thread.wrote ||= own.wrote
+      thread.theirs ||= own.theirs
       if (thread.replies !== null)
         thread.replies = own.replies === null ? null : thread.replies + own.replies
       thread.replied = Math.max(own.replied ?? 0, thread.replied ?? 0) || null
@@ -1353,6 +1368,12 @@ export class ThreadFolder {
       if (from !== undefined && at >= from) line.waited = at - from
     }
     if (line.by === 'you' || line.by === 'device') thread.wrote = true
+    if (MAKES.has(event.type)) {
+      if (event.detail.theirs === true) thread.theirs = true
+      const maker = text(event.detail.by)
+      if (event.type === 'task_created' && thread.kind === 'task' && maker.startsWith('schedule:'))
+        thread.automation = maker.slice('schedule:'.length)
+    }
     if (rootless(thread, line, message)) thread.root = line
     else if (message) {
       if (thread.replies !== null) thread.replies++
@@ -1483,6 +1504,7 @@ export class ThreadFolder {
       if (key !== null) waitingIn.set(key, (waitingIn.get(key) ?? 0) + 1)
     }
     const pins = new Set(places.pinned)
+    const marked = readMarks(places)
     const live = places.channels.filter((one) => one.follows.length > 0)
     for (const thread of all.values()) {
       const told: ThreadTold = toldOf(places, thread.key)
@@ -1523,10 +1545,24 @@ export class ThreadFolder {
         }
       }
       thread.linkedInto = linked
+      thread.channels = [
+        ...(thread.home.startsWith('channel:') ? [thread.home] : []),
+        ...linked.filter((one) => one.startsWith('channel:')),
+      ]
       thread.subjects = told.subjects
       thread.pinned = pins.has(thread.key)
-      // Unfollowed by hand wins over having written in it, until it is followed again.
-      thread.followed = told.followed || (told.unfollowed !== true && thread.wrote)
+      const automation = automationOf(thread.key, told)
+      if (automation !== null) thread.automation = automation
+      thread.waiting = waitingIn.get(thread.key) ?? 0
+      // Unfollowed by hand wins over all of it, until it is followed again. An automation's is
+      // followed by itself only while it asks the person something, and once they answered (`wrote`).
+      // Work they asked for is followed where a channel shows it: a task's own has its agent's lane.
+      thread.followed =
+        told.followed ||
+        (told.unfollowed !== true &&
+          (thread.wrote ||
+            (thread.theirs && thread.channels.length > 0) ||
+            (thread.automation !== undefined && thread.waiting > 0)))
       thread.muted = told.muted
       // Archived by Tade for going quiet, and spoken in since: back, by any line (design addendum).
       const quietSince = told.autoArchivedAt
@@ -1534,14 +1570,14 @@ export class ThreadFolder {
       thread.archived = told.archived && !woke
       if (thread.archived && quietSince !== undefined) thread.autoArchived = true
       else delete thread.autoArchived
-      let unread = 0
-      for (const line of thread.lines) if (line.at > told.seenUpTo && countsUnread(line)) unread++
-      thread.unread = unread
-      thread.waiting = waitingIn.get(thread.key) ?? 0
-      thread.channels = [
-        ...(thread.home.startsWith('channel:') ? [thread.home] : []),
-        ...linked.filter((one) => one.startsWith('channel:')),
-      ]
+      // A question waiting on the person is new until it was seen, whoever's thread it is in.
+      const asks = (line: ThreadLine) => thread.waiting > 0 && line.type === 'question_asked'
+      const mark = marked(told)
+      thread.read = mark
+      thread.fresh = thread.lines.filter(
+        (line) => isNewTo(mark, line) && (countsUnread(line) || asks(line)),
+      )
+      thread.unread = thread.fresh.length
       thread.older = !thread.pinned && thread.waiting === 0 && input.now - thread.last > QUIET_MS
     }
     // Newest first; two threads whose last lines share a millisecond (a
@@ -1589,6 +1625,21 @@ export function agentOfThread(key: string, agents: readonly string[] = []): stri
   if (key.startsWith('task:')) return key.slice('task:'.length)
   const own = threadAgentOf(key)
   return own !== null && agents.includes(own) ? own : null
+}
+
+/** The lines that make a thread or a task, which say whether the person asked for it. */
+const MAKES: ReadonlySet<string> = new Set(['thread_started', 'task_created'])
+
+/**
+ * The schedule that made a thread, by id, or null: a run's and a finding's is in its key, and a
+ * topic one began says so (`by: 'schedule:<id>'`). Its runs posting into a thread somebody else
+ * made do not make it the schedule's.
+ */
+export function automationOf(key: string, told: Pick<ThreadTold, 'started'>): string | null {
+  const kind = threadKind(key)
+  if (kind === 'run' || kind === 'finding') return threadName(key).split(':')[0] || null
+  const by = told.started?.by ?? ''
+  return by.startsWith('schedule:') ? by.slice('schedule:'.length) || null : null
 }
 
 /** The lines that say a run began or ended: read for work made in a thread alone. */

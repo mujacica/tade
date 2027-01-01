@@ -6,8 +6,10 @@ import {
   catalogModelLevels,
   channelConfigId,
   channelOwners,
+  isNewTo,
   modelLabel,
   type OwnerTold,
+  type ReadMark,
   replyTells,
   routeOfValue,
   TADE,
@@ -341,7 +343,9 @@ export interface RepliedIn {
   title: string
   muted: boolean
   followed: boolean
-  lines: readonly { at: number; by: string; kind: string; says: string; n?: number }[]
+  lines: readonly { seq: number; at: number; by: string; kind: string; says: string; n?: number }[]
+  /** How far the person has read it, on any device. */
+  read: ReadMark
 }
 
 /**
@@ -366,6 +370,7 @@ export function repliedNowOf(
   repliedAt: number
   tells: boolean
   open: boolean
+  read: boolean
   title: string
   channel: string
   says: string
@@ -396,6 +401,7 @@ export function repliedNowOf(
       repliedAt: reply.at,
       tells: replyTells(answer, one),
       open: facts.open(one.key),
+      read: !isNewTo(one.read, reply),
       title: one.title,
       channel: one.home.startsWith('channel:') ? `#${facts.channelName(one.home)}` : '',
       says,

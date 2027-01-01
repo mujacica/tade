@@ -140,6 +140,12 @@ export interface ThreadTold {
   autoArchivedAt?: number
   /** What the person has looked at in it, up to (ms): what unread is counted after. */
   seenUpTo: number
+  /** When the newest thing looked at in it was said (ms), however the look said it: what *recently opened* is sorted by. */
+  lookedAt?: number
+  /** The line a look went up to, where it named one: the looks since 1 Jan 2027 do. */
+  seenLine?: number
+  /** How many *Mark all as read* came before it was last put back to unread: those reach it no more. */
+  pastAll?: number
   /** A summary beside it (`thread_summary`), never in place of a word: as of when, and line `n`. */
   summary?: { upTo: number; n: number }
 }
@@ -156,12 +162,47 @@ export interface Places {
   archivedSections: ReadonlySet<string>
   /** What was told about each thread, by its key. */
   threads: ReadonlyMap<string, ThreadTold>
+  /** Every *Mark all as read*, oldest first: its id and the line it went up to, null for one taken back. */
+  seenAll: readonly { id: string; line: number | null }[]
   /**
    * A task whose conversation is a thread other than its own (`conversation_attached`
    * with `integration: 'tade'`): a task made in a topic is that topic's, one
    * conversation and not two.
    */
   attached: ReadonlyMap<string, `${string}:${string}`>
+}
+
+/**
+ * How far a thread was read: every line up to `line`, and every line said by `upTo`, which is what
+ * a look said before looks named a line.
+ */
+export interface ReadMark {
+  line: number
+  upTo: number
+}
+
+/**
+ * Whether a line came after a mark. **In the order lines arrived, never by when they say they were
+ * said**: one that arrives late with an older time was not on the screen that was answered.
+ */
+export const isNewTo = (mark: ReadMark, line: { at: number; seq: number }): boolean =>
+  line.seq > mark.line && line.at > mark.upTo
+
+/**
+ * How far each thread has been read, over everything told: its own looks, and the furthest *Mark
+ * all as read* that still stands and came after it was last put back to unread. Made once and
+ * asked per thread, so thousands of threads and every mark ever made cost one pass each.
+ */
+export function readMarks(
+  places: Pick<Places, 'seenAll'>,
+): (told: Pick<ThreadTold, 'seenUpTo' | 'seenLine' | 'pastAll'>) => ReadMark {
+  // The furthest of the marks from each one on.
+  const from = [...places.seenAll.map((one) => one.line ?? 0), 0]
+  for (let i = from.length - 2; i >= 0; i--) from[i] = Math.max(from[i] ?? 0, from[i + 1] ?? 0)
+  return (told) => ({
+    line: Math.max(told.seenLine ?? 0, from[told.pastAll ?? 0] ?? 0),
+    upTo: told.seenUpTo,
+  })
 }
 
 /** The kinds of line this fold reads: what a surface must read from the whole journal. */
@@ -191,6 +232,9 @@ export const PLACE_LINES = [
   'thread_archived',
   'thread_restored',
   'thread_seen',
+  'thread_unseen',
+  'threads_seen',
+  'threads_unseen',
   'thread_summary',
   'thread_model',
   'thread_notify',
@@ -274,6 +318,10 @@ const sameRule = (a: FollowRule, b: FollowRule): boolean =>
   a.projects.length === b.projects.length &&
   a.projects.every((one, i) => one === b.projects[i])
 
+/** The line a mark names, or null where it names none. */
+const lineIn = (value: unknown): number | null =>
+  typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : null
+
 /** The empty account of a thread nobody told anything about. */
 const untold = (): ThreadTold => ({
   linked: [],
@@ -312,6 +360,8 @@ export function placesFrom(events: readonly TadeEvent[]): Places {
   const archivedSections = new Set<string>()
   const threads = new Map<string, ThreadTold>()
   const attached = new Map<string, `${string}:${string}`>()
+  const seenAll: { id: string; line: number | null }[] = []
+  const allAt = new Map<string, number>()
   const thread = (key: string): ThreadTold => {
     const was = threads.get(key)
     if (was) return was
@@ -504,10 +554,40 @@ export function placesFrom(events: readonly TadeEvent[]): Places {
       }
       case 'thread_seen': {
         const key = text(detail.thread)
-        const upTo = detail.upTo
-        if (key === '' || typeof upTo !== 'number' || !Number.isFinite(upTo)) break
+        const { upTo } = detail
+        const line = lineIn(detail.line)
+        if (key === '') break
         // Seen only ever moves forward: an older look from another surface takes nothing back.
-        if (upTo > thread(key).seenUpTo) put(key, { seenUpTo: upTo })
+        const was = thread(key)
+        const at = typeof upTo === 'number' && Number.isFinite(upTo) ? upTo : 0
+        put(key, {
+          ...(at > (was.lookedAt ?? 0) ? { lookedAt: at } : {}),
+          ...(line === null
+            ? { seenUpTo: Math.max(at, was.seenUpTo) }
+            : { seenLine: Math.max(line, was.seenLine ?? 0) }),
+        })
+        break
+      }
+      case 'thread_unseen': {
+        // Put back to unread from a line on, by the person's own press: the one way back.
+        const key = text(detail.thread)
+        const line = lineIn(detail.line)
+        if (key === '' || line === null) break
+        put(key, { seenLine: line - 1, seenUpTo: 0, pastAll: seenAll.length })
+        break
+      }
+      case 'threads_seen': {
+        const id = text(detail.id)
+        const line = lineIn(detail.line)
+        if (id === '' || line === null || allAt.has(id)) break
+        allAt.set(id, seenAll.length)
+        seenAll.push({ id, line })
+        break
+      }
+      case 'threads_unseen': {
+        const id = text(detail.id)
+        const at = allAt.get(id)
+        if (at !== undefined) seenAll[at] = { id, line: null }
         break
       }
       case 'thread_summary': {
@@ -552,6 +632,7 @@ export function placesFrom(events: readonly TadeEvent[]): Places {
     mutedSections,
     archivedSections,
     threads,
+    seenAll,
     attached,
   }
 }

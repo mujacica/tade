@@ -343,6 +343,7 @@ describe('the replied notice (design §7.1)', () => {
     repliedAt: 2_000,
     tells: true,
     open: false,
+    read: false,
     title: 'Fan noise',
     channel: '#general',
     says: 'mds_stores is reindexing',

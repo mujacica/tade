@@ -1,3 +1,4 @@
+import { isNewTo } from '@tade/core'
 import {
   type Askable,
   mentionsIn,
@@ -232,9 +233,9 @@ function rootRows(
 }
 
 /** Whether a channel's message is one the person has not seen: another's, its thread never read since. */
-function unseen(thread: Thread, line: ThreadLine, facts: ThreadsFacts): boolean {
+function unseen(thread: Thread, line: ThreadLine): boolean {
   if (line.by === 'you' || line.by === 'device' || thread.muted || thread.unread === 0) return false
-  return line.at > (facts.seen?.get(thread.key) ?? 0)
+  return isNewTo(thread.read, line)
 }
 
 /** A channel's messages as rows, oldest first, and the row each begins on. */
@@ -258,7 +259,7 @@ export function streamRows(
     const line = thread.root
     if (line === null) continue
     const today = dayOf(line.at, now, date)
-    const first = !marked && unseen(thread, line, facts)
+    const first = !marked && unseen(thread, line)
     if (first) marked = true
     if (rows.length > 0) rows.push(blank(width))
     if (today !== day || first)

@@ -2,11 +2,19 @@ import { generateKeyPairSync } from 'node:crypto'
 import { mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { attentionFor, type Config, ConfigSchema } from '@tade/core'
+import {
+  attentionFor,
+  type Config,
+  ConfigSchema,
+  placesFrom,
+  type TadeEvent,
+  threadsFrom,
+} from '@tade/core'
 import { ACTIVITIES_MOST } from '@tade/protocol/push-tokens'
 import {
   type ApnsKey,
   appendPush,
+  deskAt,
   type FoundNow,
   generateVapid,
   HAPPENINGS,
@@ -14,6 +22,8 @@ import {
   LIVE_START_AGAIN_MS,
   type LiveItem,
   type LiveTask,
+  type Notice,
+  type RepliedNow,
   readPushes,
   type ScriptedPusher,
   scriptedApns,
@@ -22,6 +32,7 @@ import {
   type TaskNow,
 } from '@tade/web'
 import { afterEach, describe, expect, it } from 'vitest'
+import { repliedNowOf } from '../../src/wire/thread-more.ts'
 import { NO_APNS_KEY, pushFor, TRIES, WebPush } from '../../src/wire/web-push.ts'
 
 // The window's half of notifications, driven against a push service that is
@@ -63,6 +74,8 @@ interface Over {
   asked?: readonly string[]
   /** Statuses the APNs sender answers, in order (Apple's table; `200` past the end). */
   apnsAnswers?: number[]
+  /** Devices with a socket open that post their own notifications. */
+  posting?: readonly string[]
 }
 
 /**
@@ -96,6 +109,9 @@ async function made(over: Over = {}) {
   const apnsKeys: ApnsKey[] = []
   let tasks: readonly TaskNow[] = []
   let found: readonly FoundNow[] = []
+  let replied: readonly RepliedNow[] = []
+  const cleared: { device: string; threads: readonly string[] }[] = []
+  const posted: { device: string; notice: Notice }[] = []
   let liveTasks: readonly LiveTask[] = []
   let liveItems: readonly LiveItem[] = []
   let liveLines = new Map<string, { added: number; removed: number }>()
@@ -107,6 +123,19 @@ async function made(over: Over = {}) {
     attention: () => attentionFor('push', config.surfaces.web.attention),
     tasks: () => tasks,
     found: () => found,
+    replied: () => replied,
+    ...(over.posting
+      ? {
+          posts: {
+            devices: () => over.posting ?? [],
+            post: (device, notice) => {
+              posted.push({ device, notice })
+              return 1
+            },
+            clear: (device, threads) => void cleared.push({ device, threads }),
+          },
+        }
+      : {}),
     liveTasks: () => liveTasks,
     liveItems: () => liveItems,
     liveLines: (followed) => {
@@ -174,6 +203,12 @@ async function made(over: Over = {}) {
     finds: (next: readonly FoundNow[]) => {
       found = next
     },
+    /** Each thread's newest reply, this beat. */
+    repliesSee: (next: readonly RepliedNow[]) => {
+      replied = next
+    },
+    cleared,
+    posted,
     /** The tasks this beat's Live Activities see. */
     livesSee: (next: readonly LiveTask[]) => {
       liveTasks = next
@@ -463,6 +498,126 @@ describe('what an automation found (THREADS.md §3.8)', () => {
     await it_.beat()
     await it_.beat()
     expect(it_.pusher.sent).toEqual([])
+  })
+})
+
+const APNS_WEB = {
+  apns_key: generateKeyPairSync('ec', { namedCurve: 'prime256v1' })
+    .privateKey.export({ format: 'pem', type: 'pkcs8' })
+    .toString(),
+  apns_key_id: 'ABCDE12345',
+  apns_team_id: 'TEAM123456',
+  apns_topic: 'sh.tade.mobile',
+}
+
+describe('a reply in a followed thread', () => {
+  const T0 = Date.parse('2027-01-01T09:00:00.000Z')
+  const at = (seq: number, type: string, detail: Record<string, unknown>) =>
+    ({
+      seq,
+      ts: new Date(T0 + seq * 1_000).toISOString(),
+      type,
+      urgency: 'routine',
+      task: null,
+      run: null,
+      detail,
+    }) as TadeEvent
+  const began = [
+    at(1, 'thread_started', {
+      thread: 'topic:fan',
+      home: 'channel:general',
+      title: 'Fan noise',
+      by: 'you',
+    }),
+  ]
+  const answered = [
+    ...began,
+    at(2, 'said_back', { thread: 'topic:fan', text: 'mds_stores is reindexing' }),
+  ]
+  const more = [...answered, at(3, 'said_back', { thread: 'topic:fan', text: 'Done now.' })]
+  /** The journal as every surface folds it, and what the beat is handed of it. */
+  const now = (lines: TadeEvent[]) => {
+    const places = placesFrom(lines)
+    const { threads } = threadsFrom(lines, { places, now: T0 + 60_000 })
+    return repliedNowOf(threads, {
+      config: ConfigSchema.parse({}),
+      told: (thread) => places.threads.get(thread),
+      channelMuted: () => false,
+      channelName: (channel) => channel.slice('channel:'.length),
+      open: () => false,
+      wordsAt: () => null,
+    })
+  }
+  const seen = (line: number, surface: string) =>
+    at(9, 'thread_seen', { thread: 'topic:fan', upTo: T0 + line * 1_000, line, surface, by: 'you' })
+
+  it('sends one whose link opens the thread, where its first unread line is', async () => {
+    const it_ = await made({ asked: [DEVICE] })
+    await it_.push.open()
+    it_.repliesSee(now(began))
+    await it_.beat()
+    it_.repliesSee(now(answered))
+    await it_.beat(() => it_.pusher.sent.length > 0)
+    const notice = it_.pusher.sent[0]?.notice
+    expect(notice?.body).toContain('mds_stores is reindexing')
+    expect(notice?.opens).toBe('/c/topic%3Afan')
+    expect(deskAt(decodeURIComponent(notice?.opens ?? ''))).toBe('/?v=threads&at=topic%3Afan')
+    const { threads } = threadsFrom(answered, { places: placesFrom(answered), now: T0 + 60_000 })
+    expect(threads[0]?.fresh[0]?.seq).toBe(2)
+  })
+
+  it('names no thread, on the screen or in its link, with details off', async () => {
+    const it_ = await made({ asked: [DEVICE], web: { push_details: false } })
+    await it_.push.open()
+    it_.repliesSee(now(began))
+    await it_.beat()
+    it_.repliesSee(now(answered))
+    await it_.beat(() => it_.pusher.sent.length > 0)
+    expect(it_.pusher.sent[0]?.notice.body).toBe('A thread replied')
+    expect(it_.pusher.sent[0]?.notice.opens).toBeUndefined()
+  })
+
+  it('is not sent for a reply read already, on whichever device', async () => {
+    const it_ = await made({ asked: [DEVICE] })
+    await it_.push.open()
+    it_.repliesSee(now(began))
+    await it_.beat()
+    it_.repliesSee(now([...answered, seen(2, 'window')]))
+    await it_.beat()
+    expect(it_.pusher.sent).toHaveLength(0)
+  })
+
+  it('is taken away from the others once read on one: a phone silently, an app on its socket', async () => {
+    const token = 'cd'.repeat(32)
+    const it_ = await made({
+      web: APNS_WEB,
+      devices: [
+        { id: DEVICE, revoked: null },
+        { id: OTHER, revoked: null },
+      ],
+      posting: [OTHER],
+    })
+    await it_.push.open()
+    await it_.push
+      .half()
+      .register({ service: 'apns', token, sandbox: true }, { how: 'remote', device: DEVICE })
+    it_.repliesSee(now(began))
+    await it_.beat()
+    it_.repliesSee(now(answered))
+    await it_.beat(() => it_.apns.sent.length > 0)
+    expect(it_.posted).toHaveLength(1)
+    // Another arrives, and the first alone is read: what is on the screen is still true.
+    it_.repliesSee(now([...more, seen(2, 'device')]))
+    await it_.beat()
+    expect([it_.cleared, it_.apns.backgrounds]).toEqual([[], []])
+    it_.repliesSee(now([...more, seen(3, 'device')]))
+    await it_.beat(() => it_.apns.backgrounds.length > 0)
+    expect(it_.cleared).toEqual([{ device: OTHER, threads: ['topic:fan'] }])
+    expect(it_.apns.backgrounds.map((one) => one.read)).toEqual([['topic:fan']])
+    // Once: nothing is left on them to take away.
+    await it_.beat()
+    expect(it_.cleared).toHaveLength(1)
+    expect(it_.apns.backgrounds).toHaveLength(1)
   })
 })
 

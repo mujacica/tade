@@ -90,6 +90,22 @@ describe('the person’s words, first', () => {
     expect(adapter.prompted[1]?.whenBusy).toBe('queue')
   })
 
+  it('says a turn is on their words, and never one on what Tade told it', async () => {
+    const adapter = harness()
+    const one = await start(adapter)
+    // A schedule came due, or an agent finished: what it makes now nobody asked for.
+    await one.tell('It is time for "Nightly", a schedule you made.')
+    expect([one.busy, one.forPerson]).toEqual([true, false])
+    // Their words steered into that same turn: from here on it is theirs.
+    await one.askFrom('and start one on the fan noise', yours)
+    expect(one.forPerson).toBe(true)
+    idle(adapter)
+    await vi.waitFor(() => expect(one.busy).toBe(false))
+    expect(one.forPerson).toBe(false)
+    await one.tell('A watch found a red check on main.')
+    expect(one.forPerson).toBe(false)
+  })
+
   it('sends their words ahead of a notification that came first and is still waiting', async () => {
     const adapter = harness()
     const one = await start(adapter)

@@ -90,6 +90,8 @@ export interface Lived {
 export interface BackgroundPush {
   to: DeviceTo
   answer: PushAnswer
+  /** The threads it says were read elsewhere. */
+  read?: readonly string[]
 }
 
 /** An APNs sender that is not one: notifications, refreshes and Live Activity pushes kept. */
@@ -109,9 +111,9 @@ export function scriptedApns(answers: readonly number[] = []): ScriptedApns {
   return Object.assign(alerts, {
     lived,
     backgrounds,
-    background(to: DeviceTo): Promise<PushAnswer> {
+    background(to: DeviceTo, threads?: readonly string[]): Promise<PushAnswer> {
       const answer = read(alerts.answers.shift() ?? 200)
-      backgrounds.push({ to, answer })
+      backgrounds.push({ to, answer, ...(threads === undefined ? {} : { read: threads }) })
       return Promise.resolve(answer)
     },
     live(to: DeviceTo, push: LivePush): Promise<PushAnswer> {

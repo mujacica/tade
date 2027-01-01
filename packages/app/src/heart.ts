@@ -1204,6 +1204,7 @@ export class Heart {
         perCompany(this.wire.opts.config) ? this.wire.opts.client.owners.since(thread) : null,
       filePath: (id) => keptFiles(this.wire.opts.home).path(id),
       busy: (id) => this.orchestrators.of(id).busy(),
+      forPerson: (id) => this.orchestrators.of(id).forPerson(),
       lost: (err) => this.wire.note(err),
       projects: () => Object.keys(this.wire.opts.config.projects),
       steer: async (task, message, skill) => {
@@ -1242,6 +1243,7 @@ export class Heart {
     })
     // Work an orchestrator makes while it answers in a thread is that thread's, by rule.
     this.wire.opts.client.heardIn = () => this.threadTalk.hearing(actingAs() ?? TADE)
+    this.wire.opts.client.forPerson = () => this.orchestrators.of(actingAs() ?? TADE).forPerson()
     // Tade's alone: one that has anything kept from it is offered none (`host-scope.ts`).
     this.background = new BackgroundJobs({
       wire: this.wire,

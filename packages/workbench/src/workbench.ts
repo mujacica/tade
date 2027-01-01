@@ -257,7 +257,7 @@ import {
   toldAnything,
   wasTold,
 } from './accounts.ts'
-import { asMaker } from './acting-as.ts'
+import { asMaker, makerNow } from './acting-as.ts'
 import { answerAgentTool, BOX_TOOLS } from './agent-tools.ts'
 import { type WorkPageSource, type WorkSource, workCan, workOptions } from './agent-work.ts'
 import { recordAuthored } from './authored.ts'
@@ -763,6 +763,8 @@ export class Workbench {
    * makes meanwhile is that thread's. Told by whatever holds the threads.
    */
   heardIn: (() => HeardIn | null) | null = null
+  /** Whether the orchestrator's turn now is on the person's own words: told by whatever holds it. */
+  forPerson: (() => boolean) | null = null
   /** Naming and summarising threads on the small route (`thread-titles.ts`); null where nothing reaches a model. */
   readonly titles: ThreadTitles | null
   private readonly stoppingAgents = new Set<string>()
@@ -2709,6 +2711,11 @@ export class Workbench {
       // On a server with users, filed as whose it is unless that is its owner.
       ...(this.scope && !this.scope.owner ? { for: this.scope.user } : {}),
     })
+    // Work an orchestrator makes on the person's own words is work they asked for (`Thread.theirs`).
+    const maker = makerNow()
+    const theirs =
+      (req.by === 'orchestrator' || (maker !== null && 'orchestrator' in maker)) &&
+      this.forPerson?.() === true
     // Which of the person's instructions it is for, kept as it is made so that nothing has to be
     // matched later (`todosFrom`). A list that cannot be read costs the note, never the task.
     const todo = await this.log
@@ -2745,6 +2752,7 @@ export class Workbench {
         ...(req.effort ? { effort: req.effort } : {}),
         ...(req.by ? { by: req.by } : {}),
         ...(req.asked ? { asked: req.asked } : {}),
+        ...(theirs ? { theirs } : {}),
         ...(done ? { done } : {}),
         ...(req.produces ? { produces: req.produces } : {}),
         ...(req.kind && req.kind !== 'change' ? { kind: req.kind } : {}),

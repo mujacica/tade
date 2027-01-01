@@ -131,6 +131,26 @@ describe('making a plan', () => {
     ).rejects.toThrow('cannot say work follows its own document')
   })
 
+  it('says which work the person asked for: what an orchestrator makes on their words, and no other', async () => {
+    client.forPerson = () => true
+    try {
+      for (const [slug, by] of [
+        ['on-their-words', 'orchestrator'],
+        ['on-a-timer', 'schedule:nightly'],
+      ] as const)
+        await client.createTask({ project: 'app', slug, intent: 'x', by })
+      client.forPerson = () => false
+      await client.createTask({ project: 'app', slug: 'on-news', intent: 'x', by: 'orchestrator' })
+    } finally {
+      client.forPerson = null
+    }
+    const theirs = async (slug: string) =>
+      (await client.events({ types: ['task_created'], task: `app/${slug}` }))[0]?.detail.theirs
+    expect(await theirs('on-their-words')).toBe(true)
+    expect(await theirs('on-a-timer')).toBeUndefined()
+    expect(await theirs('on-news')).toBeUndefined()
+  })
+
   it('makes nothing, and names no effort, when a later agent’s name was used before', async () => {
     await usedUp('key-echo-not-paced')
     await expect(

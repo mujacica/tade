@@ -1,8 +1,10 @@
-// An address for everything (roam P1): a task, a document, an Inbox item and a
-// finding each have a path that opens it, the same on this machine's away view
+import { threadKind } from './threads.ts'
+// An address for everything (roam P1): a task, a document, an Inbox item, a
+// finding and a thread each have a path that opens it, the same on this machine's away view
 // and on a Tade Server's desk —
 //
 //   /t/<project>/<task>   /d/<project>/<task>/<name>   /i/<inbox key>   /f/<finding key>
+//   /c/<thread key>, a conversation in a channel, opened at its first unread line
 //
 // — so Copy link, a notification and the orchestrator's messages all hand out
 // one shape. **A path names, it never decides**: what answers it is the page
@@ -25,9 +27,16 @@ export type Addressed =
   | { kind: 'document'; task: string; name: string }
   | { kind: 'inbox'; key: string }
   | { kind: 'finding'; key: string }
+  | { kind: 'thread'; key: string }
 
 /** The first part of each kind's path: one letter, because a link is read and pasted. */
-export const ADDRESS_LETTERS = { task: 't', document: 'd', inbox: 'i', finding: 'f' } as const
+export const ADDRESS_LETTERS = {
+  task: 't',
+  document: 'd',
+  inbox: 'i',
+  finding: 'f',
+  thread: 'c',
+} as const
 
 /** A task's id, as a path: each of its two parts encoded. */
 const taskPath = (task: string): string => task.split('/').map(encodeURIComponent).join('/')
@@ -43,6 +52,8 @@ export function addressPath(of: Addressed): string {
       return `/i/${encodeURIComponent(of.key)}`
     case 'finding':
       return `/f/${encodeURIComponent(of.key)}`
+    case 'thread':
+      return `/c/${encodeURIComponent(of.key)}`
   }
 }
 
@@ -82,6 +93,7 @@ export function addressedBy(path: string): Addressed | null {
   if (key === '' || /[\0\r\n]/.test(key)) return null
   if (letter === 'i') return { kind: 'inbox', key }
   if (letter === 'f') return { kind: 'finding', key }
+  if (letter === 'c') return threadKind(key) === null ? null : { kind: 'thread', key }
   return null
 }
 

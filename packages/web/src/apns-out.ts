@@ -229,10 +229,15 @@ export function apnsPayloadOf(notice: ApnsNotice): Record<string, unknown> {
  * The bytes of a background refresh: no alert, no sound and no work's words.
  * The app reads what waits on its kept session when this arrives, so an answer
  * on any surface clears its widgets and activities even where no Live Activity
- * was started.
+ * was started. `read` names the threads a reply's notification was about, now
+ * read elsewhere, for the app to take it away: an empty list names none
+ * (`push_details` off) and is every reply's.
  */
-export function apnsBackgroundPayloadOf(): Record<string, unknown> {
-  return { aps: { 'content-available': 1 }, tade: { answered: true } }
+export function apnsBackgroundPayloadOf(read?: readonly string[]): Record<string, unknown> {
+  return {
+    aps: { 'content-available': 1 },
+    tade: { answered: true, ...(read === undefined ? {} : { read }) },
+  }
 }
 
 /** An item as a notification's alert: who and where, then its own words. */
@@ -282,7 +287,8 @@ type Attempt = { status: number; reason: string } | { failed: string } | { timed
  * whichever kind of push it is.
  */
 export interface ApnsSender extends Pusher<DeviceTo> {
-  background(to: DeviceTo): Promise<PushAnswer>
+  /** `read`: the threads whose notice may go, their replies read on another device. */
+  background(to: DeviceTo, read?: readonly string[]): Promise<PushAnswer>
   live(to: DeviceTo, push: LivePush): Promise<PushAnswer>
 }
 
@@ -397,8 +403,8 @@ export function apnsPusher(opts: ApnsSending): ApnsSender {
       post(to, apnsPayloadOf(notice), (bearer, at) =>
         apnsHeadersFor(opts.key, to, notice, bearer, at),
       ),
-    background: (to) =>
-      post(to, apnsBackgroundPayloadOf(), (bearer, at) =>
+    background: (to, read) =>
+      post(to, apnsBackgroundPayloadOf(read), (bearer, at) =>
         apnsBackgroundHeadersFor(opts.key, to, bearer, at),
       ),
     live: (to, push) =>

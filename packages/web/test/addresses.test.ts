@@ -25,6 +25,7 @@ describe('an address on this machine', () => {
       ['/d/tade/plan/notes%2Fone.md', 'document address'],
       ['/i/approval%3Atade%2Ffix%3A1', 'inbox address'],
       ['/f/tade%2Ffix%3Aq%40abc', 'finding address'],
+      ['/c/topic%3Afan', 'thread address'],
     ] as const) {
       const found = routeFor('GET', pathOf(path) ?? '')
       expect(found?.route.name, path).toBe(name)
@@ -61,6 +62,12 @@ describe('an address on this machine', () => {
     expect(decodeURIComponent(hash)).toBe(key)
     const whole = landed(addressPath({ kind: 'finding', key: 'tade:main:q@abc' })).place
     expect(whole).toMatchObject({ view: 'checks', project: 'tade', of: '' })
+  })
+
+  it('opens a thread in Threads', () => {
+    const { place } = landed(addressPath({ kind: 'thread', key: 'topic:fan' }))
+    expect(place).toMatchObject({ view: 'threads', at: 'topic:fan' })
+    expect(deskAt('/c/nothing')).toBe('/')
   })
 
   it('leads a path that names nothing to the Desk with nothing open', () => {

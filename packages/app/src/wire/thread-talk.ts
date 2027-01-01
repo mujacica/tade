@@ -117,6 +117,8 @@ export const THREADS_LISTED = 30
 export interface ThreadTalkDeps {
   threads: Threads
   words: ThreadWords
+  /** Whether an orchestrator's turn now is on the person's own words: a thread it starts is one they asked for. */
+  forPerson?(orchestrator: string): boolean
   /** The journal's `said` lines are read from it, for `theirLine`. */
   log: Parameters<typeof theirLine>[0]['log']
   /** The tasks known here, by id: what `file` may file. */
@@ -836,6 +838,7 @@ export class ThreadTalk {
   }
 
   private async act(req: ThreadAct): Promise<string> {
+    const theirs = this.deps.forPerson?.(this.asking()?.id ?? TADE) === true
     const shown = await this.deps.threads.ready()
     const told = (type: string, detail: Record<string, unknown>, task: string | null = null) =>
       this.deps.threads.told(type, detail, 'orchestrator', task)
@@ -859,7 +862,13 @@ export class ThreadTalk {
         if (title === '') throw new Error('start needs a title for the thread')
         const home = req.place ? this.placeOf(req.place, shown) : this.ownPlace(shown)
         const thread = `topic:${randomUUID().slice(0, 8)}` as ThreadKey
-        await told('thread_started', { thread, home, title, said: title })
+        await told('thread_started', {
+          thread,
+          home,
+          title,
+          said: title,
+          ...(theirs ? { theirs } : {}),
+        })
         const text = (req.text ?? '').trim()
         if (text !== '') await this.deps.words.reply(thread, text, BY_TADE)
         const started = `started the thread "${title}" (${thread}) in ${labelOf(home, shown)}`

@@ -219,7 +219,7 @@ export const ROUTES: readonly Route[] = [
   deskAt('/draw', 'full view before'),
   deskAt('/draw/', 'full view, its own address'),
   // **An address for everything**: `/t/<project>/<task>`, `/d/<project>/<task>/<name>`,
-  // `/i/<inbox key>` and `/f/<finding key>`, each led to the Desk's own place
+  // `/i/<inbox key>`, `/f/<finding key>` and `/c/<thread key>`, each led to the Desk's own place
   // for it. They own what is under them, as the files do, because an Inbox key,
   // a finding key and a document under a folder each hold `/` once decoded; what
   // the rest is is read by `addressedBy`, which names nothing for a path that
@@ -228,6 +228,7 @@ export const ROUTES: readonly Route[] = [
   addressAt('/d', 'document address'),
   addressAt('/i', 'inbox address'),
   addressAt('/f', 'finding address'),
+  addressAt('/c', 'thread address'),
   // The service worker, at the root because that is what decides its scope: a
   // worker is only allowed to control paths under the folder it was served
   // from, so one served out of `/assets/` could never answer for `/`. Public

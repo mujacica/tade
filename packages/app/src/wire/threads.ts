@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import {
   afterGates,
+  type CatchUpAct,
   type ChannelOwner,
+  catchUpWrites,
   channelIdFor,
   channelOf,
   channelOwners,
@@ -26,6 +28,7 @@ import {
   placesFrom,
   postsElsewhere,
   type QuietThread,
+  readTo,
   type ScheduleHome,
   STOPPED_READS,
   TADE,
@@ -680,7 +683,7 @@ export class Threads implements Subject {
   private figured(shown: ThreadsShown): ThreadsShown {
     const seen = new Map<string, number>()
     for (const [key, told] of this.places?.threads ?? [])
-      if (told.seenUpTo > 0) seen.set(key, told.seenUpTo)
+      if (told.lookedAt !== undefined) seen.set(key, told.lookedAt)
     const draft = this.wire.state.threads.draft
     const draftKey = draft ? `${draft.place}\n${draft.model ?? ''}` : null
     const at = Math.floor(this.wire.now() / FIGURES_MS)
@@ -913,9 +916,7 @@ export class Threads implements Subject {
   /** When the first line not yet seen in a thread was said, or undefined where all of it was. */
   private firstUnseen(key: string): number | undefined {
     const thread = this.kept?.shown.fold.byKey.get(key)
-    if (thread === undefined || thread.unread === 0) return undefined
-    const seen = this.places?.threads.get(key)?.seenUpTo ?? 0
-    return firstUnreadAt(thread, seen) ?? undefined
+    return thread === undefined ? undefined : (firstUnreadAt(thread) ?? undefined)
   }
 
   /**
@@ -999,9 +1000,21 @@ export class Threads implements Subject {
     if (key === null) return
     const thread = this.shown()?.fold.byKey.get(key)
     if (thread === undefined || thread.unread === 0) return
-    void this.tell('thread_seen', { thread: key, upTo: thread.last, surface: 'window' }).catch(
-      (err: unknown) => this.wire.note(err),
+    void this.tell('thread_seen', { ...readTo(thread), surface: 'window' }).catch((err: unknown) =>
+      this.wire.note(err),
     )
+  }
+
+  /**
+   * One answer of Catch up, or *Mark all as read*, or their Undo (`catchUpWrites`): the journal's
+   * line written as whoever pressed it, and what to say. Throws, in words, what is refused.
+   */
+  async catchUp(act: CatchUpAct, by = 'you'): Promise<{ did: boolean; said: string }> {
+    const { fold } = await this.ready()
+    const writes = catchUpWrites(act, fold, this.places?.seenAll)
+    if (writes.does === 'refuses') throw new Error(writes.why)
+    if (writes.does === 'writes') await this.told(writes.type, writes.detail, by)
+    return { did: writes.does === 'writes', said: writes.said }
   }
 
   actions(): Actions {

@@ -430,7 +430,8 @@ export function threadsFacts(
   const fold = folder.finish({ places, projects, waiting, now: NOW })
   // When each was last looked at, as the window hands it beside the fold.
   const seen = new Map<string, number>()
-  for (const [key, told] of places.threads) if (told.seenUpTo > 0) seen.set(key, told.seenUpTo)
+  for (const [key, told] of places.threads)
+    if (told.lookedAt !== undefined) seen.set(key, told.lookedAt)
   return { area: threadArea(fold, places), fold, links: waitingThreads(waiting, fold), seen }
 }
 

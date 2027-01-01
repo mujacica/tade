@@ -3191,6 +3191,7 @@ declare module '*/assets/next/link-copy.js' {
     | { kind: 'document'; task: string; name: string }
     | { kind: 'inbox'; key: string }
     | { kind: 'finding'; key: string }
+    | { kind: 'thread'; key: string }
   export function addressOf(of: Addressed): string
   export function linkOf(
     store: { you?: { link?: { base: string; m: string | null } } } | null,

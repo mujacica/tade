@@ -45,6 +45,8 @@ function talking(
     oldChats?: { task: string; title: string; first: number; last: number }[]
     /** Reading them fails, in these words. */
     oldChatsFail?: string
+    /** The turn in flight is on the person's own words. */
+    forPerson?: boolean
   } = {},
 ) {
   const home = tmp('tade-thread-talk-')
@@ -176,6 +178,7 @@ function talking(
       return opts.answer ?? 'Both agents landed; cut it now.'
     },
     said: (text) => said.push(text),
+    forPerson: () => opts.forPerson ?? false,
     startAgent: async (thread, req) => {
       if (opts.refuseAgent) throw new Error(opts.refuseAgent)
       agents.push([thread, req])
@@ -599,6 +602,17 @@ describe('tade_thread', () => {
     // Said in the main conversation too.
     expect(window.said).toEqual([answer])
     expect(window.threads.shown()?.fold.byKey.get(key)?.home).toBe('channel:general')
+  })
+
+  it('says a thread it starts on the person’s words is one they asked for, so they follow it', async () => {
+    for (const forPerson of [true, false]) {
+      const window = talking({ forPerson })
+      await window.act({ act: 'start', title: 'Fan noise' })
+      const started = window.appended.find((one) => one.type === 'thread_started')
+      expect(started?.detail.theirs).toBe(forPerson || undefined)
+      const thread = window.threads.shown()?.fold.byKey.get(String(started?.detail.thread))
+      expect(thread?.followed).toBe(forPerson)
+    }
   })
 
   it('starts a thread named for a project in #general, its project its filter, and refuses a place that is none', async () => {

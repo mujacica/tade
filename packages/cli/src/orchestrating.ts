@@ -864,6 +864,7 @@ async function seat(o: OrchestratingOptions, id: string): Promise<Seat> {
                 freshly.askFrom(started, text, arm, images, began, as),
               arm: () => started.arm,
               busy: () => started.busy,
+              forPerson: () => started.forPerson,
               unarmed: () => started.unarmed,
               skills: (projects, taken) => started.skills(projects, taken),
               // Which sign-in it runs as, for a swap to move it between turns.

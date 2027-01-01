@@ -7,6 +7,7 @@ import {
   DEFAULT_PLACE,
   MENTIONS_ANSWER,
   type OwnerTold,
+  readTo,
   type ScheduleHome,
   TADE,
   threadAgentOf,
@@ -372,7 +373,7 @@ export class ThreadReads implements WebThreadReads {
       }, out.hits.length)
     }
     if (asked.name === 'recent threads') {
-      const out = recentThreadsOut(input, (key) => input.places.threads.get(key)?.seenUpTo ?? 0)
+      const out = recentThreadsOut(input, (key) => input.places.threads.get(key)?.lookedAt ?? 0)
       const ok = out.threads.filter((one) => ThreadSaid.safeParse(one.thread).success)
       return fitted(
         (most) =>
@@ -565,7 +566,7 @@ export class ThreadReads implements WebThreadReads {
         )
       case 'seen':
         if (thread.unread === 0) return same('nothing in it was new')
-        return done('thread_seen', 'seen', { upTo: thread.last, surface: 'device' })
+        return done('thread_seen', 'seen', { ...readTo(thread), surface: 'device' })
       case 'with':
         return same(MENTIONS_ANSWER)
       case 'retry': {

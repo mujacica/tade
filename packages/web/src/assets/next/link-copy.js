@@ -5,7 +5,7 @@ import { itemIdOf } from './inbox.js'
 import { docOf } from './place.js'
 
 const part = encodeURIComponent
-const LETTER = { task: 't', document: 'd', inbox: 'i', finding: 'f' }
+const LETTER = { task: 't', document: 'd', inbox: 'i', finding: 'f', thread: 'c' }
 
 export function addressOf(of) {
   const task = (of.task ?? '').split('/').map(part).join('/')
