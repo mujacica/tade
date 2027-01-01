@@ -19,6 +19,25 @@ jobs:
           node-version: "22"
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # Tade's own Windows program (`native/windows`): the toolchain is the one
+      # `rust-toolchain.toml` names, and the crates are the locked ones. Before
+      # the tests, whose own cleaning up lists processes with it.
+      - name: windows program
+        working-directory: native/windows
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          rustup toolchain install
+          cargo fmt --check
+          cargo test --locked
+          cargo build --release --locked --target x86_64-pc-windows-msvc
+          New-Item -ItemType Directory -Force bin | Out-Null
+          Copy-Item target/x86_64-pc-windows-msvc/release/tade-windows.exe bin/
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: tade-windows
+          path: native/windows/bin/tade-windows.exe
       - name: format
         run: pnpm exec biome ci .
       - name: types

@@ -1,6 +1,6 @@
 import { readdir, readFile, readlink } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { RequiredProgram } from '@tade/core'
+import { type RequiredProgram, WINDOWS_HELPER, WINDOWS_HELPER_NAME } from '@tade/core'
 import { goneOrNotOurs, newProcessSampler, type ProcRow, type Sampled } from './proc-table.ts'
 import { PS_PROGRAM, problemWith, type Run, spawnProbe } from './processes.ts'
 
@@ -26,24 +26,29 @@ import { PS_PROGRAM, problemWith, type Run, spawnProbe } from './processes.ts'
 // default, and whoever asks every beat holds the last look (`PortsHeld`), which
 // stands for `PORTS_MS`: a dev server is started far less often than that.
 
+const WINDOWS = process.platform === 'win32'
+
 /**
  * What the look at ports runs, declared beside the run: every Mac has `lsof`
  * and `ps`, and a minimal Debian or Ubuntu box has neither, which without this
  * was a warning that one is missing and no line anywhere that installs it.
  * Optional, because a lane with no ports is all that is lost. `ps` is the one
  * agent detection declares, with this look's own reason: one row, two reasons.
+ * None on Windows, which is asked with Tade's own program.
  */
-export const PORTS_PROGRAMS: readonly RequiredProgram[] = [
-  {
-    command: 'lsof',
-    title: 'lsof',
-    why: 'finding the ports each agent’s dev server listens on',
-    versionArgs: ['-v'],
-    optional: true,
-    install: { apt: 'lsof', dnf: 'lsof', instead: { darwin: 'macOS ships with it' } },
-  },
-  { ...PS_PROGRAM, why: 'telling which lane each listening process belongs to' },
-]
+export const PORTS_PROGRAMS: readonly RequiredProgram[] = WINDOWS
+  ? []
+  : [
+      {
+        command: 'lsof',
+        title: 'lsof',
+        why: 'finding the ports each agent’s dev server listens on',
+        versionArgs: ['-v'],
+        optional: true,
+        install: { apt: 'lsof', dnf: 'lsof', instead: { darwin: 'macOS ships with it' } },
+      },
+      { ...PS_PROGRAM, why: 'telling which lane each listening process belongs to' },
+    ]
 
 /** One process, as much of it as whose-is-whose needs. */
 export type ProcessRow = Pick<ProcRow, 'pid' | 'ppid' | 'pgid'>
@@ -133,6 +138,8 @@ export async function listeningPorts(
     proc?: string | null
     sockets?: SocketsHeld
     now?: number
+    /** Whether this is a Windows, unless a `run` is scripted. */
+    windows?: boolean
   } = {},
 ): Promise<{ ports: Map<number, number[]> | null; warnings: string[] }> {
   if (lanes.length === 0) return { ports: new Map(), warnings: [] }
@@ -158,6 +165,12 @@ export async function listeningPorts(
     )
     if ('problem' in found) return said(found.problem)
     return { ports: portsByLane(lanes, rows, found.listening), warnings: [] }
+  }
+  if (options.windows ?? (options.run === undefined && WINDOWS)) {
+    const asked = await run(WINDOWS_HELPER, ['ports'])
+    const problem = problemWith(WINDOWS_HELPER_NAME, asked)
+    if (problem) return said(problem)
+    return { ports: portsByLane(lanes, rows, parseListening(asked.stdout)), warnings: [] }
   }
   const lsof = await run('lsof', ['-nP', '-iTCP', '-sTCP:LISTEN', '-Fpn'])
   // lsof exits 1 when nothing matched, which is an answer: nothing is listening.

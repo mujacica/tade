@@ -1,5 +1,5 @@
 import { readlink } from 'node:fs/promises'
-import { located, type RequiredProgram } from '@tade/core'
+import { located, type RequiredProgram, WINDOWS_HELPER, WINDOWS_HELPER_NAME } from '@tade/core'
 import { execa } from 'execa'
 import { newProcessSampler, type Sampled } from './proc-table.ts'
 
@@ -29,6 +29,8 @@ const PROBE_MS = 10_000
 
 const PROVIDERS: Array<{ provider: string; re: RegExp }> = [
   { provider: 'claude-code', re: /(^|\/)claude(\s|$)/ },
+  // As Windows has it: a whole path with its own slashes, quoted where it has a space.
+  { provider: 'claude-code', re: /(^|[\\/"])claude\.exe("|\s|$)/i },
 ]
 
 export function matchProvider(args: string): string | null {
@@ -134,8 +136,9 @@ export const PS_PROGRAM: RequiredProgram = {
   install: { apt: 'procps', dnf: 'procps-ng', instead: { darwin: 'macOS ships with it' } },
 }
 
-/** What the look at agent processes runs. */
-export const PROCESSES_PROGRAMS: readonly RequiredProgram[] = [PS_PROGRAM]
+/** What the look at agent processes runs. None on Windows, which is asked with Tade's own program. */
+export const PROCESSES_PROGRAMS: readonly RequiredProgram[] =
+  process.platform === 'win32' ? [] : [PS_PROGRAM]
 
 /**
  * What the look follows of every process wherever it is found: an agent.
@@ -243,11 +246,17 @@ async function askCwds(
     )
     return { cwds: out, warnings: [] }
   }
-  // macOS / BSD: lsof field output, `p<pid>` then `n<path>` per process.
-  const r = await run('lsof', ['-a', '-d', 'cwd', '-Fpn', '-p', pids.join(',')])
+  // macOS / BSD, and Tade's own program on Windows: lsof field output, `p<pid>` then `n<path>` per process.
+  const windows = process.platform === 'win32' && run === spawnProbe
+  const r = windows
+    ? await run(WINDOWS_HELPER, ['cwd', ...pids.map(String)])
+    : await run('lsof', ['-a', '-d', 'cwd', '-Fpn', '-p', pids.join(',')])
   // lsof exits 1 when any pid it was given has gone, which is ordinary here —
   // so what counts as trouble is not having looked at all.
-  const problem = r.code === 'ENOENT' || r.timedOut ? problemWith('lsof', r) : null
+  const problem =
+    r.code === 'ENOENT' || r.timedOut
+      ? problemWith(windows ? WINDOWS_HELPER_NAME : 'lsof', r)
+      : null
   let pid: number | null = null
   for (const line of r.stdout.split('\n')) {
     if (line.startsWith('p')) pid = Number(line.slice(1))

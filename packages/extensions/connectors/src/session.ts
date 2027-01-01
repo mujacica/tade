@@ -1,7 +1,7 @@
 import { type ChildProcess, spawn } from 'node:child_process'
 import { mkdirSync } from 'node:fs'
 import { createInterface } from 'node:readline'
-import { located, stopGroup } from '@tade/core'
+import { inJob, located, stopGroup } from '@tade/core'
 
 // Claude Code, started on an account and asked about its claude.ai connectors
 // over its own control protocol: which are connected, and one call to one tool.
@@ -114,7 +114,8 @@ export class Session {
 
   private constructor(cwd: string, env: Env) {
     mkdirSync(cwd, { recursive: true, mode: 0o700 })
-    this.child = spawn(located('claude', env), ARGS, {
+    const held = inJob(located('claude', env), ARGS)
+    this.child = spawn(held.file, held.args, {
       cwd,
       env: env as NodeJS.ProcessEnv,
       detached: true,

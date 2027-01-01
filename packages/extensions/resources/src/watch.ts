@@ -1,6 +1,6 @@
 import { stat, statfs } from 'node:fs/promises'
 import { cpus, freemem, loadavg, totalmem } from 'node:os'
-import { runProgram } from '@tade/core'
+import { runProgram, WINDOWS_HELPER } from '@tade/core'
 import type { ExecResult } from '@tade/extensions-core'
 import { MachineEye, type MachineLook, type MachineReaders } from './machine.ts'
 import {
@@ -131,9 +131,12 @@ export class Watch {
   }
 
   private async ps(ask: WatchAsk): Promise<Proc[]> {
-    const listed = await (ask.exec ?? run)('ps', ['-A', '-o', 'pid=,ppid=,rss=,pcpu=,args='], {
-      timeoutMs: 5_000,
-    })
+    const windows = process.platform === 'win32' && ask.exec === undefined
+    const listed = await (ask.exec ?? run)(
+      windows ? WINDOWS_HELPER : 'ps',
+      windows ? ['ps'] : ['-A', '-o', 'pid=,ppid=,rss=,pcpu=,args='],
+      { timeoutMs: 5_000 },
+    )
     if (listed.code !== 0)
       throw new Error(`ps could not be read: ${listed.stderr.trim() || `exit ${listed.code}`}`)
     return parsePs(listed.stdout)

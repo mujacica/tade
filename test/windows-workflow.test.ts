@@ -34,6 +34,10 @@ describe('the manual Windows workflow', () => {
   it('installs, formats, types and runs the named files', () => {
     const runs = workflow.jobs?.check?.steps?.flatMap((step) => (step.run ? [step.run] : [])) ?? []
     expect(runs).toContain('pnpm install --frozen-lockfile')
+    // The program the tests run, built before them.
+    const built = runs.findIndex((run) => run.includes('cargo build --release --locked'))
+    expect(built).toBeGreaterThan(-1)
+    expect(built).toBeLessThan(runs.findIndex((run) => run.includes('pnpm exec vitest run')))
     expect(runs).toContain('pnpm exec biome ci .')
     expect(runs).toContain('pnpm exec tsc -p tsconfig.json')
     expect(runs.some((run) => run.includes('pnpm exec vitest run @tests'))).toBe(true)

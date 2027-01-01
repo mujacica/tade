@@ -1,7 +1,7 @@
 import { type ChildProcess, spawn } from 'node:child_process'
 import { accessSync, constants, mkdirSync } from 'node:fs'
 import { delimiter, join } from 'node:path'
-import { namesFile } from '@tade/core'
+import { inJob, namesFile } from '@tade/core'
 import {
   type CallContext,
   McpError,
@@ -166,9 +166,11 @@ async function start(
     // work in, which only matters if it tries; it is not a reason not to start.
   }
   const launch = { command: server.command ?? '', args: withProject(server.args, ctx.cwd) }
-  const child = spawn(launch.command, launch.args, {
+  const env = environment(server, ctx)
+  const held = inJob(launch.command, launch.args, { env })
+  const child = spawn(held.file, held.args, {
     cwd: ctx.cwd ?? dir,
-    env: environment(server, ctx),
+    env,
     // Its own process group: a signal to Tade's never reaches it by accident,
     // and ending it is ending the group, which `close()` does.
     detached: true,

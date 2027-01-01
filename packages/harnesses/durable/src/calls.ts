@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { mkdir, open, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { Context } from '@earendil-works/chord/context'
@@ -9,7 +10,14 @@ import type { ToolExecutionApi, ToolRegistration } from '@earendil-works/pi-dura
 import { StreamDecoder } from '@earendil-works/pi-durable/env'
 import { createBashTool } from '@earendil-works/pi-durable/tools'
 import { str } from '@earendil-works/pi-schema'
-import { commandShell, lastingNode, shellRun, withMainPush } from '@tade/core'
+import {
+  commandShell,
+  lastingNode,
+  NO_WINDOWS_HELPER,
+  shellRun,
+  WINDOWS_HELPER,
+  withMainPush,
+} from '@tade/core'
 import { fenceIn, fencePrelude } from '@tade/core/search-fence'
 import { buildsIn, buildsPrelude } from '@tade/core/shared-builds'
 import { WORKER_ENV } from '@tade/harnesses-core'
@@ -28,6 +36,10 @@ import type { KeptExit, KeptSpec } from './keeper.ts'
 //
 // Stopping is still stopping: Escape, a deadline, or Tade stopping the agent ends the command's
 // process group, exactly as Pi Durable's would. Only a host letting go (`letGo`) leaves it running.
+//
+// Windows has no process groups and no signals, so there a small program of Tade's holds the
+// command in a job object instead (`native/windows`), by the same files and one more: `stop`, made
+// to end it. `keeperAlive` and `stopKept` are the two things asked of a keeper, either kind.
 //
 // The search fence goes in front of every command its agent writes (`fencedLine`): the folders Tade
 // declared in its environment (`WORKER_ENV.fence`), which no recursive read may start at or above;
@@ -51,6 +63,8 @@ export const BASH_OUTPUT = { maxBytes: SPILL_BYTES, maxLines: SPILL_LINES } as c
 /** Finished calls nobody read again are swept after this: a call cut off past its restart limit. */
 const SWEEP_MS = 24 * 3_600_000
 const MEMO = 'tade.kept'
+/** Windows keeps a folder while whoever held it lets go, which is a moment after it said the end. */
+const HELD_A_MOMENT = process.platform === 'win32' ? { maxRetries: 10, retryDelay: 50 } : {}
 
 export interface KeptOptions {
   /** Where each call's folder goes. */
@@ -116,8 +130,14 @@ const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
  */
 export async function startKept(folder: string, spec: KeptSpec, env: Record<string, string>) {
   await writeFile(join(folder, 'spec.json'), JSON.stringify(spec), { mode: 0o600 })
-  const keeper = spawn(lastingNode(), [KEEPER_PATH, folder], {
-    cwd: spec.cwd,
+  const windows = process.platform === 'win32'
+  if (windows && !existsSync(WINDOWS_HELPER)) throw new Error(NO_WINDOWS_HELPER)
+  const [file, args] = windows
+    ? [WINDOWS_HELPER, ['hold', folder, heldUntil(spec), spec.cwd, spec.shell, ...spec.args]]
+    : [lastingNode(), [KEEPER_PATH, folder]]
+  const keeper = spawn(file, args, {
+    // Windows lets nobody remove a folder that a program is in, so there it is in neither.
+    cwd: windows ? homedir() : spec.cwd,
     // The command's environment is the keeper's, so nothing of it is written to a file.
     env: withMainPush(env),
     stdio: 'ignore',
@@ -128,6 +148,35 @@ export async function startKept(folder: string, spec: KeptSpec, env: Record<stri
     keeper.once('error', reject)
   })
   keeper.unref()
+}
+
+const heldUntil = (spec: KeptSpec) => (spec.deadline === null ? '-' : String(spec.deadline))
+
+/**
+ * Whether what holds a folder's command is still there. Windows soon hands a number out again, so
+ * there it is asked of the `pid` file, which its keeper keeps open and lets nobody else write to.
+ */
+export async function keeperAlive(folder: string, pid: number): Promise<boolean> {
+  if (process.platform !== 'win32') return alive(pid)
+  try {
+    await (await open(join(folder, 'pid'), 'r+')).close()
+    return false
+  } catch (err) {
+    if (missing(err)) return false
+    const { code } = err as NodeJS.ErrnoException
+    if (code === 'EBUSY' || code === 'EPERM' || code === 'EACCES') return true
+    throw err
+  }
+}
+
+/**
+ * Tell what holds a folder's command to end it and everything it started. On Windows that is a
+ * file, which one still starting finds too; elsewhere a signal, and only to one that is there.
+ */
+export async function stopKept(folder: string): Promise<void> {
+  if (process.platform === 'win32') return writeFile(join(folder, 'stop'), '')
+  const keeper = await readPid(folder)
+  if (keeper !== null && alive(keeper)) process.kill(keeper, 'SIGTERM')
 }
 
 /**
@@ -297,8 +346,7 @@ export function keptBash(opts: KeptOptions): ToolRegistration {
           if (opts.lettingGo()) throw new Error('the agent host let go of the command; it runs on')
           if (!stopping) {
             stopping = true
-            const keeper = await readPid(folder)
-            if (keeper !== null && alive(keeper)) process.kill(keeper, 'SIGTERM')
+            await stopKept(folder)
             const until = Date.now() + STOP_MS
             while (!(await readExit(folder)) && Date.now() < until) await pause(50)
             throw new Error('Command aborted')
@@ -306,7 +354,7 @@ export function keptBash(opts: KeptOptions): ToolRegistration {
         }
         // A keeper that is gone without a word died with its machine: the command went with it.
         const keeper = await readPid(folder)
-        if (keeper !== null && !alive(keeper) && !(await readExit(folder))) {
+        if (keeper !== null && !(await keeperAlive(folder, keeper)) && !(await readExit(folder))) {
           exit = {
             code: null,
             signal: null,
@@ -328,7 +376,8 @@ export function keptBash(opts: KeptOptions): ToolRegistration {
       } finally {
         // Its output is kept for the model to read in full where it was long; anything else goes.
         // `force`: a folder already gone is no failure, and any other is thrown.
-        if (size <= SPILL_BYTES) await rm(folder, { recursive: true, force: true })
+        if (size <= SPILL_BYTES)
+          await rm(folder, { recursive: true, force: true, ...HELD_A_MOMENT })
       }
     },
   }
@@ -369,7 +418,7 @@ export async function sweepCalls(
         continue
       }
       const pid = await readPid(folder)
-      if (pid !== null && alive(pid)) continue
+      if (pid !== null && (await keeperAlive(folder, pid))) continue
       if (now - (await stat(folder)).mtimeMs < SWEEP_MS) continue
       await rm(folder, { recursive: true, force: true })
     } catch (err) {

@@ -22,7 +22,7 @@ import {
   STANDS_ASIDE,
   summaryOf,
 } from '@tade/checks-core'
-import { type GivesWay, givesWay, loweredLine, machineLabel, scriptShell } from '@tade/core'
+import { type GivesWay, givesWay, inJob, loweredLine, machineLabel, scriptShell } from '@tade/core'
 import { awakeAt, startAwake } from './awake.ts'
 import { type GroupCpu, groupCpu } from './cpu.ts'
 import { type SpaceLeft, spaceLeft, watchDisk } from './disk.ts'
@@ -301,9 +301,12 @@ async function one(
   // `loweredLine` hands back the same line when nothing is giving way, so the
   // ordinary case is the line the project wrote and nothing else.
   const cwd = check.cwd ? join(project.root, check.cwd) : project.root
-  const child = spawn(loweredLine(check.run, opts.giveWay), {
-    // `true` is `cmd.exe` on Windows, and a check is a line written for a Unix shell.
-    shell: process.platform === 'win32' ? scriptShell() : true,
+  const line = loweredLine(check.run, opts.giveWay)
+  // A shell of Node's choosing is `cmd.exe` on Windows, and a check is a line written for a Unix one.
+  const held =
+    process.platform === 'win32' ? inJob(scriptShell(), ['-c', line]) : { file: line, args: [] }
+  const child = spawn(held.file, held.args, {
+    shell: process.platform !== 'win32',
     cwd,
     detached: true,
     stdio: ['ignore', 'pipe', 'pipe'],

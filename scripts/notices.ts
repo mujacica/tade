@@ -265,6 +265,17 @@ const lines: string[] = [
   '|---|---|---|',
   `| [Node.js](https://nodejs.org) ${NODE_VERSION}, as its makers publish it | running Tade | MIT, and those of what is built into it |`,
   '',
+  '## In the Windows program',
+  '',
+  'Tade’s own program for Windows (`native/windows`) is built on GitHub with these in it. Microsoft’s',
+  'C runtime goes in under the Visual Studio licence, which lets a program built with it carry it.',
+  '',
+  '| Work | Used for | Licence |',
+  '|---|---|---|',
+  '| [windows-sys and windows-link](https://github.com/microsoft/windows-rs) 0.101.0 | what Windows’ own functions are called | MIT OR Apache-2.0 |',
+  '| [The Rust Standard Library](https://github.com/rust-lang/rust) 1.101.0 | what every Rust program is built on | MIT OR Apache-2.0, with parts under Unicode-3.0 and Apache-2.0 WITH LLVM-exception |',
+  '| Microsoft C runtime | starting the program | [Visual Studio licence terms](https://visualstudio.microsoft.com/license-terms/) |',
+  '',
   '## Type',
   '',
   'Drawn by the Desk, the page at `/next`, and served by Tade itself so nothing is loaded from',
@@ -335,6 +346,17 @@ lines.push(
   '````',
   licence('node.txt'),
   '````',
+  '',
+)
+
+lines.push(
+  '### The Windows program',
+  '',
+  'Licence: those of what is built into it',
+  '',
+  '```',
+  licence('windows-helper.txt'),
+  '```',
   '',
 )
 

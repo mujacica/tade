@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs'
 import { constants } from 'node:os'
 import { setImmediate } from 'node:timers'
 import { envNamed, namesFile, resolveCommand } from './which.ts'
+import { inJob } from './windows-helper.ts'
 
 // Running a program: the one way Tade starts one it waits for.
 //
@@ -89,7 +90,10 @@ export function located(
 const running = new Set<number>()
 let reaping = false
 
-/** Kill a group, or the one process when it is somehow not a leader. Gone already is fine. */
+/**
+ * Kill a group, or the one process when it is somehow not a leader. Gone already is fine.
+ * Windows has no groups: there the one process holds the rest (`inJob`).
+ */
 function stop(pid: number): void {
   try {
     process.kill(-pid, 'SIGKILL')
@@ -240,7 +244,8 @@ export function runProgram(
     const err = keeper(cap, over('stderr'))
     inTurn(() => {
       try {
-        child = spawn(file, [...args], {
+        const held = inJob(file, args)
+        child = spawn(held.file, held.args, {
           cwd: options.cwd,
           env,
           detached: true,

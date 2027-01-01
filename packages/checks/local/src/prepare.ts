@@ -15,7 +15,7 @@ import {
   runnerOs,
   type StepContext,
 } from '@tade/checks-core'
-import { envNamed, scriptShell, slashed } from '@tade/core'
+import { envNamed, inJob, scriptShell, slashed } from '@tade/core'
 import { stop } from './stop.ts'
 
 // Running what CI does before a check, and handing on what it leaves.
@@ -375,7 +375,8 @@ function runOne(
   },
 ): Promise<number | null> {
   return new Promise((done) => {
-    const child = spawn(command, args, {
+    const held = inJob(command, args, { env: opts.env })
+    const child = spawn(held.file, held.args, {
       cwd: opts.cwd,
       env: opts.env,
       detached: true,

@@ -16,3 +16,7 @@ packages/core/test/local-socket.test.ts
 packages/core/test/private.test.ts
 packages/core/test/rename.test.ts
 test/one-rename.test.ts
+packages/core/test/windows-helper.test.ts
+packages/harnesses/durable/test/windows-stop.test.ts
+packages/status/test/windows-look.test.ts
+packages/workbench/test/windows-jobs.test.ts

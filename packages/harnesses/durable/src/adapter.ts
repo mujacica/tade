@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url'
 import {
   type AccountModels,
   DEFAULT_THINKING,
+  inJob,
   lastingNode,
   modelOf,
   neverRead,
@@ -1047,7 +1048,8 @@ export class DurableAdapter implements WorkerAdapter {
       command: lastingNode(),
       args: [HEADLESS_PATH, this.launchFile(spec.run)],
     })
-    const child = spawn(watched.command, watched.args, {
+    const held = inJob(watched.command, watched.args)
+    const child = spawn(held.file, held.args, {
       cwd: spec.cwd,
       env: { ...(this.opts.env ?? process.env), ...this.runEnv(spec), ...spec.env },
       stdio: ['pipe', 'pipe', 'pipe'],

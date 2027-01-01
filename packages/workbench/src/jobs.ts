@@ -23,8 +23,9 @@ import {
   runProgram,
   shellRun,
   type TadeEvent,
+  WINDOWS_HELPER,
 } from '@tade/core'
-import { alive, readExit, readPid, startKept } from '@tade/harnesses-durable/calls'
+import { keeperAlive, readExit, readPid, startKept, stopKept } from '@tade/harnesses-durable/calls'
 import { scrub } from '@tade/telemetry'
 import type { EventStore } from './events.ts'
 import { type OutAsk, type OutPart, outPart } from './job-out.ts'
@@ -79,6 +80,7 @@ export const WRITE_MOST = 200 * 1024 ** 2
 export const WRITE_WINDOW_MS = 10_000
 /** How long one look of a guard may take before it is skipped for this beat. */
 const LOOK_MS = 3_000
+const WINDOWS = process.platform === 'win32'
 /** How long a stopped keeper is given to say how it ended. */
 const STOP_MS = 5_000
 /** What says whether a helper's own question still waits (`askedIn`). */
@@ -169,6 +171,19 @@ async function commandOf(keeper: number): Promise<{ groups: number[]; pids: numb
   return {
     groups: [...groups],
     pids: rows.filter(([, , pgid]) => groups.has(pgid)).map(([pid]) => pid),
+  }
+}
+
+/** The same of Windows, which has no groups: what is in the job its keeper holds, and its memory. */
+async function inItsJob(folder: string): Promise<{ pids: number[]; memory: number | null }> {
+  const out = await quietly(WINDOWS_HELPER, ['members', folder])
+  const rows = (out ?? '')
+    .split('\n')
+    .filter((line) => line !== '')
+    .map((line) => line.split(' ').map(Number) as [number, number])
+  return {
+    pids: rows.map(([pid]) => pid),
+    memory: rows.length === 0 ? null : rows.reduce((sum, [, bytes]) => sum + bytes, 0),
   }
 }
 
@@ -326,7 +341,7 @@ export class Jobs {
       const exit = await readExit(folder).catch((err: unknown) => this.unread(job, err))
       if (exit) continue
       const pid = await readPid(folder).catch((err: unknown) => this.unread(job, err))
-      if (pid === null || !alive(pid)) {
+      if (pid === null || !(await keeperAlive(folder, pid))) {
         await this.write('job_lost', {
           job: job.id,
           why: 'whatever held it ended without saying how, with the machine or a Tade before this one',
@@ -535,7 +550,7 @@ export class Jobs {
     if (exit) return this.finished(job, exit)
     const keeper = await readPid(folder)
     if (keeper === null) return
-    if (!alive(keeper)) {
+    if (!(await keeperAlive(folder, keeper))) {
       await this.write('job_lost', {
         job: job.id,
         why: 'whatever held it ended without saying how',
@@ -545,8 +560,12 @@ export class Jobs {
     const seen = this.watched.get(job.id) ?? { free: null, out: 0, stopping: false }
     this.watched.set(job.id, seen)
     if (seen.stopping) return
-    const all = (await commandOf(keeper)).pids
-    const memory = await groupMemory(all)
+    const { pids: all, memory } = WINDOWS
+      ? await inItsJob(folder)
+      : await commandOf(keeper).then(async ({ pids }) => ({
+          pids,
+          memory: await groupMemory(pids),
+        }))
     if (memory !== null && memory > MEMORY_MOST) {
       return this.guarded(
         job,
@@ -611,9 +630,9 @@ export class Jobs {
     }
     const folder = join(this.dir, job.id)
     const keeper = await readPid(folder).catch((err: unknown) => this.unread(job, err))
-    if (keeper !== null && alive(keeper)) {
-      const { groups } = await commandOf(keeper)
-      process.kill(keeper, 'SIGTERM')
+    if (keeper !== null && (await keeperAlive(folder, keeper))) {
+      const groups = WINDOWS ? [] : (await commandOf(keeper)).groups
+      await stopKept(folder)
       const until = Date.now() + STOP_MS
       while (
         !(await readExit(folder).catch((err: unknown) => this.unread(job, err))) &&
@@ -622,8 +641,9 @@ export class Jobs {
         await new Promise((go) => setTimeout(go, 50))
       }
       // A keeper that did not answer is ended, and its command's group with it.
-      if (alive(keeper)) {
-        for (const pid of [-keeper, ...groups.map((group) => -group)]) {
+      if (await keeperAlive(folder, keeper)) {
+        // On Windows the keeper is enough: the job that holds the rest ends with it.
+        for (const pid of [WINDOWS ? keeper : -keeper, ...groups.map((group) => -group)]) {
           try {
             process.kill(pid, 'SIGKILL')
           } catch (err) {

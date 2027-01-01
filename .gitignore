@@ -5,3 +5,5 @@ coverage/
 .DS_Store
 .tade-test-*/
 .vitest-reports*
+native/windows/bin/
+native/windows/target/

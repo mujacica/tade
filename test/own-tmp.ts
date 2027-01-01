@@ -13,8 +13,9 @@ import fs, {
 import { opendir, rm } from 'node:fs/promises'
 import { syncBuiltinESMExports } from 'node:module'
 import { constants, hostname, tmpdir } from 'node:os'
-import { basename, dirname, join } from 'node:path'
+import { basename, dirname, join, sep } from 'node:path'
 import { isBelow } from '../packages/core/src/paths.ts'
+import { listedIn, PS } from './ps.ts'
 
 // Each suite run has a temp root of its own, and the root goes when the run
 // ends.
@@ -606,14 +607,17 @@ export function onEnding(takeAway: () => void, proc: NodeJS.Process = process): 
  * the tree, as a detached sshd has, is `stopNaming`'s.
  */
 export function endWhatItStarted(pid = process.pid): number[] {
-  const listed = spawnSync('ps', ['-A', '-o', 'pid=,ppid='], { encoding: 'utf8', timeout: PS_MS })
+  const listed = spawnSync(PS[0], PS[1], {
+    encoding: 'utf8',
+    timeout: PS_MS,
+    maxBuffer: 64 * 1024 * 1024,
+  })
   if (listed.status !== 0) {
     throw new Error(`ps could not list processes: ${listed.error?.message ?? listed.stderr}`)
   }
   const children = new Map<number, number[]>()
-  for (const line of listed.stdout.split('\n')) {
-    const [one, parent] = line.trim().split(/\s+/).map(Number)
-    if (one === undefined || parent === undefined || one === listed.pid) continue
+  for (const { pid: one, parent } of listedIn(listed.stdout)) {
+    if (one === listed.pid) continue
     children.set(parent, [...(children.get(parent) ?? []), one])
   }
   const tree: number[] = []
@@ -656,7 +660,7 @@ export function stopNaming(root: string): Ended[] {
   } catch {
     // Gone already: only the name it was given can be in a command line.
   }
-  const listed = spawnSync('ps', ['-A', '-ww', '-o', 'pid=,command='], {
+  const listed = spawnSync(PS[0], PS[1], {
     encoding: 'utf8',
     timeout: PS_MS,
     maxBuffer: 64 * 1024 * 1024,
@@ -665,11 +669,7 @@ export function stopNaming(root: string): Ended[] {
     throw new Error(`ps could not list processes: ${listed.error?.message ?? listed.stderr}`)
   }
   const ended: Ended[] = []
-  for (const line of listed.stdout.split('\n')) {
-    const at = /^\s*(\d+)\s+(.*)$/.exec(line)
-    if (!at) continue
-    const pid = Number(at[1])
-    const command = at[2] ?? ''
+  for (const { pid, command } of listedIn(listed.stdout)) {
     if (pid === process.pid || pid === listed.pid) continue
     if (![...roots].some((one) => names(command, one))) continue
     try {
@@ -686,7 +686,7 @@ export function stopNaming(root: string): Ended[] {
 function names(command: string, path: string): boolean {
   for (let at = command.indexOf(path); at !== -1; at = command.indexOf(path, at + 1)) {
     const next = command[at + path.length]
-    if (next === undefined || next === '/' || /\s/.test(next)) return true
+    if (next === undefined || next === '/' || next === sep || /\s/.test(next)) return true
   }
   return false
 }

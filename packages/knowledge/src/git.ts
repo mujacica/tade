@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process'
-import { located, stopGroup } from '@tade/core'
+import { inJob, located, stopGroup } from '@tade/core'
 
 // Git, invoked directly and asynchronously, for the knowledge layer's own
 // repositories: the mirrors (`mirror.ts`) and `knowledge.git` (`repo.ts`).
@@ -86,7 +86,8 @@ export function gitBytes(args: readonly string[], opts: GitOptions = {}): Promis
     const err: Buffer[] = []
     let size = 0
     let settled = false
-    const child = spawn(located('git', env), [...args], {
+    const held = inJob(located('git', env), args)
+    const child = spawn(held.file, held.args, {
       cwd: opts.cwd,
       env,
       detached: true,

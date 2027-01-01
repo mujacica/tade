@@ -1,6 +1,7 @@
 import { readdir, readFile } from 'node:fs/promises'
 import { arch } from 'node:os'
 import { join } from 'node:path'
+import { WINDOWS_HELPER, WINDOWS_HELPER_NAME } from '@tade/core'
 import { problemWith, type Run, spawnProbe } from './processes.ts'
 
 // The machine's processes, sampled once a beat and shared by everything that
@@ -27,6 +28,8 @@ import { problemWith, type Run, spawnProbe } from './processes.ts'
 // `task/*/children`: those are per thread, a Node process has ten or more,
 // and a child started from a worker thread is listed under that thread
 // alone — one directory read for the machine is fewer reads and misses none.
+//
+// Windows has neither, so there it is one run of Tade's own program (`native/windows`).
 //
 // Elsewhere (macOS, a Linux without `/proc`) a sample is one `ps` with every
 // column anybody reads, so it is still one a beat rather than three.
@@ -96,6 +99,14 @@ export function parsePs(stdout: string): ProcRow[] {
   return rows
 }
 
+/**
+ * The Windows program's `ps`, read: `pid ppid rss cpu command`. Windows has no process groups, so
+ * each is one of its own.
+ */
+export function parseWindowsPs(stdout: string): ProcRow[] {
+  return parsePs(stdout.replace(/^(\d+) (\d+) /gm, '$1 $2 $1 '))
+}
+
 /** The pids under any of `from`, `from` included where they are there. Pure. */
 export function closure(rows: Iterable<ProcRow>, from: Iterable<number>): Set<number> {
   const children = new Map<number, number[]>()
@@ -123,15 +134,15 @@ function followedOf(rows: Iterable<ProcRow>, ask: SampleAsk): Set<number> {
   return closure(list, [...ask.roots, ...pinned])
 }
 
-/** One `ps` a sample: what a machine without `/proc` is given, and what tests script. */
-export function psSampler(run: Run = spawnProbe): ProcessSampler {
+/** One `ps` a sample, or what is it on Windows: what a machine without `/proc` is given, and what tests script. */
+export function psSampler(run: Run = spawnProbe, windows = false): ProcessSampler {
   let last: ProcTable | null = null
   return {
     async sample(ask) {
-      const ps = await run('ps', PS_ARGS)
-      const problem = problemWith('ps', ps)
+      const ps = windows ? await run(WINDOWS_HELPER, ['ps']) : await run('ps', PS_ARGS)
+      const problem = problemWith(windows ? WINDOWS_HELPER_NAME : 'ps', ps)
       if (problem) return { problem }
-      const rows = parsePs(ps.stdout)
+      const rows = windows ? parseWindowsPs(ps.stdout) : parsePs(ps.stdout)
       last = { at: ask.now, rows, followed: followedOf(rows, ask) }
       return { table: last }
     },
@@ -335,7 +346,7 @@ function round1(value: number): number {
 }
 
 /**
- * The sampler for this machine: `/proc` where there is one, else `ps`. Which
+ * The sampler for this machine: `/proc` where there is one, else `ps`, or what is it on Windows. Which
  * one is decided on the first sample, by whether `/proc/self/stat` reads.
  */
 export function newProcessSampler(opts: { run?: Run | undefined } = {}): ProcessSampler {
@@ -352,7 +363,9 @@ export function newProcessSampler(opts: { run?: Run | undefined } = {}): Process
             process.emitWarning(`status: /proc is not used: ${String(err)}`)
             return null
           })) !== null
-        chosen = proc ? procSampler() : psSampler(opts.run)
+        chosen = proc
+          ? procSampler()
+          : psSampler(opts.run, opts.run === undefined && process.platform === 'win32')
       }
       return chosen.sample(ask)
     },

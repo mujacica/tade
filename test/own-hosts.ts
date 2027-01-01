@@ -5,6 +5,7 @@ import { promisify } from 'node:util'
 import { afterAll } from 'vitest'
 import { isInside } from '../packages/core/src/paths.ts'
 import { madeByThisProcess } from './own-tmp.ts'
+import { listedIn, PS } from './ps.ts'
 
 // A test file ends the agent hosts it started, when it ends.
 //
@@ -40,17 +41,15 @@ export interface RunningHost {
 
 /** Every agent host running on this machine, from one `ps`. */
 export async function runningHosts(program = HOST_PROGRAM): Promise<RunningHost[]> {
-  const { stdout } = await promisify(execFile)('ps', ['-A', '-ww', '-o', 'pid=,command='], {
+  const { stdout } = await promisify(execFile)(PS[0], [...PS[1]], {
     maxBuffer: 64 * 1024 * 1024,
   })
   const hosts: RunningHost[] = []
-  for (const line of stdout.split('\n')) {
-    const at = /^\s*(\d+)\s+(.*)$/.exec(line)
-    const command = at?.[2] ?? ''
+  for (const { pid, command } of listedIn(stdout)) {
     const from = command.indexOf(` ${program} `)
-    if (!at || from < 0) continue
+    if (from < 0) continue
     const dir = command.slice(from + program.length + 2).split(/\s+/)[0]
-    if (dir) hosts.push({ pid: Number(at[1]), dir })
+    if (dir) hosts.push({ pid, dir })
   }
   return hosts
 }
