@@ -12,6 +12,7 @@ const job = (id: string, over: Partial<Job> = {}): Job => ({
   what: id,
   command: 'pnpm test',
   agent: null,
+  asked: null,
   cwd: '/work',
   at: NOW - 6 * 60_000,
   limit: 1_800,

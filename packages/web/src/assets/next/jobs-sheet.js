@@ -2,32 +2,17 @@
 // window's modal (`panels/background/view.ts`) as a page draws it. Each job
 // running — what it is for, command or helper, how long against its limit,
 // the last line it printed, and a Stop — then those that ended in the last hour
-// with how. Read the first time the count is pressed (`frame.js`, `talk.js`).
+// with how. Each opens to what it is exactly (`job-open.js`), and back is the list.
+// Read the first time the count is pressed (`frame.js`, `talk.js`).
 
 import { keyOf } from '../controls.js'
 import { el, into, keyed, textIn } from '../dom.js'
-import { duration } from '../figures.js'
+import { icon } from '../icons.js'
 import { deliver } from './acts.js'
+import { jobOpenOf } from './job-open.js'
+import { endSaid, runSaid } from './job-words.js'
 import { button } from './make.js'
 import { dialogOf } from './over.js'
-
-/** A run against its limit: `6m of 30m`, `6m` with none, `ran 3m` once it ended. */
-export function runSaid(job, now) {
-  const at = Date.parse(job.at)
-  const until = job.endedAt === undefined ? now : Date.parse(job.endedAt)
-  const took = Number.isNaN(at) ? '' : duration(Math.max(0, until - at))
-  if (job.endedAt !== undefined) return took === '' ? '' : `ran ${took}`
-  return typeof job.limit === 'number' ? `${took} of ${duration(job.limit * 1000)}` : took
-}
-
-/** How one ended, and its tone: `ok · exit 0`, `failed · exit 2`, `stopped · why`. */
-export function endSaid(job) {
-  if (job.how === 'finished') {
-    const ok = job.said === 'exit 0'
-    return { said: `${ok ? 'ok' : 'failed'} · ${job.said}`, tone: ok ? 'ok' : 'fail' }
-  }
-  return { said: job.said.replace(/^(stopped|lost): /, '$1 · '), tone: 'need' }
-}
 
 /** The rows the sheet draws, out of the page's store: running, then what ended. */
 export function jobsRows(store, now) {
@@ -60,44 +45,90 @@ export function jobsSheetOf(ctx) {
   const node = dialogOf('jobs-sheet', 'In the background')
   const title = el('h2', { text: 'In the background' })
   const close = button('Close', { kind: 'quiet sheet-close', does: () => node.close() })
-  const head = into(el('div', { class: 'over-head' }), title, close)
+  const back = button('Back', { kind: 'bare job-back', icon: 'back', does: () => list() })
+  back.hidden = true
+  const head = into(el('div', { class: 'over-head' }), back, title, close)
   const running = el('ul', { class: 'jobs-list', attrs: { 'aria-label': 'Running' } })
   const none = el('p', { class: 'jobs-none', text: 'Nothing is running in the background.' })
   const endedHead = el('h3', { class: 'jobs-h', text: 'Recently ended' })
   const ended = el('ul', { class: 'jobs-list', attrs: { 'aria-label': 'Recently ended' } })
   const came = el('p', { class: 'came', attrs: { role: 'status' } })
   came.hidden = true
-  into(node, head, into(el('div', { class: 'over-body' }), running, none, endedHead, ended, came))
+  const body = into(el('div', { class: 'over-body' }), running, none, endedHead, ended)
+  const one = jobOpenOf(ctx, {
+    shown: () => node.open,
+    stop: (id) => stopped(id),
+    leave: () => node.close(),
+  })
+  one.node.hidden = true
+  into(node, head, body, one.node, came)
+
+  // Escape, and a phone's own back, are the list again before they are out of the sheet.
+  const stepBack = (event) => {
+    if (one.id() === null || (event.type === 'keydown' && event.key !== 'Escape')) return
+    event.preventDefault()
+    event.stopImmediatePropagation()
+    list()
+  }
+  node.addEventListener('keydown', stepBack, true)
+  node.addEventListener('cancel', stepBack, true)
+  node.addEventListener('close', () => one.close())
+
+  function opened(id, what) {
+    came.hidden = true
+    body.hidden = true
+    back.hidden = false
+    one.node.hidden = false
+    textIn(title, what)
+    node.classList.add('is-one')
+    one.open(id)
+    back.focus?.()
+  }
+  function list() {
+    const was = one.id()
+    one.close()
+    came.hidden = true
+    one.node.hidden = true
+    back.hidden = true
+    body.hidden = false
+    node.classList.remove('is-one')
+    draw(ctx.store(), Date.now())
+    if (was !== null) node.querySelector?.(`[data-key="${was}"] .job-go`)?.focus?.()
+  }
+  async function stopped(id) {
+    const got = await deliver(ctx, 'quit', {
+      machine: 'here',
+      job: id,
+      was: 'running',
+      key: keyOf(),
+      rev: ctx.revOf(),
+    })
+    textIn(came, got.said)
+    came.hidden = false
+    ctx.announce(got.said)
+  }
 
   const make = () => {
     const item = el('li', { class: 'job' })
-    const top = el('div', { class: 'job-top' })
+    const go = el('button', { class: 'job-go', attrs: { type: 'button' } })
     const what = el('span', { class: 'job-what' })
+    go.addEventListener('click', () => opened(item.getAttribute('data-key'), what.textContent))
     const stop = button('Stop', { kind: 'job-stop' })
     stop.addEventListener('click', async () => {
-      const id = item.getAttribute('data-key')
       stop.disabled = true
-      const got = await deliver(ctx, 'quit', {
-        machine: 'here',
-        job: id,
-        was: 'running',
-        key: keyOf(),
-        rev: ctx.revOf(),
-      })
+      await stopped(item.getAttribute('data-key'))
       stop.disabled = false
-      textIn(came, got.said)
-      came.hidden = false
-      ctx.announce(got.said)
     })
-    into(top, what, stop)
-    into(item, top, el('p', { class: 'job-meta' }), el('p', { class: 'job-last' }))
+    into(go, what, el('span', { class: 'job-meta' }), el('span', { class: 'job-last' }))
+    into(item, go, stop, icon('chevron'))
     return item
   }
   const fill = (item, one) => {
-    const [top, meta, last] = item.children
-    textIn(top.firstChild, one.what)
-    top.lastChild.hidden = !one.stop
-    top.lastChild.setAttribute('aria-label', `Stop ${one.what}`)
+    const [go, stop] = item.children
+    const [what, meta, last] = go.children
+    textIn(what, one.what)
+    stop.hidden = !one.stop
+    stop.setAttribute('aria-label', `Stop ${one.what}`)
     textIn(meta, one.meta)
     meta.className = `job-meta is-${one.tone}`
     textIn(last, one.last === '' ? '' : `› ${one.last}`)
@@ -110,6 +141,7 @@ export function jobsSheetOf(ctx) {
     keyed(ended, rows.ended, (one) => one.key, make, fill)
     none.hidden = rows.running.length > 0
     endedHead.hidden = rows.ended.length === 0
+    if (one.id() !== null) return
     textIn(
       title,
       rows.running.length > 0
@@ -121,7 +153,7 @@ export function jobsSheetOf(ctx) {
   return {
     node,
     open(store, now) {
-      came.hidden = true
+      list()
       draw(store, now)
       if (!node.isConnected) document.body.append(node)
       if (!node.open) node.showModal()

@@ -15,6 +15,7 @@ import type { WebEarlier } from './earlier.ts'
 import type { MachineRoots } from './fields.ts'
 import type { WebFinding } from './finding.ts'
 import type { SaidPicture, WebSaidPicture } from './handed.ts'
+import type { JobRead } from './job-out.ts'
 import type { LinkedDoor } from './linked-door.ts'
 import type { WebOpened } from './opened.ts'
 import type { Streams } from './peers.ts'
@@ -287,6 +288,11 @@ export interface ServerOptions {
    * same half. Absent, the page's side draws none.
    */
   lists?: (query: string) => Promise<string | null>
+  /**
+   * One background job opened (`job-out.ts`), cleaned, with a part of what it printed; null where
+   * there is none of that id. Absent, none is read.
+   */
+  job?: (ask: { id: string; from?: number; before?: number }) => Promise<JobRead | null>
   /**
    * Everything asked for on this machine and how far it got (`todos.ts`), and `item` whole where a
    * page has one open. Absent, none is read.

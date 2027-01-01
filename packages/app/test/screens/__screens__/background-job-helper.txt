@@ -1,0 +1,34 @@
+ ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  ▄▄╭─ Find what fills the disk ───────────────────────────────────────────────────────────────────────────── esc ─╮×   
+   ✓│ helper · running · 1m                                                                                        │────
+  ▀▀│ started Sun 13 Sep 13:58                                                                                     │    
+  ▄▄│                                                                                                             ▕│    
+   #│ ASKED                                                                                                       ▕│    
+  ▀▀│ Find what fills the disk on this Mac. Look at the caches, the simulators and the build folders first,       ▕│    
+────│ largest first.                                                                                              ▕│    
+▖ ▄▄│                                                                                                             ▕│    
+▌  M│ Say what is safe to remove and how much each gives back. Remove nothing.                                    ▕│    
+▘ ▀▀│                                                                                                             ▕│    
+    │                                                                                                             ▕│    
+    │                                                                                                             ▕│    
+    │                                                                                                             ▕│    
+    │                                                                                                             ▕│    
+    │                                                                                                             ▕│    
+────│                                                                                                             ▕│    
+    │                                                                                                             ▕│    
+   ▦│                                                                                                             ▕│    
+   ≡│                                                                                                             ▕│    
+   ○│                                                                                                             ▕│    
+    │                                                                                                             ▕│    
+━   │                                                                                                             ▕│   ━
+    │                                                                                                             ▕│    
+    │                                                                                                             ▕│   ▕
+    │                                                                                                             ▕│   ▕
+    │                                                                                                              │   ▕
+    │   Back                                                                           Open its thread     Stop    │   ▕
+ ❯ w╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   ▕
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Ask Tade anything                                                                                                      
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ ⧗ 2 in background          claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

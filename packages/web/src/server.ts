@@ -57,6 +57,7 @@ import {
 import { carryFile, pictureHere, type SaidPicture } from './handed.ts'
 import { framedHeaders, framedHtml, headersFor } from './headers.ts'
 import { keepingOf } from './installable.ts'
+import { jobAsked } from './job-out.ts'
 import { LINK_PATHS, linkDoor } from './link-door.ts'
 import {
   linkedAsAway,
@@ -828,6 +829,12 @@ export function webServer(opts: ServerOptions): WebServer {
         if (opts.lists === undefined) return json(res, { sections: [], why: 'off' })
         const body = await opts.lists(queryOf(req.url ?? '/').toString())
         return body === null ? answer(res, refuse('malformed')) : jsonText(res, body)
+      }
+      case 'job': {
+        const wanted = jobAsked(queryOf(req.url ?? '/'))
+        if (wanted === null) return answer(res, refuse('malformed'))
+        const job = (await opts.job?.(wanted)) ?? null
+        return job === null ? answer(res, refuse('no_such')) : json(res, job)
       }
       case 'todos':
         return json(

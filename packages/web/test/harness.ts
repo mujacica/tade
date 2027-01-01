@@ -257,6 +257,7 @@ export async function start(
       | 'projects'
       | 'awayThere'
       | 'answers'
+      | 'job'
       | 'earlier'
       | 'finding'
       | 'said'

@@ -401,6 +401,48 @@ describe("one of the orchestrator's calls' whole answer, read when it is opened"
   })
 })
 
+describe('one background job, read when it is opened', () => {
+  const JOB = {
+    id: 'j-aaaaaa',
+    kind: 'command' as const,
+    what: 'pnpm test',
+    command: 'pnpm test',
+    asked: null,
+    cwd: '~/shop',
+    thread: null,
+    at: new Date(0).toISOString(),
+    limit: 60,
+    ended: null,
+    out: { says: 'words' as const, text: 'ok\n', open: '', from: 0, next: 3, more: false },
+  }
+
+  it('hands over the one asked for from where it was asked, and nothing it has not', async () => {
+    const asks: object[] = []
+    const job = async (ask: { id: string }) => {
+      asks.push(ask)
+      return ask.id === JOB.id ? JOB : null
+    }
+    const one = await start({}, { owned: { job } })
+    const paired = await pair(one)
+    const read = (query: string) =>
+      ask(one, `/api/job${query}`, { headers: { cookie: paired.cookie } })
+    expect(said(await read('?id=j-aaaaaa&from=3'))).toMatchObject(JOB)
+    expect(asks).toEqual([{ id: 'j-aaaaaa', from: 3 }])
+    expect(said(await read('?id=j-bbbbbb'))).toMatchObject({ error: 'no_such' })
+    expect(said(await read('?id=../../etc'))).toMatchObject({ error: 'malformed' })
+    expect(asks).toHaveLength(2)
+    // No session is no job.
+    expect((await ask(one, '/api/job?id=j-aaaaaa')).status).toBe(401)
+  })
+
+  it('is no job where this Tade holds none of them', async () => {
+    const one = await start()
+    const paired = await pair(one)
+    const got = await ask(one, '/api/job?id=j-aaaaaa', { headers: { cookie: paired.cookie } })
+    expect(said(got)).toMatchObject({ error: 'no_such' })
+  })
+})
+
 describe('what was answered past what a snapshot carries', () => {
   it('is read a page at a time by a paired device, and answers a reading with no Inbox as nothing more', async () => {
     const one = await start()

@@ -9,18 +9,42 @@
 .jobs-sheet .over-body {
   padding-bottom: max(var(--s3), var(--sab));
 }
+/* The whole row opens it; its Stop is a press of its own beside it. */
 .job {
-  padding: var(--s3) 0;
-  border-bottom: 1px solid var(--line);
-}
-.job-top {
   display: flex;
   align-items: center;
-  gap: var(--s3);
+  gap: var(--s2);
+  border-bottom: 1px solid var(--line);
 }
-.job-what {
+.job > svg {
+  flex: none;
+  color: var(--faint);
+  transform: rotate(-90deg);
+}
+.job-go {
   flex: 1;
   min-width: 0;
+  min-height: var(--tap);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: var(--s3) 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .job:hover .job-what {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+.job-stop {
+  flex: none;
+  min-height: var(--tap);
+}
+.job-what {
   font-weight: 600;
   overflow-wrap: anywhere;
 }
@@ -57,4 +81,122 @@
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--dim);
+}
+
+/* One opened (`job-open.js`): a steady height, its output the part that scrolls. */
+.jobs-sheet.is-one {
+  width: min(860px, calc(100vw - 32px));
+  height: min(680px, calc(100dvh - max(24px, 9vh) - 24px - var(--sab)));
+}
+/* What a helper was asked is all there is of it here: as tall as its words. */
+.jobs-sheet.is-one:has(.job-asked:not([hidden])) {
+  height: fit-content;
+}
+.jobs-sheet.is-one .over-head h2 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.job-back {
+  min-height: var(--tap);
+}
+.job-one {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  padding: var(--s3) var(--s4) max(var(--s3), var(--sab));
+}
+.job-one > .job-meta {
+  margin: 0;
+}
+.job-one > .jobs-h {
+  margin: var(--s2) 0 0;
+}
+.job-one > .jobs-none {
+  padding: 0;
+}
+.job-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s4);
+  margin: 0;
+  font-size: var(--fs2);
+}
+.job-facts > div {
+  display: flex;
+  gap: var(--s2);
+  min-width: 0;
+}
+.job-facts dt {
+  color: var(--dim);
+}
+.job-facts dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.job-line,
+.job-out {
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--code);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.job-line {
+  flex: none;
+  max-height: 24%;
+  padding: var(--s2) var(--s3);
+}
+.job-out {
+  flex: 1;
+  min-height: 0;
+}
+.job-line,
+.job-said {
+  font: 500 var(--fs1) / 1.5 var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.job-said {
+  margin: 0;
+  padding: var(--s2) var(--s3);
+}
+.job-asked {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.job-earlier {
+  min-height: var(--tap);
+}
+.job-acts {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--s2);
+}
+.job-acts .btn {
+  min-height: var(--tap);
+}
+.jobs-sheet > .came {
+  margin: 0;
+  padding: var(--s2) var(--s4) var(--s3);
+}
+
+@media (max-width: 720px) {
+  .jobs-sheet.is-one {
+    width: 100vw;
+  }
+}
+/* Clear of the phone's own bands, as the list is (`over.css`). */
+@media (max-width: 1100px) {
+  .job-one {
+    padding-left: calc(var(--s4) + var(--sal));
+    padding-right: calc(var(--s4) + var(--sar));
+  }
 }

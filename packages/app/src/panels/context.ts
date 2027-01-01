@@ -15,6 +15,7 @@ import type { Drawn, Pointer } from '../ui.ts'
 import type { ViewedFile } from '../viewer.ts'
 import type { AwayView } from './away/view.ts'
 import { away } from './away/view.ts'
+import type { JobOpenView } from './background/open.ts'
 import { background } from './background/view.ts'
 import type { CommentChoice } from './comment.ts'
 import { diff } from './diff/view.ts'
@@ -198,6 +199,8 @@ export interface PanelContext {
   backgroundJobs?: readonly ReloadJob[]
   /** What the background modal lists (`@tade/core`'s `jobsShown`), read live while it is open. */
   backgroundShown?: readonly JobShown[]
+  /** The background job opened in it, as far as it has been read (`wire/job-open.ts`). */
+  backgroundOpen?: JobOpenView | null
   /** How many lines of the terminal being searched match. */
   found: number
   /** What the terminal being searched is called. */

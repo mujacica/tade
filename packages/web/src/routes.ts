@@ -308,6 +308,9 @@ export const ROUTES: readonly Route[] = [
   // issues, reviews, as the window's side draws them, narrowed to a project. Read when the side
   // shows one; nothing about the work changes, and each row's action is the `run` verb's.
   { method: 'GET', path: '/api/lists', name: 'lists', needs: 'read', mutates: false },
+  // **One background job opened** (`job-out.ts`): `?id=`, and `&from=` or `&before=` for more of
+  // what it printed. Read only when somebody opens it; the list carries its last line alone.
+  { method: 'GET', path: '/api/job', name: 'job', needs: 'read', mutates: false },
   // **The to-do list** (`todos.ts`): everything asked for here and how far it got.
   { method: 'GET', path: '/api/todos', name: 'todos', needs: 'read', mutates: false },
   // **The Threads place** (`reads.ts`'s `WebThreadReads`): the channels, one channel's threads,

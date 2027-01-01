@@ -80,6 +80,7 @@ import {
 } from './model.ts'
 import { talkingWith, talkOf } from './talks.ts'
 import { type Entry, REPEAT_MS, tadeDid } from './transcript.ts'
+import { THREADS_ACTIONS } from './view/threads.ts'
 import { ModelLists } from './wire/account-models.ts'
 import { AccountsHere } from './wire/accounts-here.ts'
 import { agentMenuDoors } from './wire/agent-doors.ts'
@@ -1259,6 +1260,7 @@ export class Heart {
       wire: this.wire,
       told: () => this.orchestrators.tellable(TADE),
       threadTalk: () => this.threadTalk,
+      openThread: (thread) => this.threads.actions()[THREADS_ACTIONS.thread]?.(thread),
     })
     // The threads for a paired device: the Threads place's own fold and buttons (`thread-reads.ts`).
     const threadReads = new ThreadReads({
@@ -1406,6 +1408,7 @@ export class Heart {
       earlier: () => this.orchestrators.earlierOf().more(),
       // What the orchestrator left running and what ended lately, for the page and the glance.
       background: () => this.background.shown(),
+      jobOpened: (id, ask, most) => this.background.jobs.opened(id, ask, most),
       theirs: () => this.orchestrators.earlierOf().said(),
       asked: () => this.orchestrators.earlierOf().asked(),
       said: () => this.saidReading,

@@ -2163,8 +2163,23 @@ declare module '*/assets/next/jobs-sheet.js' {
       stop: boolean
     }[]
   }
+  export function jobsSheetOf(ctx: unknown): {
+    node: any
+    open(store: unknown, now: number): void
+    update(store: unknown, now: number): void
+  }
+}
+
+declare module '*/assets/next/job-words.js' {
   export function runSaid(job: unknown, now: number): string
-  export function jobsSheetOf(ctx: unknown): { node: any; open(store: unknown, now: number): void }
+  export function endSaid(job: unknown): { said: string; tone: string }
+}
+
+declare module '*/assets/next/job-open.js' {
+  export function jobWords(
+    job: unknown,
+    now: number,
+  ): { stands: string; tone: string; facts: [string, string][] }
 }
 
 declare module '*/assets/next/talk.js' {

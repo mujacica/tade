@@ -1,29 +1,25 @@
-import { type JobShown, jobRunSaid, printable } from '@tade/core/pure'
+import { jobRunSaid, printable } from '@tade/core/pure'
+import { sameTarget } from '../../hits.ts'
 import { blank, box, type Drawn, Row } from '../../ui.ts'
 import { cap } from '../cells.ts'
 import type { PanelContext } from '../context.ts'
-import { BAR, column, type Line, panelSize } from '../frame.ts'
+import { BAR, column, type Line, panelSize, rowLook } from '../frame.ts'
+import { backgroundOpened, endedSaid } from './open.ts'
 import type { BackgroundPanel } from './state.ts'
 
 // The orchestrator's background jobs, in the middle of the window: minimal, a
 // job a few lines. Running first — what it is for, then `command · 6m of 30m`
 // and a Stop on the right, then the last line it printed, quiet — and under
 // RECENTLY ENDED those that ended in the last hour with how, in the tone of
-// it. What a key does is `state.ts`; the list is `@tade/core`'s `jobsShown`.
+// it. A job's own lines are the press that opens it (`open.ts`). What a key does is `state.ts`; the list is `@tade/core`'s `jobsShown`.
 
 const WIDTH = 78
-
-/** How an ended job is said, and its tone: `ok · exit 0`, `failed · exit 2`, `stopped · why`. */
-function endedSaid(one: JobShown): string {
-  const said = one.ended?.said ?? ''
-  if (one.outcome === 'ok' || one.outcome === 'failed') return `${one.outcome} · ${said}`
-  // `stopped: why` reads as `stopped · why`.
-  return said.replace(/^(stopped|lost): /, '$1 · ')
-}
 
 export function background(panel: BackgroundPanel, ctx: PanelContext): Drawn {
   const { skin } = ctx
   const jobs = ctx.backgroundShown ?? []
+  if (panel.open !== null)
+    return backgroundOpened(panel, jobs.find((one) => one.id === panel.open) ?? null, ctx)
   const now = ctx.now ?? Date.now()
   const running = jobs.filter((one) => one.outcome === 'running')
   const ended = jobs.filter((one) => one.outcome !== 'running')
@@ -39,12 +35,29 @@ export function background(panel: BackgroundPanel, ctx: PanelContext): Drawn {
         .build(),
     )
 
+  let chosen: { from: number; to: number } | null = null
+  /** The lines a job was just drawn in, as the one press that opens it, under its Stop's own. */
+  const pressed = (id: string, from: number) => {
+    const target = { kind: 'control' as const, id: `open:${id}` }
+    const on = panel.chosen === id
+    const look = { on, pointed: sameTarget(ctx.pointer.hover, target) }
+    if (on && panel.following) chosen = { from, to: lines.length - 1 }
+    for (let at = from; at < lines.length; at += 1) {
+      const line = lines[at] ?? blank(inner)
+      lines[at] = {
+        text: rowLook(line.text, skin, look),
+        hits: [{ row: 0, from: 0, to: inner - 1, target }, ...line.hits],
+      }
+    }
+  }
+
   if (running.length === 0) {
     lines.push(blank(inner))
     say('Nothing is running in the background.', skin.hint)
   }
   for (const one of running) {
     lines.push(blank(inner))
+    const from = lines.length
     const stop = { kind: 'control' as const, id: `stop:${one.id}` }
     lines.push(
       row()
@@ -55,11 +68,13 @@ export function background(panel: BackgroundPanel, ctx: PanelContext): Drawn {
     )
     say(`${one.kind} · ${jobRunSaid(one, now)}`, skin.busy)
     if (one.last !== '') say(`› ${one.last}`, skin.hint)
+    pressed(one.id, from)
   }
   if (ended.length > 0) {
     lines.push(blank(inner))
     lines.push(row().space().text('RECENTLY ENDED', skin.label).build())
     for (const one of ended) {
+      const from = lines.length
       const tone =
         one.outcome === 'ok' ? skin.done : one.outcome === 'failed' ? skin.bad : skin.waiting
       lines.push(
@@ -71,11 +86,12 @@ export function background(panel: BackgroundPanel, ctx: PanelContext): Drawn {
       )
       say(`${one.kind} · ${endedSaid(one)}`, tone)
       if (one.last !== '') say(`› ${one.last}`, skin.hint)
+      pressed(one.id, from)
     }
   }
   lines.push(blank(inner))
   const drawn = column(
-    { body: { lines, width: inner, scroll: panel.scroll, chosen: null }, rows: tall },
+    { body: { lines, width: inner, scroll: panel.scroll, chosen }, rows: tall },
     ctx,
   )
   const title =

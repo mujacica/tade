@@ -14,6 +14,7 @@ import type {
 import type { RepliedNow } from '@tade/web/noticed'
 import type { WebThreadReads } from '@tade/web/reads'
 import type { ThreadActing } from '@tade/web/verbs-threads'
+import type { OpenedJob } from '@tade/workbench/jobs'
 import type { AskedLine, InThread } from '../transcript.ts'
 import type { Waking } from './doorbell.ts'
 import type { SaidReading } from './said.ts'
@@ -70,6 +71,12 @@ export interface AwayDeps {
    * projection (`backgroundOut`, `backgroundEndedOut`). Absent, a page draws none.
    */
   background?: () => readonly JobShown[]
+  /** One of them opened, with a part of what it printed, not cleaned of anything yet (`Jobs.opened`). */
+  jobOpened?: (
+    id: string,
+    ask: { from?: number; before?: number },
+    most: number,
+  ) => Promise<OpenedJob | null>
   /**
    * The machine rail's places (`wire/places.ts`): what the snapshot draws as
    * tiles, and where a verb naming another place is carried. Absent, the

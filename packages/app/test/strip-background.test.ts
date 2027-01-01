@@ -116,7 +116,7 @@ describe('background jobs, in their modal', () => {
     expect(backgroundKey(panel, 'escape').panel).toBeNull()
     expect(backgroundClick(panel, 'stop:j-4c1e9a')).toMatchObject({
       submit: true,
-      choice: 'j-4c1e9a',
+      choice: 'stop:j-4c1e9a',
     })
   })
 })

@@ -1,0 +1,34 @@
+ ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  ▄▄╭─ Watch tade CI on 46b3b4202 ─────────────────────────────────────────────────────────────────────────── esc ─╮×   
+   ✓│ command · running · 6m of 30m                                                                                │────
+  ▀▀│ started Sun 13 Sep 13:54 · limit 30m                                                                         │    
+  ▄▄│ in ~/src/tade                                                                                                │    
+   #│                                                                                                              │    
+  ▀▀│ $ gh run watch 18422907713 --exit-status --interval 10                                                       │    
+────│                                                                                                              │    
+▖ ▄▄│ OUTPUT                                                                                        Show earlier   │    
+▌  M│ refreshing every 10s · look 12                                                                              ▕│    
+▘ ▀▀│ refreshing every 10s · look 13                                                                              ▕│    
+    │ refreshing every 10s · look 14                                                                              ▕│    
+    │ refreshing every 10s · look 15                                                                              ▕│    
+    │ refreshing every 10s · look 16                                                                              ▕│    
+    │ refreshing every 10s · look 17                                                                              ▕│    
+    │ refreshing every 10s · look 18                                                                              ▕│    
+────│ refreshing every 10s · look 19                                                                              █│    
+    │ refreshing every 10s · look 20                                                                              █│    
+   ▦│ refreshing every 10s · look 21                                                                              █│    
+   ≡│ refreshing every 10s · look 22                                                                              █│    
+   ○│ refreshing every 10s · look 23                                                                              █│    
+    │ refreshing every 10s · look 24                                                                              █│    
+━   │ X main CI · 18422907713                                                                                     █│   ━
+    │   ✓ lint in 41s                                                                                             █│    
+    │   ✓ types in 1m12s                                                                                          █│   ▕
+    │   * tests running                                                                                           █│   ▕
+    │                                                                                                              │   ▕
+    │   Back                                                                                               Stop    │   ▕
+ ❯ w╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   ▕
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Ask Tade anything                                                                                                      
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ ⧗ 2 in background          claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

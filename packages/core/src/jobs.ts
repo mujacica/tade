@@ -36,6 +36,8 @@ export interface Job {
   /** The command it runs, or the agent it is (`here/<topic>`). */
   command: string | null
   agent: string | null
+  /** For a helper: everything it was told to find out; null for one started before that was kept. */
+  asked: string | null
   cwd: string
   /** When it started (ms). */
   at: number
@@ -72,6 +74,7 @@ export function jobsFrom(lines: readonly Pick<TadeEvent, 'type' | 'ts' | 'detail
         what: text(line.detail.what),
         command: text(line.detail.command) || null,
         agent: text(line.detail.agent) || null,
+        asked: text(line.detail.asked) || null,
         cwd: text(line.detail.cwd),
         at: Number.isFinite(at) ? at : 0,
         limit,
@@ -99,6 +102,12 @@ export function jobsFrom(lines: readonly Pick<TadeEvent, 'type' | 'ts' | 'detail
 /** The jobs still running, oldest first. */
 export function jobsRunning(jobs: readonly Job[]): Job[] {
   return jobs.filter((one) => one.ended === null)
+}
+
+/** The thread a helper works in, in #general; null for a command. */
+export function jobThread(job: Pick<Job, 'agent'>): string | null {
+  const topic = job.agent?.split('/')[1]
+  return topic ? `topic:${topic}` : null
 }
 
 /** How long it has run, or ran: `4m`, `1h 2m`. */

@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { mkdir, open, readdir, rm, stat, statfs } from 'node:fs/promises'
+import { mkdir, open, readdir, readFile, rm, stat, statfs } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import {
@@ -24,6 +24,7 @@ import {
 import { alive, readExit, readPid, startKept } from '@tade/harnesses-durable/calls'
 import { scrub } from '@tade/telemetry'
 import type { EventStore } from './events.ts'
+import { type OutAsk, type OutPart, outPart } from './job-out.ts'
 
 // Background jobs (`@tade/core`'s `jobs.ts` has the why): what runs them.
 //
@@ -375,6 +376,25 @@ export class Jobs {
     return jobsShown(this.all(), now, (id) => this.lasts.get(id) ?? '')
   }
 
+  /**
+   * One job opened: what it is, its command as it was run, and a part of what it
+   * printed (`outPart`) — read only now, never for the list. **Nothing here is
+   * cleaned**: whoever shows it does that, with what stands either side of the part.
+   */
+  async opened(id: string, ask: OutAsk, most: number): Promise<OpenedJob | null> {
+    const job = this.all().find((one) => one.id === id)
+    if (!job) return null
+    if (job.kind === 'helper') return { job, command: null, out: null }
+    const folder = join(this.dir, job.id)
+    const out = await outPart(join(folder, 'out'), ask, most, job.ended !== null)
+    return {
+      job,
+      command: (await commandKept(folder)) ?? job.command,
+      // One just started has no `out` yet: nothing printed, rather than nothing kept.
+      out: out ?? (job.ended === null ? NOTHING_YET : null),
+    }
+  }
+
   /** Read the last line a job printed, cleaned, and say whether it changed. */
   private async readLast(job: Job, folder: string): Promise<void> {
     const { tail } = await tailOf(join(folder, 'out'), 2_000)
@@ -406,6 +426,7 @@ export class Jobs {
         kind: 'helper',
         what,
         agent,
+        asked: scrub(prompt, ''),
         cwd: '~',
         by: ask.by,
       })
@@ -758,6 +779,40 @@ export class Jobs {
       )
       if (now - at > 24 * 3_600_000) await rm(folder, { recursive: true, force: true })
     }
+  }
+}
+
+/** One job opened (`Jobs.opened`), as it was read: not cleaned of anything yet. */
+export interface OpenedJob {
+  job: Job
+  /** The shell line as it was run, whole; the journal's own where its folder has gone. */
+  command: string | null
+  /** A part of what it printed; null for a helper, and where it is no longer kept. */
+  out: OutPart | null
+}
+
+const NOTHING_YET: OutPart = {
+  before: '',
+  text: '',
+  open: '',
+  after: '',
+  from: 0,
+  next: 0,
+  size: 0,
+  more: false,
+}
+
+/** The shell line a job's folder says it runs, or null where the folder has gone. */
+async function commandKept(folder: string): Promise<string | null> {
+  try {
+    const spec = JSON.parse(await readFile(join(folder, 'spec.json'), 'utf8')) as {
+      args?: unknown
+    }
+    const line = Array.isArray(spec.args) ? spec.args[1] : null
+    return typeof line === 'string' ? line : null
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null
+    throw err
   }
 }
 

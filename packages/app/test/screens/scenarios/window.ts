@@ -1,4 +1,5 @@
-import { IDLE_REASON, noRuntime } from '@tade/core/pure'
+import { IDLE_REASON, type JobShown, noRuntime } from '@tade/core/pure'
+import type { JobRead } from '@tade/web'
 import {
   focusTask,
   initialState,
@@ -188,6 +189,101 @@ const askingAtLength = () => {
     panes: state.panes.map((pane) => (pane.task === task ? { ...pane, approval } : pane)),
   }
 }
+
+const BACKGROUND_JOBS: JobShown[] = [
+  {
+    id: 'j-4c1e9a',
+    kind: 'command',
+    what: 'Watch tade CI on 46b3b4202',
+    at: NOW - 6 * 60_000,
+    limit: 1_800,
+    outcome: 'running',
+    ended: null,
+    last: 'checks: 3 of 5 done · types ✓ · tests running',
+  },
+  {
+    id: 'j-7d20b3',
+    kind: 'helper',
+    what: 'Find what fills the disk',
+    at: NOW - 95_000,
+    limit: null,
+    outcome: 'running',
+    ended: null,
+    last: '',
+  },
+  {
+    id: 'j-0a93f2',
+    kind: 'command',
+    what: 'typecheck harbor-web',
+    at: NOW - 14 * 60_000,
+    limit: 1_800,
+    outcome: 'ok',
+    ended: { at: NOW - 11 * 60_000, how: 'finished', said: 'exit 0' },
+    last: 'Found 0 errors.',
+  },
+  {
+    id: 'j-5b71ce',
+    kind: 'command',
+    what: 'pnpm test in parcel-api',
+    at: NOW - 52 * 60_000,
+    limit: 1_800,
+    outcome: 'stopped',
+    ended: {
+      at: NOW - 22 * 60_000,
+      how: 'stopped',
+      said: 'stopped: past its time limit of 30m',
+    },
+    last: '✓ 380 passed · 12 left',
+  },
+]
+
+/** One of them opened, as `jobOut` hands it over. */
+const jobRead = (at: number, over: Partial<JobRead>): JobRead => {
+  const job = BACKGROUND_JOBS[at] as JobShown
+  return {
+    id: job.id,
+    kind: job.kind,
+    what: job.what,
+    command: null,
+    asked: null,
+    cwd: null,
+    thread: null,
+    at: new Date(job.at).toISOString(),
+    limit: job.limit,
+    ended: null,
+    out: null,
+    ...over,
+  }
+}
+const jobOpened = (job: JobRead, text = '', open = '', from = 0) => ({
+  state: {
+    ...quietPane(),
+    panel: { ...backgroundPanel(), chosen: job.id, open: job.id, following: true },
+  },
+  frame: frame({
+    screen: '',
+    now: NOW,
+    background: 2,
+    panel: {
+      backgroundShown: BACKGROUND_JOBS,
+      backgroundOpen: {
+        id: job.id,
+        job,
+        parts: text === '' ? [] : [{ from, next: from + text.length, text }],
+        open,
+        problem: null,
+      },
+    },
+  }),
+})
+const printed = (says: 'words' | 'gone') => ({
+  says,
+  text: '',
+  open: '',
+  from: 0,
+  next: 0,
+  more: false,
+})
 
 export const WINDOW_SCREENS: Scenario[] = [
   {
@@ -553,54 +649,62 @@ export const WINDOW_SCREENS: Scenario[] = [
       now: NOW,
       background: 2,
       panel: {
-        backgroundShown: [
-          {
-            id: 'j-4c1e9a',
-            kind: 'command',
-            what: 'Watch tade CI on 46b3b4202',
-            at: NOW - 6 * 60_000,
-            limit: 1_800,
-            outcome: 'running',
-            ended: null,
-            last: 'checks: 3 of 5 done · types ✓ · tests running',
-          },
-          {
-            id: 'j-7d20b3',
-            kind: 'helper',
-            what: 'Find what fills the disk',
-            at: NOW - 95_000,
-            limit: null,
-            outcome: 'running',
-            ended: null,
-            last: '',
-          },
-          {
-            id: 'j-0a93f2',
-            kind: 'command',
-            what: 'typecheck harbor-web',
-            at: NOW - 14 * 60_000,
-            limit: 1_800,
-            outcome: 'ok',
-            ended: { at: NOW - 11 * 60_000, how: 'finished', said: 'exit 0' },
-            last: 'Found 0 errors.',
-          },
-          {
-            id: 'j-5b71ce',
-            kind: 'command',
-            what: 'pnpm test in parcel-api',
-            at: NOW - 52 * 60_000,
-            limit: 1_800,
-            outcome: 'stopped',
-            ended: {
-              at: NOW - 22 * 60_000,
-              how: 'stopped',
-              said: 'stopped: past its time limit of 30m',
-            },
-            last: '✓ 380 passed · 12 left',
-          },
-        ],
+        backgroundShown: BACKGROUND_JOBS,
       },
     }),
+  },
+  {
+    name: 'background-job-command',
+    about:
+      'A running command pressed in that list: the whole shell line, its folder, when it began and ' +
+      'its limit, then what it printed, following its newest line, with Back and Stop.',
+    ...jobOpened(
+      jobRead(0, {
+        command: 'gh run watch 18422907713 --exit-status --interval 10',
+        cwd: '~/src/tade',
+        out: printed('words'),
+      }),
+      [
+        ...Array.from({ length: 24 }, (_, n) => `refreshing every 10s · look ${n + 1}`),
+        'X main CI · 18422907713',
+        '  ✓ lint in 41s',
+        '  ✓ types in 1m12s',
+        '',
+      ].join('\n'),
+      '  * tests running',
+      4_096,
+    ),
+  },
+  {
+    name: 'background-job-ended',
+    about: 'A command that was stopped, opened: how it ended, and its output no longer kept.',
+    ...jobOpened(
+      jobRead(3, {
+        command: 'cd ../parcel-api && pnpm test --reporter=dot',
+        cwd: '~/src/harbor-web',
+        ended: {
+          at: new Date(NOW - 22 * 60_000).toISOString(),
+          how: 'stopped',
+          said: 'stopped: past its time limit of 30m',
+        },
+        out: printed('gone'),
+      }),
+    ),
+  },
+  {
+    name: 'background-job-helper',
+    about:
+      'A background helper opened: what it was asked, whole, and the way to its own thread, ' +
+      'where its conversation is.',
+    ...jobOpened(
+      jobRead(1, {
+        asked:
+          'Find what fills the disk on this Mac. Look at the caches, the simulators and the build ' +
+          'folders first, largest first.\n\nSay what is safe to remove and how much each gives ' +
+          'back. Remove nothing.',
+        thread: 'topic:k7f2',
+      }),
+    ),
   },
   {
     name: 'asked-in-threads',

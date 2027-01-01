@@ -7,7 +7,13 @@ export type { UpdatesShown }
 import type { LineComment } from './comments.ts'
 import type { ParsedDiff } from './diff.ts'
 import { type AwayPanel, awayClick, awayKey } from './panels/away/state.ts'
-import { type BackgroundPanel, backgroundClick, backgroundKey } from './panels/background/state.ts'
+import {
+  type BackgroundOpen,
+  type BackgroundPanel,
+  type BackgroundRow,
+  backgroundClick,
+  backgroundKey,
+} from './panels/background/state.ts'
 import type { CommentChoice } from './panels/comment.ts'
 import { type DiffPanel, diffClick, diffKey } from './panels/diff/state.ts'
 import {
@@ -118,6 +124,10 @@ export type Panel =
 export interface PanelInputs {
   choices?: readonly Choice[]
   items?: readonly MenuItem[]
+  /** The background jobs as the modal lists them, for the keyboard. */
+  backgroundRows?: readonly BackgroundRow[]
+  /** Of the one opened: its thread and whether it runs. */
+  backgroundOn?: BackgroundOpen | null
   settings?: readonly SettingGroup[]
   /** What can be done on the Accounts page, in the order the keyboard walks it. */
   accountActions?: readonly AccountAction[]
@@ -238,7 +248,8 @@ export function panelKey(
   if (panel.kind === 'quit') return quitKey(panel, key)
   if (panel.kind === 'reload') return reloadKey(panel, key)
   if (panel.kind === 'spend') return spendKey(panel, key)
-  if (panel.kind === 'background') return backgroundKey(panel, key)
+  if (panel.kind === 'background')
+    return backgroundKey(panel, key, inputs.backgroundRows, inputs.backgroundOn)
   if (panel.kind === 'menu') return menuKey(panel, key, inputs.items ?? [])
   if (panel.kind === 'prompt') return promptKey(panel, key, data)
   if (panel.kind === 'find') return findKey(panel, key, data, inputs.found ?? 0)

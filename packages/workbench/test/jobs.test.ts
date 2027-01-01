@@ -130,6 +130,28 @@ describe('a background command', () => {
     expect(shown?.last).not.toContain('sk-abcdefghijklmnopqrstuvwx')
   })
 
+  it('opens to its command as it was run and what it printed, and says when that is gone', async () => {
+    const { home, jobs } = await opened()
+    const command = 'echo one;\n  echo "two sk-abcdefghijklmnopqrstuvwx"'
+    const job = await jobs.start({
+      kind: 'command',
+      what: 'Count to two',
+      command,
+      cwd: home,
+      by: 'orchestrator',
+    })
+    await until(() => jobs.running().length === 0, 'end')
+    const read = await jobs.opened(job.id, {}, 1_000)
+    expect(read?.command).toBe(command)
+    // As it was printed: whoever shows it cleans it (`@tade/web`'s `jobOut`).
+    expect(read?.out?.text).toBe('one\ntwo sk-abcdefghijklmnopqrstuvwx\n')
+    rmSync(join(home, 'runs', 'jobs', job.id), { recursive: true })
+    const after = await jobs.opened(job.id, {}, 1_000)
+    expect(after?.out).toBeNull()
+    expect(after?.command).toContain('echo one')
+    expect(await jobs.opened('j-000000', {}, 1_000)).toBeNull()
+  })
+
   it('refuses an incomplete ask and tells listeners once for each new journal line', async () => {
     const { home, jobs, log } = await opened()
     await expect(
@@ -515,6 +537,12 @@ describe('a background helper', () => {
       by: 'orchestrator',
     })
     expect(job.agent).toBe('here/k7f2')
+    // Opened, it is what it was asked; what it says is in its thread.
+    expect(await jobs.opened(job.id, {}, 1_000)).toMatchObject({
+      job: { asked: 'what filled the disk?' },
+      command: null,
+      out: null,
+    })
     jobs.heard({
       seq: 9_999,
       ts: new Date().toISOString(),

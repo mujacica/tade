@@ -117,7 +117,13 @@ describe('whose words are reworded', () => {
 
   it('a background job Tade closing ended is said so, and what it was for is somebody’s', () => {
     const ended = { at: 60_000, how: 'stopped' as const, code: null, why: 'Tade closed' }
-    const doing = { kind: 'command' as const, what: 'Grep for Tade', command: 'x', agent: null }
+    const doing = {
+      kind: 'command' as const,
+      what: 'Grep for Tade',
+      command: 'x',
+      agent: null,
+      asked: null,
+    }
     const job: Job = { id: 'j-1', ...doing, cwd: '/w', at: 0, limit: 60, ended }
     expect(answer('tade_background', jobLine(job, 60_000))).toBe(
       'j-1 · Grep for Tade · command · stopped: the control room closed · 1m',

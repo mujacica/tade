@@ -4,9 +4,12 @@ import { stopThreadAgent, threadAgentIn } from '@tade/workbench'
 import { helperTitle, type JobAsk, Jobs } from '@tade/workbench/jobs'
 import type { Frame } from '../frame.ts'
 import { backgroundPanel } from '../panels/background/state.ts'
+import type { PanelInputs } from '../panels.ts'
 import { type Actions, type Subject, type Submits, type Wiring, why } from './context.ts'
 import type { Tellable } from './handed.ts'
+import { JobOpen } from './job-open.ts'
 import type { ThreadTalk } from './thread-talk.ts'
+import { knownHere } from './web-lanes.ts'
 
 // The orchestrator's background jobs, as the window holds them
 // (`@tade/workbench`'s `jobs.ts` runs them, `@tade/core`'s `jobs.ts` folds
@@ -32,11 +35,14 @@ export interface JobsWiring {
   wire: Wiring
   told: () => Tellable
   threadTalk: () => ThreadTalk
+  /** A helper's own thread, opened in Threads. */
+  openThread: (thread: string) => Promise<void> | void
 }
 
 export class BackgroundJobs implements Subject {
   readonly jobs: Jobs
   private readonly deps: JobsWiring
+  private readonly opened: JobOpen
 
   constructor(deps: JobsWiring) {
     this.deps = deps
@@ -94,6 +100,11 @@ export class BackgroundJobs implements Subject {
           .catch((err: unknown) => deps.wire.note(err))
       },
     })
+    this.opened = new JobOpen(
+      deps.wire,
+      () => this.jobs,
+      () => knownHere(deps.wire, deps.wire.opts.config),
+    )
     this.jobs.onChange(() => deps.wire.draw())
   }
 
@@ -159,16 +170,40 @@ export class BackgroundJobs implements Subject {
   /** What the modal lists, read live while it is open. */
   panel(): Frame['panel'] {
     return this.deps.wire.state.panel?.kind === 'background'
-      ? { backgroundShown: this.shown() }
+      ? { backgroundShown: this.shown(), backgroundOpen: this.opened.shown() }
       : {}
   }
 
-  /** A Stop pressed in the modal: the job by its id, the modal kept open on what is left. */
+  /** The jobs as the keyboard goes through them, and what the opened one can be asked. */
+  inputs(): PanelInputs {
+    const panel = this.deps.wire.state.panel
+    if (panel?.kind !== 'background') return {}
+    const backgroundRows = this.shown()
+    if (panel.open === null) return { backgroundRows }
+    return {
+      backgroundRows,
+      backgroundOn: {
+        thread: this.opened.shown()?.job?.thread ?? null,
+        running: this.running().some((one) => one.id === panel.open),
+      },
+    }
+  }
+
+  /** A press in the modal: one opened, more of it read, its thread gone to, or a Stop, the modal kept. */
   submits(): Submits {
     return {
-      background: async (_panel, job) => {
+      background: async (_panel, choice = '') => {
+        const at = choice.indexOf(':')
+        const [what, which] = [choice.slice(0, at), choice.slice(at + 1)]
+        if (what === 'open') await this.opened.open(which)
+        if (what === 'earlier') await this.opened.earlier(which)
         // `stop` notes what went wrong on screen itself; here it only must not throw.
-        if (job) await this.stop(job, 'you').catch((err: unknown) => this.deps.wire.note(err))
+        if (what === 'stop')
+          await this.stop(which, 'you').catch((err: unknown) => this.deps.wire.note(err))
+        if (what === 'thread') {
+          this.deps.wire.put({ ...this.deps.wire.state, panel: null })
+          await this.deps.openThread(which)
+        }
         this.deps.wire.draw()
       },
     }

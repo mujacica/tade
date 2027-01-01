@@ -55,6 +55,8 @@ import {
   footOut,
   hidePathsIn,
   inTime,
+  JOB_PART,
+  jobOut,
   type LinkedDoor,
   linkedSurface,
   localNameAtOnce,
@@ -143,6 +145,7 @@ import { FoundKept } from './found-loud.ts'
 import { groupReads } from './group-reads.ts'
 import { hereOf } from './here.ts'
 import { hunkReads } from './hunk-reads.ts'
+import { jobOpenedIn } from './job-open.ts'
 import { documentComments, pageReads } from './page-reads.ts'
 import { peeker } from './peek-said.ts'
 import { hereName } from './places.ts'
@@ -1217,6 +1220,10 @@ export class Away implements Subject {
       ...(this.wire.opts.client.scope !== null
         ? {}
         : {
+            job: async ({ id, ...ask }) => {
+              const read = (await this.deps.jobOpened?.(id, ask, JOB_PART)) ?? null
+              return read === null ? null : jobOut(jobOpenedIn(read), this.known())
+            },
             todos: (item: string | null) =>
               todosOut(
                 this.wire,

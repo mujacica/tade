@@ -574,6 +574,7 @@ export interface Frame {
       | 'running'
       | 'backgroundJobs'
       | 'backgroundShown'
+      | 'backgroundOpen'
       | 'searching'
       | 'viewing'
       | 'found'

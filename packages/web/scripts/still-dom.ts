@@ -35,6 +35,7 @@ export class StillEvent {
   defaultPrevented = false
   /** Whether a handler said no node further out hears it (`click()`'s bubbling). */
   stopped = false
+  stoppedHere = false
   readonly button = 0
   readonly metaKey = false
   readonly ctrlKey = false
@@ -54,17 +55,26 @@ export class StillEvent {
   stopPropagation(): void {
     this.stopped = true
   }
+
+  /** Nobody else on this node hears it either. */
+  stopImmediatePropagation(): void {
+    this.stopped = true
+    this.stoppedHere = true
+  }
 }
 
 /** Listeners by type, for an element, the document and the window alike. */
 export class Listening {
   private readonly held = new Map<string, Listener[]>()
 
-  addEventListener(type: string, listener: Listener | null): void {
+  private readonly capturing = new Set<Listener>()
+
+  addEventListener(type: string, listener: Listener | null, capture: unknown = false): void {
     if (listener === null) return
     const list = this.held.get(type) ?? []
     list.push(listener)
     this.held.set(type, list)
+    if (capture === true) this.capturing.add(listener)
   }
 
   removeEventListener(type: string, listener: Listener): void {
@@ -75,7 +85,13 @@ export class Listening {
   }
 
   dispatchEvent(event: StillEvent): boolean {
-    for (const listener of [...(this.held.get(event.type) ?? [])]) listener(event)
+    // Those that asked for the way down hear it first, as in a browser.
+    const all = this.held.get(event.type) ?? []
+    const down = all.filter((one) => this.capturing.has(one))
+    for (const listener of [...down, ...all.filter((one) => !this.capturing.has(one))]) {
+      if (event.stoppedHere) break
+      listener(event)
+    }
     return !event.defaultPrevented
   }
 }
