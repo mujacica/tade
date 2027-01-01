@@ -684,6 +684,10 @@ body:has(> .outside) {
     display: inline-flex;
     align-items: center;
   }
+  /* WebKit can ignore min-height on a native select; an explicit height is what a thumb gets. */
+  select {
+    height: var(--tap);
+  }
   kbd {
     display: none;
   }

@@ -125,6 +125,14 @@ describe('a touch screen', () => {
     })
   }
 
+  it('gives native selects an explicit thumb height, and leaves the desk alone', () => {
+    // WebKit can ignore min-height on a native select; the height is the part it honours.
+    const touch = sheetFor({ width: 390, height: 844, pointer: 'coarse', scope: 'f' }, HAS)
+    expect(lastOf(touch, 'select', 'height')).toBe('var(--tap)')
+    const desk = sheetFor({ width: 1440, height: 900, pointer: 'fine', scope: 'f' }, HAS)
+    expect(lastOf(desk, 'select', 'height')).toBeNull()
+  })
+
   it('gives a tablet the desk’s orchestrator row and keeps its terminal tabs visible', () => {
     for (const [width, height] of [
       [820, 1180],
