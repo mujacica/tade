@@ -150,7 +150,12 @@ describe('Git on Windows', () => {
   const all = ['C:\\Program Files\\Git\\cmd\\git.exe', 'C:\\Program Files\\Git\\bin\\bash.exe']
 
   /** A Windows with these files, whose registry names `folder`. */
-  async function git(files: string[], says = 'git version 2.56.1.windows.2', folder = '') {
+  async function git(
+    files: string[],
+    says = 'git version 2.56.1.windows.2',
+    folder = '',
+    code = 0,
+  ) {
     const found = await by(
       machine({
         platform: 'win32',
@@ -162,7 +167,7 @@ describe('Git on Windows', () => {
         exists: (path) => files.includes(path),
         run: (async (command: string) =>
           ran(
-            0,
+            command === powershell ? code : 0,
             command === powershell ? Buffer.from(folder).toString('base64') : says,
           )) as unknown as Machine['run'],
       }),
@@ -190,6 +195,12 @@ describe('Git on Windows', () => {
     const { state, fix } = await git([])
     expect(state).toBe('missing')
     expect(fix).toEqual({ kind: 'tell', says: expect.stringContaining(page), page })
+  })
+
+  it('is not called missing where the registry could not be asked, and can still be installed', async () => {
+    const found = await git([winget], undefined, '', 7)
+    expect(found).toMatchObject({ state: 'unknown', fix: { kind: 'run' } })
+    expect(found.said).toContain('PowerShell ended with 7')
   })
 
   it('is missing without its Git Bash', async () => {

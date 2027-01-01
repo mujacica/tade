@@ -55,7 +55,13 @@ export function commandShell(on: ShellOn = {}): string {
 
 /** The same for an agent's command, which can wait for the registry to be asked (`askForGit`). */
 export async function agentShell(): Promise<string> {
-  if (process.platform === 'win32' && gitBash({}) === null) await askForGit()
+  if (process.platform === 'win32' && gitBash({}) === null) {
+    const { failed } = await askForGit()
+    if (failed !== null)
+      throw new Error(
+        `${NO_GIT_BASH}. Or it is in a folder Windows could not be asked for: ${failed}`,
+      )
+  }
   return commandShell()
 }
 

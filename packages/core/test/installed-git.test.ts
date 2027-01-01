@@ -44,12 +44,15 @@ describe('an installed Git for Windows', () => {
     const chosen = 'D:\\Añadidos\\Git\\cmd\\git.exe'
     expect(installedGit(on(chosen))).toBeNull()
     const said = answering(0, base64('\nD:\\Añadidos\\Git\n'))
-    expect(await askForGit(env, said, 'win32')).toEqual(['D:\\Añadidos\\Git'])
+    expect(await askForGit(env, said, 'win32')).toEqual({
+      folders: ['D:\\Añadidos\\Git'],
+      failed: null,
+    })
     expect(installedGit(on(chosen))).toBe(chosen)
     // An answer that failed takes nothing away, and nothing relative is ever looked in.
-    expect(await askForGit(env, answering(1, ''), 'win32')).toEqual([])
+    expect((await askForGit(env, answering(1, ''), 'win32')).folders).toEqual([])
     expect(installedGit(on(chosen))).toBe(chosen)
-    expect(await askForGit(env, answering(0, base64('Git')), 'win32')).toEqual([])
+    expect((await askForGit(env, answering(0, base64('Git')), 'win32')).folders).toEqual([])
     expect(gitPlaces(env)).not.toContain('Git')
   })
 
@@ -57,7 +60,24 @@ describe('an installed Git for Windows', () => {
     const never = (() => {
       throw new Error('asked')
     }) as unknown as typeof runProgram
-    expect(await askForGit(env, never, 'linux')).toEqual([])
+    expect(await askForGit(env, never, 'linux')).toEqual({ folders: [], failed: null })
+  })
+
+  it('says why it could not be asked', async () => {
+    const failing = (over: Partial<RunResult>): typeof runProgram =>
+      (async () => ({
+        ...(await answering(1, '')('', [])),
+        ...over,
+      })) as unknown as typeof runProgram
+    const why = async (over: Partial<RunResult>) =>
+      (await askForGit(env, failing(over), 'win32')).failed
+    expect(await why({ code: 5, stderr: 'Access is\r\n denied.\r\n' })).toBe(
+      'PowerShell ended with 5: Access is denied.',
+    )
+    expect(await why({ code: 137, timedOut: true, stderr: 'stopped' })).toBe(
+      'PowerShell took too long: stopped',
+    )
+    expect(await why({ code: 1 })).toBe('PowerShell ended with 1')
   })
 })
 
@@ -81,11 +101,50 @@ describe.runIf(process.platform === 'win32')('the real one, with no git on the P
     expect(bash.stdout).toMatch(/git version[\s\S]*DONE/)
   })
 
+  const reg = (...args: string[]) => runProgram(win32.join(windows, 'System32', 'reg.exe'), args)
+  const MINE = 'HKCU\\Software\\GitForWindows'
+
   it('is named by the registry, and runs from there alone', async () => {
-    const folders = await askForGit()
-    expect(folders.some((one) => existsSync(join(one, 'cmd', 'git.exe')))).toBe(true)
-    const git = await runProgram('git', ['--version'], { env: bare })
-    expect(git.stdout).toContain('git version')
-    expect(existsSync(commandShell({ env: bare }))).toBe(true)
+    const keys = [
+      MINE,
+      'HKLM\\Software\\GitForWindows',
+      'HKLM\\Software\\WOW6432Node\\GitForWindows',
+    ]
+    const held = await Promise.all(keys.map((key) => reg('query', key)))
+    const named = held.some((one) => one.code === 0 && /InstallPath/i.test(one.stdout))
+    // A runner whose Git wrote none is given one, as its installer writes it for one person.
+    if (!named) {
+      const wrote = await reg(
+        'add',
+        MINE,
+        '/v',
+        'InstallPath',
+        '/d',
+        win32.join(at, '..', '..'),
+        '/f',
+      )
+      expect(wrote.code, wrote.stderr).toBe(0)
+    }
+    try {
+      const from = Date.now()
+      const asked = await askForGit()
+      const told = [
+        `asked for ${Date.now() - from} ms: ${JSON.stringify(asked)}`,
+        named ? 'the registry had it' : 'the registry had no InstallPath, and was given one',
+        ...held.map((one, n) => `${keys[n]}: ${one.code} ${(one.stdout + one.stderr).trim()}`),
+      ].join('\n')
+      console.info(told)
+      expect(asked.failed, told).toBeNull()
+      expect(
+        asked.folders.some((one) => existsSync(join(one, 'cmd', 'git.exe'))),
+        told,
+      ).toBe(true)
+      const git = await runProgram('git', ['--version'], { env: bare })
+      expect(git.stdout).toContain('git version')
+      expect(existsSync(commandShell({ env: bare }))).toBe(true)
+    } finally {
+      if (!named)
+        await reg('delete', MINE, ...(held[0]?.code === 0 ? ['/v', 'InstallPath'] : []), '/f')
+    }
   })
 })

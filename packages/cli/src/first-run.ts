@@ -171,20 +171,24 @@ async function lookAtWindowsGit(machine: Machine): Promise<Need> {
   const on: GitOn = { platform: 'win32', env, ...(exists ? { exists, runs: exists } : {}) }
   const look = () => ({ at: resolveCommand('git', env, on) ?? installedGit(on), bash: gitBash(on) })
   let { at, bash } = look()
+  let failed: string | null = null
   if (at === null || bash === null) {
-    await askForGit(env, machine.run, 'win32')
+    ;({ failed } = await askForGit(env, machine.run, 'win32'))
     ;({ at, bash } = look())
   }
   const need = { id: 'git' as const, title: 'Git' }
   if (at === null || bash === null)
     return {
       ...need,
-      state: 'missing',
+      // One in a folder somebody chose would only be known from the registry.
+      state: failed === null ? 'missing' : 'unknown',
       version: null,
       said:
-        at === null
-          ? 'Git for Windows is not on this computer: agents keep their work in it, and run their commands with it.'
-          : 'Git is here without Git Bash, which agents run their commands in. Git for Windows comes with both.',
+        failed !== null
+          ? `Git for Windows was not found, and Windows could not be asked whether it is in another folder: ${failed}`
+          : at === null
+            ? 'Git for Windows is not on this computer: agents keep their work in it, and run their commands with it.'
+            : 'Git is here without Git Bash, which agents run their commands in. Git for Windows comes with both.',
       fix: windowsGitFix(machine),
     }
   const ran = await machine.run(at, ['--version'], { env, timeoutMs: 10_000 })

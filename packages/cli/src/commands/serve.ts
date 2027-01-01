@@ -125,7 +125,10 @@ async function heldHere(home: string, pid: number, config: Config): Promise<Held
  */
 async function readiedFor(path: string, io: Io): Promise<Awaited<ReturnType<typeof loadConfig>>> {
   process.env.PATH = appPath(await loginPath(), process.env.PATH ?? '', process.execPath, homedir())
-  if (resolveCommand('git', process.env) === null && installedGit() === null) await askForGit()
+  if (resolveCommand('git', process.env) === null && installedGit() === null) {
+    const { failed } = await askForGit()
+    if (failed !== null) io.err(`where Git is installed could not be asked of Windows: ${failed}`)
+  }
   process.env.PATH = pathWithGit(process.env.PATH)
   const read = await loadConfig(path)
   if (!read.ok) return read
