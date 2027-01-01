@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import type { TadeEvent } from '../src/events.ts'
 import { placesFrom } from '../src/places.ts'
-import { proposalsIn } from '../src/proposals.ts'
+import { PROPOSAL_DECISIONS, proposalsIn } from '../src/proposals.ts'
 import { spendFrom } from '../src/spend.ts'
 import {
   findingThread,
@@ -726,6 +726,67 @@ describe('a report in a thread of several agents', () => {
       ['question_answered', undefined],
       ['task_done', undefined],
     ])
+  })
+})
+
+describe('what was decided, in a thread', () => {
+  const TASK = 'tade/ci'
+  const says = (type: string, detail: Record<string, unknown>, before: [string, object][] = []) => {
+    const events = [
+      ['thread_started', { thread: 'topic:a', home: 'channel:general', title: 'CI', by: 'you' }],
+      ['conversation_attached', { integration: 'tade', thread: 'topic:a' }],
+      ...before,
+      [type, detail],
+    ].map(
+      ([type, detail], n) =>
+        ({
+          seq: n + 1,
+          ts: new Date(NOW + n * 1000).toISOString(),
+          type,
+          urgency: 'routine',
+          task: n === 0 ? null : TASK,
+          lane: null,
+          run: null,
+          detail,
+        }) as TadeEvent,
+    )
+    const places = placesFrom(events)
+    return threadsFrom(events, { places, now: NOW + 60_000 })
+      .byKey.get('topic:a')
+      ?.lines.at(-1)?.says
+  }
+
+  it.each([
+    [{ decision: 'leave', because: 'Not now' }, 'declined: Not now'],
+    [{ decision: 'start', because: 'CI is red' }, 'started: CI is red'],
+    [{ decision: 'after', on: 'tade/cache', because: 'Same file' }, 'waits for cache: Same file'],
+    [{ decision: 'after', because: 'Same file' }, 'waits for another task: Same file'],
+    [{ decision: 'steer', on: 'tade/cache', because: 'On it' }, 'given to cache: On it'],
+    [{ decision: 'steer', on: 'blood/io', because: 'On it' }, 'given to blood/io: On it'],
+    [{ decision: 'steer', because: 'On it' }, 'given to another agent: On it'],
+    // No reason leaves no colon hanging, and a word nobody knows is never shown.
+    [{ decision: 'leave' }, 'declined'],
+    [{ decision: 'requeue_v2', because: 'Later' }, 'decided: Later'],
+  ])('says a proposal decided %j as a person would', (detail, said) => {
+    expect(says('proposal_decided', { ...detail, by: 'orchestrator' })).toBe(said)
+  })
+
+  it('has words for every decision there is', () => {
+    for (const decision of PROPOSAL_DECISIONS)
+      expect(says('proposal_decided', { decision, because: 'x' })).not.toMatch(
+        new RegExp(`^(decided|${decision}):`),
+      )
+  })
+
+  it('says a list of leftovers decided, and a question withdrawn, in the same words', () => {
+    expect(
+      says('leftovers_decided', { start: [{}, {}], fold: [{}], leave: [3], because: 'Small' }),
+    ).toBe('its leftovers: 2 started, 1 given to another agent, 1 declined — Small')
+    const asked: [string, object] = ['question_asked', { id: 'q1', question: 'Which?' }]
+    expect(says('question_withdrawn', { id: 'q1', withdrawing: 'Moot' }, [asked])).toBe(
+      'withdrawn: Moot',
+    )
+    expect(says('question_withdrawn', { id: 'q1' }, [asked])).toBe('withdrawn')
   })
 })
 

@@ -57,6 +57,30 @@ export const PROPOSAL_DECISION_MEANS: Readonly<Record<ProposalDecision, string>>
   leave: 'drop it, and nothing starts',
 }
 
+/**
+ * A `proposal_decided` line as a person would say it, its reason after it: a thread says it in these
+ * words on every surface. The other task is named short where it is in the same project.
+ */
+export function proposalDecidedSays(event: Pick<TadeEvent, 'task' | 'detail'>): string {
+  const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '')
+  const on = text(event.detail.on)
+  const project = event.task ? `${projectOf(event.task)}/` : ''
+  const other = project !== '' && on.startsWith(project) ? on.slice(project.length) : on
+  const said: Readonly<Record<ProposalDecision, string>> = {
+    start: 'started',
+    after: `waits for ${other || 'another task'}`,
+    steer: `given to ${other || 'another agent'}`,
+    leave: 'declined',
+  }
+  const decision = PROPOSAL_DECISIONS.find((one) => one === event.detail.decision)
+  return withReason(decision ? said[decision] : 'decided', text(event.detail.because))
+}
+
+/** What was decided with its reason after it, and no colon left hanging where none was given. */
+export function withReason(said: string, why: string): string {
+  return why === '' ? said : `${said}: ${why}`
+}
+
 /** A piece of proposed work, as it was made. */
 export interface Proposal {
   task: string

@@ -26,6 +26,7 @@ import {
   type ThreadTold,
   toldOf,
 } from './places.ts'
+import { proposalDecidedSays, withReason } from './proposals.ts'
 import type { SchedulePosts } from './schedule.ts'
 import { STOPPED_READS, type Stops, stopStep } from './stopped.ts'
 import { TADE } from './tade-id.ts'
@@ -1057,7 +1058,7 @@ function wordsOf(event: TadeEvent): Omit<ThreadLine, 'seq' | 'at' | 'type'> {
     case 'question_answered':
       return of('said', text(d.answer), { asked: text(d.id), by: byOf(event) })
     case 'question_withdrawn':
-      return of('notice', `withdrawn: ${text(d.withdrawing)}`, { asked: text(d.id) })
+      return of('notice', withReason('withdrawn', text(d.withdrawing)), { asked: text(d.id) })
     case 'watch_found':
       return of(d.proposed === true ? 'card' : 'notice', text(d.title))
     case 'schedule_fired':
@@ -1074,8 +1075,8 @@ function wordsOf(event: TadeEvent): Omit<ThreadLine, 'seq' | 'at' | 'type'> {
       const count = (value: unknown) => (Array.isArray(value) ? value.length : 0)
       const ways = [
         [count(d.start), 'started'],
-        [count(d.fold), 'folded'],
-        [count(d.leave), 'left'],
+        [count(d.fold), 'given to another agent'],
+        [count(d.leave), 'declined'],
       ].filter(([n]) => (n as number) > 0)
       const what = ways.map(([n, way]) => `${n} ${way}`).join(', ') || 'decided'
       return of('notice', `its leftovers: ${what}${text(d.because) ? ` — ${text(d.because)}` : ''}`)
@@ -1127,7 +1128,7 @@ function wordsOf(event: TadeEvent): Omit<ThreadLine, 'seq' | 'at' | 'type'> {
     case 'permission_denied':
       return of('notice', `denied: ${text(d.tool) || text(d.summary).split('\n')[0]}`)
     case 'proposal_decided':
-      return of('notice', `${text(d.decision) || 'decided'}: ${text(d.because)}`)
+      return of('notice', proposalDecidedSays(event))
     case 'review_opened': {
       const name = typeof d.number === 'number' ? `#${d.number}` : 'a review'
       const url = text(d.url)

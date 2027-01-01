@@ -75,41 +75,68 @@ describe('the work made in a thread, as the window knows it', () => {
 })
 
 describe('the work of thousands of threads', () => {
-  // Every one of 5,000 in one channel and each with work: a page is read again every second or so.
-  const many = Array.from({ length: 5_000 }, (_, n) => {
-    const at = n * 2
-    return EVENTS.map((one, i) => ({
-      ...one,
-      seq: at + i + 1,
-      task: one.task && `tade/t${n}`,
-      detail: { ...one.detail, thread: `topic:n${n}`, ...(i === 1 ? { answers: at + 1 } : {}) },
-    }))
-  }).flat() as TadeEvent[]
+  // All in one channel and each with work: a page is read again every second or so.
+  const manyOf = (count: number) =>
+    Array.from({ length: count }, (_, n) => {
+      const at = n * 2
+      return EVENTS.map((one, i) => ({
+        ...one,
+        seq: at + i + 1,
+        task: one.task && `tade/t${n}`,
+        detail: { ...one.detail, thread: `topic:n${n}`, ...(i === 1 ? { answers: at + 1 } : {}) },
+      }))
+    }).flat() as TadeEvent[]
 
-  it('is looked at once each, in a few milliseconds, and only the open thread’s is a message', () => {
-    const places = placesFrom(many)
-    const { threads } = threadsFrom(many, { places, now: T0 + 60_000 })
+  /** One look at that many threads, and how often anything it was handed was read. */
+  const lookAt = (count: number) => {
+    let reads = 0
+    const counted = <T extends object>(one: T): T =>
+      new Proxy(one, {
+        get: (of, key) => {
+          reads++
+          return Reflect.get(of, key)
+        },
+      })
+    const many = manyOf(count)
+    const threads = threadsFrom(many, {
+      places: placesFrom(many),
+      now: T0 + 60_000,
+    }).threads.map(counted)
     const names = threads.map((_, n) => `tade/t${n}`)
-    const lanes = names.map((task) => ({ id: `${task}/agent`, alive: true }))
-    const calls = names.map((task) => ({ task, did: [], ends: [] }))
+    const lanes = names.map((task) => counted({ id: `${task}/agent`, alive: true }))
+    const calls = names.map((task) => counted({ task, did: [], ends: [] }))
     const from = sources({
       client: {
         lanes: () => lanes as never,
         turnOf: () => 'running',
         workers: { doingByTask: () => calls },
       },
-      tasks: names.map((task) => ({ task, state: 'working' as const })),
+      tasks: names.map((task) => counted({ task, state: 'working' as const })),
     })
-    const began = performance.now()
+    reads = 0
     const looked = vi.fn(liveInsOf(from))
-    const facts = reactionFactsOf(looked, () => false)
-    const marks = marksOf(threads, 'channel:general', threads[0], facts)
-    const took = performance.now() - began
+    const marks = marksOf(
+      threads,
+      'channel:general',
+      threads[0],
+      reactionFactsOf(looked, () => false),
+    )
+    return { reads, threads, from, looked, marks }
+  }
+
+  it('is looked at once each, and only the open thread’s is a message', () => {
+    const { threads, from, looked, marks } = lookAt(5_000)
     expect(marks.size).toBe(5_000)
     expect(looked).toHaveBeenCalledTimes(5_000)
     expect(looked('tade/t9')).toEqual(liveInOf(from, 'tade/t9'))
-    // Some 20 ms; looking through every lane for each took seconds.
-    expect(took).toBeLessThan(400)
     expect(livesOf(threads[0] as never, looked).size).toBe(1)
+  })
+
+  it('grows with the threads, never with their square', () => {
+    // Counted, not timed: a busy machine reads no more. Eight times the threads is some eight times
+    // the reads; one look through every lane for each thread would be sixty-four.
+    const few = lookAt(500).reads
+    expect(few).toBeGreaterThan(500)
+    expect(lookAt(4_000).reads / few).toBeLessThan(16)
   })
 })
