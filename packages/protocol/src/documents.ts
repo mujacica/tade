@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { THUMB_BYTES } from './attachments.ts'
 
 // The documents agents wrote, as `tade/1` reads them (`place.ts`'s `documents`
 // and `document piece` reads, and `Glance.documents`): what waits on the
@@ -66,6 +67,12 @@ export const DocumentSaid = z.strictObject({
    * hello says `looseDocuments`: any other is listed none (`documentsAskOf`).
    */
   loose: z.literal(true).optional(),
+  /**
+   * A folder of pictures listed once, as its newest one: the folder's name and how many pictures
+   * are in it, as Away's gallery tile says it. Only to a device whose hello says
+   * `documentGallery`; absent for anything else.
+   */
+  set: z.strictObject({ name: z.string().max(300), pictures: z.int().positive() }).optional(),
 })
 export type DocumentSaid = z.infer<typeof DocumentSaid>
 
@@ -114,16 +121,57 @@ export type DocumentPieceSaid = z.infer<typeof DocumentPieceSaid>
 /**
  * A documents read's query as its own Tade is asked it: with `loose=1` for a
  * device whose hello said `looseDocuments`, so the files beside the documents
- * are listed, paged, counted and marked for that device alone. A device never says it
- * itself: what it wrote there is taken out, so an older one is answered as ever.
+ * are listed, paged, counted and marked for that device alone; and a `documents`
+ * read with `gallery=1` for a device whose hello said `documentGallery`, so the
+ * pictures are listed too, a folder of many as one (`set`). A device never says
+ * either itself: what it wrote there is taken out, so an older one is answered as ever.
  */
 export function documentsAskOf<Ask extends { name: string; query: string }>(
   ask: Ask,
   reads: boolean,
+  gallery = false,
 ): Ask {
   const query = new URLSearchParams(ask.query)
-  if (!reads && !query.has('loose')) return ask
+  const listed = gallery && ask.name === 'documents'
+  if (!reads && !listed && !query.has('loose') && !query.has('gallery')) return ask
   query.delete('loose')
+  query.delete('gallery')
   if (reads) query.set('loose', '1')
+  if (listed) query.set('gallery', '1')
   return { ...ask, query: query.toString() }
 }
+
+/** The most words a `document tile` answer carries: Away's `DOCUMENT_TILE`. */
+export const DOCUMENT_TILE_WORDS = 900
+
+/** The most pictures a `document tile` answer names: as many as a tile draws. */
+export const DOCUMENT_TILE_PICTURES = 4
+
+/**
+ * A `document tile` read's answer (`documentGallery`): what a small preview of one draws, as
+ * Away's `/api/documents/tile` answers it. For words, its first ones, cleaned, with an `.html`
+ * one's tags out. For a picture, the names of the newest pictures in its folder, each read as a
+ * `document small`. `why` says why there is neither.
+ */
+export const DocumentTileSaid = z.strictObject({
+  words: z.string().max(DOCUMENT_TILE_WORDS),
+  pictures: z.array(z.string().min(1).max(300)).max(DOCUMENT_TILE_PICTURES),
+  why: z.string().max(300).nullable(),
+})
+export type DocumentTileSaid = z.infer<typeof DocumentTileSaid>
+
+/**
+ * A `document small` read's answer (`documentGallery`): a picture that is a document, made small
+ * on the machine that holds it, as Away's `/api/documents/small` answers a gallery tile. At most
+ * `THUMB_BYTES` as standard base64, in one frame. `why` says why there is none.
+ */
+export const DocumentSmallSaid = z.strictObject({
+  /** `image/png`, `image/jpeg`, `image/gif` or `image/webp`; null where there is none. */
+  type: z.string().max(40).nullable(),
+  bytes: z.int().nonnegative(),
+  data: z.string().max(Math.ceil((THUMB_BYTES * 4) / 3) + 4),
+  width: z.int().positive().nullable(),
+  height: z.int().positive().nullable(),
+  why: z.string().max(300).nullable(),
+})
+export type DocumentSmallSaid = z.infer<typeof DocumentSmallSaid>

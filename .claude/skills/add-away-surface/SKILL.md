@@ -1153,6 +1153,9 @@ first.** What breaks quietly:
   To copy: `finishSaid` and `origin` (a glance's row, `glanceFor`), `inThread` (a stream's line,
   `toldOf`, which also withholds a line an older device never had) and `todoParts` (a read, where
   the Tade that answers is asked `parts=1` only if its own hello knows it, `todosAskOf`).
+  `createdAt` is another glance row's; `documentGallery` is both at once — a list field (`set`)
+  asked for as `gallery=1` (`documentsAskOf`), and two reads (`DOCUMENT_GALLERY_READS`) refused in
+  words to a device that did not say it.
 - **A stream's epoch changes only when its history is lost** (`bumpEpoch`), never at a start: it is
   kept in `server.json`, so a restarted server's clients resume by cursor. Minting one per start
   makes every client read everything again, which looks like nothing is wrong.

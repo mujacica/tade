@@ -185,6 +185,8 @@ export const LAPTOP_CAPABILITIES: BackendCapabilities = {
   finishSaid: true,
   // And who started each task, as the page's row says it.
   origin: true,
+  // And when each was made, which the page's team graph orders its agents by.
+  createdAt: true,
   // And what each of its orchestrator's tools answered, in the one line its Away page draws.
   toolPreview: true,
   turns: true,
@@ -218,6 +220,8 @@ function capabilitiesOf(deps: AwayLinkDeps): BackendCapabilities {
     documents: deps.read !== undefined,
     // And the files beside them that nobody handed over, marked, as its Documents screen lists them.
     looseDocuments: deps.read !== undefined,
+    // And the pictures too, with each one's small preview, as its Documents gallery draws them.
+    documentGallery: deps.read !== undefined,
     todos: deps.read !== undefined,
     // And which part of the list each is in, as its To-do page groups them.
     todoParts: deps.read !== undefined,
@@ -306,6 +310,7 @@ function capabilitiesOf(deps: AwayLinkDeps): BackendCapabilities {
         ? {
             documents: NOT_DOCUMENTS,
             looseDocuments: NOT_DOCUMENTS,
+            documentGallery: NOT_DOCUMENTS,
             todos: NOT_TODOS,
             todoParts: NOT_TODOS,
             commits: NOT_COMMITS,

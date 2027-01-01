@@ -262,6 +262,8 @@ export interface PlaceReadAsk {
     | 'work find'
     | 'documents'
     | 'document piece'
+    | 'document tile'
+    | 'document small'
     | 'todos'
     | 'commits'
     | 'hunks'

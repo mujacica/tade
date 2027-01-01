@@ -752,7 +752,11 @@ export class Away implements Subject {
         this.workHalf().work,
         gone,
         READ_HERE_MOST,
-        documentReads(() => this.documentsHalf().documents),
+        documentReads(
+          () => this.documentsHalf().documents,
+          // The gallery's picture made small, as the page's own `/api/documents/small` is.
+          (picture) => thumbOf(picture, (err) => this.thumbTrouble(err)),
+        ),
         commitReads(() => this.treesHalf().trees),
         hunkReads({
           held: () => ({

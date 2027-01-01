@@ -10,9 +10,13 @@ import { startOf, travelling } from './backlog.ts'
 import { COMMITS_READ_MOST, type CommitsSaid } from './commits.ts'
 import {
   DOCUMENT_READ_PIECE,
+  DOCUMENT_TILE_PICTURES,
+  DOCUMENT_TILE_WORDS,
   type DocumentPieceSaid,
   type DocumentSaid,
+  type DocumentSmallSaid,
   type DocumentsSaid,
+  type DocumentTileSaid,
 } from './documents.ts'
 import {
   backlogMost,
@@ -134,6 +138,7 @@ export class ScriptedBackend implements LinkBackend {
     picks: true,
     documents: true,
     looseDocuments: true,
+    documentGallery: true,
     todos: true,
     machine: true,
     checkRows: true,
@@ -149,6 +154,7 @@ export class ScriptedBackend implements LinkBackend {
     queuedPages: true,
     finishSaid: true,
     origin: true,
+    createdAt: true,
     inThread: true,
     todoParts: true,
     attachments: true,
@@ -185,7 +191,7 @@ export class ScriptedBackend implements LinkBackend {
     },
   }
   /** The documents its own Tade holds, as a test sets them: what `documents` and `document piece` read. */
-  readonly documents = new Map<string, { said: DocumentSaid; words: string }>()
+  readonly documents = new Map<string, HeldDocument>()
   /** The to-do rows its own Tade holds, as a test sets them: what `todos` reads. */
   readonly todos: TodoSaid[] = []
   /** Where each project stands past its tasks, as a test sets it: what `look` answers. */
@@ -1151,21 +1157,67 @@ export function readTodosOf(todos: readonly TodoSaid[], ask: ReadAsk): Readed {
   return { body: JSON.stringify(fitTodosSaid(page, READ_MOST)), refused: null }
 }
 
+/** A document a test holds: how it is said, its words, and for a picture one made small. */
+export interface HeldDocument {
+  said: DocumentSaid
+  words: string
+  small?: DocumentSmallSaid
+}
+
 /**
  * A read of documents a test holds, by `<task>\n<name>`: listed by project and
  * read in pieces ending at a line's end, as a server's own Tade answers one.
  * What a stand-in for that Tade answers with, in any server's suite.
  */
 export function readDocumentsOf(
-  documents: ReadonlyMap<string, { said: DocumentSaid; words: string }>,
+  documents: ReadonlyMap<string, HeldDocument>,
   ask: ReadAsk,
 ): Readed {
   const query = new URLSearchParams(ask.query)
   // The files beside them are asked for (`documentsAskOf`), and never there otherwise.
   const loose = query.get('loose') === '1'
+  if (ask.name === 'document tile' || ask.name === 'document small') {
+    const name = query.get('name') ?? ''
+    if (name === '' || name.split('/').some((part) => part === '' || part === '.' || part === '..'))
+      return { body: null, refused: 'that read was not one this machine answers' }
+    const one = documents.get(`${ask.task}\n${name}`)
+    if (ask.name === 'document tile') {
+      const tile: DocumentTileSaid =
+        one === undefined
+          ? { words: '', pictures: [], why: 'there is no such document' }
+          : {
+              words: one.words.slice(0, DOCUMENT_TILE_WORDS),
+              // A folder's first pictures, by the numbers a test names them with.
+              pictures: Array.from(
+                { length: Math.min(one.said.set?.pictures ?? 0, DOCUMENT_TILE_PICTURES) },
+                (_, n) => `${one.said.set?.name}/${n + 1}.png`,
+              ),
+              why: null,
+            }
+      return { body: JSON.stringify(tile), refused: null }
+    }
+    const small: DocumentSmallSaid = one?.small ?? {
+      type: null,
+      bytes: 0,
+      data: '',
+      width: null,
+      height: null,
+      why: one === undefined ? 'there is no such document' : 'it is not a picture',
+    }
+    return { body: JSON.stringify(small), refused: null }
+  }
+  // The pictures' folders are said only where the gallery asks (`documentsAskOf`).
+  const gallery = query.get('gallery') === '1'
+  const plain = (one: DocumentSaid): DocumentSaid => {
+    if (gallery || one.set === undefined) return one
+    const { set: _set, ...rest } = one
+    return rest
+  }
   if (ask.name === 'documents') {
+    // A picture is listed only where it is drawn small (`document small`): anywhere else it has no words.
     const all = [...documents.values()]
-      .map((one) => one.said)
+      .filter((one) => gallery || one.small === undefined)
+      .map((one) => plain(one.said))
       .filter((one) => loose || one.loose !== true)
       .filter((one) => one.task.startsWith(`${ask.task}/`))
     const page: DocumentsSaid = {
@@ -1183,8 +1235,10 @@ export function readDocumentsOf(
     if (name.split('/').some((part) => part === '..' || part === ''))
       return { body: null, refused: 'that read was not one this machine answers' }
     const held = documents.get(`${ask.task}\n${name}`)
-    const { loose: mark, ...plain } = held?.said ?? {}
-    const one = held && mark && !loose ? { ...held, said: plain as DocumentSaid } : held
+    // A piece says how one stands, never the folder it stands for: that is the list's (`set`).
+    const { loose: mark, set: _set, ...standing } = held?.said ?? {}
+    const said = (mark && loose ? { ...standing, loose: true } : standing) as DocumentSaid
+    const one = held && { ...held, said }
     const from = Number(query.get('from') ?? '0')
     if (one === undefined) {
       const none: DocumentPieceSaid = {

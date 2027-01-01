@@ -1,12 +1,23 @@
+import { THUMB_BYTES } from '@tade/protocol/attachments'
 import {
   DOCUMENT_READ_PIECE,
+  DOCUMENT_TILE_PICTURES,
+  DOCUMENT_TILE_WORDS,
   DOCUMENT_WORDS,
   DOCUMENTS_READ_PAGE,
   type DocumentPieceSaid,
   type DocumentSaid,
+  type DocumentSmallSaid,
   type DocumentsSaid,
+  type DocumentTileSaid,
 } from '@tade/protocol/documents'
-import { DOCUMENT_WHYS, type DocumentRow, PICTURE_NAME, type WebDocuments } from '@tade/web'
+import {
+  DOCUMENT_WHYS,
+  type DocumentRow,
+  PICTURE_NAME,
+  type SaidPicture,
+  type WebDocuments,
+} from '@tade/web'
 import type { WebDocumentReads } from '@tade/web/reads'
 
 // The documents agents wrote, as `tade/1` reads them (`documents` and
@@ -24,8 +35,16 @@ import type { WebDocumentReads } from '@tade/web/reads'
 
 const cut = (text: string, most: number) => (text.length > most ? text.slice(0, most) : text)
 
-/** A row of the page's, said as the protocol says one; `loose`, with the mark of a file beside them. */
-export function documentSaid(row: DocumentRow, waiting: boolean, loose: boolean): DocumentSaid {
+/**
+ * A row of the page's, said as the protocol says one; `loose`, with the mark of a file beside them;
+ * `gallery`, with the folder of pictures it stands for (`set`).
+ */
+export function documentSaid(
+  row: DocumentRow,
+  waiting: boolean,
+  loose: boolean,
+  gallery = false,
+): DocumentSaid {
   const words = (said: DocumentRow['asked']) =>
     said === null || said === undefined ? null : cut(said.words, DOCUMENT_WORDS)
   return {
@@ -44,6 +63,9 @@ export function documentSaid(row: DocumentRow, waiting: boolean, loose: boolean)
     summary: words(row.summary),
     rev: cut(row.rev, 64),
     ...(loose && row.loose === true ? { loose: true as const } : {}),
+    ...(gallery && row.set
+      ? { set: { name: cut(row.set.name, 300), pictures: row.set.pictures } }
+      : {}),
   }
 }
 
@@ -54,10 +76,21 @@ const whySaid = (why: string | null): string | null =>
 /** How many bytes a body is once it rides in a frame: as UTF-8, escaped as a JSON string. */
 const bytes = (body: string) => new TextEncoder().encode(JSON.stringify(body)).length
 
-/** The protocol's reads over this machine's own documents half. */
-export function documentReads(half: () => WebDocuments | undefined): WebDocumentReads {
+/** A picture made small, with its pixels where they are known (`web-thumbs.ts`). */
+type Small = (
+  picture: SaidPicture,
+) => Promise<(SaidPicture & { width?: number | null; height?: number | null }) | null>
+
+/**
+ * The protocol's reads over this machine's own documents half; `small`, what makes a picture
+ * small for the gallery (`document small`), as Away's own `/api/documents/small` is made.
+ */
+export function documentReads(
+  half: () => WebDocuments | undefined,
+  small?: Small,
+): WebDocumentReads {
   return {
-    async list(project, from, most, loose) {
+    async list(project, from, most, loose, gallery = false) {
       const documents = half()
       if (documents === undefined) return JSON.stringify(none(from, DOCUMENT_WHYS.off))
       // The half lists every project's, undecided first; one project's is a filter of it.
@@ -75,15 +108,16 @@ export function documentReads(half: () => WebDocuments | undefined): WebDocument
         // The half sorts those waiting on the person first (`waitingDocuments`), and counts them.
         .map((row, at) => ({ row, waiting: at < waitingAll }))
         // The files beside them, last as the half sorts them, only to a device that reads their mark.
-        // A picture beside them is not listed: this protocol reads words, and has none for it.
+        // A picture beside them is listed only to a device that draws the gallery, which shows it
+        // small (`document small`); any other reads words, and has none for it.
         .filter(
           ({ row }) =>
-            (row.loose !== true || (loose && !PICTURE_NAME.test(row.name))) &&
+            (row.loose !== true || (loose && (gallery || !PICTURE_NAME.test(row.name)))) &&
             row.task.startsWith(`${project}/`),
         )
       const page = mine.slice(from, from + DOCUMENTS_READ_PAGE)
       const out = (kept: typeof page): DocumentsSaid => ({
-        documents: kept.map(({ row, waiting }) => documentSaid(row, waiting, loose)),
+        documents: kept.map(({ row, waiting }) => documentSaid(row, waiting, loose, gallery)),
         all: mine.length,
         waiting: mine.filter((one) => one.waiting).length,
         from,
@@ -117,6 +151,54 @@ export function documentReads(half: () => WebDocuments | undefined): WebDocument
         // Its words cleaned and escaped past a frame: a smaller piece, down to a line's worth.
         if (size <= 1024) return JSON.stringify(nothing(from, DOCUMENT_WHYS['long line']))
       }
+    },
+
+    async tile(task, name) {
+      const documents = half()
+      const said = (tile: DocumentTileSaid) => JSON.stringify(tile)
+      if (documents === undefined) return said({ words: '', pictures: [], why: DOCUMENT_WHYS.off })
+      const got = await documents.tile({ task, name })
+      return said({
+        words: cut(got.words, DOCUMENT_TILE_WORDS),
+        pictures: got.pictures.filter((one) => one.length <= 300).slice(0, DOCUMENT_TILE_PICTURES),
+        why: whySaid(got.why),
+      })
+    },
+
+    async small(task, name) {
+      const documents = half()
+      const none = (why: string): string => {
+        const said: DocumentSmallSaid = {
+          type: null,
+          bytes: 0,
+          data: '',
+          width: null,
+          height: null,
+          why: why.slice(0, 300),
+        }
+        return JSON.stringify(said)
+      }
+      if (documents === undefined) return none(DOCUMENT_WHYS.off)
+      // As the page's own route asks it: the document's file, by its own name in its folder.
+      const src = encodeURIComponent(name.split('/').at(-1) ?? '')
+      const got = await documents.picture({ task, name, src })
+      if (got.why !== null) return none(whySaid(got.why) ?? DOCUMENT_WHYS.unread)
+      const whole: SaidPicture & { width?: number | null; height?: number | null } = {
+        type: got.type,
+        bytes: Buffer.from(got.data, 'base64'),
+      }
+      const made = small === undefined ? whole : await small(whole)
+      // One that could not be made small enough to ride in one frame is its name on the tile.
+      if (made === null || made.bytes.length > THUMB_BYTES) return none(DOCUMENT_WHYS['too big'])
+      const said: DocumentSmallSaid = {
+        type: made.type,
+        bytes: made.bytes.length,
+        data: Buffer.from(made.bytes).toString('base64'),
+        width: made.width ?? null,
+        height: made.height ?? null,
+        why: null,
+      }
+      return JSON.stringify(said)
     },
   }
 }

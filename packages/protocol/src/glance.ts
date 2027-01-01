@@ -285,6 +285,11 @@ export const GlanceTask = z.strictObject({
    * is not "nobody", and from any other device.
    */
   origin: GlanceOrigin.optional(),
+  /**
+   * When it was made: what Away's team graph orders the agents of one tier by. Only to a hello
+   * that says `createdAt`; absent where the frame had no room, and from any other device.
+   */
+  createdAt: When.optional(),
 })
 export type GlanceTask = z.infer<typeof GlanceTask>
 
@@ -1096,6 +1101,8 @@ export interface GlanceReads {
   finishSaid?: boolean
   /** Who started each task (`GlanceTask.origin`). */
   origin?: boolean
+  /** When each task was made (`GlanceTask.createdAt`). */
+  createdAt?: boolean
   /** The whole Inbox (`Glance.waiting`). */
   inbox?: boolean
 }
@@ -1156,6 +1163,7 @@ export function glanceFor(glance: Glance, reads: GlanceReads): Glance {
       conflicts,
       finishSaid,
       origin,
+      createdAt,
       ...kept
     } = one
     return {
@@ -1168,6 +1176,7 @@ export function glanceFor(glance: Glance, reads: GlanceReads): Glance {
       ...(clashes && conflicts !== undefined ? { conflicts } : {}),
       ...(reads.finishSaid === true && finishSaid !== undefined ? { finishSaid } : {}),
       ...(reads.origin === true && origin !== undefined ? { origin } : {}),
+      ...(reads.createdAt === true && createdAt !== undefined ? { createdAt } : {}),
     } as T
   }
   const queued = (one: GlanceQueued): GlanceQueued => {
@@ -1283,10 +1292,10 @@ export function fitGlance(glance: Glance, most: number): Glance {
         }),
   }
   const size = (one: Glance) => new TextEncoder().encode(JSON.stringify(one)).length
-  // What was said when a task finished, then who started each, off the last half of the rows still
-  // carrying it, before anything else: with neither left, a glance is cut exactly as it was before
-  // any row carried one.
-  for (const field of ['finishSaid', 'origin'] as const) {
+  // What was said when a task finished, then who started each, then when each was made, off the
+  // last half of the rows still carrying it, before anything else: with none left, a glance is cut
+  // exactly as it was before any row carried one.
+  for (const field of ['finishSaid', 'origin', 'createdAt'] as const) {
     const less = <T extends GlanceTask | GlanceElsewhere>(one: T): T => {
       const { [field]: _off, ...rest } = one
       return rest as T

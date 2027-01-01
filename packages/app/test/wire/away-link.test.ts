@@ -99,6 +99,12 @@ afterEach(closeAll)
 /** A proxy's name this machine is reached by, which is not this machine's own door. */
 const PROXIED = 'mac.example.ts.net'
 
+/** A real picture, one pixel: what the gallery's preview is made small from. */
+const PICTURE = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+  'base64',
+)
+
 /**
  * A `fetch` that names `host` in its `Host` header, as a proxy in front of the
  * loopback listener does: `fetch` itself will not send one it did not choose.
@@ -1093,6 +1099,16 @@ serverConformance('a laptop’s Away', async () => {
         beside: 'fix.patch',
         agent: one.task,
       }
+    },
+    // Pictures beside a task's documents, as its Documents gallery draws them.
+    galleried: async () => {
+      const task = 'app/plan'
+      const dir = taskDocumentsDir(one.home, task)
+      mkdirSync(join(dir, 'shots'), { recursive: true })
+      writeFileSync(join(dir, 'shot.png'), PICTURE)
+      for (const n of [1, 2, 3, 4, 5]) writeFileSync(join(dir, 'shots', `${n}.png`), PICTURE)
+      await one.refresh()
+      return { project: 'app', task, picture: 'shot.png', set: { name: 'shots', pictures: 5 } }
     },
     // More than one page of asked work in this laptop's own journal.
     todoing: async () => {

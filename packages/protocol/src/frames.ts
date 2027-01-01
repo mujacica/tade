@@ -440,6 +440,13 @@ export const CAPABILITIES = [
    */
   'looseDocuments',
   /**
+   * Away's documents gallery: a `documents` read lists the pictures too, a folder of many as one
+   * (`DocumentSaid.set`), and the reads `document tile` and `document small` draw each one's small
+   * preview. Said by a server's welcome where it says `documents`, read by a device whose hello
+   * says it; an older device is listed no picture and no `set`, and never asks either read.
+   */
+  'documentGallery',
+  /**
    * The machine's to-do list (`place.ts`'s `todos` read, `todos.ts`): a
    * server that says it in its welcome answers it for its own place (`here`),
    * a page at a time, out of the rows its own Away's `/api/todos` answers
@@ -710,6 +717,12 @@ export const CAPABILITIES = [
    * gets no `origin` on any task.
    */
   'origin',
+  /**
+   * When each task was made (`GlanceTask.createdAt`), which Away's team graph orders agents of one
+   * tier by. Said by a server's welcome, read by a device whose hello says it; an older device
+   * gets no `createdAt` on any task.
+   */
+  'createdAt',
   /**
    * Where a question an orchestrator was asked in a thread was asked (`Message.inThread`), on its
    * conversation's stream, and the words that began a thread with one (`thread_started`), which

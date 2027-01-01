@@ -38,8 +38,17 @@ export const READ_PIECE = 12 * 1024
  * JSON (`@tade/protocol`'s `documents.ts`) and fitted to `most` bytes there.
  */
 export interface WebDocumentReads {
-  /** One page of one project's, those waiting on the person first; `loose`, the files beside them after. */
-  list(project: string, from: number, most: number, loose: boolean): Promise<string>
+  /**
+   * One page of one project's, those waiting on the person first; `loose`, the files beside them
+   * after; `gallery`, the pictures too, a folder of many as one (`set`), as Away's gallery lists them.
+   */
+  list(
+    project: string,
+    from: number,
+    most: number,
+    loose: boolean,
+    gallery?: boolean,
+  ): Promise<string>
   /** One piece of one document's words, from `from` of its file, of the writing `file` names. */
   piece(
     task: string,
@@ -50,6 +59,10 @@ export interface WebDocumentReads {
     /** Whether a file beside the documents is marked as one: an older device reads no such mark. */
     loose: boolean,
   ): Promise<string>
+  /** One's small preview, as Away's `/api/documents/tile` answers a gallery tile (`document tile`). */
+  tile?(task: string, name: string): Promise<string>
+  /** A picture that is a document made small, as Away's `/api/documents/small` (`document small`). */
+  small?(task: string, name: string): Promise<string>
 }
 
 /**
@@ -286,6 +299,9 @@ const WHOLE = /^\d{1,12}$/
 /** Why the documents are not read here, in a page's words: this Tade reads none. */
 export const NO_DOCUMENT_READS = 'this Tade does not read documents'
 
+/** Why a document's small preview is not read here: this Tade draws no gallery for a device. */
+export const NO_DOCUMENT_GALLERY_READS = 'this Tade draws no small preview of a document'
+
 /** Why the to-do list is not read here: this Tade reads none, or keeps one journal for several people. */
 export const NO_TODO_READS = 'this Tade does not read its to-do list to a device'
 
@@ -449,7 +465,12 @@ export async function readHere(
     if (!todos) return { body: null, refused: NO_TODO_READS }
     return { body: await todos.list(Number(from), most, parts.length === 1), refused: null }
   }
-  if (ask.name === 'documents' || ask.name === 'document piece')
+  if (
+    ask.name === 'documents' ||
+    ask.name === 'document piece' ||
+    ask.name === 'document tile' ||
+    ask.name === 'document small'
+  )
     return readDocuments(ask, query, documents, most)
   if (ask.name === 'work') {
     const wanted = workWanted(query)
@@ -565,13 +586,19 @@ async function readDocuments(
   const given = new Set(query.keys())
   const from = query.get('from') ?? '0'
   if (!WHOLE.test(from)) return malformed
-  // The socket's word for a device that reads their mark (`documentsAskOf`), never a device's own.
+  // The socket's words for a device that reads their mark, or draws the gallery (`documentsAskOf`),
+  // never a device's own.
   const loose = query.get('loose') === '1'
   given.delete('loose')
   if (ask.name === 'documents') {
+    const gallery = query.get('gallery') === '1'
+    given.delete('gallery')
     if (!PROJECT.test(ask.task) || [...given].some((key) => key !== 'from')) return malformed
     if (!documents) return { body: null, refused: NO_DOCUMENT_READS }
-    return { body: await documents.list(ask.task, Number(from), most, loose), refused: null }
+    return {
+      body: await documents.list(ask.task, Number(from), most, loose, gallery),
+      refused: null,
+    }
   }
   const name = query.get('name') ?? ''
   const file = query.get('file') ?? ''
@@ -584,10 +611,19 @@ async function readDocuments(
     /[\\\0]/.test(name) ||
     !named.every((part) => part !== '' && part !== '.' && part !== '..') ||
     file.length > 64 ||
+    (ask.name !== 'document piece' && (query.has('from') || query.has('file'))) ||
     [...given].some((key) => key !== 'name' && key !== 'from' && key !== 'file')
   )
     return malformed
   if (!documents) return { body: null, refused: NO_DOCUMENT_READS }
+  if (ask.name === 'document tile' || ask.name === 'document small') {
+    const read = ask.name === 'document tile' ? documents.tile : documents.small
+    if (read === undefined) return { body: null, refused: NO_DOCUMENT_GALLERY_READS }
+    const body = await read.call(documents, ask.task, name)
+    return bytes(body) <= most
+      ? { body, refused: null }
+      : { body: null, refused: 'that preview is too long to carry to a device' }
+  }
   return {
     body: await documents.piece(ask.task, name, Number(from), file, most, loose),
     refused: null,

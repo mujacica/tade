@@ -21,7 +21,13 @@ import {
   SESSION_REFUSED,
 } from './client.ts'
 import { COMMITS_READ_MOST, CommitsSaid } from './commits.ts'
-import { DocumentPieceSaid, DocumentsSaid } from './documents.ts'
+import {
+  DOCUMENT_TILE_PICTURES,
+  DocumentPieceSaid,
+  DocumentSmallSaid,
+  DocumentsSaid,
+  DocumentTileSaid,
+} from './documents.ts'
 import {
   ACT_PATH,
   BACKLOG_BYTES,
@@ -76,6 +82,7 @@ import {
   type PlaceUplink,
   type PlaceView,
   READ_MOST,
+  type ReadName,
   SHARE_BY_LINK,
   type ShareAsk,
 } from './place.ts'
@@ -237,6 +244,17 @@ export interface ServerUnderTest {
     document: { task: string; project: string; name: string; title: string; repeats: number }
     beside: string
     agent: string
+  }>
+  /**
+   * Make the server's own Tade hold pictures beside a task's documents, as
+   * Away's gallery draws them: `picture` alone, and `set`'s pictures in one
+   * folder, more than one tile shows. Absent where the server draws no gallery.
+   */
+  galleried?(): Promise<{
+    project: string
+    task: string
+    picture: string
+    set: { name: string; pictures: number }
   }>
   /**
    * Make the server's own Tade hold more than one page of to-do rows: how many
@@ -3319,6 +3337,100 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       expect(JSON.stringify(await read(older.raw, 'o3', 'document piece', piece))).not.toContain(
         '"loose"',
       )
+    })
+
+    it('lists the pictures and draws each small only to a device whose hello says documentGallery', async () => {
+      const device = await linkDevice(server)
+      const token = await sessionOf(server, device)
+      const read = async (raw: Raw, id: string, name: ReadName, task: string, query: string) => {
+        raw.send({ t: 'read', id, place: 'here', ask: { name, task, n: null, query } })
+        return raw.next('readed', (frame) => frame.id === id)
+      }
+      const older = await socket(token, { looseDocuments: true })
+      // However an older device asks, a preview is refused in words and the connection stays.
+      for (const [id, name] of [
+        ['t0', 'document tile'],
+        ['s0', 'document small'],
+      ] as const) {
+        const refused = await read(older.raw, id, name, 'demo/plan', 'name=a.png')
+        expect(refused.body).toBeNull()
+        expect(refused.refused).toBeTruthy()
+      }
+      const newer = await socket(token, { looseDocuments: true, documentGallery: true })
+      if (!server.galleried || newer.welcome.caps.documentGallery !== true) {
+        if (newer.welcome.caps.documentGallery !== true)
+          expect(newer.welcome.why.documentGallery).toBeTruthy()
+        expect(newer.raw.closed).toBeNull()
+        return
+      }
+      const { project, task, picture, set } = await server.galleried()
+      const listOf = async (raw: Raw, id: string, query: string) => {
+        const said = await read(raw, id, 'documents', project, query)
+        expect(said.refused).toBeNull()
+        return DocumentsSaid.parse(JSON.parse(said.body ?? '{}'))
+      }
+      const drawn = (await listOf(newer.raw, 'l1', 'from=0')).documents
+      expect(drawn.map((one) => one.name)).toContain(picture)
+      const folder = drawn.filter((one) => one.set !== undefined)
+      expect(folder.map((one) => one.set)).toEqual([set])
+      expect(folder[0]?.name.startsWith(`${set.name}/`)).toBe(true)
+      const tile = await read(newer.raw, 't1', 'document tile', task, `name=${folder[0]?.name}`)
+      const tileSaid = DocumentTileSaid.parse(JSON.parse(tile.body ?? '{}'))
+      expect(tileSaid.pictures.length).toBeGreaterThan(1)
+      expect(tileSaid.pictures.length).toBeLessThanOrEqual(DOCUMENT_TILE_PICTURES)
+      const small = await read(newer.raw, 's1', 'document small', task, `name=${picture}`)
+      const smallSaid = DocumentSmallSaid.parse(JSON.parse(small.body ?? '{}'))
+      expect(smallSaid.why).toBeNull()
+      expect(smallSaid.type).toMatch(/^image\//)
+      expect(Buffer.from(smallSaid.data, 'base64').length).toBe(smallSaid.bytes)
+      // A name that climbs out of its folder is refused rather than read.
+      const climbed = await read(newer.raw, 's2', 'document small', task, 'name=../secret.png')
+      expect(climbed.body).toBeNull()
+      expect(climbed.refused).toBeTruthy()
+      // An older device's list, however it asks, names no picture and no folder.
+      for (const [id, query] of [
+        ['o1', 'from=0'],
+        ['o2', 'from=0&gallery=1'],
+      ] as const) {
+        const body = await listOf(older.raw, id, query)
+        expect(body.documents.map((one) => one.name)).not.toContain(picture)
+        expect(JSON.stringify(body)).not.toContain('"set"')
+      }
+      expect(older.raw.closed).toBeNull()
+      expect(newer.raw.closed).toBeNull()
+    })
+
+    it('says when each task was made only to a device whose hello reads it, and why where it cannot', async () => {
+      const token = await sessionOf(server, await linkDevice(server, 'phone'))
+      await server.starting?.()
+      const glanceOn = async (raw: Raw, id: string) => {
+        raw.send({ t: 'glance', id })
+        const at = await raw.heard(
+          (frame) => (frame.t === 'glanced' || frame.t === 'refused') && frame.id === id,
+          'an answer to a glance',
+        )
+        const answer = raw.frames[at]
+        return answer?.t === 'glanced' ? answer.glance : null
+      }
+      const older = await socket(token, { streams: true, origin: true })
+      for (const one of (await glanceOn(older.raw, 'g1'))?.tasks ?? [])
+        expect(one).not.toHaveProperty('createdAt')
+      expect(older.raw.closed).toBeNull()
+      const newer = await socket(token, { streams: true, createdAt: true })
+      const glance = await glanceOn(newer.raw, 'g2')
+      expect(newer.raw.closed).toBeNull()
+      if (newer.welcome.caps.createdAt !== true) {
+        expect(newer.welcome.why.createdAt).toBeTruthy()
+        for (const one of glance?.tasks ?? []) expect(one).not.toHaveProperty('createdAt')
+        return
+      }
+      if (!server.starting || glance === null) return
+      const at = (task: string) => glance.tasks.find((one) => one.task === task)?.createdAt
+      // The one started first was made no later than the one it started.
+      const first = Date.parse(at(STARTED.first) ?? '')
+      const next = Date.parse(at(STARTED.next) ?? '')
+      expect(Number.isNaN(first) || Number.isNaN(next)).toBe(false)
+      expect(first).toBeLessThanOrEqual(next)
     })
 
     it('reads its own to-do list a frame-bounded page at a time, only to a device whose hello says todos', async () => {

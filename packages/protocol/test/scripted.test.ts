@@ -220,14 +220,14 @@ serverConformance('scripted', async () => {
     // A task a person started, and one its agent did.
     starting: async () => {
       const glanced = server.backend.glanced ?? emptyGlance()
-      const row = (task: string, origin: GlanceTask['origin']) =>
-        glancedTask({ project: STARTED.project, task, origin })
+      const row = (task: string, origin: GlanceTask['origin'], createdAt: string) =>
+        glancedTask({ project: STARTED.project, task, origin, createdAt })
       server.backend.glanced = {
         ...glanced,
         tasks: [
           ...glanced.tasks,
-          row(STARTED.first, { kind: 'you', name: 'you' }),
-          row(STARTED.next, { kind: 'agent', name: STARTED.first }),
+          row(STARTED.first, { kind: 'you', name: 'you' }, '2026-12-27T09:00:00.000Z'),
+          row(STARTED.next, { kind: 'agent', name: STARTED.first }, '2026-12-27T09:05:00.000Z'),
         ],
       }
     },
@@ -477,6 +477,39 @@ serverConformance('scripted', async () => {
         beside: 'fix.patch',
         agent: 'demo/run',
       }
+    },
+    // Pictures beside a task's documents: one alone, and a folder of five drawn as one tile.
+    galleried: async () => {
+      const picture = (name: string, set?: { name: string; pictures: number }) => ({
+        words: '',
+        small: {
+          type: 'image/png',
+          bytes: 4,
+          data: Buffer.from('png!').toString('base64'),
+          width: 2,
+          height: 2,
+          why: null,
+        },
+        said: {
+          task: 'demo/plan',
+          name,
+          title: null,
+          at: '2026-12-27T07:00:00.000Z',
+          state: 'written' as const,
+          bytes: 4,
+          waiting: false,
+          decided: null,
+          asked: null,
+          summary: null,
+          rev: `p.${name}`,
+          loose: true as const,
+          ...(set ? { set } : {}),
+        },
+      })
+      const set = { name: 'shots', pictures: 5 }
+      server.backend.documents.set('demo/plan\nshot.png', picture('shot.png'))
+      server.backend.documents.set('demo/plan\nshots/1.png', picture('shots/1.png', set))
+      return { project: 'demo', task: 'demo/plan', picture: 'shot.png', set }
     },
     // More than one page of to-do rows, read from `here` a frame at a time.
     todoing: async () => {

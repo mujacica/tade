@@ -426,7 +426,10 @@ export function fitPlaceView(view: PlaceView, most: number): PlaceView {
  * documents agents wrote (`documents.ts`): which there are, `task` naming
  * one project and the query `from=N` (`documents`), and one's
  * words a piece at a time, `task` its task and the query `name=…&from=N&file=…`
- * as `/api/documents/piece` takes it (`document piece`); and the machine's
+ * as `/api/documents/piece` takes it (`document piece`), and to a device whose
+ * hello says `documentGallery` a small preview of one, the query `name=…`
+ * (`document tile`), and a picture one is made small, the same query
+ * (`document small`); and the machine's
  * to-do list (`todos.ts`), `task` `here` and the query `from=N` (`todos`),
  * to a device whose hello says `todos`; one task's
  * newest commits, `task` its task and nothing in the query (`commits`);
@@ -449,6 +452,8 @@ export const READS = [
   'work find',
   'documents',
   'document piece',
+  'document tile',
+  'document small',
   'todos',
   'commits',
   'hunks',
@@ -514,7 +519,15 @@ export const PAGE_CAPS: readonly PageCap[] = [...new Set(Object.values(PAGE_READ
 export const isPageRead = (name: string): name is PageRead => Object.hasOwn(PAGE_READS, name)
 
 /** The reads of the documents agents wrote, which a welcome's `documents` says a server answers of its own. */
-export const DOCUMENT_READS: readonly ReadName[] = ['documents', 'document piece']
+export const DOCUMENT_READS: readonly ReadName[] = [
+  'documents',
+  'document piece',
+  'document tile',
+  'document small',
+]
+
+/** The gallery's reads of one document (`documentGallery`): a small preview of it, and a picture made small. */
+export const DOCUMENT_GALLERY_READS: readonly ReadName[] = ['document tile', 'document small']
 
 /** The machine's to-do list (`todos.ts`), which a welcome's `todos` says a server answers of its own. */
 export const TODOS_READS: readonly ReadName[] = ['todos']

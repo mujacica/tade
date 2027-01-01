@@ -1,6 +1,8 @@
 import { mkdir, symlink, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { ConfigSchema, type Document, type TadeEvent, taskDir, taskDocumentsDir } from '@tade/core'
+import { THUMB_BYTES } from '@tade/protocol/attachments'
+import { DocumentSmallSaid, type DocumentsSaid, DocumentTileSaid } from '@tade/protocol/documents'
 import { DOCUMENT_PICTURE, DOCUMENT_PIECE, DOCUMENT_TILE, type DocumentOnly } from '@tade/web'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
@@ -330,6 +332,25 @@ describe('files beside the documents, that nobody handed over', () => {
     expect(await list(false)).toEqual(['a.md'])
   })
 
+  it('go to a tade/1 device that draws the gallery with the pictures, a folder of them once', async () => {
+    await wrote('a.md', 'a')
+    await beside('one.png', 'x')
+    for (const n of [1, 2, 3, 4]) await beside(`shots/${n}.png`, 'x')
+    const reads = documentReads(() => read())
+    const list = async (loose: boolean, gallery: boolean) =>
+      (
+        JSON.parse(await reads.list('app', 0, 60_000, loose, gallery)) as DocumentsSaid
+      ).documents.map((one) => [one.name, one.set ?? null])
+    const drawn = await list(true, true)
+    expect(drawn).toContainEqual(['one.png', null])
+    expect(drawn.filter(([, set]) => set !== null)).toEqual([
+      [expect.stringMatching(/^shots\//), { name: 'shots', pictures: 4 }],
+    ])
+    // A device that reads words alone, however it asks, is listed neither.
+    expect(await list(true, false)).toEqual([['a.md', null]])
+    expect(await list(false, true)).toEqual([['a.md', null]])
+  })
+
   it('are nobody’s where the project is not open here', async () => {
     await beside('x.md', 'x', 'closed/one')
     expect(await names()).toEqual([])
@@ -366,6 +387,56 @@ describe('a small preview, and the file itself', () => {
     await symlink(outside, pathOf('link.txt'))
     expect(await file('link.txt')).toBeNull()
     expect(await file('none.md')).toBeNull()
+  })
+})
+
+describe('a small preview over tade/1', () => {
+  const beside = async (name: string, bytes: string | Buffer) => {
+    const path = pathOf(name, TASK)
+    await mkdir(dirname(path), { recursive: true })
+    await writeFile(path, bytes)
+  }
+
+  it('is the words the page’s tile draws, and the pictures of a folder by name', async () => {
+    await wrote('a.md', `# Plan s3cret-key-value-1234\n${'word '.repeat(9_000)}`)
+    for (const n of [1, 2, 3, 4, 5]) await beside(`shots/${n}.png`, 'x')
+    const reads = documentReads(() => read())
+    const words = DocumentTileSaid.parse(JSON.parse((await reads.tile?.(TASK, 'a.md')) ?? ''))
+    expect(words.words).toMatch(/^# Plan /)
+    expect(words.words).not.toContain('s3cret')
+    expect(words.why).toBeNull()
+    const set = DocumentTileSaid.parse(JSON.parse((await reads.tile?.(TASK, 'shots/1.png')) ?? ''))
+    expect(set.pictures).toHaveLength(4)
+    expect(set.pictures.every((one) => one.startsWith('shots/'))).toBe(true)
+    const none = DocumentTileSaid.parse(JSON.parse((await reads.tile?.(TASK, 'gone.md')) ?? ''))
+    expect(none).toEqual({ words: '', pictures: [], why: 'there is no such document' })
+  })
+
+  it('is a picture made small in one frame, or why not', async () => {
+    await beside('shot.png', PNG)
+    await wrote('a.md', 'a')
+    const made: number[] = []
+    const reads = documentReads(
+      () => read(),
+      async (picture) => {
+        made.push(picture.bytes.length)
+        return { ...picture, width: 4, height: 2 }
+      },
+    )
+    const small = DocumentSmallSaid.parse(JSON.parse((await reads.small?.(TASK, 'shot.png')) ?? ''))
+    expect(small).toMatchObject({ type: 'image/png', bytes: PNG.length, width: 4, height: 2 })
+    expect(Buffer.from(small.data, 'base64')).toEqual(PNG)
+    expect(made).toEqual([PNG.length])
+    const text = DocumentSmallSaid.parse(JSON.parse((await reads.small?.(TASK, 'a.md')) ?? ''))
+    expect(text).toMatchObject({ type: null, data: '' })
+    expect(text.why).toBeTruthy()
+    // One that could not be made small enough for a frame is its name on the tile.
+    const big = documentReads(
+      () => read(),
+      async (picture) => ({ ...picture, bytes: Buffer.alloc(THUMB_BYTES + 1) }),
+    )
+    const over = DocumentSmallSaid.parse(JSON.parse((await big.small?.(TASK, 'shot.png')) ?? ''))
+    expect(over).toMatchObject({ type: null, why: 'the picture is too big to send' })
   })
 })
 

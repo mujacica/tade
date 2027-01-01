@@ -243,6 +243,10 @@ export const NO_FINISH_SAID =
 export const NO_ORIGIN =
   'that Tade is older than this device and does not say who started a task: update it'
 
+/** Why a glance does not say when a task was made: the server's welcome does not say `createdAt`. */
+export const NO_CREATED_AT =
+  'that Tade is older than this device and does not say when a task was made: update it'
+
 /** Why no line says which thread it was asked in: the server's welcome does not say `inThread`. */
 export const NO_IN_THREAD =
   'that Tade is older than this device and does not say which thread a question was asked in: update it'
@@ -367,6 +371,10 @@ export const NO_ASKS_SETS =
 /** Why a server's own documents are not read: its welcome does not say `documents`. */
 export const NO_DOCUMENTS_HERE =
   'that Tade is older than this device and sends none of its documents: update it'
+
+/** Why the documents are not drawn as a gallery: the server's welcome does not say `documentGallery`. */
+export const NO_DOCUMENT_GALLERY =
+  'that Tade is older than this device and draws no small preview of a document: update it'
 
 /** Why no file beside the documents is listed: the server's welcome does not say `looseDocuments`. */
 export const NO_LOOSE_DOCUMENTS =
@@ -944,9 +952,12 @@ export class LinkClient {
     // another place's, a relayed `reads`.
     const own = place === 'here'
     // `place.ts`'s `DOCUMENT_READS`, said again: this file imports nothing of zod's.
-    const documents = own && (ask.name === 'documents' || ask.name === 'document piece')
+    const gallery = own && (ask.name === 'document tile' || ask.name === 'document small')
+    const documents = own && (ask.name === 'documents' || ask.name === 'document piece' || gallery)
     if (welcome !== null && documents && welcome.caps.documents !== true)
       throw new Error(welcome.why.documents ?? NO_DOCUMENTS_HERE)
+    if (welcome !== null && gallery && welcome.caps.documentGallery !== true)
+      throw new Error(welcome.why.documentGallery ?? NO_DOCUMENT_GALLERY)
     // `place.ts`'s `TODOS_READS`, said again.
     const todos = own && ask.name === 'todos'
     if (welcome !== null && todos && welcome.caps.todos !== true)
@@ -1380,6 +1391,8 @@ export class LinkClient {
           vitals: true,
           // And the files beside them that nobody handed over, marked and read only (`looseDocuments`).
           looseDocuments: true,
+          // And the pictures too, with each one's small preview, as Away's gallery (`documentGallery`).
+          documentGallery: true,
           // And the machine's to-do list, a page at a time (`todos`).
           todos: true,
           // And the places, the plan limits and today's spend on a glance.
@@ -1410,6 +1423,8 @@ export class LinkClient {
           finishSaid: true,
           // And who started each (`GlanceTask.origin`).
           origin: true,
+          // And when each was made (`GlanceTask.createdAt`).
+          createdAt: true,
           // And which thread a question was asked in, with the words that began one (`inThread`).
           inThread: true,
           // And which part of the list each to-do is in (`TodoSaid.part`).

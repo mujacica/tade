@@ -332,6 +332,8 @@ export class ServerBackend implements LinkBackend {
       finishSaid: this.opts.glances !== undefined,
       // And who started each, off the same glance.
       origin: this.opts.glances !== undefined,
+      // And when each was made, off the same glance.
+      createdAt: this.opts.glances !== undefined,
       // Its agents' lanes as cleaned rows to any device (`shells.ts`), drawn here off their nodes' bytes.
       shells: this.opts.shells !== undefined,
       // No company has an orchestrator of its own here: each person has one.
@@ -361,6 +363,8 @@ export class ServerBackend implements LinkBackend {
       documents: true,
       // And the files beside them that nobody handed over, marked (`DocumentSaid.loose`).
       looseDocuments: true,
+      // And the pictures too, with each one's small preview, as its own Tade's gallery draws them.
+      documentGallery: true,
       // A to-do list belongs to one machine, never this server's shared journal. A linked
       // laptop answers its own through the relay above; the server's own place says none.
       todos: false,

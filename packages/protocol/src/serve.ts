@@ -14,6 +14,8 @@ import {
   NO_CHECK_ROWS,
   NO_COMMITS_HERE,
   NO_CONFLICTS,
+  NO_CREATED_AT,
+  NO_DOCUMENT_GALLERY,
   NO_DOCUMENTS_HERE,
   NO_FIGURES,
   NO_FINISH_SAID,
@@ -131,6 +133,7 @@ import {
   CARD_READS,
   CHANNEL_READS,
   COMMIT_READS,
+  DOCUMENT_GALLERY_READS,
   DOCUMENT_READS,
   FILE_READS,
   GROUP_READS,
@@ -215,6 +218,8 @@ const HERE_PLACE = 'here'
 
 /** Why a device that did not declare `todos` is offered or sent no to-do list. */
 const NO_TODOS_DEVICE = 'this device did not say it reads the to-do list (todos)'
+const NO_DOCUMENT_GALLERY_DEVICE =
+  'this device did not say it draws the documents as a gallery (documentGallery)'
 
 /** A device as the server knows it. */
 
@@ -409,6 +414,8 @@ export interface BackendCapabilities {
   documents?: boolean
   /** Whether its `documents` read lists the files beside them too, marked (`DocumentSaid.loose`). */
   looseDocuments?: boolean
+  /** Whether it lists the pictures too (`DocumentSaid.set`) and answers each one's small preview (`DOCUMENT_GALLERY_READS`). */
+  documentGallery?: boolean
   /** Whether it answers its own place's to-do list (`TODOS_READS`) to a device whose hello says `todos`. */
   todos?: boolean
   /** Whether it answers a `read` naming its own place of one task's newest commits (`COMMIT_READS`). */
@@ -467,6 +474,8 @@ export interface BackendCapabilities {
   finishSaid?: boolean
   /** Whether it puts who started each task on a glance (`GlanceTask.origin`). */
   origin?: boolean
+  /** Whether it puts when each task was made on a glance (`GlanceTask.createdAt`). */
+  createdAt?: boolean
   /** Whether its orchestrators' lines say the thread they were asked in (`Message.inThread`). */
   inThread?: boolean
   /** Whether its own to-do rows say their part of the list (`TodoSaid.part`), beside `todos`. */
@@ -1675,6 +1684,7 @@ export class LinkServer {
           reasons: frame.caps.reasons === true,
           documents: frame.caps.documents === true,
           looseDocuments: frame.caps.looseDocuments === true,
+          documentGallery: frame.caps.documentGallery === true,
           todos: frame.caps.todos === true,
           vitals: frame.caps.vitals === true,
           places: frame.caps.places === true,
@@ -1694,6 +1704,7 @@ export class LinkServer {
           queuedPages: frame.caps.queuedPages === true,
           finishSaid: frame.caps.finishSaid === true,
           origin: frame.caps.origin === true,
+          createdAt: frame.caps.createdAt === true,
           inThread: frame.caps.inThread === true,
           todoParts: frame.caps.todoParts === true,
           inbox: frame.caps.inbox === true,
@@ -1797,6 +1808,8 @@ class Peer {
   private readsDocuments = false
   /** Whether its device reads the files beside the documents (`looseDocuments`), which no other is told of. */
   private readsLooseDocuments = false
+  /** Whether its device reads the gallery (`documentGallery`): the pictures, a set, and the two reads. */
+  private readsDocumentGallery = false
   /** Whether its device reads the machine's to-do list (`todos`), which no other is sent. */
   private readsTodos = false
   /** Older clients read an agent's vitals on a strict `glanced` frame's task as malformed (`vitals`). */
@@ -1820,6 +1833,7 @@ class Peer {
   private readsQueuedPages = false
   private readsFinishSaid = false
   private readsOrigin = false
+  private readsCreatedAt = false
   /** Older clients read `Message.inThread` as malformed (`inThread`). */
   private readsInThread = false
   /** Older clients read `TodoSaid.part` as malformed, and an older Tade refuses to be asked it (`todoParts`). */
@@ -1963,6 +1977,7 @@ class Peer {
       reasons?: boolean
       documents?: boolean
       looseDocuments?: boolean
+      documentGallery?: boolean
       todos?: boolean
       vitals?: boolean
       places?: boolean
@@ -1983,6 +1998,7 @@ class Peer {
       queuedPages?: boolean
       finishSaid?: boolean
       origin?: boolean
+      createdAt?: boolean
       inThread?: boolean
       todoParts?: boolean
       inbox?: boolean
@@ -2014,6 +2030,7 @@ class Peer {
     this.readsAsks = offers.asks === true
     this.readsDocuments = offers.documents === true
     this.readsLooseDocuments = offers.looseDocuments === true
+    this.readsDocumentGallery = offers.documentGallery === true
     this.readsTodos = offers.todos === true
     this.readsVitals = offers.vitals === true
     this.readsPlaces = offers.places === true
@@ -2033,6 +2050,7 @@ class Peer {
     this.readsQueuedPages = offers.queuedPages === true
     this.readsFinishSaid = offers.finishSaid === true
     this.readsOrigin = offers.origin === true
+    this.readsCreatedAt = offers.createdAt === true
     this.readsInThread = offers.inThread === true
     this.readsTodoParts = offers.todoParts === true
     this.readsInbox = offers.inbox === true
@@ -2083,6 +2101,7 @@ class Peer {
         queuedPages: this.saysOnGlance('queuedPages'),
         finishSaid: this.saysOnGlance('finishSaid'),
         origin: this.saysOnGlance('origin'),
+        createdAt: this.saysOnGlance('createdAt'),
         inThread: this.saysInThread,
         todoParts: this.saysTodoParts,
         inbox: this.saysOnGlance('inbox'),
@@ -2113,6 +2132,7 @@ class Peer {
         work: this.readsOwnWork,
         documents: this.readsOwnDocuments,
         looseDocuments: this.listsLooseDocuments,
+        documentGallery: this.drawsDocumentGallery,
         todos: this.saysTodos,
         commits: this.readsOwnCommits,
         hunks: this.readsOwnHunks,
@@ -2160,6 +2180,12 @@ class Peer {
         ...(this.listsLooseDocuments
           ? {}
           : { looseDocuments: caps.why.looseDocuments ?? NO_LOOSE_DOCUMENTS }),
+        ...(this.drawsDocumentGallery
+          ? {}
+          : {
+              documentGallery:
+                caps.why.documentGallery ?? caps.why.documents ?? NO_DOCUMENT_GALLERY,
+            }),
         ...(this.saysTodos
           ? {}
           : {
@@ -2229,6 +2255,9 @@ class Peer {
           ? {}
           : { finishSaid: caps.why.finishSaid ?? NO_FINISH_SAID }),
         ...(this.saysOnGlance('origin') ? {} : { origin: caps.why.origin ?? NO_ORIGIN }),
+        ...(this.saysOnGlance('createdAt')
+          ? {}
+          : { createdAt: caps.why.createdAt ?? NO_CREATED_AT }),
         ...(this.saysInThread ? {} : { inThread: caps.why.inThread ?? NO_IN_THREAD }),
         ...(this.saysTodoParts
           ? {}
@@ -2471,6 +2500,7 @@ class Peer {
       | 'queuedPages'
       | 'finishSaid'
       | 'origin'
+      | 'createdAt'
       | 'inbox',
   ): boolean {
     const caps = this.backend.capabilities
@@ -2489,6 +2519,11 @@ class Peer {
   /** Whether its `documents` read lists the files beside them (`looseDocuments`), before a hello is counted. */
   private get listsLooseDocuments(): boolean {
     return this.readsOwnDocuments && this.backend.capabilities.looseDocuments === true
+  }
+
+  /** Whether it draws its documents as Away's gallery (`documentGallery`), before a hello is counted. */
+  private get drawsDocumentGallery(): boolean {
+    return this.readsOwnDocuments && this.backend.capabilities.documentGallery === true
   }
 
   /** Whether its own to-do list can be read (`todos`), before its device's hello is counted. */
@@ -3182,6 +3217,7 @@ class Peer {
           queuedPages: this.readsQueuedPages && this.saysOnGlance('queuedPages'),
           finishSaid: this.readsFinishSaid && this.saysOnGlance('finishSaid'),
           origin: this.readsOrigin && this.saysOnGlance('origin'),
+          createdAt: this.readsCreatedAt && this.saysOnGlance('createdAt'),
           inbox: this.readsInbox && this.saysOnGlance('inbox'),
         })
         return this.out({ t: 'glanced', id: frame.id, glance })
@@ -3372,10 +3408,23 @@ class Peer {
               body: null,
               refused: caps(this.backend).documents ?? NO_DOCUMENTS_HERE,
             })
-          // The files beside them only for a device that reads their mark (`looseDocuments`).
+          const gallery = this.readsDocumentGallery && this.drawsDocumentGallery
+          // A small preview only for a device that draws the gallery (`documentGallery`).
+          if (DOCUMENT_GALLERY_READS.includes(frame.ask.name) && !gallery)
+            return this.out({
+              t: 'readed',
+              id: frame.id,
+              body: null,
+              refused: this.drawsDocumentGallery
+                ? NO_DOCUMENT_GALLERY_DEVICE
+                : (caps(this.backend).documentGallery ?? NO_DOCUMENT_GALLERY),
+            })
+          // The files beside them only for a device that reads their mark (`looseDocuments`), and
+          // the pictures only for one that draws the gallery (`documentGallery`).
           const ask = documentsAskOf(
             frame.ask,
             this.readsLooseDocuments && this.listsLooseDocuments,
+            gallery,
           )
           const readed = await this.backend.read(this.asker, frame.place, ask)
           return this.out({

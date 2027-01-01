@@ -120,6 +120,8 @@ it('says what waits on the person and how the queue stands, off the projection t
   expect(desk.welcome?.caps.queuedPages).toBe(true)
   expect(desk.welcome?.caps.finishSaid).toBe(true)
   expect(desk.welcome?.caps.origin).toBe(true)
+  expect(desk.welcome?.caps.createdAt).toBe(true)
+  expect(desk.welcome?.caps.documentGallery).toBe(true)
   // Its thread lines are on the thread's own stream, and it keeps no to-do list: each says why.
   expect(desk.welcome?.why.inThread).toBeTruthy()
   expect(desk.welcome?.why.todoParts).toBeTruthy()
@@ -183,6 +185,8 @@ it('says what waits on the person and how the queue stands, off the projection t
   // The task's revision is the one the away view's verbs compare `was` against.
   expect(parked?.rev).toBe(tade.heart.away.taskRevOf(`${PROJECT}/later`))
   expect(parked?.parked).toBe(true)
+  // When it was made, down the link to a device that says it reads it (`createdAt`).
+  expect(Number.isNaN(Date.parse(parked?.createdAt ?? ''))).toBe(false)
 
   // A command waiting on the person goes first, cleaned as the away view
   // cleans it and cut to what one glance carries, with the rest counted.
@@ -224,6 +228,10 @@ it('says what waits on the person and how the queue stands, off the projection t
   expect(nested.tasks[0]?.origin).toEqual({ kind: 'agent', name: parent })
   expect(GlanceSchema.parse(nested)).toEqual(nested)
   expect(said.tasks[2]?.finishSaid).toBe('Refunds are charged once.')
+  // When each was made, as the page's team graph orders them by it.
+  expect(said.tasks.map((one) => one.createdAt)).toEqual(
+    [asking, row, finished].map((one) => one.createdAt),
+  )
   expect(said.tasks[1]).not.toHaveProperty('finishSaid')
   expect(said.tasks[0]?.approval).toEqual({
     id: 'ap1',

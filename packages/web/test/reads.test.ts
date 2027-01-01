@@ -3,6 +3,7 @@ import type { PlaceReadAsk } from '../src/places.ts'
 import {
   fitPage,
   NO_COMMIT_READS,
+  NO_DOCUMENT_GALLERY_READS,
   NO_DOCUMENT_READS,
   NO_FILE_READS,
   NO_HUNK_READS,
@@ -197,18 +198,30 @@ describe('a read of the documents agents wrote', () => {
   function documentsOf() {
     const asked: unknown[] = []
     const documents: WebDocumentReads = {
-      list: async (project, from, most, loose) => {
-        asked.push({ kind: 'list', project, from, most, loose })
+      list: async (project, from, most, loose, gallery) => {
+        asked.push({ kind: 'list', project, from, most, loose, gallery })
         return JSON.stringify({ project, from })
       },
       piece: async (task, name, from, file, most, loose) => {
         asked.push({ kind: 'piece', task, name, from, file, most, loose })
         return JSON.stringify({ task, name, from, file })
       },
+      tile: async (task, name) => {
+        asked.push({ kind: 'tile', task, name })
+        return JSON.stringify({ tile: name })
+      },
+      small: async (task, name) => {
+        asked.push({ kind: 'small', task, name })
+        return JSON.stringify({ small: name })
+      },
     }
     return { documents, asked }
   }
-  const doc = (name: 'documents' | 'document piece', task: string, query: string) => ({
+  const doc = (
+    name: 'documents' | 'document piece' | 'document tile' | 'document small',
+    task: string,
+    query: string,
+  ) => ({
     name,
     task,
     n: null,
@@ -236,7 +249,7 @@ describe('a read of the documents agents wrote', () => {
     )
     expect(piece.refused).toBeNull()
     expect(asked).toEqual([
-      { kind: 'list', project: 'shop', from: 40, most: MOST, loose: false },
+      { kind: 'list', project: 'shop', from: 40, most: MOST, loose: false, gallery: false },
       {
         kind: 'piece',
         task: 'shop/plan',
@@ -247,6 +260,36 @@ describe('a read of the documents agents wrote', () => {
         loose: true,
       },
     ])
+  })
+
+  it('lists the pictures where the socket asks for the gallery, and reads a preview by name', async () => {
+    const { documents, asked } = documentsOf()
+    const read = (one: PlaceReadAsk) => readHere(one, undefined, signal, MOST, documents)
+    expect((await read(doc('documents', 'shop', 'from=0&loose=1&gallery=1'))).refused).toBeNull()
+    expect(await read(doc('document tile', 'shop/plan', 'name=shots%2F1.png'))).toEqual({
+      body: JSON.stringify({ tile: 'shots/1.png' }),
+      refused: null,
+    })
+    expect(await read(doc('document small', 'shop/plan', 'name=a.png'))).toEqual({
+      body: JSON.stringify({ small: 'a.png' }),
+      refused: null,
+    })
+    expect(asked).toEqual([
+      { kind: 'list', project: 'shop', from: 0, most: MOST, loose: true, gallery: true },
+      { kind: 'tile', task: 'shop/plan', name: 'shots/1.png' },
+      { kind: 'small', task: 'shop/plan', name: 'a.png' },
+    ])
+    // A half that draws no preview says so, in words.
+    const words: WebDocumentReads = { list: documents.list, piece: documents.piece }
+    expect(
+      await readHere(
+        doc('document small', 'shop/plan', 'name=a.png'),
+        undefined,
+        signal,
+        MOST,
+        words,
+      ),
+    ).toEqual({ body: null, refused: NO_DOCUMENT_GALLERY_READS })
   })
 
   it('refuses a query its route would not take, and a name that climbs out of its folder', async () => {
@@ -262,6 +305,11 @@ describe('a read of the documents agents wrote', () => {
       doc('document piece', 'shop/plan', 'name=a%5Cb.md'),
       doc('document piece', 'shop/plan', ''),
       doc('document piece', 'shop/plan', 'name=plan.md&path=x'),
+      doc('document tile', 'shop', 'name=plan.md'),
+      doc('document tile', 'shop/plan', 'name=..%2Fsecret.md'),
+      doc('document tile', 'shop/plan', 'name=plan.md&from=0'),
+      doc('document small', 'shop/plan', ''),
+      doc('document small', 'shop/plan', 'name=a.png&file=1'),
     ])
       expect(await readHere(one, undefined, signal, MOST, documents)).toEqual(refused)
     expect(asked).toEqual([])

@@ -544,3 +544,33 @@ describe('who started a task, on a glance', () => {
     expect(fitGlance(crowded, ROOM)).toEqual(fitGlance(without(crowded), ROOM))
   })
 })
+
+describe('when a task was made, on a glance', () => {
+  const made = (n: number): GlanceTask => ({
+    ...task(n),
+    createdAt: new Date(Date.UTC(2026, 11, 31, 8, 0, n)).toISOString(),
+  })
+  const without = (one: Glance): Glance => ({
+    ...one,
+    tasks: one.tasks.map(({ createdAt: _at, ...rest }) => rest),
+  })
+  const reads = { asks: false, documents: false, vitals: true }
+
+  it('goes only to a device whose hello says createdAt, and is absent where it was not said', () => {
+    const whole: Glance = { ...glance(0, 0), tasks: [made(0), task(1)] }
+    expect(glanceFor(whole, reads)).toEqual(glanceFor(without(whole), reads))
+    const newer = glanceFor(whole, { ...reads, createdAt: true })
+    expect(newer.tasks[0]?.createdAt).toBe(made(0).createdAt)
+    expect(newer.tasks[1]).not.toHaveProperty('createdAt')
+    expect(GlanceSchema.parse(newer)).toEqual(newer)
+  })
+
+  it('leaves a glance too big without it cut exactly as it was before any task carried one', () => {
+    const crowded: Glance = {
+      ...glance(0, 0),
+      tasks: Array.from({ length: 400 }, (_, n) => made(n)),
+    }
+    expect(size(without(crowded))).toBeGreaterThan(ROOM)
+    expect(fitGlance(crowded, ROOM)).toEqual(fitGlance(without(crowded), ROOM))
+  })
+})
