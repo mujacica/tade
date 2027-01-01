@@ -656,7 +656,8 @@ export function agentsSideOf(ctx, pane) {
         const link = item.firstChild
         const [mark, top, what] = link.children
         markIn(mark, one.group === 'done' ? 'done' : rowMark(one.row))
-        const [name, tokens] = top.children
+        const name = top.querySelector('b')
+        const tokens = top.querySelector('.ag-t')
         textIn(name, one.name)
         clashIn(item, top, one.row.task)
         textIn(tokens, one.tokens)
@@ -761,7 +762,10 @@ export function agentsSideOf(ctx, pane) {
         (item, one) => {
           const link = item.firstChild
           const [top, says, told] = link.children
-          const [stem, mark, name, when] = top.children
+          const stem = top.querySelector('.qi-stem')
+          const mark = top.querySelector('.mk')
+          const name = top.querySelector('b')
+          const when = top.querySelector('.qi-when')
           textIn(stem, one.stem)
           textIn(mark, one.glyph)
           mark.className = `mk mk-${one.tone}`
