@@ -510,6 +510,15 @@ declare module '*/assets/push.js' {
     ask: (method: string, path: string, body: unknown) => Promise<{ status: number }>,
   ): Promise<boolean>
   export const LOOKING_MS: number
+  export const CLEARING_MS: number
+  export function clearRead(
+    shell: { notifying?: { offered?: boolean; key?: string } } | null,
+    ask: (
+      method: string,
+      path: string,
+    ) => Promise<{ status: number; body?: { thread?: unknown } | null }>,
+    page?: EventTarget,
+  ): void
   export function looking(
     shell: { notifying?: { offered?: boolean; key?: string } } | null,
     ask: (method: string, path: string, body: unknown) => Promise<{ status: number }>,
@@ -1835,6 +1844,7 @@ declare module '*/assets/next/threads.js' {
     tip: string
   }
   type Message = {
+    fresh?: boolean
     key: string
     author: string
     by: string
@@ -1951,7 +1961,9 @@ declare module '*/assets/next/threads.js' {
     places: Said | null,
   ): { said: string; told: boolean; pending: boolean } | null
   export function clockOf(at: string): string
-  export function firstNew(messages: readonly Message[], unread: number): string | null
+  export function firstNew(view: Said | null): string | null
+  export function newSaid(n: number | undefined): string
+  export function unreadRows(rows: readonly Said[], stays: Set<string>, now: number): Said[]
   export function inTurn(thread: unknown): boolean
   export function whenSaid(at: string, now: number): string
   export function tagOf(one: { by: string; author: string }): string
@@ -1961,7 +1973,12 @@ declare module '*/assets/next/threads.js' {
   export function newRoot(
     roots: readonly { key: string; by: string; loud: boolean }[],
   ): string | null
-  export function messagesOf(view: Said | null, owners?: Owners | null, now?: number): Message[]
+  export function messagesOf(
+    view: Said | null,
+    owners?: Owners | null,
+    now?: number,
+    first?: string | null,
+  ): Message[]
   export function headOf(
     thread: Said | null,
     channels: readonly Said[] | undefined,
@@ -2004,6 +2021,11 @@ declare module '*/assets/next/threads-parts.js' {
   /** Where a cut `most` down may end, of where each line does. */
   export function cutAt(ends: readonly { bottom: number; no: boolean }[], most: number): number
   export function boxOf(ctx: unknown, on: never): { node: any; update(...said: unknown[]): void }
+}
+
+declare module '*/assets/next/catch-up.js' {
+  export const CARD_SWIPE: number
+  export function caughtUp(read: number, kept: number): string
 }
 
 declare module '*/assets/next/threads-screen.js' {

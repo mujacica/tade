@@ -129,6 +129,35 @@ export function looking(shell, ask, page = document) {
   say()
 }
 
+/** How often an open page asks whether what it was told of was read on another device. */
+export const CLEARING_MS = 30_000
+
+/**
+ * A reply's notification taken away once its thread was read, here or on
+ * another device: by an open page alone, as a closed one may only answer a push
+ * by showing something. Asks for nothing while no notification here names a
+ * thread; the worker closes it (`sw.js`), which knows if a newer one replaced it.
+ */
+export function clearRead(shell, ask, page = document) {
+  if (shell === null || shell.notifying?.offered !== true) return
+  if (!pushable() || Notification.permission !== 'granted') return
+  const look = async () => {
+    const reg = await registered()
+    const shown = (await reg?.getNotifications?.().catch(() => [])) ?? []
+    for (const open of new Set(shown.map((one) => one.data?.open))) {
+      const key = /^\/c\/(.+)$/.exec(open)?.[1]
+      if (key === undefined) continue
+      const said = await ask('GET', `/api/threads?of=catch+up&thread=${key}`)
+      // No card is nothing new in it. Any other answer is no answer, and leaves it there.
+      if (said.status === 200 && said.body?.thread === null)
+        reg.active?.postMessage({ tade: 'read', open })
+    }
+  }
+  page.addEventListener('visibilitychange', look)
+  setInterval(look, CLEARING_MS)
+  void look()
+}
+
 /**
  * The subscription a registration holds, or null — for none, and for a browser
  * that will not answer about one, which is the same thing to every caller:

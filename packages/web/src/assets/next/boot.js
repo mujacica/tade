@@ -10,7 +10,7 @@ import { behind, forget, refreshShell, shellChanged, startInstall } from '../ins
 import { connectionOf, outsideOf, standingOf } from '../live.js'
 import { countsOf, forgetView, readView, saveView } from '../offline.js'
 import { mustLogIn, passkeys } from '../passkey.js'
-import { looking, resend } from '../push.js'
+import { clearRead, looking, resend } from '../push.js'
 import { restarter } from '../restart.js'
 import { roomOn } from '../room.js'
 import { barsFor, endingBar } from '../shell.js'
@@ -50,6 +50,7 @@ import { filterOf } from './over.js'
 import { docsLater, paneLater } from './pane-later.js'
 import { phoneDrawerOf, sheetsOf } from './phone-drawer.js'
 import {
+  CATCH_UP,
   crossPlace,
   DESK,
   docOf,
@@ -186,7 +187,9 @@ const ctx = {
     // before is taken back only where it was that very level.
     if (onThreads(place) && (place.at !== '' || place.of !== '')) {
       const up = threadsUp(place)
-      if (history.state?.from === pathOf(up)) history.back()
+      // Catch up goes back to where it was pressed: the channels, or the list of unread threads.
+      const caught = place.of === CATCH_UP && place.at === '' && history.state?.opened === true
+      if (caught || history.state?.from === pathOf(up)) history.back()
       else go(up, 'replace')
     } else if (history.state?.opened === true && (!backToList(place) || fromPlan())) history.back()
     else if (place.item !== null || place.task !== null)
@@ -1091,6 +1094,7 @@ function opens(devices) {
   void installed()
   void resend(held.shell, ask)
   looking(held.shell, ask)
+  clearRead(held.shell, ask)
 }
 
 start().catch((err) => {

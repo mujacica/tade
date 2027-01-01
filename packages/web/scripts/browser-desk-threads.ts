@@ -631,7 +631,11 @@ const ALONE: PlacesOut = {
 
 async function read(name: string, query: string): Promise<string> {
   const wanted = new URLSearchParams(query)
-  if (name === 'places') return JSON.stringify(alone ? ALONE : companies ? COMPANIES : PLACES)
+  if (name === 'places')
+    return JSON.stringify({
+      ...(alone ? ALONE : companies ? COMPANIES : PLACES),
+      unreadThreads: { followed: 3, unread: 3 },
+    })
   if (name === 'mentions') return JSON.stringify(WHO)
   if (name === 'channel') {
     const channel = wanted.get('channel') ?? ''
@@ -663,6 +667,34 @@ async function read(name: string, query: string): Promise<string> {
     return JSON.stringify(out)
   }
   const all = companies ? [...NORTHWIND, ...GENERAL.map(mine)] : GENERAL
+  const under = { key: 'channel:general', name: 'general' }
+  const fresh = GENERAL.filter((one) => one.unread > 0)
+  if (name === 'unread threads')
+    return JSON.stringify({
+      threads: GENERAL.map((one) => ({
+        thread: one.unread > 0 ? { ...one, newReplies: one.unread } : one,
+        channel: under,
+      })),
+      left: 3,
+      followed: fresh.length,
+      unread: fresh.length,
+      catchUp: fresh.map((one) => ({ thread: one.key, group: 'followed' })),
+      upTo: 99,
+      why: null,
+    })
+  if (name === 'catch up') {
+    const one = fresh.find((each) => each.key === wanted.get('thread')) ?? null
+    const lines = one === null ? [] : LINES.slice(-2)
+    return JSON.stringify({
+      thread: one && { ...one, opening: { at: ago(90), by: 'you', says: one.title } },
+      channel: one && under,
+      lines,
+      from: lines[0]?.seq ?? null,
+      upTo: lines.at(-1)?.seq ?? null,
+      left: 0,
+      why: null,
+    })
+  }
   if (name === 'threads') {
     const channel = wanted.get('channel') ?? ''
     const out: ThreadsOut & { archived?: ThreadOut[] } = {
@@ -796,6 +828,8 @@ const HEIGHTS = `[...document.querySelectorAll('.threads-screen .btn')]
 const LOOKS = [
   { name: 'channels', path: '/?v=threads&list=1', waits: '.th-group' },
   { name: 'channel', path: '/?v=threads&w=channel:general', waits: '.th-root' },
+  { name: 'unread', path: '/?v=threads&w=unread', waits: '.th-news .th-row' },
+  { name: 'catch-up', path: '/?v=threads&w=catch-up', waits: '.cu-card' },
   {
     name: 'thread',
     path: '/?v=threads&w=channel:general&at=topic:login',
@@ -857,7 +891,7 @@ async function oneHead(page: Page, look: string, where: string): Promise<void> {
       .filter(shown).map((one) => one.className)
     const compose = document.querySelector('.threads-screen > .mh .th-new-thread')
     const loose = [...document.querySelectorAll('.th-makes')].filter(shown).length
-    const sections = [...document.querySelectorAll('.th-group-hd')].filter(shown)
+    const sections = [...document.querySelectorAll('.th-group .th-group-hd')].filter(shown)
       .map((one) => one.tagName === 'H4' ? one.textContent : '#')
     const words = document.querySelector('.threads-screen')?.textContent ?? ''
     return { heads, compose: shown(compose), loose, sections, projects: /project/i.test(words) }
@@ -1090,14 +1124,15 @@ async function looked(made: Engine, origin: string, state: object): Promise<void
             tabs === false,
             tabs ? 'project tabs are drawn' : 'no project tabs',
           )
-          if (look.name !== 'channels') await atNewest(page, where)
+          // A card begins where what is new does, and a list at its top: neither follows a newest line.
+          if (!['channels', 'catch-up', 'unread'].includes(look.name)) await atNewest(page, where)
           if (size.touch && size.name !== 'duo-open' && size.name !== 'phone-side')
             await oneHead(page, look.name, where)
           if (size.name === 'duo-open' && look.name !== 'channels') {
             // The channels on the left, and the channel or the thread open on the right, as Agents
             // is; nothing across the hinge.
             const left = '.th-side'
-            const right = look.name.startsWith('channel') ? '.th-chan' : '.th-main'
+            const right = /^(channel|unread|catch-up)/.test(look.name) ? '.th-chan' : '.th-main'
             const one = await box(page, left)
             const two = await box(page, right)
             note(
@@ -1595,9 +1630,9 @@ async function onPhone(made: Engine, origin: string, state: object): Promise<voi
   const where = (wanted: string) => soon(page, show, (now) => now === wanted)
   try {
     await page.goto(`${origin}/?v=threads&list=1`)
-    await page.waitForSelector('a.th-group-hd')
+    await page.waitForSelector('.th-group a.th-group-hd')
     await page.waitForTimeout(400)
-    await page.click('a.th-group-hd')
+    await page.click('.th-group a.th-group-hd')
     await page.waitForSelector('.th-root')
     await page.click('.th-chan .th-box textarea')
     await page.keyboard.type('from my phone')
@@ -1641,7 +1676,7 @@ async function onPhone(made: Engine, origin: string, state: object): Promise<voi
       ask(`[...document.querySelectorAll('body > .tabs a')]
       .find((one) => one.getAttribute('aria-label') === 'Threads').click()`)
     const inside = async () => {
-      await page.click('a.th-group-hd >> nth=1')
+      await page.click('.th-group a.th-group-hd >> nth=1')
       await where('chan')
     }
     await inside()

@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   bodyOf,
   CANNOT,
+  CLEARING_MS,
+  clearRead,
   DENIED,
   INSECURE,
   keyBytes,
@@ -51,6 +53,8 @@ interface Browser {
   refuses?: boolean
   /** Whether `showNotification` throws: permission taken back since. */
   hides?: boolean
+  /** Where each notification on show opens. */
+  shown?: string[]
 }
 
 const ENDPOINT = 'https://web.push.apple.com/QDzVM4rMVZ1l0bT8VvPaDQ'
@@ -98,7 +102,10 @@ function browser(over: Browser = {}) {
       return Promise.resolve(true)
     },
   }
+  const told: unknown[] = []
   const registration = {
+    active: { postMessage: (what: unknown) => told.push(what) },
+    getNotifications: () => Promise.resolve((over.shown ?? []).map((open) => ({ data: { open } }))),
     showNotification: (title: string, opts: { body?: string; tag?: string }) => {
       asked.push(`show ${title}: ${opts.tag}`)
       return over.hides === true ? Promise.reject(new Error('no')) : Promise.resolve()
@@ -153,7 +160,7 @@ function browser(over: Browser = {}) {
     }
     put('Notification', Notification)
   }
-  return { asked, isSubscribed: () => subscribed }
+  return { asked, told, isSubscribed: () => subscribed }
 }
 
 /** The machine's half, as `/api/devices` answers it. */
@@ -543,5 +550,53 @@ describe('the key, and the two sentences', () => {
     // says it too, where somebody turns the setting on.
     expect(PUSH_SAID[CANNOT]).toContain(NEEDS_HOME_SCREEN)
     expect(PUSH_NEEDS_A_GESTURE).toContain('home screen')
+  })
+})
+
+describe('a notification whose thread was read on another device', () => {
+  const page = new EventTarget()
+  /** The machine: what is new in each thread, by its key. */
+  const reads = (news: Record<string, boolean>, status = 200) => {
+    const paths: string[] = []
+    const ask = async (_method: string, path: string) => {
+      paths.push(path)
+      const key = new URL(path, 'http://here').searchParams.get('thread') ?? ''
+      return { status, body: { thread: news[key] ? { key } : null } }
+    }
+    return { ask, paths }
+  }
+
+  it('is taken away by an open page, and one with something new in it stays', async () => {
+    vi.useFakeTimers()
+    const { told } = browser({
+      notification: 'granted',
+      shown: ['/c/topic%3Aci', '/c/topic%3Anew', '/t/tade/fix', '/'],
+    })
+    const news: Record<string, boolean> = { 'topic:ci': true, 'topic:new': true }
+    const { ask, paths } = reads(news)
+    clearRead(shell(), ask, page)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(told).toEqual([])
+    // Only what opens a thread is asked about.
+    expect(paths).toHaveLength(2)
+    news['topic:ci'] = false
+    await vi.advanceTimersByTimeAsync(CLEARING_MS)
+    expect(told).toEqual([{ tade: 'read', open: '/c/topic%3Aci' }])
+    vi.useRealTimers()
+  })
+
+  it('stays where the machine did not say, and asks for nothing with none on show', async () => {
+    vi.useFakeTimers()
+    const there = browser({ notification: 'granted', shown: ['/c/topic%3Aci'] })
+    clearRead(shell(), reads({}, 503).ask, page)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(there.told).toEqual([])
+    vi.clearAllTimers()
+    browser({ notification: 'granted' })
+    const { ask, paths } = reads({})
+    clearRead(shell(), ask, page)
+    await vi.advanceTimersByTimeAsync(CLEARING_MS * 3)
+    expect(paths).toEqual([])
+    vi.useRealTimers()
   })
 })

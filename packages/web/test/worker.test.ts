@@ -144,6 +144,8 @@ function run(shell: Shell, caches: FakeCaches, offline = false) {
       showNotification: async (title: string, opts: Scope) => {
         shown.push({ title, opts })
       },
+      getNotifications: async () =>
+        shown.map((one) => ({ ...one.opts, close: () => shown.splice(shown.indexOf(one), 1) })),
     },
     skipWaiting: () => {
       state.skipped += 1
@@ -681,6 +683,17 @@ describe('a notification, arriving', () => {
     expect(await worker.tapped()).toBe(1)
     expect(worker.focused).toEqual(['https://machine.example/queue'])
     expect(worker.opened).toEqual([])
+  })
+
+  it('takes away what opens a thread an open page found read, and nothing else', async () => {
+    const { shell, caches } = machineServing(FIRST)
+    const worker = run(shell, caches)
+    await worker.push({ title: 'Tade', body: 'ci answered', tag: 'tade', open: '/c/topic%3Aci' })
+    await worker.message({ tade: 'read', open: '/c/topic%3Aother' })
+    await worker.message({ tade: 'read' })
+    expect(worker.shown).toHaveLength(1)
+    await worker.message({ tade: 'read', open: '/c/topic%3Aci' })
+    expect(worker.shown).toHaveLength(0)
   })
 
   it('draws a Declarative Web Push message by the three fields it always read', async () => {

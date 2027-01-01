@@ -851,11 +851,13 @@ function machine() {
           kind: 'card',
           says: 'Keep the payload generic?',
           card: { waiting: 'asked:q1', rev: 'r' },
+          firstNew: true,
         },
       ],
       left: 0,
       agentWords: 'read',
       why: null,
+      unseen: { from: 4, upTo: 4 },
     },
   }
   const shell = {
@@ -1005,6 +1007,7 @@ describe('the screen', () => {
     expect(doc.head.querySelector('link')?.getAttribute('href')).toBe('/assets/next/threads.css')
     // The channels alone, each with its count: no Recent, no Pinned, no project anywhere.
     expect(texts(node.querySelectorAll('.th-group-hd'))).toEqual([
+      'Threads',
       '#general2',
       '#releases3',
       '#quiet',
@@ -1252,7 +1255,7 @@ describe('the screen', () => {
     expect(node.querySelector('.th-card a')?.getAttribute('href')).toBe('/?i=asked:q1')
     presses[0]?.dispatchEvent(new StillEvent('click'))
     await settled()
-    const posted = m.asked.filter((one) => one.path !== '/api/act/thread' && one.method === 'POST')
+    const posted = m.asked.filter((one) => one.path !== '/api/act/catchup' && one.method === 'POST')
     expect(posted[0]).toMatchObject({ path: '/api/act/question', body: { id: 'q1', picked: 0 } })
   })
 
@@ -1260,9 +1263,10 @@ describe('the screen', () => {
     const m = machine()
     await settle(m, { of: 'channel:general', at: APNS.key })
     const acts = () => m.asked.filter((one) => one.path === '/api/act/thread')
-    expect(acts().map((one) => [one.body.change, one.body.thread, one.body.was])).toEqual([
-      ['seen', APNS.key, APNS.rev],
-    ])
+    // Up to the last line that was there, by its number: one that came since stays new.
+    expect(
+      m.asked.filter((one) => one.path === '/api/act/catchup').map((one) => one.body),
+    ).toMatchObject([{ change: 'read', thread: APNS.key, line: 4 }])
     const node = m.shell.node
     // Its head says two things (Slack's): that it is a thread, and of which channel; its title on a hover.
     const named = node.querySelector('.th-main .th-head h3') as StillElement
@@ -1296,7 +1300,7 @@ describe('the screen', () => {
       .find((one) => one.textContent.includes('Pin'))
       ?.dispatchEvent(new StillEvent('click'))
     await settled()
-    expect(acts().map((one) => one.body.change)).toEqual(['seen', 'pin'])
+    expect(acts().map((one) => one.body.change)).toEqual(['pin'])
   })
 
   it('draws every message of a long thread, none of them behind a press', async () => {
@@ -1316,28 +1320,30 @@ describe('the screen', () => {
     )
   })
 
-  it('counts NEW back over what makes a thread unread, and over nothing else', () => {
-    const line = (seq: number, by: string, over: Record<string, unknown> = {}) => ({
+  it('stands NEW over the line the machine says is the first new one, its message its own', () => {
+    const line = (seq: number, over: Record<string, unknown> = {}) => ({
       seq,
-      at: ago(100 - seq * 10),
-      by,
+      at: ago(10 - seq),
+      by: 'agent',
       kind: 'said',
       says: `line ${seq}`,
       ...over,
     })
-    const of = (...lines: unknown[]) => messagesOf({ thread: thread('topic:x'), lines }, null, NOW)
-    const said = of(
-      line(1, 'you'),
-      line(2, 'orchestrator'),
-      line(3, 'agent', { kind: 'notice', milestone: 'finished' }),
-      line(4, 'you'),
-      line(5, 'tade', { kind: 'notice', milestone: 'checks-passed' }),
-    )
-    // A passed check and one's own words are passed over: one unread is the finish.
-    expect(firstNew(said, 1)).toBe(said[2]?.key)
-    expect(firstNew(said, 2)).toBe(said[1]?.key)
-    expect(firstNew(said, 0)).toBeNull()
-    expect(firstNew(said, 9)).toBeNull()
+    const view = {
+      thread: thread('topic:x'),
+      unseen: { from: 2, upTo: 3 },
+      lines: [line(1), line(2, { firstNew: true }), line(3)],
+    }
+    const said = messagesOf(view, null, NOW, firstNew(view))
+    // Three by one author within a minute are one message, but for where what is new begins.
+    expect(said.map((one) => [one.words.length, one.fresh === true])).toEqual([
+      [1, false],
+      [2, true],
+    ])
+    // The first new one is further up than what was sent: all that is here is new.
+    const cut = { ...view, lines: [line(7), line(8)] }
+    expect(messagesOf(cut, null, NOW, firstNew(cut))[0]).toMatchObject({ fresh: true })
+    expect(firstNew({ ...view, unseen: undefined, lines: [line(1)] })).toBeNull()
   })
 
   describe('work made in a thread, and what was asked there', () => {
@@ -2177,7 +2183,7 @@ describe('a channel and a thread as Slack reads', () => {
       [
         line(1, 3000, 'you', 'fix the login'),
         line(2, 2990, 'orchestrator', 'On it.'),
-        line(3, 5, 'agent', 'Fixed.'),
+        { ...line(3, 5, 'agent', 'Fixed.'), firstNew: true },
       ],
       { unread: 1 },
     )

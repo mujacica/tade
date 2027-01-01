@@ -9,6 +9,7 @@ import {
   clockOf,
   dayOf,
   newRoot,
+  newSaid,
   repliesSaid,
   tagOf,
   threadsPath,
@@ -24,6 +25,7 @@ import {
   facedBy,
   faceOf,
   hrefIn,
+  madeIn,
   nameTone,
   pieceIn,
   reactionIn,
@@ -80,6 +82,9 @@ export function rootOf(root, now, owners = null) {
     state,
     went: wentOf(root.by, root.says),
     loud: root.unread && !root.muted,
+    // How many replies are new, in words: the machine's count, and never one of a muted thread.
+    fresh: root.muted ? '' : newSaid(root.newReplies),
+    automation: root.automation,
     reaction: root.mark,
     mark: [root.pinned ? 'pinned' : '', root.muted ? 'muted' : ''].filter(Boolean).join(' · '),
   }
@@ -160,6 +165,7 @@ export function channelStream(ctx, on) {
       el('a', { class: 'th-root-foot' }),
       el('span', { class: 'th-faces' }),
       el('b'),
+      el('span', { class: 'th-new' }),
       el('span', { class: 'quiet' }),
       into(el('span', { class: 'th-st' }), markOf('off'), el('span')),
       el('i', { class: 'th-dot' }),
@@ -201,7 +207,7 @@ export function channelStream(ctx, on) {
     const [who, box, foot] = body.children
     textIn(who.children[0], one.author)
     if (who.children[0].className !== nameTone(one)) who.children[0].className = nameTone(one)
-    textIn(who.children[1], tagOf(one))
+    madeIn(who.children[1], one.automation, tagOf(one), ctx.place().machine)
     timeShown(who.children[2], one.at, one.clock, exactSaid(one.at, Date.now()))
     textIn(who.children[3], one.mark)
     box.dataset.went = one.went
@@ -211,7 +217,7 @@ export function channelStream(ctx, on) {
     classOn(item, 'on', one.key === at)
     classOn(item, 'is-loud', one.loud)
     classOn(item, 'is-sending', one.sending === true)
-    const [faces, replies, last, state, dot] = foot.children
+    const [faces, replies, fresh, last, state, dot] = foot.children
     foot.hidden = one.sending === true
     // With nothing under it yet it is still the way in, said where it is pointed at or stepped to.
     classOn(foot, 'is-bare', one.bare)
@@ -225,6 +231,7 @@ export function channelStream(ctx, on) {
     )
     const open = one.replies === '' && one.state === null ? 'View thread' : one.replies
     textIn(replies, one.bare ? 'Reply in thread' : open)
+    textIn(fresh, one.fresh)
     textIn(last, one.last)
     // With the agent rows' own mark, turning while somebody is at it.
     state.hidden = one.state === null
@@ -235,7 +242,8 @@ export function channelStream(ctx, on) {
       state.title = one.state.said
       state.dataset.tone = one.state.tone
     }
-    dot.hidden = !one.loud
+    // A dot alone where what is new has no count: a thread begun for you, unanswered yet.
+    dot.hidden = !one.loud || one.fresh !== ''
   }
 
   return {

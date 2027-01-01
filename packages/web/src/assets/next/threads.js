@@ -47,6 +47,9 @@ export function threadsPath(of, query = {}) {
 /** A count, small: none at nought, and never past 99. */
 export const smallCount = (n) => (n > 0 ? String(Math.min(n, 99)) : '')
 
+/** `3 new`, of the replies the machine says are new (`newReplies`): nothing where it says none. */
+export const newSaid = (n) => (n > 0 ? `${smallCount(n)} new` : '')
+
 /**
  * What this device keeps of the Threads place: each channel's sort, the sidebar put away, and what
  * was open there last (`last`: a channel, and a thread or none), where Threads opens again.
@@ -259,6 +262,8 @@ export function factsOf(thread, now) {
   const who = last ? (last.who ?? authorOf(last, thread)) : ''
   const agent = agentSaid(thread)
   const meta = []
+  const fresh = thread.muted ? '' : newSaid(thread.newReplies)
+  if (fresh) meta.push({ said: fresh, tone: 'new' })
   if (agent) meta.push(agent)
   else if (thread.task)
     meta.push({ said: thread.state, tone: thread.state === 'working' ? 'work' : 'idle' })
@@ -331,6 +336,26 @@ export function sectionsOf(rail, { one, now, owners = null }) {
     })
   }
   return sections
+}
+
+/**
+ * The unread threads of every channel as their list draws them: what is unread, then under `All
+ * read` what else you follow, in the machine's order. One read while the list is open (`stays`, kept
+ * here) keeps its place until the list is left: nothing moves from under a finger.
+ */
+export function unreadRows(rows, stays, now) {
+  for (const { thread } of rows) if (thread.unread > 0) stays.add(thread.key)
+  const when = ({ thread }) => Date.parse(thread.last?.at ?? '') || 0
+  const top = rows.filter((one) => stays.has(one.thread.key)).sort((a, b) => when(b) - when(a))
+  const rest = rows.filter((one) => !stays.has(one.thread.key))
+  const row = ({ thread, channel }) => ({
+    ...factsOf(thread, now),
+    under: `# ${channel.name}`,
+    fresh: newSaid(thread.newReplies),
+    made: thread.automation !== undefined,
+  })
+  const head = rest.length > 0 ? [{ key: 'read', head: 'All read' }] : []
+  return [...top.map(row), ...head, ...rest.map(row)]
 }
 
 /** A channel's threads as its page lists them: the pinned first, as Slack keeps them, then in the order asked. */
@@ -419,38 +444,30 @@ export function newRoot(roots) {
   return first
 }
 
-/** The milestones that make a thread unread (`NEWS`, core). */
-const NEWS = ['asks', 'finished', 'failed']
+/** Which line one is, over every read of its thread. */
+export const lineId = (line) => `${line.seq}:${line.at}`
 
 /**
- * The first unread message of a thread, by its key: `unread` counted back over what makes one
- * unread (`countsUnread`, core) and never over work's own card, a passed check or one's own words.
- * Null with nothing unread; its very first message is never new.
+ * The first new line of a thread as it was opened, or null: the machine's word (`firstNew`). Where
+ * it says something is new and no line here is its first, that one is further up: all here is new.
  */
-export function firstNew(messages, unread) {
-  let left = unread
-  for (let n = messages.length - 1; n > 0 && left > 0; n--) {
-    const { by, words, key } = messages[n]
-    if (by === 'you') continue
-    left -= words.filter(
-      (one) =>
-        NEWS.includes(one.milestone) ||
-        (one.kind === 'said' && (by === 'agent' || by === 'orchestrator')),
-    ).length
-    if (left <= 0) return key
-  }
-  return null
+export function firstNew(view) {
+  const line = view?.lines?.find((one) => one.firstNew) ?? (view?.unseen ? view.lines?.[0] : null)
+  return line ? lineId(line) : null
 }
 
 /**
  * A thread's lines as messages: one author's within five minutes are one. A
  * question is a card drawn **once**: a second naming the same item is left out.
+ * `first` is the first new line (`lineId`): its message is its own, and `fresh`.
  */
-export function messagesOf(view, owners = null, now = Date.now()) {
+export function messagesOf(view, owners = null, now = Date.now(), first = null) {
   const thread = view?.thread ?? null
   const out = []
   const carded = new Set()
+  let fresh = false
   for (const line of view?.lines ?? []) {
+    if (lineId(line) === first) fresh = true
     if (line.card !== undefined) {
       if (carded.has(line.card.waiting)) continue
       carded.add(line.card.waiting)
@@ -460,7 +477,14 @@ export function messagesOf(view, owners = null, now = Date.now()) {
       const job = view.jobs?.find((one) => one.task === line.job)
       if (job !== undefined) {
         if (!out.some((one) => one.job?.task === job.task))
-          out.push({ key: `job:${job.task}`, at: line.at, job, words: [] })
+          out.push({
+            key: `job:${job.task}`,
+            at: line.at,
+            job,
+            words: [],
+            ...(fresh ? { fresh } : {}),
+          })
+        fresh = false
         continue
       }
     }
@@ -482,6 +506,7 @@ export function messagesOf(view, owners = null, now = Date.now()) {
     for (const more of ['mark', 'milestone', 'url']) if (line[more]) words[more] = line[more]
     if (
       before?.author === author &&
+      !fresh &&
       !line.card &&
       !before.card &&
       // A thread's first message is its own, whoever goes on after it.
@@ -500,7 +525,9 @@ export function messagesOf(view, owners = null, now = Date.now()) {
         exact: exactSaid(line.at, now),
         words: [words],
         card: line.card,
+        ...(fresh ? { fresh } : {}),
       })
+    fresh = false
   }
   return out
 }

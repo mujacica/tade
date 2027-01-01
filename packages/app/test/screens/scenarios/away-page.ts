@@ -1199,6 +1199,8 @@ const STRIPE_THREAD = threadOf('task:checkout/stripe-v15', {
   title: 'stripe-v15',
   waiting: 1,
   unread: 1,
+  newReplies: 1,
+  followed: true,
   state: 'waiting',
   last: {
     at: iso(2),
@@ -1217,6 +1219,8 @@ const RELEASES: ThreadSaid[] = [
     title: 'Release 2.4',
     pinned: true,
     unread: 2,
+    newReplies: 2,
+    followed: true,
     last: { at: iso(9), by: 'agent', who: 'Agent', says: 'Notes drafted; ledger-api lands first.' },
     opening: { at: iso(80), by: 'you', says: 'Draft the 2.4 release notes, ledger-api first.' },
     replies: 4,
@@ -1283,6 +1287,7 @@ const THREAD_PLACES = PlacesSaid.parse({
   ],
   archived: [],
   left: 0,
+  unreadThreads: { followed: 2, unread: 2 },
   why: null,
 })
 const TADE_ID = { id: '@tade', name: 'Tade' }
@@ -1316,6 +1321,7 @@ const RELEASE_ROOTS: RootSaid[] = [
     replies: 4,
     replied: iso(9),
     unread: true,
+    newReplies: 2,
     pinned: true,
   }),
   rootOf('run:weekly-notes:2026-12-26', 74, 'Weekly notes: **3 merged**, 1 red check.', {
@@ -1337,6 +1343,7 @@ const RELEASE_ROOTS: RootSaid[] = [
     replies: 3,
     replied: iso(2),
     unread: true,
+    newReplies: 1,
     state: { is: 'asks', who: null },
   }),
   rootOf('topic:refunds', 14, '@refunds does yours wait on the Stripe work?', {
@@ -1391,6 +1398,7 @@ const STRIPE_LINES: ThreadLineSaid[] = [
     kind: 'card',
     says: 'Run npm i stripe@15 to pull in the new API?',
     card: { waiting: 'approval:checkout/stripe-v15:req_31', rev: 'req_31' },
+    firstNew: true,
   },
 ]
 
@@ -1427,6 +1435,7 @@ function threadsRead(name: string, query: URLSearchParams): unknown {
     lines: thread === STRIPE_THREAD ? STRIPE_LINES : [],
     ...(thread === STRIPE_THREAD
       ? {
+          unseen: { from: 5, upTo: 5 },
           asks: [],
           jobs: [
             {

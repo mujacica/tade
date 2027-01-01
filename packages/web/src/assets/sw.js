@@ -199,10 +199,18 @@ async function open(path) {
   return (there ?? page).focus()
 }
 
+/** Take away what is shown and opens `open`; one that replaced it since opens something else. */
+async function close(open) {
+  for (const one of await self.registration.getNotifications())
+    if (one.data?.open === open) one.close()
+}
+
 self.addEventListener('message', (event) => {
   const asked = event.data?.tade
   // Only a waiting worker can decide to stop waiting.
   if (asked === 'update') self.skipWaiting()
+  // An open page found this thread read (`push.js`'s `clearRead`): its notification goes.
+  if (asked === 'read') event.waitUntil(close(event.data.open))
   // Which shell this is (`install.js`'s `servedVersion`).
   // While it holds that copy: a page after one was dropped is the machine's.
   if (asked === 'version')

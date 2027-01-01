@@ -12,6 +12,7 @@ import { fitWords } from './composer.js'
 import { askInTime } from './in-time.js'
 import { button, markIn as stateIn, markOf as stateOf } from './make.js'
 import { micOf } from './mic.js'
+import { HOME, pathOf } from './place.js'
 import { filesIn } from './talk-row.js'
 import { enterSends, mentionsIn, namedIn, ownerNamed, quotedAfter } from './threads.js'
 import { triggerOn } from './trigger.js'
@@ -292,6 +293,24 @@ export const facedBy = (one, owners) => ({
   owner: owners?.get(one.id),
 })
 
+/**
+ * A speaker's small word in `node`, or for a thread an automation made, `automation`: a way to it,
+ * under AUTOMATIONS in its project, where that is known.
+ */
+export function madeIn(node, automation, tag, machine) {
+  const { name = '', project = '' } = automation ?? {}
+  const made = automation ? `${machine}\n${project}\n${name}` : ''
+  if ((node.dataset.made ?? '') !== made) {
+    node.dataset.made = made
+    const link = el(project ? 'a' : 'span', { text: 'automation' })
+    const goes = { ...HOME, view: 'agents', section: 'automations', project, machine }
+    if (project) link.setAttribute('href', pathOf(goes))
+    link.title = name
+    node.replaceChildren(...(automation ? [link] : []))
+  }
+  if (!automation) textIn(node, tag)
+}
+
 /** A day as Slack's: its name at the left, NEW at its right where what is new begins, one line under both. */
 export const dayRow = () => into(el('li', { class: 'th-day' }), el('b'), el('span'))
 export function dayFill(item, { day, fresh }) {
@@ -501,7 +520,16 @@ export function endOf(node, ...grows) {
   newer.hidden = true
   let at = true
   let seen
+  /** What it was opened at instead of its newest, and where that put it: kept there until it is moved. */
+  let aim = null
+  let aimed = 0
+  const toAim = () => {
+    node.scrollTop = aim.offsetTop - node.offsetTop
+    aimed = top = node.scrollTop
+    at = node.scrollHeight - node.scrollTop - node.clientHeight < 40
+  }
   const end = () => {
+    aim = null
     node.scrollTop = node.scrollHeight
     at = true
     shows(0)
@@ -522,6 +550,7 @@ export function endOf(node, ...grows) {
     rest = setTimeout(() => classOn(newer, 'is-rest', true), REST_MS)
   }
   node.addEventListener('scroll', () => {
+    if (Math.abs(node.scrollTop - aimed) > 2) aim = null
     const foot = node.scrollHeight - node.scrollTop - node.clientHeight < 40
     // Only going up leaves it: what is under it grew, or its box did, and nobody moved.
     if (foot) at = true
@@ -534,7 +563,8 @@ export function endOf(node, ...grows) {
   // Its sheet, a font, a picture or the box under it changes how tall it is after it was drawn.
   if (typeof globalThis.ResizeObserver === 'function') {
     const again = new globalThis.ResizeObserver(() => {
-      if (at) node.scrollTop = node.scrollHeight
+      if (aim !== null) toAim()
+      else if (at) node.scrollTop = node.scrollHeight
     })
     for (const one of [node, ...grows]) again.observe(one)
   }
@@ -544,11 +574,21 @@ export function endOf(node, ...grows) {
     at: () => at,
     /** Another one's list: at its newest again. */
     reset() {
+      aim = null
       at = true
       seen = undefined
     },
+    /** Opened at `row` rather than at its newest: what is new in it starts there. */
+    from(row) {
+      aim = row
+    },
     /** What is in it now, drawn, by key: new is what came after the last one that was seen. */
     drawn(keys) {
+      if (aim !== null) {
+        seen ??= keys.at(-1)
+        toAim()
+        return shows(0)
+      }
       if (at) {
         node.scrollTop = node.scrollHeight
         seen = keys.at(-1)

@@ -280,6 +280,8 @@ describe('the real folder', () => {
       // Pictures and files with words to an agent or in a thread, read on the clip's first press.
       'next/box-clip.js',
       'next/box-files.js',
+      // Catching up on unread threads, read when it is first opened (`threads-screen.js`).
+      'next/catch-up.js',
       // The ⇄ on a row whose work would collide, read as the first is drawn (`agents.js`).
       'next/channel-stream.js',
       'next/clash.js',
@@ -438,6 +440,8 @@ describe('the real folder', () => {
         'next/agent.css',
         // What goes with words to an agent or in a thread, linked by `box-files.js` on the clip's press.
         'next/box-files.css',
+        // Catching up's, linked as it is first opened (`threads-screen.js`).
+        'next/catch-up.css',
         // The ⇄ on a row whose work would collide, linked by `agents.js` as the first is drawn.
         'next/clash.css',
         // Code in the TUI's colours, linked by `code-colour.js` the first time it paints.
@@ -1049,6 +1053,8 @@ describe('the real folder', () => {
     // thread a note: 525,463 bytes, 1,175 over, until Schibsted and Plex went without the glyphs of
     // fractions and other figures no rule here asks for (`font-variant-numeric` is tabular or
     // normal): 519,655 bytes, 4,633 under.
+    // Unread threads across channels, and catching up on them (`catch-up.js`, read as it is first
+    // opened), on the designed documents' 518,210: 524,203 bytes, 85 under.
     expect(wire).toBeLessThan(512 * 1024)
   })
 })

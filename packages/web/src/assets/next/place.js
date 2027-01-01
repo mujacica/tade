@@ -57,6 +57,10 @@ export const onTimeline = (place) => place.view === 'timeline'
  */
 export const onThreads = (place) => place.view === 'threads'
 
+/** What is open there that is no channel: every channel's unread threads, and catching up on them. */
+export const UNREAD = 'unread'
+export const CATCH_UP = 'catch-up'
+
 /**
  * One level out of the Threads place: a thread's channel, then the channels themselves, asked for
  * by name (`list`), as beside them the bare address opens what was open last (`threads-screen.js`).

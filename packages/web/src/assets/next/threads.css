@@ -237,6 +237,26 @@ a.th-group-hd.on {
   min-height: 28px;
   color: var(--faint);
 }
+/* Above the channels: every channel's unread threads, and the press that goes through them. */
+.th-all-top {
+  gap: var(--s1);
+  margin-top: var(--s2);
+}
+.th-all > .th-g {
+  display: grid;
+  place-items: center;
+}
+.th-all .ic {
+  display: block;
+  width: 16px;
+  height: 16px;
+}
+.btn.th-catch {
+  flex: none;
+  min-height: 28px;
+  padding: 0 var(--s2);
+  font-size: var(--fs1);
+}
 /* Small numbers: threads with something unread, never lines. */
 .th-n {
   flex: none;
@@ -689,6 +709,43 @@ a.th-group-hd.on {
   background: color-mix(in srgb, var(--st-here) 18%, transparent);
   color: var(--st-here);
   font-weight: 400;
+}
+
+/* How many of its replies are new, in words, beside how many it has. */
+.th-new {
+  flex: none;
+  color: var(--st-work);
+  font-weight: 650;
+}
+.th-new:empty {
+  display: none;
+}
+/* Every channel's unread threads: whose channel and when, the question, who spoke last and what. */
+.th-news .th-row {
+  gap: var(--s1);
+}
+.th-news .th-row::before {
+  top: calc(var(--s2) + 0.45em);
+}
+.th-news .th-in {
+  font-size: var(--fs1);
+}
+.th-news .th-age {
+  margin-left: auto;
+}
+.th-news .th-row > b {
+  overflow-wrap: anywhere;
+  color: var(--ink);
+  font-weight: 400;
+}
+.th-news .th-row.is-loud > b {
+  font-weight: 650;
+}
+.th-news .th-r2 {
+  flex: 1;
+}
+.th-news .th-new {
+  font-size: var(--fs1);
 }
 
 /* A channel as a list: its threads as three-line rows, Archived folded at its foot, its Automations. */
@@ -1287,6 +1344,7 @@ a.th-group-hd.on {
   }
   .th-row,
   a.th-group-hd,
+  .btn.th-catch,
   .btn.th-owner,
   .btn.th-add-channel,
   .th-card a,

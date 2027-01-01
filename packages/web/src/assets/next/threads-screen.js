@@ -13,13 +13,15 @@
 
 import { keyOf } from '../controls.js'
 import { classOn, el, into, keyed, textIn } from '../dom.js'
+import { icon } from '../icons.js'
 import { deliver, press, standing } from './acts.js'
 import { SPLIT } from './aside.js'
 import { channelStream } from './channel-stream.js'
 import { askInTime, readSaid } from './in-time.js'
 import { cardActsOf } from './inbox-press.js'
 import { button, markIn as groupIn, markOf, onPocket, topHeading } from './make.js'
-import { HOME, pathOf } from './place.js'
+import { sheetRead } from './pane-later.js'
+import { CATCH_UP, HOME, pathOf, UNREAD } from './place.js'
 import {
   answersIn,
   asksOf,
@@ -50,6 +52,7 @@ import {
   threadsKept,
   threadsPath,
   typingOf,
+  unreadRows,
   wentOf,
   whenSaid,
 } from './threads.js'
@@ -63,6 +66,7 @@ import {
   faceOf,
   giveChannel,
   hrefIn,
+  madeIn,
   makingForm,
   markIn,
   milestoneIn,
@@ -162,7 +166,9 @@ export function threadsScreen(ctx, shell) {
     sized.observe(side)
   }
   const go = (part, how = 'push') => ctx.go({ ...ctx.place(), list: false, ...part }, how)
-  const toChannel = () => go({ of: shownOpen, at: '' })
+  /** Whether a place is the unread threads or catching up on them, which stand where a channel does. */
+  const across = (place = ctx.place()) => place.of === UNREAD || place.of === CATCH_UP
+  const toChannel = () => go({ of: across() ? ctx.place().of : shownOpen, at: '' })
 
   // ── the sidebar: its head, search, then the channels, as Slack's ──
   const pressOf = (klass, opts) => button('', { ...opts, kind: `bare th-i ${klass}`.trim() })
@@ -214,10 +220,21 @@ export function threadsScreen(ctx, shell) {
       ctx.paint()
     },
   })
+  // Above the channels: the threads with something new in all of them, and catching up on them.
+  const allRow = into(
+    el('a', { class: 'th-group-hd th-all' }),
+    into(el('span', { class: 'th-g' }), icon('talk')),
+    el('span', { text: 'Threads' }),
+    el('span', { class: 'th-n' }),
+  )
+  const catchesUp = () =>
+    button('Catch up', { kind: 'th-catch', does: () => go({ of: CATCH_UP, at: '' }) })
+  const sideCatch = catchesUp()
+  const allTop = into(el('div', { class: 'th-group-top th-all-top' }), allRow, sideCatch)
   const groups = el('div', { class: 'th-groups' })
   // The channels while they are read: Tade's mark beside its words (`desk.css`'s `.ld-s`).
   const sideWait = el('p', { class: 'quiet ld-s th-wait', text: 'Loading channels…' })
-  into(side, sideHead, findBox, hits, make.node, sideWait, groups, addChannel)
+  into(side, sideHead, findBox, hits, allTop, make.node, sideWait, groups, addChannel)
 
   // ── the channel: its messages, or its threads as a list, and its box ──
   const unfold = pressOf('th-unfold', {
@@ -244,6 +261,29 @@ export function threadsScreen(ctx, shell) {
   const autoHead = el('h4')
   const autoRows = el('ul', { class: 'th-autos' })
   into(page, rows, archived, autoHead, autoRows)
+  // Every channel's unread threads, and catching up on them (`catch-up.js`, read as it opens).
+  const news = el('div', { class: 'th-page th-news' })
+  const newsRows = el('ol', { class: 'th-rows' })
+  const newsMore = button('Show more', {
+    kind: 'bare',
+    does: () => {
+      newsPages += 1
+      held.unread.at = 0
+      ctx.paint()
+    },
+  })
+  into(news, newsRows, newsMore)
+  // Hidden, a browser may let go of where a list was: kept, so Back is the same place in it.
+  let newsTop = 0
+  let newsPages = 1
+  const stays = new Set()
+  news.addEventListener('scroll', () => {
+    if (!news.hidden && !chan.node.hidden) newsTop = news.scrollTop
+  })
+  const cards = el('div', { class: 'cu' })
+  const chanCatch = catchesUp()
+  const readAll = button('Mark all as read', { kind: 'bare', does: () => caught?.markAll() })
+  chan.acts.prepend(chanCatch, readAll)
   const chanBox = boxOf(ctx, {
     label: 'Message this channel',
     commands: false,
@@ -255,7 +295,7 @@ export function threadsScreen(ctx, shell) {
     model: (from) => void nextModel(from),
     begin: (words) => beginThread(words),
   })
-  chan.build(chanBox.node, stream.newer, stream.node, page)
+  chan.build(chanBox.node, stream.newer, stream.node, page, news, cards)
 
   // ── the thread: its head, its conversation, and its box ──
   const toChan = pressOf('th-to-chan', {
@@ -304,13 +344,13 @@ export function threadsScreen(ctx, shell) {
     skills: () => `/api/thread/skills?thread=${encodeURIComponent(ctx.place().at)}`,
     mentions: () => threadsPath('mentions', { thread: ctx.place().at }),
     model: (from) => void threadModel(from),
-    begin: (words) => beginReply(words),
+    begin: (words) => beginReply(words, ctx.place().at),
   })
   main.build(mainBox.node, end.newer, lines)
 
   /** What was read, the path it was read by, when, and why there is nothing. */
   const fresh = () => ({ body: null, path: '', at: 0, why: '', reading: false })
-  const held = { places: fresh(), threads: fresh(), thread: fresh() }
+  const held = { places: fresh(), threads: fresh(), thread: fresh(), unread: fresh() }
   /** The orchestrators a channel may belong to, by id (`ownersOf`); null where there is one. */
   let owners = null
   /** The channel drawn now, where a message typed in its box goes. */
@@ -328,7 +368,7 @@ export function threadsScreen(ctx, shell) {
     lost ? unheard.set(`${where}\n${words}`, key) : unheard.delete(`${where}\n${words}`)
   /** Threads said seen at their newest line: a look is written once. */
   const seen = new Set()
-  /** The first new message of the open thread, under its New rule until the thread is left. */
+  /** The first new line of the open thread (`lineId`), under its New rule until the thread is left. */
   let newFrom = null
 
   const channelAt = (key = shownOpen) =>
@@ -381,7 +421,7 @@ export function threadsScreen(ctx, shell) {
   /** New thread: the channel's own box, because a message typed there is one. */
   function compose() {
     make.node.hidden = true
-    const beside = !chan.node.hidden && ctx.place().at !== ''
+    const beside = !chan.node.hidden && ctx.place().at !== '' && !across()
     if (!beside) go({ of: shownOpen || (held.places.body?.default ?? ''), at: '' })
     chanBox.focus()
     later(() => chanBox.focus())
@@ -433,11 +473,10 @@ export function threadsScreen(ctx, shell) {
     }
   }
 
-  function beginReply(words) {
-    const thread = ctx.place().at
+  function beginReply(words, thread) {
     const mine = { thread, says: words, at: new Date().toISOString(), done: null }
     replies.push(mine)
-    end.reset()
+    if (thread === ctx.place().at) end.reset()
     ctx.paint()
     return {
       async send({ ids, to }) {
@@ -611,6 +650,68 @@ export function threadsScreen(ctx, shell) {
     ctx.paint()
   }
 
+  /** Every channel's unread threads, as many pages of them as were asked for. */
+  async function readUnread(now) {
+    const one = held.unread
+    if (one.reading || now - one.at < AGAIN_MS) return
+    Object.assign(one, { at: now, reading: true })
+    let body = null
+    let answer
+    for (let n = 0; n < newsPages && (body === null || body.left > 0); n += 1) {
+      const after = body?.threads.at(-1)?.thread.key
+      answer = await askInTime(ctx.ask, threadsPath('unread threads', { after }))
+      if (answer.status !== 200) break
+      body = { ...answer.body, threads: [...(body?.threads ?? []), ...answer.body.threads] }
+    }
+    one.reading = false
+    if (body !== null) one.body = body
+    one.why = answer.status === 200 ? '' : readSaid(answer, ctx.sentence)
+    ctx.paint()
+  }
+
+  const sendRead = (body) =>
+    deliver(ctx, 'catchup', { machine: 'here', was: '-', rev: ctx.revOf(), ...body })
+  /** What a thread held that was new, read up to the last line that was on the screen. */
+  async function readTo(thread, line) {
+    await sendRead({ key: keyOf(), change: 'read', thread, line })
+    stale()
+  }
+  /** What counts as new changed: everything that says so is read again. */
+  function stale() {
+    for (const one of Object.values(held)) one.at = 0
+    stream.again()
+    ctx.paint()
+  }
+
+  /** Catching up, read the first time it is opened. */
+  let caught = null
+  let catching = null
+  const catchingUp = () => {
+    catching ??= Promise.all([
+      import('./catch-up.js'),
+      sheetRead('catch-up-sheet', 'catch-up.css'),
+    ]).then(
+      ([made]) => {
+        caught = made.catchUp(ctx, cards, {
+          row: lineRow,
+          fill: lineFill,
+          owners: () => owners,
+          sent: sentIn,
+          reply: beginReply,
+          open: (thread) => go({ of: CATCH_UP, at: thread }, ctx.place().at ? 'replace' : 'push'),
+          list: () => go({ of: UNREAD, at: '' }, 'replace'),
+          send: sendRead,
+          marked: stale,
+        })
+        ctx.paint()
+      },
+      (err) => {
+        catching = null
+        ctx.announce(`Catch up could not be read (${err?.message ?? err}).`)
+      },
+    )
+  }
+
   // ── drawing ──
   /** The channels, as Slack's: a name, bold where something is new, and how many threads you follow have it. */
   function drawSide(place, open, now, one) {
@@ -663,6 +764,102 @@ export function threadsScreen(ctx, shell) {
         head.toggleAttribute('aria-current', on)
       },
     )
+  }
+
+  /** The row above the channels, and the press beside it: each says what there is, and never a 0. */
+  function drawAcross(place) {
+    const new_ = held.places.body?.unreadThreads
+    textIn(allRow.lastChild, smallCount(new_?.followed ?? 0))
+    hrefIn(allRow, at(place, { of: UNREAD }))
+    classOn(allRow, 'is-loud', new_ !== undefined)
+    classOn(allRow, 'on', across(place))
+    allRow.toggleAttribute('aria-current', across(place))
+    allTop.hidden = held.places.body === null
+    sideCatch.hidden = new_ === undefined || place.of === CATCH_UP
+    if (place.of !== UNREAD) {
+      stays.clear()
+      newsTop = 0
+      newsPages = 1
+    }
+    if (place.of !== CATCH_UP) caught?.leave()
+  }
+
+  /** Every channel's unread threads: whose channel, the question, who spoke last and what, how many new. */
+  function drawUnread(place, now) {
+    void readUnread(now)
+    const { body, why } = held.unread
+    const drawn = unreadRows(body?.threads ?? [], stays, now)
+    keyed(
+      newsRows,
+      drawn,
+      (one) => one.key,
+      (one) =>
+        one.head
+          ? into(el('li'), el('h4', { text: one.head }))
+          : into(
+              el('li'),
+              into(
+                el('a', { class: 'th-row' }),
+                into(
+                  el('span', { class: 'th-r1' }),
+                  el('span', { class: 'th-in' }),
+                  el('em', { class: 'th-tag' }),
+                  el('span', { class: 'th-age' }),
+                ),
+                el('b'),
+                into(
+                  el('span', { class: 'th-r1' }),
+                  into(el('span', { class: 'th-r2' }), el('span', { class: 'th-who' }), el('span')),
+                  el('span', { class: 'th-new' }),
+                ),
+              ),
+            ),
+      (item, one) => {
+        if (one.head) return
+        const link = item.firstChild
+        const [top, title, foot] = link.children
+        const [channel, tag, age] = top.children
+        textIn(channel, one.under)
+        textIn(tag, one.made ? 'automation' : '')
+        textIn(age, one.age)
+        textIn(title, one.title)
+        textIn(foot.firstChild.firstChild, one.who ? `${one.who}:` : '')
+        textIn(foot.firstChild.lastChild, one.says)
+        textIn(foot.lastChild, one.fresh)
+        hrefIn(link, at(place, { of: UNREAD, at: one.key }))
+        classOn(link, 'is-loud', one.loud)
+        classOn(link, 'on', one.key === place.at)
+        link.toggleAttribute('aria-current', one.key === place.at)
+      },
+    )
+    newsMore.hidden = !(body?.left > 0)
+    if (news.scrollTop !== newsTop) news.scrollTop = newsTop
+    return { reading: body === null && !why, empty: drawn.length === 0, why }
+  }
+
+  /** What stands where a channel does for all of them, and what its head says. */
+  function drawAll(place, now) {
+    const cu = place.of === CATCH_UP
+    if (cu && caught === null) catchingUp()
+    const said = cu ? caught?.update(now) : null
+    const drawn = cu ? { reading: true, why: '', ...said } : drawUnread(place, now)
+    for (const one of [page, stream.node, stream.newer, chanBox.node]) one.hidden = true
+    news.hidden = cu || drawn.empty
+    cards.hidden = !cu || !caught
+    chan.waits(drawn.reading, 'Loading threads…')
+    chan.none.say(
+      !drawn.reading && drawn.empty && !drawn.why,
+      'Nothing unread',
+      'Threads you follow, and any with something new, are here.',
+    )
+    textIn(chan.said, drawn.why)
+    const name = cu ? 'Catch up' : 'Threads'
+    chan.named(name)
+    chan.whose.draw(null)
+    textIn(chan.sub, said?.sub ?? '')
+    chanCatch.hidden = cu || !(held.unread.body?.unread > 0)
+    readAll.hidden = said?.all !== true
+    return { name, sub: said?.sub ?? '' }
   }
 
   /** A channel's threads as a list, in the order chosen, then Archived and its Automations. */
@@ -738,6 +935,7 @@ export function threadsScreen(ctx, shell) {
         ? { reading: held.places.body === null && !held.places.why, empty: true, why: '' }
         : stream.update(open, place.at, now, owners)
     page.hidden = !listed
+    news.hidden = cards.hidden = chanCatch.hidden = readAll.hidden = true
     stream.node.hidden = listed || drawn.empty
     if (stream.node.hidden) stream.newer.hidden = true
     const chosen = next.get(channel?.key)
@@ -771,11 +969,11 @@ export function threadsScreen(ctx, shell) {
     return { name, sub: channel?.muted ? 'muted' : '' }
   }
 
-  /** The rows of a thread: its messages by day, what is new under a rule, then what waits for an answer. */
-  function linesOf(answer, thread, now) {
-    const said = messagesOf(answer, owners)
-    for (const [n, one] of replies.filter((each) => each.thread === ctx.place().at).entries())
-      said.push({
+  /** What was replied in a thread and is in no read of it yet, as its messages. */
+  const sentIn = (thread) =>
+    replies
+      .filter((each) => each.thread === thread)
+      .map((one, n) => ({
         key: `sent:${n}:${one.at}`,
         author: 'You',
         by: 'you',
@@ -783,11 +981,15 @@ export function threadsScreen(ctx, shell) {
         clock: '',
         exact: '',
         words: [{ kind: 'said', says: one.says, files: [], names: [] }],
-        sending: true,
-      })
+        sending: one.done === null,
+      }))
+
+  /** The rows of a thread: its messages by day, what is new under a rule, then what waits for an answer. */
+  function linesOf(answer, thread, now) {
     // The first unread as the thread opened, its rule kept there until the thread is left.
     if (thread && newFrom?.thread !== thread.key)
-      newFrom = { thread: thread.key, key: firstNew(said, thread.unread) }
+      newFrom = { thread: thread.key, line: firstNew(answer), aimed: false }
+    const said = [...messagesOf(answer, owners, now, newFrom?.line), ...sentIn(ctx.place().at)]
     const out = []
     // Today goes without saying at a thread's top; begun before it, its first day has its heading.
     let last = dayOf(now, now)
@@ -801,7 +1003,7 @@ export function threadsScreen(ctx, shell) {
         continue
       }
       const day = dayOf(one.at, now)
-      const fresh = one.key === newFrom?.key
+      const fresh = one.fresh === true
       if (day !== last) out.push({ key: `day:${day}`, day, fresh })
       else if (fresh) out.push({ key: 'new', day: '', fresh })
       last = day
@@ -940,6 +1142,13 @@ export function threadsScreen(ctx, shell) {
       },
     )
     if (one.card !== undefined) drawCard(item, one.card)
+    if (one.root)
+      madeIn(
+        item.querySelector('.th-tag'),
+        held.thread.body?.thread?.automation,
+        tagOf(one),
+        ctx.place().machine,
+      )
   }
 
   /** The row between a thread's first message and its replies: how many, how its agent stands, what it runs on. */
@@ -983,12 +1192,24 @@ export function threadsScreen(ctx, shell) {
       lineRow,
       (item, one) => lineFill(item, one, now),
     )
+    // Opened where what is new in it starts: its NEW rule, or its first message where all of it is.
+    if (newFrom?.line && !newFrom.aimed) {
+      newFrom.aimed = true
+      const n = out.findIndex((one) => one.fresh)
+      if (n >= 0) end.from(lines.children[n])
+    }
     end.drawn(keys)
-    // Looked at, once its newest line is on the screen: the counts go with it.
-    const mark = thread && `${thread.key}@${thread.last?.at}`
-    if (thread?.unread > 0 && !seen.has(mark) && end.at()) {
+    // Looked at, once its newest line is on a screen somebody has in front of them: read to there.
+    const line = answer?.unseen?.upTo
+    const mark = thread && `${thread.key}@${line}`
+    if (
+      line !== undefined &&
+      !seen.has(mark) &&
+      end.at() &&
+      document.visibilityState !== 'hidden'
+    ) {
       seen.add(mark)
-      void act(thread, 'seen')
+      void readTo(thread.key, line)
     }
     const { why } = held.thread
     main.waits(answer === null && !why, 'Loading thread…')
@@ -1119,7 +1340,7 @@ export function threadsScreen(ctx, shell) {
       return true
     }
     const same = kept.last?.of === place.of && kept.last.at === place.at
-    if (place.of !== '' && ours(place) && !same) {
+    if (place.of !== '' && !across(place) && ours(place) && !same) {
       kept.last = { of: place.of, at: place.at }
       keepThreads(kept)
     }
@@ -1139,19 +1360,22 @@ export function threadsScreen(ctx, shell) {
     // Beside the list a channel is always open, the default one first; a thread is over its own.
     const its = held.thread.body?.thread
     const home = its?.key === place.at ? its.home : null
-    const open = place.of || home || (one && place.at === '' ? '' : first)
+    const open = across(place) ? '' : place.of || home || (one && place.at === '' ? '' : first)
     if (open !== '') shownOpen = open
     else if (shownOpen === '') shownOpen = first
     if (place.at === '') Object.assign(held.thread, { body: null, path: '' })
     const depth = layout(cols, place)
     classOn(shell.node, 'th-one', one)
     drawSide(place, open, now, one)
+    drawAcross(place)
     sideWait.hidden = held.places.body !== null || held.places.why !== ''
-    const channel = chan.node.hidden ? null : drawChannel(place, open, now)
+    const draws = across(place) ? drawAll : (where, when) => drawChannel(where, open, when)
+    const channel = chan.node.hidden ? null : draws(place, now)
     const thread = main.node.hidden ? null : drawThread(place, now)
     if (thread === null) newFrom = null
 
     // The presses that depend on what is beside what.
+    toChan.setAttribute('aria-label', across(place) ? 'Back' : 'Back to the channel')
     toChan.hidden = one || !chan.node.hidden
     full.hidden = cols !== 'three'
     full.setAttribute('aria-label', whole ? 'Show the channel beside it' : 'Full width')
@@ -1179,16 +1403,18 @@ export function threadsScreen(ctx, shell) {
     const putIn = (parent, ...nodes) => {
       for (const node of nodes) if (parent && node.parentNode !== parent) parent.append(node)
     }
-    if (one) putIn(shell.acts, newThread, chanMore, stop, more)
+    if (one) putIn(shell.acts, newThread, chanCatch, readAll, chanMore, stop, more)
     else {
       putIn(makes, newThread)
-      putIn(chan.acts, chanMore)
+      putIn(chan.acts, chanCatch, readAll, chanMore)
       if (stop.parentNode !== main.acts) main.acts.prepend(stop)
       if (more.parentNode !== main.acts) close.before(more)
     }
     newThread.hidden = one && depth !== 'rail'
     chanMore.hidden = open === '' || (one && depth !== 'list')
     if (depth !== 'thread') stop.hidden = more.hidden = true
+    // One head for every depth there: what acts on the list in the middle shows over it alone.
+    if (one && depth !== 'list') chanCatch.hidden = readAll.hidden = true
     newChannel.hidden = one
     // Where each orchestrator heads its own channels, its `+` makes one there.
     addChannel.hidden = held.places.body === null || owners !== null
