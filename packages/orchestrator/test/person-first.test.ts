@@ -47,6 +47,19 @@ describe('the person’s words, first', () => {
   const reply = (adapter: FakeAdapter, text = 'On it.') =>
     adapter.emit(ORCHESTRATOR_RUN, { type: 'message', text })
 
+  it('says the call it has gone on from its words to write, by its tool', async () => {
+    const adapter = harness()
+    const one = await start(adapter)
+    const events: unknown[] = []
+    one.onEvent((event) => events.push(event))
+    adapter.emit(ORCHESTRATOR_RUN, { type: 'message_delta', text: 'On it.' })
+    adapter.emit(ORCHESTRATOR_RUN, { type: 'writing', tool: 'tade_plan' })
+    expect(events).toEqual([
+      { type: 'delta', text: 'On it.' },
+      { type: 'writing', tool: 'tade_plan' },
+    ])
+  })
+
   it('steers their words from a device of theirs into the turn in flight, not after it', async () => {
     const adapter = harness()
     const one = await start(adapter)

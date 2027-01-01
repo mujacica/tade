@@ -64,6 +64,43 @@ export function toolSaid(
   return called.server ? `${called.server} · ${called.name}` : called.name
 }
 
+/** What a call still being written is about to do, by its tool: plain words, never its arguments. */
+const NEXT: readonly (readonly [RegExp, string])[] = [
+  [/^(bash|shell|exec|exec_command|run_?command|terminal(_run)?)$/i, 'run a command'],
+  [/^(read|view|read_file|open_file)$/i, 'read a file'],
+  [/^(write|create_file|write_file)$/i, 'write a file'],
+  [/^(edit|multi_?edit|apply_?patch|str_replace\w*|notebook_?edit)$/i, 'edit a file'],
+  [/^(grep|glob|find|ls|list_dir|codebase_search|file_search)$/i, 'search the files'],
+  [/^web_?search$/i, 'search the web'],
+  [/^web_?fetch$/i, 'read a web page'],
+  [/^plan$/, 'plan the work'],
+  [/^(task_create|run_start)$/, 'start an agent'],
+  [/^steer$/, 'tell an agent something'],
+  [/^(status|logs|summary|spend|queue)$/, 'look at the work'],
+  [/^(note|remember)$/, 'write a note'],
+  [/^(ask|ask_?user_?question)$/i, 'ask you something'],
+  [/^done$/, 'say it is finished'],
+  [/^checks_run$/, 'run the checks'],
+  [/^todo(_?write)?$/i, 'update its to-do list'],
+]
+
+/**
+ * What is said while a model writes a call: `about to run a command`. Its arguments can take a
+ * minute to write, and nothing else moves meanwhile. Only the tool is said — `named` where its
+ * lender calls it something — since the arguments are half written and may hold half a key.
+ */
+export function nextCallSaid(tool: string, named?: string): string {
+  const own = tool.replace(/^tade_/, '')
+  const known = named ? undefined : NEXT.find(([shape]) => shape.test(own))
+  return `about to ${known?.[1] ?? `use ${named ?? (toolSaid(tool) || 'a tool')}`}`
+}
+
+/** The same at the start of a line: `About to run a command`. */
+export function nextCallLine(tool: string): string {
+  const said = nextCallSaid(tool)
+  return said.charAt(0).toUpperCase() + said.slice(1)
+}
+
 function words(name: string): string {
   return name.replace(/_+/g, ' ').trim() || name
 }

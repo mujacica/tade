@@ -67,6 +67,7 @@ describe('the conversation, as it is written', () => {
     }
     await vi.waitFor(() => {
       const words = parts()
+        .filter((each) => 'id' in each)
         .filter((each) => each.id.startsWith('2026-12-01T10:00:00.001'))
         .map((each) => ('row' in each ? (each.row.text?.words ?? '') : each.words))
       expect(words.join('')).toBe('Two agents are working. ')

@@ -189,6 +189,11 @@ export function partsIn(store, parts) {
   if (!store.had || !Array.isArray(parts)) return false
   let moved = false
   for (const part of parts) {
+    if (part?.in === 'writing') {
+      writings.set(store, { said: part.said ?? null, beats: 0 })
+      moved = true
+      continue
+    }
     const rows = PLACES[part?.in]?.(store)
     if (rows === undefined || typeof part.id !== 'string') continue
     if (part.row !== undefined) {
@@ -223,6 +228,17 @@ function early(store) {
   return earlies.get(store)
 }
 
+/** What a part said of the call being written, and how many beats since. */
+const writings = new WeakMap()
+
+/** What the call being written is about to do, or null: a part's word until the beats have it. */
+export function writingOf(store) {
+  const talk = store.you?.talk
+  if (talk?.busy !== true) return null
+  const part = writings.get(store)
+  return part === undefined ? (talk.writing ?? null) : part.said
+}
+
 /** How many beats a row may be ahead of before it counts as taken away again. */
 const BEATS = 2
 
@@ -231,6 +247,9 @@ const BEATS = 2
  * taken away before any beat saw it. `beat` is the frame that came.
  */
 export function beatOver(store, beat, whole) {
+  // A part may be lost, so what one said of a call gives way to the beats, as a row does.
+  const part = writings.get(store)
+  if (part !== undefined && (whole || ++part.beats >= BEATS)) writings.delete(store)
   const ahead = earlies.get(store)
   if (ahead === undefined || ahead.size === 0) return
   if (whole) {

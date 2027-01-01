@@ -118,6 +118,7 @@ import {
   type WebWorkFinding,
   webServer,
   withCalls,
+  writingOut,
 } from '@tade/web'
 import { readHere, type WebAttachmentReads, type WebPageReads } from '@tade/web/reads'
 import type { ChecksPage } from '@tade/web/trees'
@@ -1592,7 +1593,7 @@ export class Away implements Subject {
       if (talk === null) return
       const lines = talk.lines.slice(-PARTS_OF)
       const rows = withCalls(chatRows(lines, talk.known, talk.devices), { ...talk, lines })
-      this.streams.part(this.parts.of(rows), this.wire.now())
+      this.streams.part(this.parts.of(rows, writingOut(talk).writing), this.wire.now())
     }, PARTS_EVERY_MS)
     this.partsDue.unref()
   }

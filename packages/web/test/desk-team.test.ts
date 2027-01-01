@@ -144,6 +144,8 @@ describe('what a box says', () => {
       return `${state}: ${now}`
     }
     expect(doing([work], true)).toBe('Working: Thinking')
+    const next = doingOf(teamIn([work], seeing()), [], true, byId([work]), 'about to plan the work')
+    expect(next.now).toBe('About to plan the work')
     const call = steer('1', 1, 'ledger/a · "go on"', 'running')
     expect(doing([work], true, [call])).toBe('Working: Telling a')
     expect(doing([work, row('ledger/b', 'need')])).toBe('Needs you: b needs you')

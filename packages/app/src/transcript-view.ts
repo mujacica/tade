@@ -3,7 +3,7 @@ import {
   visibleWidth,
   wrapTextWithAnsi,
 } from '@earendil-works/pi-tui/dist/utils.js'
-import { printable, printableLines } from '@tade/core/pure'
+import { nextCallSaid, printable, printableLines } from '@tade/core/pure'
 import {
   askedInThread,
   notFromYou,
@@ -105,6 +105,8 @@ export function transcriptLines(
    * of rows (`Screens.anchored`) needs none.
    */
   times?: Times,
+  /** The moment its working marks are turned to: one that never moves where motion is reduced. */
+  turned = now,
 ): Line[] {
   const lines: Line[] = []
   const plainText = (text: string) => lines.push({ text: fit(text, width), hits: [] })
@@ -143,7 +145,12 @@ export function transcriptLines(
     // A breath before each thing you said, so exchanges read as exchanges.
     if (entry.kind === 'you' && index > 0) plainText('')
     const first = lines.length
-    for (const line of entryLines(entry, width, skin, now)) {
+    // Words it has gone on from to write a call are whole: no mark of more to come after them.
+    const drawn =
+      entry.kind === 'said' && entry.streaming && transcript.writing
+        ? { ...entry, streaming: false }
+        : entry
+    for (const line of entryLines(drawn, width, skin, turned)) {
       if (line.linkable) linked(line.text)
       else if (line.opens) {
         const row = new Row(width, skin, pointer).text(line.text, (text) => text, line.opens)
@@ -172,11 +179,16 @@ export function transcriptLines(
   const last = transcript.entries.at(-1)
   const busy =
     transcript.thinking !== null &&
-    !(last?.kind === 'said' && last.streaming) &&
-    !transcript.entries.some((entry) => entry.kind === 'tool' && entry.state === 'running')
+    (Boolean(transcript.writing) ||
+      (!(last?.kind === 'said' && last.streaming) &&
+        !transcript.entries.some((entry) => entry.kind === 'tool' && entry.state === 'running')))
   if (busy && transcript.thinking !== null) {
     const seconds = Math.max(0, Math.floor((now - transcript.thinking) / 1000))
-    plainText(`  ${skin.busy(spinner(now))} ${skin.hint(thinkingSaid(seconds, stoppable))}`)
+    const { writing } = transcript
+    const next = writing ? printable(nextCallSaid(writing.tool, writing.named)) : null
+    plainText(
+      `  ${skin.busy(spinner(turned))} ${skin.hint(thinkingSaid(seconds, stoppable, next))}`,
+    )
   }
   return lines
 }

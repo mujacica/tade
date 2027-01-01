@@ -107,4 +107,21 @@ describe('whether a turn got anywhere', () => {
     end(doings)
     expect(doings.of(run).ends[0]?.moved).toBe(false)
   })
+
+  it('holds the call a run is writing until it is made, or the turn ends', () => {
+    const doings = new Doings()
+    doings.started(run)
+    doings.writing(run, { at: 5, tool: 'edit' })
+    expect(doings.nextOf(run)).toEqual({ at: 5, tool: 'edit' })
+    // Nothing ran: what it did says nothing of it.
+    expect(doings.of(run).did).toEqual([])
+    ran(doings, '1', true, 'edit', ['src/x.ts'])
+    expect(doings.nextOf(run)).toBeNull()
+    doings.writing(run, { at: 6, tool: 'bash' })
+    end(doings)
+    expect(doings.nextOf(run)).toBeNull()
+    doings.writing(run, { at: 7, tool: 'bash' })
+    doings.writing(run, null)
+    expect(doings.nextOf(run)).toBeNull()
+  })
 })

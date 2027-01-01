@@ -119,6 +119,20 @@ describe('a thread agent’s state word (design §4.4)', () => {
     expect(threadDoingOf(lanes('idle'), 'topic:k7f2', 0, open)).toBe('Idle')
   })
 
+  it('says what the call it is writing is about to do, until one is open', () => {
+    const did = (ok: boolean | null) => [
+      {
+        ...calls([{ at: 5, tool: 'bash', about: 'pnpm test', ok }])[0],
+        task: 'here/k7f2',
+        did: [{ at: 5, tool: 'bash', about: 'pnpm test', ok }],
+        ends: [],
+        next: { tool: 'edit' },
+      },
+    ]
+    expect(threadDoingOf(lanes('running'), 'topic:k7f2', 0, did(true))).toBe('About to edit a file')
+    expect(threadDoingOf(lanes('running'), 'topic:k7f2', 0, did(null))).toBe('Running the tests')
+  })
+
   it('says it waits for you where its thread asks, and nothing where no agent runs', () => {
     expect(threadDoingOf(lanes('running'), 'topic:k7f2', 1, [])).toBe(THREAD_WAITS)
     expect(threadDoingOf(lanes('running'), 'topic:gone', 0, [])).toBeNull()

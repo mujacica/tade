@@ -67,6 +67,8 @@ export interface Live {
   task: number
   thought: string
   reply: string
+  /** How many calls it has gone on to write: words before one are whole. */
+  calls?: number
 }
 
 const require = createRequire(import.meta.url)
@@ -289,7 +291,8 @@ export function liveOf(store: { doc(kind: string): Record<string, unknown> | nul
     .filter((part) => isObject(part) && part.type === 'thinking')
     .map((part) => String((part as { thinking?: unknown }).thinking ?? ''))
     .join('')
-  return { task: run.taskId, thought, reply: textOf(content) }
+  const calls = content.filter((part) => isObject(part) && part.type === 'toolCall').length
+  return { task: run.taskId, thought, reply: textOf(content), calls }
 }
 
 /** The words being written as events, numbered inside their generation's span by how far they got. */
@@ -301,13 +304,15 @@ export function liveEvents(live: Live | null, now: number): WorkEvent[] {
   // answer, once stored, takes the place of it by the same name.
   const part = null
   const out: WorkEvent[] = []
-  const step = (text: string) => Math.min(SPAN - 1, Math.floor(text.length / STEP))
+  const step = (text: string, more = 0) => Math.min(SPAN - 1, Math.floor(text.length / STEP) + more)
   if (live.thought.trim()) {
     const n = base + THOUGHT_AT + step(live.thought)
     out.push({ n, kind: 'thought', at: now, message, text: live.thought, part })
   }
   if (live.reply.trim()) {
-    const n = base + REPLY_AT + step(live.reply)
+    // One on for each call begun: the end of a sentence it went on from is handed over then, not
+    // held until the answer is stored, which waits for every argument of every call.
+    const n = base + REPLY_AT + step(live.reply, live.calls)
     out.push({ n, kind: 'reply', at: now, message, text: live.reply, part })
   }
   return out

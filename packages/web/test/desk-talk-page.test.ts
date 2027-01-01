@@ -257,6 +257,14 @@ describe('a line of the conversation', () => {
     expect(node.querySelector('.tl-quiet')?.textContent).toBe('thinking · 12s')
   })
 
+  it('that is a call being written says what it is about to do, in the same row', () => {
+    const rows = rowsOf(on)
+    const item = { key: 'doing', kind: 'doing', seconds: 12, next: 'about to run a command' }
+    const node = rows.create(item) as StillElement
+    rows.fill(node, item, drawn([])[0]?.view ?? { now: NOW })
+    expect(node.querySelector('.tl-quiet')?.textContent).toBe('about to run a command · 12s')
+  })
+
   it('that Tade offers goes in the box and is not sent', () => {
     const { node } = one([said('suggestion', 1, 'It is ready', { ask: 'Merge it' })])
     node.querySelector('.btn')?.dispatchEvent(new StillEvent('click'))

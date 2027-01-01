@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
+import { thinkingSaid } from '../src/talk-words.ts'
 import {
   errorSaid,
+  nextCallLine,
+  nextCallSaid,
   parsedJson,
   tableIn,
   tableLines,
@@ -130,5 +133,22 @@ describe('an error', () => {
       'POST /rows answered 400 invalid: that is not allowed',
     )
     expect(errorSaid('a [bracket] with no JSON in it')).toBe('a [bracket] with no JSON in it')
+  })
+})
+
+describe('a call still being written', () => {
+  it('says what it is about to do by its tool, in words, whoever lent it', () => {
+    expect(nextCallSaid('bash')).toBe('about to run a command')
+    expect(nextCallSaid('tade_plan')).toBe('about to plan the work')
+    expect(nextCallLine('edit')).toBe('About to edit a file')
+    expect(nextCallSaid('mcp_tracker_search_issues')).toBe('about to use tracker · search issues')
+    expect(nextCallSaid('mcp_x_y', 'Tracker · Find issues')).toBe(
+      'about to use Tracker · Find issues',
+    )
+    expect(nextCallSaid('')).toBe('about to use a tool')
+  })
+
+  it('takes the place of thinking', () => {
+    expect(thinkingSaid(12, false, nextCallSaid('bash'))).toBe('about to run a command · 12s')
   })
 })

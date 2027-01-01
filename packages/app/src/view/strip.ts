@@ -18,6 +18,7 @@ import { barBeside } from './rows.ts'
 import { lineMenu } from './slash-menu.ts'
 import { splitView } from './split.ts'
 import { clockOf, wrapWords } from './text.ts'
+import { spinAt } from './thread-work.ts'
 
 // The orchestrator's line: what it is thinking, what it last said, and the
 // box you talk to it in.
@@ -148,6 +149,7 @@ export function renderStrip(
     // A conversation names its own machine's files, wherever you stand.
     talk === undefined ? { here: true } : { there: talk.machine },
     { clock: clockOf(frame), every: state.everyTime },
+    spinAt(frame),
   )
   const quiet = (text: string): Line => ({ text: fit(text, inner), hits: [] })
   if (talk !== undefined) body.push(...talkRows(talk, inner, skin).map(quiet))

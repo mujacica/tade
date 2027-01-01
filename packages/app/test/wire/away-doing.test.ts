@@ -114,6 +114,24 @@ describe('what an agent is doing, on its row', () => {
     expect(rowFor(held()).doing).toBeNull()
   })
 
+  it('says a call still being written by what it is about to do, over the last one it made', () => {
+    const client = {
+      workers: {
+        doingByTask: () => [
+          {
+            task: 'checkout/stripe',
+            run: 'r1',
+            did: [{ ...call, ok: true }],
+            ends: [],
+            next: { at: NOW, tool: 'edit' },
+          },
+        ],
+      },
+    }
+    const row = rowFor(held({ doing: doingsOf(wire(client)), commandOf: commandsFrom(wire()) }))
+    expect(row.doing).toMatchObject({ tool: 'edit', about: '', next: 'About to edit a file' })
+  })
+
   it('reads the newest call of any run of a task, and none from a client with no supervisor', () => {
     const client = {
       workers: {

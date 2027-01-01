@@ -180,6 +180,8 @@ export interface DoingIn {
   about: string
   at: number
   ok: boolean | null
+  /** A call it is still writing, in words (`nextCallLine`): said in place of what the call does. */
+  next?: string
 }
 
 export interface TaskIn {
@@ -730,6 +732,11 @@ export interface TalkIn {
    * began here.
    */
   since?: number | null
+  /**
+   * What the call it is writing is about to do (`nextCallSaid`): a model can
+   * be a minute writing one, and nothing else moves. Null or absent for none.
+   */
+  writing?: string | null
   /** Whose turn is in flight, as `byOf` writes it. Empty for none. */
   whose: string
   /**

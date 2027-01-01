@@ -19,6 +19,7 @@ import {
 } from '@tade/core/call-words'
 import {
   errorSaid,
+  nextCallLine,
   printable,
   printableLines,
   tableIn,
@@ -172,6 +173,8 @@ export const NOTHING_TYPED: Typed = { rows: [''], cursor: { row: 0, col: 0 }, ab
 export interface Doing {
   /** The newest of its thinking, while it thinks. */
   thought?: string
+  /** The tool of the call it is writing now, past its words. */
+  next?: string
   /** A request that failed and is tried again at `at`. */
   retry?: { at: number; error: string }
   /** It is summarising its conversation to make room. */
@@ -1286,7 +1289,10 @@ function bannerLines(banner: Banner, status: Status, width: number, paint: Paint
  * The first entry, and one that draws nothing yet, have none.
  */
 function spaced(screen: Screen, at: number, width: number, paint: Paint, now: number): string[] {
-  const entry = screen.entries[at] as Entry
+  const was = screen.entries[at] as Entry
+  // Words it has gone on from to write a call are whole: no mark of more to come after them.
+  const entry =
+    was.kind === 'said' && was.streaming && screen.doing?.next ? { ...was, streaming: false } : was
   const behind = entry.kind === 'you' && entry.pending && callRunning(screen)
   const lines = entryLines(entry, width, paint, now, screen.expanded, screen.status, behind)
   if (lines.length === 0 || at === 0) return lines
@@ -1418,6 +1424,8 @@ function doingLines(screen: Screen, width: number, paint: Paint, now: number): [
     const others = running.length > 1 ? ` and ${running.length - 1} more` : ''
     what = `${call.words.doing}${others} · ${took(now - call.at)}`
     detail = screen.doing?.output?.[call.id] ?? ''
+  } else if (screen.doing?.next) {
+    what = `${printable(nextCallLine(screen.doing.next))} · ${took(now - since)}`
   } else if (last?.kind === 'said' && last.streaming) {
     what = `Answering · ${took(now - since)}`
   } else {

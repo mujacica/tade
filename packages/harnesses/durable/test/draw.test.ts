@@ -8,6 +8,7 @@ import {
   BEHIND_CALL,
   bannerSettled,
   callOf,
+  doing,
   doneAt,
   drawn,
   emptyScreen,
@@ -104,6 +105,18 @@ describe('a lane’s conversation', () => {
       ' ❯ your fix is live',
     ])
     expect(lines.filter((line) => line.includes('from Tade'))).toHaveLength(1)
+  })
+
+  it('says what the call it is writing is about to do, and the words before it are whole', () => {
+    const words = play([
+      (s) => signalled(s, { type: 'turn_started' }, 0),
+      (s) => signalled(s, { type: 'message_delta', text: 'Adding to it.' }, 0),
+    ])
+    expect(shown(words, 4_000).join('\n')).toContain('Answering')
+    const lines = shown(doing(words, { next: 'bash' }), 4_000).join('\n')
+    expect(lines).toContain('Adding to it.')
+    expect(lines).toContain('About to run a command · 4s')
+    expect(lines).not.toContain('Answering')
   })
 
   it('keeps what the agent was saying whole round a steer it has not read yet', () => {

@@ -18,7 +18,7 @@ import { outboxOf } from './outbox.js'
 import { HOME } from './place.js'
 import { historyOf } from './said-keys.js'
 import { itemsOf, timesLater, wordsOf } from './talk-items.js'
-import { linesOf } from './talk-lines.js'
+import { linesOf, writingOf } from './talk-lines.js'
 import { rowsOf } from './talk-row.js'
 import { unsentOf } from './unsent.js'
 import { vlistOf } from './vlist.js'
@@ -417,8 +417,9 @@ export function talkScreen(ctx, of = { id: null }) {
       })
     else if (lines.earlier())
       out.unshift({ key: 'top', kind: 'top', loose: true, reading: reading !== null })
-    if (talk?.busy === true && quietTurn(held))
-      out.push({ key: 'doing', kind: 'doing', seconds: secondsOf(talk) })
+    const next = writingOf(view.store)
+    if (talk?.busy === true && (next !== null || quietTurn(held)))
+      out.push({ key: 'doing', kind: 'doing', seconds: secondsOf(talk), next })
     else if (held.length === 0 && outbox.all().length === 0 && view.store.had)
       out.push({ key: 'none', kind: 'none' })
     return out

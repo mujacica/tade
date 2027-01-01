@@ -802,3 +802,68 @@ describe('a tool lent by an MCP server', () => {
     ).toEqual([])
   })
 })
+
+describe('a call being written', () => {
+  const answering = (words: string) =>
+    fromThinker(
+      thinking(youSaid(emptyTranscript(), 'status', 0), 0),
+      { type: 'delta', text: words },
+      1,
+    )
+  const writing = (was: Transcript, tool: string | null = 'bash') =>
+    fromThinker(was, { type: 'writing', tool }, 2)
+
+  it('leaves the sentence before it whole, and says what comes next', () => {
+    const lines = text(writing(answering('Adding to it.')), 60, 4_000)
+    expect(lines.at(-2)).toBe('◆ Adding to it.')
+    expect(lines.at(-1)).toMatch(/about to run a command · 4s$/)
+  })
+
+  it('gives way to the tool’s own row, and the sentence is one line', () => {
+    let now = fromThinker(
+      writing(answering('Adding to it.')),
+      { type: 'message', text: 'Adding to it.' },
+      3,
+    )
+    now = fromThinker(now, { type: 'tool', id: 'c1', tool: 'bash', input: {} }, 3)
+    expect(now.writing).toBeNull()
+    expect(text(now).join('\n')).not.toContain('about to')
+    expect(now.entries.filter((entry) => entry.kind === 'said')).toHaveLength(1)
+  })
+
+  it('is said with no words before it, and of the newest of two', () => {
+    const bare = writing(thinking(youSaid(emptyTranscript(), 'go', 0), 0))
+    expect(text(bare).at(-1)).toMatch(/about to run a command$/)
+    expect(text(writing(bare, 'tade_plan')).at(-1)).toMatch(/about to plan the work$/)
+  })
+
+  it('holds its mark still where motion is reduced, and its seconds still count', () => {
+    const at = (now: number) =>
+      transcriptLines(
+        writing(answering('One.')),
+        60,
+        PLAIN,
+        pointer,
+        now,
+        [],
+        false,
+        {},
+        undefined,
+        0,
+      )
+        .at(-1)
+        ?.text.trim()
+    expect(at(4_100)).toBe(at(4_900))
+    expect(at(6_000)).toMatch(/· 6s$/)
+  })
+
+  it('goes with more words, a stop, the end of the turn, or the answer begun again', () => {
+    const now = writing(answering('One. '))
+    const more = fromThinker(now, { type: 'delta', text: 'Two' }, 3)
+    expect(text(more).at(-1)).toBe('◆ One. Two▍')
+    const ends = [interrupted(now), fromThinker(now, { type: 'idle' }, 3), writing(now, null)]
+    for (const one of ends) expect(text(one).join('\n')).not.toContain('about to')
+    // One on its way when you stopped it does not begin the turn again.
+    expect(writing(interrupted(answering('One.'))).thinking).toBeNull()
+  })
+})

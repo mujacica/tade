@@ -131,6 +131,8 @@ function permissionSaid(what) {
  */
 export function doingSaid(doing) {
   if (doing === null || doing === undefined) return ''
+  // Still being written, so about to be done: in the machine's own words.
+  if (doing.next) return doing.next
   const about = typeof doing.about === 'string' ? doing.about.trim() : ''
   const raw = typeof doing.tool === 'string' ? doing.tool.replace(/^tade_/, '') : ''
   for (const [tool, said] of DOINGS) if (tool.test(raw)) return said(about)

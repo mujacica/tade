@@ -441,7 +441,8 @@ function topIn(node, item) {
 
 /**
  * While the orchestrator is on a turn and nothing is coming out of it — no
- * words arriving, no call running — the window's spinner and `thinking · 12s`.
+ * words arriving, no call running — the window's spinner and `thinking · 12s`, or,
+ * while it writes a call, `about to run a command · 12s`.
  * No key here stops a turn, so no `esc stops it`: the box's Stop does.
  */
 function doingOf() {
@@ -451,7 +452,7 @@ function doingOf() {
 }
 
 function doingIn(node, item) {
-  textIn(node.lastChild, thinkingSaid(item.seconds ?? 0))
+  textIn(node.lastChild, thinkingSaid(item.seconds ?? 0, false, item.next ?? null))
 }
 
 /** Nothing said yet: how to read what will be, the window's legend of marks. */

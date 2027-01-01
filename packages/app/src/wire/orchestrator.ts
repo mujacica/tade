@@ -345,14 +345,14 @@ export class Orchestrator implements Subject {
    * the window already holds, by the call's name; nothing is asked.
    */
   private named(event: ThinkerEvent): ThinkerEvent {
-    if (event.type !== 'tool') return event
-    const spec = this.wire.opts.extensions
-      ?.specs('orchestrator')
-      .find((one) => one.name === event.tool)
+    if (event.type !== 'tool' && event.type !== 'writing') return event
+    const { tool } = event
+    if (tool === null) return event
+    const spec = this.wire.opts.extensions?.specs('orchestrator').find((one) => one.name === tool)
     if (!spec?.title && !spec?.server) return event
     return {
       ...event,
-      named: toolSaid(event.tool, { server: spec.server ?? null, title: spec.title ?? null }),
+      named: toolSaid(tool, { server: spec.server ?? null, title: spec.title ?? null }),
     }
   }
 

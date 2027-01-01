@@ -59,11 +59,16 @@ export const SUGGESTION_ASKS = 'ask'
 
 /**
  * The line under a turn that has said nothing yet: `thinking · 12s`, the seconds once there are
- * two of them, and what stops it only where a key does (`stoppable`).
+ * two of them, and what stops it only where a key does (`stoppable`). While it writes a call,
+ * `next` is what that is about to do (`nextCallSaid`), said in place of `thinking`.
  */
-export function thinkingSaid(seconds: number, stoppable = false): string {
+export function thinkingSaid(
+  seconds: number,
+  stoppable = false,
+  next: string | null = null,
+): string {
   return [
-    'thinking',
+    next ?? 'thinking',
     ...(seconds >= 2 ? [`${seconds}s`] : []),
     ...(stoppable ? ['esc stops it'] : []),
   ].join(' · ')

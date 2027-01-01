@@ -250,6 +250,8 @@ export interface OrchestratorUsage {
 export type OrchestratorEvent =
   | { type: 'delta'; text: string }
   | { type: 'message'; text: string }
+  /** It is writing a call to this tool, its words before it whole; null where it began again. */
+  | { type: 'writing'; tool: string | null }
   | { type: 'tool'; id: string; tool: string; input: unknown }
   | { type: 'tool_done'; id: string; ok: boolean; text: string }
   /**
@@ -925,6 +927,8 @@ export class Orchestrator {
         emit({ type: 'message', text: signal.text })
       } else if (signal.type === 'message_delta') {
         emit({ type: 'delta', text: signal.text })
+      } else if (signal.type === 'writing') {
+        emit({ type: 'writing', tool: signal.tool })
       } else if (signal.type === 'tool_call') {
         for (const listener of orchestrator.toolListeners) listener(signal.tool)
         emit({ type: 'tool', id: signal.callId, tool: signal.tool, input: signal.input })

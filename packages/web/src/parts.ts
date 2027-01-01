@@ -20,7 +20,10 @@ import type { ChatRow } from './protocol.ts'
 
 /** Words that follow what was already sent of one row, or one row whole. */
 export type Part =
-  { in: 'chat'; id: string; was: number; words: string } | { in: 'chat'; id: string; row: ChatRow }
+  | { in: 'chat'; id: string; was: number; words: string }
+  | { in: 'chat'; id: string; row: ChatRow }
+  /** What the call being written is about to do (`TalkIn.writing`), or null once it is not. */
+  | { in: 'writing'; said: string | null }
 
 /** How many of the newest lines are looked at for a part: a turn's few that are moving. */
 export const PARTS_OF = 12
@@ -37,9 +40,10 @@ export function wantsParts(url: string): boolean {
 /** What was last sent of the newest lines, and what to send now they moved. */
 export class Parts {
   private sent = new Map<string, { words: string; rest: string }>()
+  private writing: string | null = null
 
   /** What these rows — the newest of the conversation, oldest first — are beyond what was sent. */
-  of(rows: readonly ChatRow[]): Part[] {
+  of(rows: readonly ChatRow[], writing: string | null = null): Part[] {
     const now = new Map<string, { words: string; rest: string }>()
     const out: Part[] = []
     for (const row of rows.slice(-PARTS_OF)) {
@@ -58,11 +62,15 @@ export class Parts {
       else out.push({ in: 'chat', id: row.id, row })
     }
     this.sent = now
+    // After the rows: the words it went on from are whole on the page before it says so.
+    if (writing !== this.writing) out.push({ in: 'writing', said: writing })
+    this.writing = writing
     return out
   }
 
   /** Nobody is listening: the next page is sent what is new to it whole. */
   clear(): void {
     this.sent.clear()
+    this.writing = null
   }
 }

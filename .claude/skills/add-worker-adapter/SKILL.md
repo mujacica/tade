@@ -50,7 +50,7 @@ closes, which is the thing this design exists to avoid.
 
 ## The contract
 
-- Emit `WorkerSignal`s: `started`, `turn_started`, `titled`, `message`, `message_delta`, `tool_call`,
+- Emit `WorkerSignal`s: `started`, `turn_started`, `titled`, `message`, `message_delta`, `writing`, `tool_call`,
   `tool_result`, `extension_call`, `permission_request`, `turn_done`, `failed`, `problem`,
   `server_down`, `idle`, `context`, `compacted`, `usage`, `exited`. These are zod schemas because they cross a socket. A process that
   exits before it answers anything says why with `failed`, from what it wrote to stderr — never leave

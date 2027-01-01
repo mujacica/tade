@@ -35,6 +35,8 @@ describe('the page’s copy of the conversation’s words', () => {
       [12, true],
     ] as const)
       expect(copy.thinkingSaid(seconds, stoppable)).toBe(core.thinkingSaid(seconds, stoppable))
+    const next = 'about to run a command'
+    expect(copy.thinkingSaid(12, false, next)).toBe(core.thinkingSaid(12, false, next))
     expect(core.thinkingSaid(12, true)).toBe('thinking · 12s · esc stops it')
     expect(copy.SAID_BEFORE).toBe(core.SAID_BEFORE)
     expect(copy.READING_BEFORE).toBe(core.READING_BEFORE)

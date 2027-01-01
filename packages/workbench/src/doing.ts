@@ -64,6 +64,8 @@ export class Doings {
    */
   private readonly turn = new Map<string, { moved: boolean; outside?: boolean }>()
   private readonly failed = new Map<string, Set<string>>()
+  /** By run: the call it is writing now, which has not begun. Never one of `did`: nothing ran. */
+  private readonly next = new Map<string, { at: number; tool: string }>()
 
   /** What is kept about one run, made the first time it does anything. */
   of(run: string): { did: Doing[]; ends: TurnEnd[] } {
@@ -81,6 +83,22 @@ export class Doings {
   /** A turn began: from here, what it does is all seen. */
   started(run: RunId): void {
     this.turn.set(run, { moved: false })
+    this.next.delete(run)
+  }
+
+  /** It went on to writing a call to `tool`; null once it is writing words again. */
+  writing(run: RunId, call: { at: number; tool: string } | null): void {
+    if (call === null) {
+      this.next.delete(run)
+      return
+    }
+    this.of(run)
+    this.next.set(run, call)
+  }
+
+  /** The call a run is writing now, or null. */
+  nextOf(run: string): { at: number; tool: string } | null {
+    return this.next.get(run) ?? null
   }
 
   called(
@@ -89,6 +107,7 @@ export class Doings {
     signal: Extract<WorkerSignal, { type: 'tool_call' }>,
     about: string,
   ): void {
+    this.next.delete(run)
     const kept = this.of(run)
     const did: Doing = { at: signal.at, tool: signal.tool, about, ok: null }
     kept.did.push(did)
@@ -155,6 +174,7 @@ export class Doings {
   }
 
   ended(run: RunId, end: TurnEnd): boolean {
+    this.next.delete(run)
     const kept = this.of(run)
     const turn = this.turn.get(run)
     const outside = turn?.outside === true
@@ -190,6 +210,7 @@ export class Doings {
     this.doing.delete(run)
     this.turn.delete(run)
     this.failed.delete(run)
+    this.next.delete(run)
     for (const key of [...this.calls.keys()]) if (key.startsWith(`${run}:`)) this.calls.delete(key)
   }
 

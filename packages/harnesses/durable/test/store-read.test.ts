@@ -308,6 +308,11 @@ describe('words being written', () => {
       expect(one.n).toBeGreaterThan(at * PER)
       expect(one.n).toBeLessThan((at + 1) * PER - 1)
     }
+    // Gone on to write a call: the end of the sentence is newer than what was shown of it.
+    const sentence = { task: at, thought: '', reply: 'adding to it.' }
+    const ns = [0, 1, 2].map((calls) => liveEvents({ ...sentence, calls }, 1)[0]?.n ?? 0)
+    expect(new Set(ns).size).toBe(3)
+    expect(ns).toEqual([...ns].sort((a, b) => a - b))
     const both = liveEvents({ task: at, thought: 'hmm', reply: 'so' }, 1)
     expect(both.map((one) => one.kind)).toEqual(['thought', 'reply'])
     expect(liveEvents(null, 1)).toEqual([])

@@ -325,6 +325,16 @@ describe('WorkerSupervisor', () => {
       expect(await logged(log, 'tool_call')).toEqual([])
     })
 
+    it('says the call it is writing, until it writes words again', async () => {
+      const { log, adapter, supervisor } = await setup('bypass')
+      close = () => log.close()
+      adapter.emit('r1', { type: 'writing', tool: 'bash' })
+      await until(() => supervisor.doingByTask()[0]?.next?.tool === 'bash')
+      adapter.emit('r1', { type: 'message_delta', text: 'On second thoughts' })
+      await until(() => supervisor.doingByTask()[0]?.next === undefined)
+      expect(await logged(log, 'writing')).toEqual([])
+    })
+
     it('writes down a fault the harness declared, by kind and never by what the call said', async () => {
       const { log, adapter, supervisor } = await setup('bypass')
       close = () => log.close()

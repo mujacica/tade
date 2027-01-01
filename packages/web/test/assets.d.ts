@@ -2326,6 +2326,7 @@ declare module '*/assets/next/team.js' {
     lines: readonly any[],
     busy: boolean,
     byId: ReadonlyMap<string, any>,
+    next?: string | null,
   ): { state: string; tone: string; now: string }
   export function boxSaid(row: any): { mark: string; state: string; what: string }
   export function lineSaid(row: any): string
@@ -2832,6 +2833,7 @@ declare module '*/assets/next/talk-lines.js' {
     moves(): number
   }
   export function partsIn(store: unknown, parts: unknown): boolean
+  export function writingOf(store: unknown): string | null
   export function beatOver(store: unknown, beat: unknown, whole: boolean): void
 }
 

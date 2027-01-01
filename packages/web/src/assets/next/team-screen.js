@@ -16,6 +16,7 @@ import { projectTabsOf } from './agents.js'
 import { rowMark } from './folds.js'
 import { button, markIn, markOf, saysIn } from './make.js'
 import { HOME, pathOf } from './place.js'
+import { writingOf } from './talk-lines.js'
 import { rowsOfTalk, tadesOf } from './talks.js'
 import { countsSaid, doingOf, figuresOf, headMarks, LEAVES, lineSaid, teamIn } from './team.js'
 import { keepTeam, teamKept } from './team-kept.js'
@@ -471,7 +472,7 @@ export function teamOn(ctx, node, talk, slot = null, pane = null) {
     const team = teamIn(rows, { ...kept, now })
 
     const busy = talkOf(store)?.busy === true
-    const is = doingOf(team, lines, busy, byId)
+    const is = doingOf(team, lines, busy, byId, writingOf(store))
     textIn(tile, tade.mono)
     const tone = `team-tile tone-${tade.tone}`
     if (tile.className !== tone) tile.className = tone

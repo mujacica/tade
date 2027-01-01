@@ -127,6 +127,74 @@ describe('the watcher', () => {
     expect(types(made.said)).toEqual(['message', 'tool_call', 'usage', 'context'])
   })
 
+  // 2 January 2027, on a phone: a sentence stood without its last word for half a minute while the
+  // calls after it were written, and nothing said so.
+  describe('a call being written', () => {
+    const text = (words: string) => ({ type: 'text', text: words })
+    const calling = (name: string, args: unknown = {}) => ({
+      type: 'toolCall',
+      id: `c-${name}`,
+      name,
+      arguments: args,
+    })
+    const begun = () => {
+      const watcher = new Watcher({ now: () => 1 })
+      watcher.step(idle([]))
+      const run = { run: { taskId: 't', inputs: [], turns: 0 } }
+      const step = (...content: unknown[]) =>
+        watcher.step(idle([], { ...run, generation: { message: { content } } }))
+      return { watcher, run, step }
+    }
+    const moves = (said: { type: string; text?: string; tool?: unknown }[]) =>
+      said
+        .filter((one) => one.type === 'message_delta' || one.type === 'writing')
+        .map((one) => (one.type === 'writing' ? { writing: one.tool } : one.text))
+
+    it('is said after the words it follows, once, by its tool and nothing of its arguments', () => {
+      const { step } = begun()
+      expect(moves(step(text('Adding to ')).said)).toEqual(['Adding to '])
+      const gone = step(text('Adding to it.'), calling('tade_plan'))
+      expect(moves(gone.said)).toEqual(['it.', { writing: 'tade_plan' }])
+      expect(gone.doing?.next).toBe('tade_plan')
+      const long = step(text('Adding to it.'), calling('tade_plan', { says: 'sk-half-a-k' }))
+      expect(moves(long.said)).toEqual([])
+      expect(JSON.stringify(long)).not.toContain('sk-half')
+    })
+
+    it('is not said of words with no call after them', () => {
+      const { step } = begun()
+      const all = [step(text('One ')), step(text('One two.'))]
+      expect(all.flatMap((one) => moves(one.said))).toEqual(['One ', 'two.'])
+      expect(all.at(-1)?.doing?.next).toBeUndefined()
+    })
+
+    it('is said again for each further call, of the same tool too', () => {
+      const { watcher, run, step } = begun()
+      step(text('Both.'), calling('bash'))
+      expect(moves(step(text('Both.'), calling('bash'), calling('bash')).said)).toEqual([
+        { writing: 'bash' },
+      ])
+      const made = watcher.step(
+        idle([assistant('1', [text('Both.'), calling('bash'), calling('bash')])], run),
+      )
+      expect(types(made.said).slice(0, 3)).toEqual(['message', 'tool_call', 'tool_call'])
+    })
+
+    it('is said where there are no words at all', () => {
+      const { step } = begun()
+      expect(moves(step({ type: 'thinking', thinking: 'hm' }, calling('bash')).said)).toEqual([
+        { writing: 'bash' },
+      ])
+    })
+
+    it('is taken back where the answer is begun again without it', () => {
+      const { step } = begun()
+      step(text('One.'), calling('bash'))
+      expect(moves(step().said)).toEqual([{ writing: null }])
+      expect(moves(step().said)).toEqual([])
+    })
+  })
+
   it('says a plan’s turn as tokens a plan paid for, never as money', () => {
     const watcher = new Watcher({ now: () => 1, windowOf: () => 200 })
     watcher.step(idle([]))

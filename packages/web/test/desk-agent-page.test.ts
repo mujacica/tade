@@ -293,6 +293,18 @@ describe('an item of an agent’s work', () => {
     expect(said.line).toBe('half of it')
   })
 
+  it('that is still being written says what it is about to do, and for how long', async () => {
+    const events = await eventsOf(deskWork())
+    const made = agentItems(events, { working: true })
+    const at = Date.parse(events.at(-1)?.at ?? '')
+    const task = {
+      doing: { tool: 'edit', about: '', at: '', ok: null, next: 'About to edit a file' },
+    }
+    const said = doingOf(made, events, task, at + 9_000)
+    expect(said.what).toMatch(/^About to edit a file/)
+    expect(said.line).toBe('')
+  })
+
   it('that is a question shows every option, and what it was answered', async () => {
     const record = deskWork({ question: true })
     const open = kind(await drawn(record), 'question').node

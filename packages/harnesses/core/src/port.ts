@@ -216,6 +216,18 @@ export const WorkerSignal = z.discriminatedUnion('type', [
    * agent itself needs these; `message` still arrives with the whole block.
    */
   z.object({ type: z.literal('message_delta'), run: RunId, at: z.number(), text: z.string() }),
+  /**
+   * It has gone on from what it was saying to writing a call to `tool`, so the words before are
+   * whole though `message` has not come: that arrives only once every call is written, which can
+   * be a minute. The tool's name and nothing of its arguments. Said again for each further call,
+   * and with null where the answer is begun again without it: a request that failed and is retried.
+   */
+  z.object({
+    type: z.literal('writing'),
+    run: RunId,
+    at: z.number(),
+    tool: z.string().nullable(),
+  }),
   z.object({
     type: z.literal('tool_call'),
     run: RunId,

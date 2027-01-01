@@ -6,6 +6,7 @@ import { agentCost, agentTokens, workedElapsed } from '../figures.js'
 import { toolNamed } from '../glyphs.js'
 import { rowMark } from './folds.js'
 import { briefSaid, callSaid } from './talk-items.js'
+import { capital } from './words.js'
 
 /** How long a finished agent stays, in minutes, once it was seen; null is for good. */
 export const LEAVES = [5, 10, 30, 60, null]
@@ -124,13 +125,13 @@ export function figuresOf(row, now) {
 }
 
 /** What the orchestrator is doing: `{ state, tone, now }`. */
-export function doingOf(team, lines, busy, byId) {
+export function doingOf(team, lines, busy, byId, next = null) {
   if (busy) {
     const call = lines.findLast((line) => line.kind === 'tool' && line.outcome === 'running')
     const to = call === undefined ? null : toldBy(call, byId)
     const now =
       call === undefined
-        ? 'Thinking'
+        ? capital(next ?? 'thinking')
         : to === null
           ? callSaid(call.tool, 'running')
           : `Telling ${to.row.name}`

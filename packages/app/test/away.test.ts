@@ -1,5 +1,5 @@
 import type { Queued, QueueFacts, TadeEvent, Task, Workspace } from '@tade/core'
-import { SnapshotSchema, snapshotOf, VERBS } from '@tade/web'
+import { chatRows, SnapshotSchema, snapshotOf, VERBS, writingOut } from '@tade/web'
 import { describe, expect, it } from 'vitest'
 import {
   ableOn,
@@ -13,11 +13,12 @@ import {
   saidFile,
   saidFilesAt,
   steeringOf,
+  talkIn,
   taskIn,
 } from '../src/away.ts'
 import { checksIn } from '../src/away-checks.ts'
 import type { ActionsView } from '../src/frame.ts'
-import { type Entry, emptyTranscript } from '../src/transcript.ts'
+import { type Entry, emptyTranscript, fromThinker } from '../src/transcript.ts'
 
 /** Every verb about a task, so a task's two lists are held to covering all of them. */
 const VERB_NAMES = VERBS.filter((verb) => verb.on === 'task').map((verb) => verb.name)
@@ -338,6 +339,36 @@ describe('the conversation’s lines', () => {
     expect(() => SnapshotSchema.parse(snapshot)).not.toThrow()
     expect(snapshot.chat.map((one) => one.kind)).toEqual(lines.map((one) => one.kind))
     expect(snapshot.chat[4]?.ask).toBe('what blocks one?')
+  })
+})
+
+describe('a sentence the orchestrator has gone on from', () => {
+  // The last word is held back while words are being written, since it may be half a key; it was
+  // held back as long while the call after them was (2 January 2027, on a phone).
+  const sent = (text: string, tool?: string, busy = true) => {
+    let transcript = fromThinker(emptyTranscript(), { type: 'delta', text }, 1)
+    if (tool) transcript = fromThinker(transcript, { type: 'writing', tool }, 2)
+    const talk = talkIn({ transcript, busy, whose: '' })
+    return {
+      words: chatRows(talk.lines, talk.known).at(-1)?.text?.words,
+      writing: writingOut(talk).writing,
+    }
+  }
+
+  it('is sent whole, with what comes next, once a call is being written', () => {
+    expect(sent('adding to it.')).toEqual({ words: 'adding to ', writing: undefined })
+    expect(sent('adding to it.', 'bash')).toEqual({
+      words: 'adding to it.',
+      writing: 'about to run a command',
+    })
+  })
+
+  it('keeps half a key back while the words are still being written', () => {
+    expect(sent('the key is sk-ant-ab').words).toBe('the key is ')
+  })
+
+  it('says nothing is being written in a turn that is over', () => {
+    expect(sent('adding to it.', 'bash', false).writing).toBeUndefined()
   })
 })
 

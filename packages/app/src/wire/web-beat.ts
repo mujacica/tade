@@ -13,6 +13,7 @@ import type {
 } from '@tade/core'
 import {
   markOf,
+  nextCallLine,
   overridesFrom,
   planStandings,
   signsInAs,
@@ -344,7 +345,10 @@ export function doingsOf(wire: Wiring): ReadonlyMap<string, RawDoing> {
     .workers
   if (typeof workers?.doingByTask !== 'function') return out
   for (const agent of workers.doingByTask()) {
-    const last = agent.did.at(-1)
+    // What it is writing is newer than anything it ran: it has nothing running meanwhile.
+    const last: RawDoing | undefined = agent.next
+      ? { ...agent.next, about: '', ok: null, next: nextCallLine(agent.next.tool) }
+      : agent.did.at(-1)
     if (last === undefined) continue
     const had = out.get(agent.task)
     if (had === undefined || last.at > had.at) out.set(agent.task, last)
@@ -358,12 +362,15 @@ export interface RawDoing {
   tool: string
   about: string
   ok: boolean | null
+  /** A call it is still writing, in words: nothing of its arguments. */
+  next?: string
 }
 
 /** What `doingByTask` answers, as far as `doingsOf` reads it. */
 interface DoneBy {
   task: string
   did: readonly RawDoing[]
+  next?: { at: number; tool: string }
 }
 
 /**
@@ -771,5 +778,11 @@ export function doingOut(
   clean: (about: string) => string,
 ): DoingIn | null {
   if (raw === undefined) return null
-  return { tool: raw.tool, about: raw.about === '' ? '' : clean(raw.about), at: raw.at, ok: raw.ok }
+  return {
+    tool: raw.tool,
+    about: raw.about === '' ? '' : clean(raw.about),
+    at: raw.at,
+    ok: raw.ok,
+    ...(raw.next === undefined ? {} : { next: raw.next }),
+  }
 }

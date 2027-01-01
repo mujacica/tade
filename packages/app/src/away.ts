@@ -6,6 +6,7 @@ import {
   gateSaid,
   markOf,
   modelIn,
+  nextCallSaid,
   type PlanStanding,
   type Project,
   type Queued,
@@ -853,6 +854,7 @@ export function talkIn(from: {
     whose: from.whose,
     // When the turn in flight began, as the strip counts its own seconds.
     since: from.busy ? from.transcript.thinking : null,
+    writing: from.busy ? writingSaid(from.transcript) : null,
     // The record goes back further than what the window holds: a page read up
     // to the top of its lines asks for what is before them (`/api/chat`).
     earlier: from.transcript.earlier !== null,
@@ -861,6 +863,11 @@ export function talkIn(from: {
     mine: false,
     known: lines.length > 0 ? (from.known?.() ?? []) : [],
   }
+}
+
+/** What the call it is writing is about to do, in words, or null where it is writing none. */
+function writingSaid({ writing, thinking }: Transcript): string | null {
+  return writing && thinking !== null ? nextCallSaid(writing.tool, writing.named) : null
 }
 
 /**
@@ -885,6 +892,10 @@ export function chatLines(transcript: Transcript): ChatIn[] {
       ...saidWith(entry, n),
       id: `${new Date(entry.at).toISOString()}#${n}`,
       at: entry.at,
+      // Gone on from to write a call, so whole: its last word is held back no longer.
+      ...(entry.kind === 'said' && entry.streaming && transcript.writing
+        ? { streaming: false }
+        : {}),
       // Read back out of the record, rather than said here as it happened.
       ...(entry.read === true ? { read: true } : {}),
       ...(entry.kind === 'you' && entry.waits === true ? { waits: true } : {}),

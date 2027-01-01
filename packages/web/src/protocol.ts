@@ -293,6 +293,8 @@ export const TaskRowSchema = z.strictObject({
       about: z.string(),
       at: z.string(),
       ok: z.boolean().nullable(),
+      /** A call it is still writing, as what it is about to do. Absent once it runs. */
+      next: z.string().max(200).optional(),
     })
     .nullable()
     .optional(),
@@ -868,6 +870,8 @@ export const YouSchema = z.strictObject({
       whose: z.string().nullable(),
       /** When the turn in flight began, so a page can say how long it has been. Null for none. */
       since: z.string().nullable(),
+      /** What the call it is writing is about to do; absent where it is writing none. */
+      writing: z.string().max(200).optional(),
       mine: z.boolean(),
       /**
        * Whether the conversation goes back further than the window holds: its

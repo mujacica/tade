@@ -214,6 +214,7 @@ function taskRow(task: TaskIn, budget: Budget): TaskRow {
             about: task.doing.about,
             at: ISO(task.doing.at),
             ok: task.doing.ok,
+            ...(task.doing.next ? { next: task.doing.next.slice(0, 200) } : {}),
           },
     finishSaid: textOf(task.finishSaid, FINISH_SAID_MOST),
     title: said(task.title),
@@ -795,6 +796,7 @@ export function snapshotOf(
               busy: input.talk.busy,
               whose: SOME(input.talk.whose),
               since: input.talk.busy ? ISO_OR(input.talk.since ?? null) : null,
+              ...writingOut(input.talk),
               mine: input.talk.mine,
               earlier: input.talk.earlier === true,
               model: SOME(input.talk.model ?? ''),
@@ -992,4 +994,13 @@ function streakOf(runs: readonly CheckRunIn[]): CheckTrackOut['streak'] {
   }
   if (state === null) return null
   return { state, since: ISO(since), runs: count, atLeast: at < 0 }
+}
+
+/**
+ * What the call being written is about to do, as a page is told: cleaned, since a tool's name can
+ * be its lender's own words, and bounded.
+ */
+export function writingOut(talk: Pick<TalkIn, 'busy' | 'writing' | 'known'>): { writing?: string } {
+  if (!talk.busy || !talk.writing) return {}
+  return { writing: chatWords(talk.writing, talk.known).slice(0, 200) }
 }

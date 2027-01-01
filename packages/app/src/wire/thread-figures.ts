@@ -4,6 +4,7 @@ import {
   isThreadAgent,
   type Marked,
   markOf,
+  nextCallLine,
   orchestratorAbout,
   perCompany,
   type ThreadFold,
@@ -49,6 +50,8 @@ export interface AgentCalls {
   task: string
   did: readonly { at: number; tool: string; about: string; ok: boolean | null }[]
   ends: readonly { at: number }[]
+  /** The call it is writing now, which has not begun (`Doings.nextOf`). */
+  next?: { tool: string }
 }
 
 /** A task as the window last looked at it: enough for its mark (`markOf`). */
@@ -102,7 +105,8 @@ export function threadDoingOf(
   return doingNow(client, run, calls) ?? 'Idle'
 }
 
-/** What an agent is doing in the turn it is on: the call it has open, else `Thinking`. Null between turns. */
+/** What an agent is doing in the turn it is on: the call it has open, else the one it is
+ * writing, else `Thinking`. Null between turns. */
 export function doingNow(
   client: Pick<LanesFor, 'turnOf' | 'workers'>,
   run: string,
@@ -112,7 +116,8 @@ export function doingNow(
   const mine = calls.find((one) => `${one.task}/agent` === run)
   const ended = mine?.ends.at(-1)?.at ?? 0
   const open = mine?.did.findLast((one) => one.at > ended && one.ok === null)
-  return (open ? doingWords(open) : '') || 'Thinking'
+  if (open) return doingWords(open) || 'Thinking'
+  return mine?.next ? nextCallLine(mine.next.tool) : 'Thinking'
 }
 
 const shown = (out: ThreadModelOut): ThreadModelShown => ({

@@ -57,6 +57,18 @@ describe('what to send of the newest lines', () => {
     expect(parts.of(rows)).toHaveLength(PARTS_OF)
   })
 
+  it('say what the call being written is about to do after the words it follows, once, and when it is not', () => {
+    const parts = new Parts()
+    parts.of([row('a', 'adding to ')])
+    const whole = row('a', 'adding to it.', { streaming: false })
+    expect(parts.of([whole], 'about to plan the work')).toEqual([
+      { in: 'chat', id: 'a', row: whole },
+      { in: 'writing', said: 'about to plan the work' },
+    ])
+    expect(parts.of([whole], 'about to plan the work')).toEqual([])
+    expect(parts.of([whole])).toEqual([{ in: 'writing', said: null }])
+  })
+
   it('put together give the words, whatever pieces they came in', () => {
     const whole = 'It is the retry loop. **Three** tries, then it gives up.'
     const parts = new Parts()
@@ -64,7 +76,7 @@ describe('what to send of the newest lines', () => {
     for (let at = 1; at <= whole.length; at += 5) {
       for (const one of parts.of([row('a', whole.slice(0, at))])) {
         if ('row' in one) held = one.row.text?.words ?? ''
-        else {
+        else if ('was' in one) {
           expect(one.was).toBe(held.length)
           held += one.words
         }

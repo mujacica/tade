@@ -79,6 +79,16 @@ export const UNREAD_TOLD_MS = 5 * 60_000
 /** How many unread steers are kept per run: older ones are said by their newer ones' wait. */
 const UNREAD_STEERS_KEPT = 8
 
+/** What one task's agent has been doing (`WorkerSupervisor.doingByTask`). */
+interface DoneBy {
+  task: string
+  run: string
+  did: Doing[]
+  ends: TurnEnd[]
+  /** The call it is writing now, which has not begun. Absent for none. */
+  next?: { at: number; tool: string }
+}
+
 /** A call a run has under way (`Doings.running`): what a steer said behind it waits for. */
 export interface Behind {
   tool: string
@@ -1530,6 +1540,12 @@ export class WorkerSupervisor {
       }
       // Timed, not written down: what an agent did inside a turn is the shape
       // of the turn, and the journal keeps what was decided about it instead.
+      case 'writing':
+        this.doing.writing(run, signal.tool === null ? null : { at: signal.at, tool: signal.tool })
+        return
+      case 'message_delta':
+        this.doing.writing(run, null)
+        return
       case 'tool_call':
         this.timing.tool(run, { callId: signal.callId, tool: signal.tool, at: signal.at })
         if (signal.asks) {
@@ -1608,12 +1624,19 @@ export class WorkerSupervisor {
    * getting anywhere — nothing here decides anything, and nothing here is
    * written down.
    */
-  doingByTask(): { task: string; run: string; did: Doing[]; ends: TurnEnd[] }[] {
-    const out: { task: string; run: string; did: Doing[]; ends: TurnEnd[] }[] = []
+  doingByTask(): DoneBy[] {
+    const out: DoneBy[] = []
     for (const [run, state] of this.runs) {
       if (!this.doing.has(run)) continue
       const kept = this.doing.of(run)
-      out.push({ task: state.task, run, did: [...kept.did], ends: [...kept.ends] })
+      const next = this.doing.nextOf(run)
+      out.push({
+        task: state.task,
+        run,
+        did: [...kept.did],
+        ends: [...kept.ends],
+        ...(next ? { next } : {}),
+      })
     }
     return out
   }

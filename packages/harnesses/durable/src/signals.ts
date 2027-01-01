@@ -54,6 +54,8 @@ export interface Step {
 export interface Doing {
   /** The newest of what it is thinking, in the answer being written. */
   thought?: string
+  /** The tool of the call it is writing now, past its words: its name, never its arguments. */
+  next?: string
   /** A request that failed and is tried again at `at`. */
   retry?: { at: number; error: string }
   /** It is summarising its conversation to make room. */
@@ -127,6 +129,17 @@ export function sessionUsageOf(docs: Readonly<Record<string, unknown>>): Session
   return out
 }
 
+/**
+ * The call an answer under way is writing, where a call is the last thing in it: its tool, and
+ * which call of the answer it is. Null while the words themselves are being written.
+ */
+function callIn(content: readonly unknown[]): { tool: string; key: string } | null {
+  const last = content.at(-1)
+  if (!isObject(last) || last.type !== 'toolCall' || typeof last.name !== 'string' || !last.name)
+    return null
+  return { tool: last.name, key: `${content.length}:${last.name}` }
+}
+
 /** What `pi.live` says is going on now, or null when nothing is. */
 export function doingOf(live: Record<string, unknown>): Doing | null {
   if (live.run === undefined) return null
@@ -142,6 +155,8 @@ export function doingOf(live: Record<string, unknown>): Doing | null {
     .map((part) => part.thinking)
     .join('')
   if (thought.trim()) out.thought = thought
+  const next = callIn(content)
+  if (next) out.next = next.tool
   const retry = generation && isObject(generation.retry) ? generation.retry : null
   if (retry && typeof retry.at === 'number') {
     out.retry = { at: retry.at, error: typeof retry.error === 'string' ? retry.error : '' }
@@ -333,6 +348,8 @@ export class Watcher {
   private started = false
   private running = false
   private partial = ''
+  /** The call last said to be being written (`callIn`), so each is said once. */
+  private calling = ''
   private readonly opts: WatcherOptions
 
   constructor(opts: WatcherOptions) {
@@ -369,6 +386,7 @@ export class Watcher {
     if (nowRunning && !this.running) {
       this.running = true
       this.partial = ''
+      this.calling = ''
       out.said.push({ type: 'turn_started' })
     }
     for (const entry of view.entries) {
@@ -380,6 +398,7 @@ export class Watcher {
     if (!nowRunning && this.running) {
       this.running = false
       this.partial = ''
+      this.calling = ''
       const end = endOf(live.runFailure)
       const reason = end.reason ?? ''
       const signedOut =
@@ -426,6 +445,20 @@ export class Watcher {
       out.said.push({ type: 'message_delta', text: text.slice(this.partial.length) })
     }
     this.partial = text
+    // After the words it follows: they are whole now, and whoever draws them may say so.
+    const content = message && Array.isArray(message.content) ? message.content : []
+    const call = callIn(content)
+    if (call && call.key !== this.calling) {
+      out.said.push({ type: 'writing', tool: call.tool })
+      this.calling = call.key
+    } else if (
+      this.calling !== '' &&
+      !content.some((part) => isObject(part) && part.type === 'toolCall')
+    ) {
+      // Begun again, its calls gone with what was written of them.
+      out.said.push({ type: 'writing', tool: null })
+      this.calling = ''
+    }
   }
 
   private entry(entry: ViewEntry, at: number, out: Step): void {
@@ -497,6 +530,7 @@ export class Watcher {
     }
     out.said.push(...calls)
     this.partial = ''
+    this.calling = ''
     const provider = typeof message.provider === 'string' ? message.provider : ''
     const model = typeof message.model === 'string' ? message.model : ''
     const usage = isObject(message.usage) ? message.usage : null

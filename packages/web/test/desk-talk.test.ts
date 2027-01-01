@@ -13,7 +13,7 @@ import {
   threadSaid,
   wordsOf,
 } from '../src/assets/next/talk-items.js'
-import { beatOver, linesOf, partsIn } from '../src/assets/next/talk-lines.js'
+import { beatOver, linesOf, partsIn, writingOf } from '../src/assets/next/talk-lines.js'
 import {
   applyDelta,
   applySnapshot,
@@ -332,6 +332,26 @@ describe('words as they are written', () => {
     at.beat([...base, answer(words)])
     expect(chatOf(at.store).at(-1)?.text?.words).toBe(row?.text?.words)
     expect(chatOf(at.store)).toHaveLength(base.length + 1)
+  })
+
+  it('are whole when a call is being written, and the page is told what comes next at once', () => {
+    parts.clear()
+    const base = deskLines()
+    const at = page(base, { busy: true, since: NOW })
+    partsIn(at.store, partsOf(answer('adding to it.')))
+    expect(chatOf(at.store).at(-1)?.text?.words).toBe('adding to ')
+    expect(writingOf(at.store)).toBeNull()
+    const whole = [...base, answer('adding to it.', false)]
+    const next = 'about to run a command'
+    partsIn(at.store, parts.of(chatRows(whole.slice(-1), []), next))
+    expect(chatOf(at.store).at(-1)?.text?.words).toBe('adding to it.')
+    expect(writingOf(at.store)).toBe(next)
+    at.beat(whole, { writing: next })
+    expect(writingOf(at.store)).toBe(next)
+    partsIn(at.store, parts.of(chatRows(whole.slice(-1), [])))
+    expect(writingOf(at.store)).toBeNull()
+    at.beat(whole, { busy: false, writing: null })
+    expect(writingOf(at.store)).toBeNull()
   })
 
   it('that do not continue what is held are left for the beat', () => {

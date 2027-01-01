@@ -184,9 +184,11 @@ export function doingOf(made, events, task, now) {
     }
   }
   const last = events.findLast((one) => one.kind !== 'todo' && one.kind !== 'thought')
+  // Writing its next call: what that is about to do, and no thought, which it has gone on from.
+  const next = task?.doing?.next
   return {
-    ...statusOf(task, 'Thinking', moment(last?.at), now),
-    line: lastLine(thoughtNow(events)),
+    ...statusOf(task, next ?? 'Thinking', moment(last?.at), now),
+    line: next ? '' : lastLine(thoughtNow(events)),
   }
 }
 

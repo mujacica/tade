@@ -159,6 +159,8 @@ type EntryOf =
 export type ThinkerEvent =
   | { type: 'delta'; text: string }
   | { type: 'message'; text: string }
+  /** It is writing a call to this tool, its words before it whole; null where it began again. */
+  | { type: 'writing'; tool: string | null; named?: string }
   | { type: 'tool'; id: string; tool: string; input: unknown; named?: string }
   | { type: 'progress'; id: string; text: string }
   | { type: 'tool_done'; id: string; ok: boolean; text: string }
@@ -177,6 +179,12 @@ export interface Transcript {
   entries: Entry[]
   /** When the orchestrator started on what you asked, while it is still on it. */
   thinking: number | null
+  /**
+   * The call it is writing now, past its words: the tool, and what its lender calls it. While
+   * this stands the words above are whole, though they stay `streaming` until the harness says
+   * them whole — settled here, that whole was a second line, and a second reply written down.
+   */
+  writing?: { tool: string; named?: string } | null
   /**
    * You stopped the turn it was on, rather than it finishing.
    *
@@ -532,7 +540,8 @@ export function thinking(transcript: Transcript, at: number): Transcript {
  *
  * Words it was still writing are left arriving: the harness says what was
  * written of them, whole, a moment after the stop, and then goes idle. Settled
- * here, that whole was a second line.
+ * here, that whole was a second line. `writing` stays with them for the same moment: a sentence
+ * already shown whole does not lose its last word again because you stopped what came after it.
  */
 export function interrupted(transcript: Transcript): Transcript {
   return {
@@ -632,7 +641,7 @@ export function fromTurn(transcript: Transcript, turn: Turn, busy = false): Tran
  */
 export function turnEnded(transcript: Transcript, at: number): Transcript {
   const began = transcript.thinking
-  const settled: Transcript = { ...transcript, thinking: null }
+  const settled: Transcript = { ...transcript, thinking: null, writing: null }
   if (began === null || transcript.stopped) return settled
   const last = settled.entries.at(-1)
   if (last === undefined || last.read === true || last.at < began) return settled
@@ -674,8 +683,18 @@ function keptTurns(transcript: Transcript, add: readonly [Entry, number][]): Map
   return out
 }
 
+/** What may arrive while it writes a call and says nothing about the writing. */
+const ASIDE: ReadonlySet<ThinkerEvent['type']> = new Set([
+  'progress',
+  'tool_done',
+  'compacted',
+  'problem',
+])
+
 /** One thing the orchestrator did, folded into what is shown. */
-export function fromThinker(transcript: Transcript, event: ThinkerEvent, at: number): Transcript {
+export function fromThinker(was: Transcript, event: ThinkerEvent, at: number): Transcript {
+  // Whatever it does next, it is no longer writing that call; what is not its doing leaves it.
+  const transcript = was.writing && !ASIDE.has(event.type) ? { ...was, writing: null } : was
   const entries = transcript.entries
   const last = entries.at(-1)
   switch (event.type) {
@@ -702,6 +721,13 @@ export function fromThinker(transcript: Transcript, event: ThinkerEvent, at: num
         by: 'orchestrator',
         at,
       })
+    }
+    case 'writing': {
+      // Stopped already: what was on its way when you did is not a turn beginning.
+      const { tool, named } = event
+      if (was.stopped) return was
+      if (tool === null) return transcript
+      return { ...thinking(transcript, at), writing: { tool, ...(named ? { named } : {}) } }
     }
     case 'tool':
       return push(thinking(settleStreaming(transcript), at), {
@@ -848,7 +874,7 @@ export function ran(
 
 /** Something went wrong outside the orchestrator: shown where you were looking for the answer. */
 export function problem(transcript: Transcript, text: string, at: number): Transcript {
-  return push({ ...transcript, thinking: null }, { kind: 'problem', text, at })
+  return push({ ...transcript, thinking: null, writing: null }, { kind: 'problem', text, at })
 }
 
 /** Offer something worth asking, with the words that ask it. */
