@@ -807,7 +807,7 @@ export async function tailOf(path: string, most: number): Promise<{ tail: string
   }
 }
 
-/** A helper's thread title: what it is for. */
+/** What a helper's thread is opened with, its title and its question: what was asked, and nothing of Tade's. */
 export function helperTitle(what: string): string {
-  return `Background: ${what}`.slice(0, 120)
+  return what.slice(0, 120)
 }

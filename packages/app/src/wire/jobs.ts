@@ -1,7 +1,7 @@
 import { type Job, type JobShown, jobLine, jobsCountSaid } from '@tade/core'
 import { inTime, type Outcome, type QuitCall } from '@tade/web'
 import { stopThreadAgent, threadAgentIn } from '@tade/workbench'
-import { type JobAsk, Jobs } from '@tade/workbench/jobs'
+import { helperTitle, type JobAsk, Jobs } from '@tade/workbench/jobs'
 import type { Frame } from '../frame.ts'
 import { backgroundPanel } from '../panels/background/state.ts'
 import { type Actions, type Subject, type Submits, type Wiring, why } from './context.ts'
@@ -52,7 +52,7 @@ export class BackgroundJobs implements Subject {
         const said = await deps
           .threadTalk()
           .tools()
-          .act({ act: 'start', title: `Background: ${what}` })
+          .act({ act: 'start', title: helperTitle(what) })
         const thread = /\((topic:[^)]+)\)/.exec(said)?.[1]
         if (!thread) throw new Error(`no thread was started for the helper: ${said}`)
         const { agent } = await threadAgentIn(client, thread, { prompt: helperPrompt(prompt) })

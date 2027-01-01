@@ -759,10 +759,9 @@ describe('the guards', () => {
     expect(writtenPast(WRITE_MOST * 11, -1)).toBeNull()
   })
 
-  it('bounds a helper title to the thread title’s room', () => {
-    const title = helperTitle('x'.repeat(200))
-    expect(title).toHaveLength(120)
-    expect(title.startsWith('Background: ')).toBe(true)
+  it('opens a helper’s thread with what was asked, bounded to the thread title’s room', () => {
+    expect(helperTitle('Find what filled the disk')).toBe('Find what filled the disk')
+    expect(helperTitle('x'.repeat(200))).toHaveLength(120)
   })
 
   it('reads a process group’s memory, and a file’s tail with how much came before it', async () => {

@@ -556,13 +556,16 @@ export function placesFrom(events: readonly TadeEvent[]): Places {
   }
 }
 
+/** What a thread is called until its first line names it: a placeholder, never words anybody said. */
+export const NEW_THREAD = 'New thread'
+
 /**
  * Whether a topic was begun with a title somebody chose: the orchestrator's
  * `tade_thread start`, or a title that is not just its first words. A title
  * that is the words it began with, or their start, was nobody's choice.
  */
 export function startedNamed(started: NonNullable<ThreadTold['started']>): boolean {
-  if (started.title === '' || started.title === 'New thread') return false
+  if (started.title === '' || started.title === NEW_THREAD) return false
   if (started.by === 'orchestrator') return true
   const words = started.said.replace(/\s+/g, ' ')
   const title = started.title.replace(/[….]+$/, '').trim()

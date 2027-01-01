@@ -13,6 +13,7 @@ import {
   channelOf,
   DEFAULT_PLACE,
   globMatches,
+  NEW_THREAD,
   type PlaceKey,
   type Places,
   placeKey,
@@ -691,7 +692,7 @@ export function threadOf(
       // The words it was begun with are handed to its agent as its opening prompt.
       if (text(detail.said) !== '')
         memory.handed.set(thread, { words: text(detail.said), to: new Set() })
-      return routed(thread as ThreadKey, text(detail.title))
+      return routed(thread as ThreadKey, plainAsk(event, text(detail.title)))
     }
     case 'message_sent': {
       // The person's words handed to the agent they were typed to (`ThreadTalk.typed`): the same
@@ -1056,7 +1057,7 @@ function wordsOf(event: TadeEvent): Omit<ThreadLine, 'seq' | 'at' | 'type'> {
       // and never "replied (line N)" in their place (design §4.3).
       return of('said', text(d.text))
     case 'thread_started':
-      return of('said', text(d.said) || text(d.title), { by: byOf(event) })
+      return of('said', plainAsk(event, text(d.said) || text(d.title)), { by: byOf(event) })
     case 'conversation_attached':
       if (text(d.integration) !== 'tade')
         return of('notice', `${event.task ?? 'a task'} was begun on ${text(d.integration)}`, {
@@ -1299,7 +1300,7 @@ export class ThreadFolder {
       if (from !== undefined && at >= from) line.waited = at - from
     }
     if (line.by === 'you' || line.by === 'device') thread.wrote = true
-    if (rootless(thread)) thread.root = line
+    if (rootless(thread, line, message)) thread.root = line
     else if (message) {
       if (thread.replies !== null) thread.replies++
       thread.replied = at
@@ -1439,15 +1440,29 @@ export class ThreadFolder {
 }
 
 /**
- * Whether a thread's next line is its root: it has none, or the one it has is only the title the
- * orchestrator gave it as it began, whose words are the first it says there.
+ * Whether a thread's next line is its root: it has none, or the one it has says nothing — a thread
+ * opened empty, called `New thread` until somebody speaks in it. **What a thread was opened with is
+ * its root whoever opened it**: an orchestrator's or a helper's title is the question, and giving
+ * it up made the answer the thread's own message, with no reply under it (1 Jan). An agent's words
+ * answer something, so they never become the root of a thread opened empty either.
  */
-function rootless(thread: Pick<Thread, 'root' | 'title' | 'replies'>): boolean {
+function rootless(
+  thread: Pick<Thread, 'root' | 'replies'>,
+  next: Pick<ThreadLine, 'by'>,
+  message: boolean,
+): boolean {
   const { root } = thread
   if (root === null) return true
   if (root.type !== 'thread_started' || thread.replies !== 0) return false
-  return root.says === '' || (root.by === 'orchestrator' && root.says === thread.title)
+  return (root.says === '' || root.says === NEW_THREAD) && message && next.by !== 'agent'
 }
+
+/**
+ * What a thread was opened with, without the `Background: ` a helper's was titled with until
+ * 1 Jan 2027. An orchestrator's alone: a person's words are never touched.
+ */
+const plainAsk = (event: Pick<TadeEvent, 'detail'>, words: string): string =>
+  text(event.detail.by) === 'orchestrator' ? words.replace(/^Background: (?=\S)/, '') : words
 
 /**
  * The agent a thread is of, by its id: a task's own, or the one a topic has had of its own. Null

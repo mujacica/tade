@@ -87,20 +87,86 @@ describe('a channel’s stream', () => {
     expect(roots().map((each) => each.line.says)).toEqual(['old'])
   })
 
-  it('shows what Tade first said in a thread it began, never only the title it gave it', () => {
-    const events = [
-      line('thread_started', {
-        thread: 'topic:o',
-        home: 'channel:general',
-        title: 'Weekly notes',
-        said: 'Weekly notes',
-        by: 'orchestrator',
-      }),
-      back('topic:o', { n: 1 }),
-      back('topic:o', { n: 2 }),
-    ]
+  const opened = (by: string, title: string, said = title) =>
+    line('thread_started', { thread: 'topic:o', home: 'channel:general', title, said, by })
+  const agents = { author: 'agent' }
+
+  it.each([
+    ['you', 'what is eating my disk?', agents],
+    ['device c2512d3d', 'what is eating my disk?', {}],
+    ['orchestrator', 'Weekly notes', {}],
+    ['orchestrator', 'Find what filled the disk', agents],
+    ['schedule:disk', 'check my disk every morning', agents],
+  ])(
+    'hangs a thread %s opened from what it was opened with, and counts its answers',
+    (by, said, more) => {
+      const thread = one(
+        [opened(by, said), back('topic:o', more), back('topic:o', more)],
+        'topic:o',
+      )
+      expect([thread.root?.type, thread.root?.says, thread.replies]).toEqual([
+        'thread_started',
+        said,
+        2,
+      ])
+    },
+  )
+
+  it('shows the question of a helper’s thread from before, without `Background:`', () => {
+    // `topic:e15a116a`, as its journal has it: one question, answered once.
+    const said = 'Background: Find what filled the disk'
+    const thread = one([opened('orchestrator', said), back('topic:o', agents)], 'topic:o')
+    expect([thread.root?.says, thread.title, thread.replies, thread.answered]).toEqual([
+      'Find what filled the disk',
+      'Find what filled the disk',
+      1,
+      ['here/o'],
+    ])
+  })
+
+  it('leaves a person’s own `Background:` as they wrote it', () => {
+    const said = 'Background: we moved last week'
+    expect(one([opened('you', said)], 'topic:o').root?.says).toBe(said)
+  })
+
+  it.each([
+    ['nothing said', ''],
+    ['its placeholder as its words', 'New thread'],
+  ])('hangs a thread opened empty, with %s, from the first words said in it', (_, said) => {
+    const events = [opened('orchestrator', 'New thread', said)]
+    // Work made there, or its agent speaking first, is no opening.
+    events.push(line('conversation_attached', { integration: 'tade', thread: 'topic:o' }, 'tade/x'))
+    expect(one(events, 'topic:o').root?.type).toBe('thread_started')
+    events.push(line('said', { thread: 'topic:o', text: 'why is the fan on?' }))
+    events.push(back('topic:o', agents))
     const thread = one(events, 'topic:o')
-    expect([thread.root?.type, thread.root?.n, thread.replies]).toEqual(['said_back', 1, 1])
+    expect([thread.root?.says, thread.replies]).toEqual(['why is the fan on?', 1])
+  })
+
+  it('never hangs a thread from its agent’s answer, though nobody had said anything', () => {
+    const thread = one([opened('you', 'New thread', ''), back('topic:o', agents)], 'topic:o')
+    expect([thread.root?.says, thread.replies]).toEqual(['New thread', 1])
+  })
+
+  it('hangs a schedule’s run from the run, and the work it made answers under it', () => {
+    const run = { schedule: 'nightly', ran: true, thread: 'run:nightly', home: 'channel:general' }
+    const events = [
+      line('task_created', { intent_spoken: 'look at the night' }, 'tade/night'),
+      line('schedule_fired', { ...run, title: 'Nightly look' }, 'tade/night'),
+      back('run:nightly', { author: 'agent', from: 'tade/night' }),
+    ]
+    const thread = one(events, 'run:nightly')
+    expect([thread.root?.says, thread.replies]).toEqual(['Nightly look', 1])
+  })
+
+  it('hangs a watch’s finding from what it found', () => {
+    const at = { thread: 'finding:ci:red', home: 'channel:general' }
+    const events = [
+      line('watch_found', { schedule: 'ci', key: 'red', title: 'CI is red', ...at }),
+      back('finding:ci:red'),
+    ]
+    const thread = one(events, 'finding:ci:red')
+    expect([thread.root?.says, thread.replies]).toEqual(['CI is red', 1])
   })
 })
 
