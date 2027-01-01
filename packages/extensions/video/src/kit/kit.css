@@ -1,0 +1,115 @@
+/* What every film starts from: a frame, scenes over each other, type read across a room. */
+@font-face {
+  font-family: Schibsted;
+  src: url(schibsted-grotesk-latin-ext-wght-normal.woff2);
+  font-weight: 400 900;
+  unicode-range: U+0100-02BA, U+1E00-1E9F, U+20A0-20C0;
+}
+@font-face {
+  font-family: Schibsted;
+  src: url(schibsted-grotesk-latin-wght-normal.woff2);
+  font-weight: 400 900;
+  unicode-range: U+0000-00FF, U+2000-206F, U+20AC, U+2122, U+2190-2193, U+2212;
+}
+@font-face {
+  font-family: Plex;
+  src: url(ibm-plex-mono-latin-400-normal.woff2);
+}
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+body {
+  background: var(--ink);
+}
+#root {
+  position: relative;
+  width: 1920px;
+  height: 1080px;
+  overflow: hidden;
+  background: var(--ink);
+  color: var(--ink);
+  font-family: var(--body);
+  font-weight: 600;
+}
+/* A scene fills the frame, and is seen only while it is on. */
+.s {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  visibility: hidden;
+}
+.a {
+  position: absolute;
+}
+.paper {
+  background: var(--paper);
+  color: var(--ink);
+}
+.night {
+  background: var(--night-paper);
+  color: var(--night-ink);
+}
+.accent {
+  background: var(--accent);
+  color: var(--ink);
+}
+/* Titles and figures: 220 to 470 px. Labels are 50 and up. */
+.big {
+  font-family: var(--headings);
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  line-height: 0.94;
+}
+.label {
+  font-size: 54px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+.mono {
+  font-family: var(--mono);
+  font-weight: 400;
+  letter-spacing: -0.02em;
+}
+img,
+video {
+  display: block;
+}
+/* What a camera moves over: a capture, whole, at its own size. */
+.cam {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+}
+.mark {
+  position: absolute;
+  border: 6px solid var(--accent);
+  border-radius: 14px;
+}
+/* The captions' band: 190 px at the foot, clear of everything else. */
+#cap {
+  position: absolute;
+  left: 110px;
+  right: 110px;
+  bottom: 58px;
+  height: 72px;
+  z-index: 90;
+}
+.ph {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  white-space: nowrap;
+  font-size: 60px;
+  font-weight: 650;
+  letter-spacing: -0.018em;
+  line-height: 72px;
+  visibility: hidden;
+}
+.ph span {
+  opacity: 0.5;
+  margin-right: 0.25em;
+}

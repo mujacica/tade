@@ -214,8 +214,9 @@ export const EventType = z.enum([
   /**
    * Work the orchestrator started in the background so its turn could end
    * (`jobs.ts`): `job` (its id), `kind` (`command` or `helper`), `what` (its
-   * own few words), `command` or `agent`, `cwd`, `limit_s`. Never `task`:
-   * a job is no task's and has no branch.
+   * own few words), `command` or `agent`, `cwd`, `limit_s`. Never the line's
+   * own `task`, so nothing reads it as a turn of one: a job a task's agent
+   * left running names it in `detail.task`, and that agent is told its end.
    */
   'job_started',
   /**

@@ -21,6 +21,7 @@
     "@tade/extension-resources": "workspace:*",
     "@tade/extension-review": "workspace:*",
     "@tade/extension-sentry": "workspace:*",
+    "@tade/extension-video": "workspace:*",
     "@tade/extensions-core": "workspace:*",
     "@tade/harnesses-core": "workspace:*",
     "@tade/harnesses-durable": "workspace:*",

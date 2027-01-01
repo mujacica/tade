@@ -562,6 +562,15 @@ describe('what was handed over with one', () => {
     expect((await files('plan.md')).files).toHaveLength(621)
   })
 
+  it('gives a film without the scenes it was made from', async () => {
+    await wrote('plan.md', '# The plan')
+    await beside('tour.mp4', film())
+    await beside('tour.scenes/index.html', '<title>A scene</title>')
+    await beside('tour.scenes/captures/page.mp4', film())
+    const got = await files('plan.md')
+    expect([...got.files, ...got.sources].map((one) => one.name)).toEqual(['plan.md', 'tour.mp4'])
+  })
+
   it('reaches nothing outside the task’s own folder, nor through a link in it', async () => {
     await wrote('plan.md', 'x')
     const outside = join(home, 'outside')

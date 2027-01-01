@@ -181,7 +181,7 @@ export function documentKind(name: string): DocumentKind | null {
 
 /** What something was made from, or data and code beside it: listed apart, and last. */
 const SOURCE_NAME =
-  /(^|\/)(sources?|src)\/|\.(zip|tar|t?gz|bz2|xz|7z|rar|jsonl?|ya?ml|toml|xml|[cm]?[jt]sx?|py|rb|rs|go|java|kt|swift|c|h|cpp|sh|zsh|sql|css|patch|diff|ini|conf|env|log|vtt|srt)$/i
+  /(^|\/)(sources?|src)\/|\.scenes\/|\.(zip|tar|t?gz|bz2|xz|7z|rar|jsonl?|ya?ml|toml|xml|[cm]?[jt]sx?|py|rb|rs|go|java|kt|swift|c|h|cpp|sh|zsh|sql|css|patch|diff|ini|conf|env|log|vtt|srt)$/i
 export const isSource = (name: string): boolean => SOURCE_NAME.test(name)
 
 /** What one task handed over and wrote beside it, for the card of what is about it (`document files`). */

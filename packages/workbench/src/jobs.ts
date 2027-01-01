@@ -19,6 +19,7 @@ import {
   jobsFrom,
   jobsRunning,
   jobsShown,
+  jobsWithTade,
   lastLineOf,
   runProgram,
   shellRun,
@@ -67,9 +68,15 @@ import { type OutAsk, type OutPart, outPart } from './job-out.ts'
 //   Google Drive's File Provider or `/Volumes` — which is how 55 GB went on
 //   one search.
 //
-// **Tade closing ends every job** (`close`), and says so (`job_stopped`, why
-// `Tade closed`); a job a window before left running whose end nobody wrote is
-// `job_lost` on open — never carried in the count.
+// **Tade closing ends the orchestrator's jobs** (`close`), and says so
+// (`job_stopped`, why `Tade closed`); a job a window before left running whose
+// end nobody wrote is `job_lost` on open — never carried in the count.
+//
+// **A task's job is its agent's** (`JobAsk.task`): it goes on while Tade is
+// closed, as the agent does, and the next window tells that agent how it ended;
+// it is stopped when the agent is (`lane_closed`); it has a time limit only
+// where whoever started it gave one; and a task has one at a time, outside
+// `orchestrator.background.most`, which is about the orchestrator's own.
 
 /** How often the running jobs are looked at. */
 export const JOB_BEAT_MS = 2_000
@@ -113,6 +120,8 @@ export interface JobsHost {
   helperRunning(agent: string): boolean
   /** Tell the orchestrator something, after its turn. */
   tell(text: string): void
+  /** Tell a task's agent how its job ended, brought back where it is not running. The orchestrator, where left out. */
+  tellTask?(task: string, text: string): void
   /** Something went wrong that nobody asked about: said, never thrown. */
   warn(text: string): void
 }
@@ -128,7 +137,9 @@ export interface JobAsk {
   minutes?: number
   /** For a helper: what to tell it. */
   prompt?: string
-  /** Who asked: `orchestrator`, `you` or a device. */
+  /** For a command a task's agent leaves running: the task. */
+  task?: string
+  /** Who asked: `orchestrator`, `you`, a device, or the task. */
   by: string
 }
 
@@ -140,6 +151,8 @@ interface Watched {
   out: number
   /** Whether a guard already stopped it, so the next look writes nothing again. */
   stopping: boolean
+  /** The process groups it had at the last look. */
+  groups: number[]
 }
 
 /** A short id for a job: `j-` and six hex characters. */
@@ -155,9 +168,10 @@ async function quietly(file: string, args: readonly string[]): Promise<string | 
 }
 
 /**
- * The processes a keeper's command is: the keeper starts it detached, so it is
- * a group of its own under the keeper, and everything it starts stays in that
- * group unless it makes one of its own.
+ * The processes a keeper's command is: everything started under the keeper,
+ * and every group any of it made. The command is a group of its own, and a
+ * program it starts may make another: a browser does, so ending the command's
+ * group alone left one running.
  */
 async function commandOf(keeper: number): Promise<{ groups: number[]; pids: number[] }> {
   const out = await quietly('ps', ['-A', '-o', 'pid=,ppid=,pgid='])
@@ -166,7 +180,17 @@ async function commandOf(keeper: number): Promise<{ groups: number[]; pids: numb
     .split('\n')
     .map((line) => line.trim().split(/\s+/).map(Number))
     .filter((row) => row.length === 3 && row.every(Number.isInteger)) as [number, number, number][]
-  const groups = new Set(rows.filter(([, ppid]) => ppid === keeper).map(([, , pgid]) => pgid))
+  const under = new Set([keeper])
+  const groups = new Set<number>()
+  for (let found = true; found; ) {
+    found = false
+    for (const [pid, ppid, pgid] of rows) {
+      if (under.has(pid) || !under.has(ppid)) continue
+      under.add(pid)
+      groups.add(pgid)
+      found = true
+    }
+  }
   groups.delete(keeper)
   return {
     groups: [...groups],
@@ -202,6 +226,18 @@ async function groupEnded(group: number): Promise<boolean> {
     .every(([, stat]) => /^Z|E/.test(stat ?? ''))
 }
 
+/** End these, a group as its number below nought; one gone already is what ending it was for. */
+async function killAll(pids: readonly number[]): Promise<void> {
+  for (const pid of pids) {
+    try {
+      process.kill(pid, 'SIGKILL')
+    } catch (err) {
+      const { code } = err as NodeJS.ErrnoException
+      if (code !== 'ESRCH' && !(code === 'EPERM' && pid < 0 && (await groupEnded(-pid)))) throw err
+    }
+  }
+}
+
 /** A group's memory: footprint where the machine has `footprint`, else RSS. Null where unread. */
 export async function groupMemory(pids: readonly number[]): Promise<number | null> {
   if (pids.length === 0) return null
@@ -230,7 +266,8 @@ export async function groupMemory(pids: readonly number[]): Promise<number | nul
 /**
  * The files a group holds open, from `lsof`'s fields; empty where it could not
  * be asked. Never its root directory (`rtd`): Linux lists `/` for every process
- * there is, which read as every job reading outside the projects.
+ * there is, which read as every job reading outside the projects. Nor what is
+ * mapped (`txt`) out of `/System`: the fonts and libraries macOS hands a browser.
  */
 async function openFiles(pids: readonly number[]): Promise<string[]> {
   if (pids.length === 0) return []
@@ -238,9 +275,13 @@ async function openFiles(pids: readonly number[]): Promise<string[]> {
   if (out === null) return []
   const files: string[] = []
   let root = false
+  let mapped = false
   for (const line of out.split('\n')) {
-    if (line.startsWith('f')) root = line === 'frtd'
-    else if (line.startsWith('n/') && !root) files.push(line.slice(1))
+    if (line.startsWith('f')) {
+      root = line === 'frtd'
+      mapped = line === 'ftxt'
+    } else if (line.startsWith('n/') && !root && !(mapped && line.startsWith('n/System/')))
+      files.push(line.slice(1))
   }
   return files
 }
@@ -306,6 +347,8 @@ export class Jobs {
   private readonly dir: string
   /** The fold, as the journal says it: kept in step by `heard`. */
   private lines: TadeEvent[] = []
+  /** The jobs those lines say, worked out once a change: asked for each agent at every look. */
+  private folded: Job[] | null = null
   private readonly watched = new Map<string, Watched>()
   private timer: NodeJS.Timeout | null = null
   private looking = false
@@ -316,6 +359,8 @@ export class Jobs {
    * second `turn_done` tells nothing twice and a beat takes no stop for a loss.
    */
   private readonly ending = new Set<string>()
+  /** Jobs being ended, so two asking at once end one and say so once. */
+  private readonly stopping = new Set<string>()
   /**
    * The last line each job printed, cleaned, as its last look read it: kept
    * past its end so the list of what ended says it, and never read while drawing.
@@ -335,6 +380,7 @@ export class Jobs {
    */
   async open(): Promise<void> {
     this.lines = await this.host.log.read({ types: [...JOB_LINES] })
+    this.folded = null
     for (const job of jobsRunning(jobsFrom(this.lines))) {
       if (job.kind === 'helper') continue
       const folder = join(this.dir, job.id)
@@ -346,6 +392,7 @@ export class Jobs {
           job: job.id,
           why: 'whatever held it ended without saying how, with the machine or a Tade before this one',
         })
+        if (job.task !== null) this.told(job, await this.endedTell(this.job(job.id), folder))
       }
     }
     this.timer = setInterval(() => void this.beat(), JOB_BEAT_MS)
@@ -368,9 +415,19 @@ export class Jobs {
         )
       return
     }
+    // Its agent stopped or closed: nobody is left to be told, so what it left running ends too.
+    if (event.type === 'lane_closed' && event.task && event.lane === `${event.task}/agent`) {
+      const job = this.ofTask(event.task)
+      if (job)
+        void this.end(job, 'its agent was stopped', 'tade', false).catch((err: unknown) =>
+          this.host.warn(`background job ${job.id} could not be stopped: ${String(err)}`),
+        )
+      return
+    }
     if (!(JOB_LINES as readonly string[]).includes(event.type)) return
     if (this.lines.some((one) => one.seq === event.seq)) return
     this.lines.push(event)
+    this.folded = null
     for (const listener of this.listeners) listener()
   }
 
@@ -382,11 +439,22 @@ export class Jobs {
 
   /** Every job the journal says, oldest first. */
   all(): Job[] {
-    return jobsFrom(this.lines)
+    this.folded ??= jobsFrom(this.lines)
+    return [...this.folded]
   }
 
   running(): Job[] {
     return jobsRunning(this.all())
+  }
+
+  /** The job a task's agent has running, or undefined. */
+  ofTask(task: string): Job | undefined {
+    return this.running().find((one) => one.task === task)
+  }
+
+  /** What it last printed, cleaned: what its agent's live message says it is at. */
+  lastOf(id: string): string {
+    return this.lasts.get(id) ?? ''
   }
 
   /** What a list shows (`jobsShown`): what runs, then what ended lately, each with its last line. */
@@ -426,8 +494,14 @@ export class Jobs {
   async start(ask: JobAsk): Promise<Job> {
     if (this.closed) throw new Error('Tade is closing, so nothing new starts')
     const most = this.host.config.orchestrator.background.most
-    const running = this.running()
-    if (running.length >= most) {
+    const running = jobsWithTade(this.running())
+    const task = ask.task ?? null
+    const had = task === null ? undefined : this.ofTask(task)
+    if (had)
+      throw new Error(
+        `${task} has ${had.what} running already (${had.id}): one at a time, so stop it or wait for it`,
+      )
+    if (task === null && running.length >= most) {
       throw new Error(
         `${running.length} background jobs are running already, the most at once (orchestrator.background.most is ${most}): wait for one to end, stop one with tade_background stop, or run this in the foreground`,
       )
@@ -455,7 +529,8 @@ export class Jobs {
     const cwd = resolve(expandHome(ask.cwd?.trim() || homedir()))
     if (!existsSync(cwd)) throw new Error(`there is no folder ${cwd} to run it in`)
     const ceiling = this.host.config.orchestrator.background.limit_minutes
-    const minutes = Math.min(ceiling, ask.minutes && ask.minutes > 0 ? ask.minutes : ceiling)
+    const asked = ask.minutes && ask.minutes > 0 ? ask.minutes : null
+    const minutes = task === null ? Math.min(ceiling, asked ?? ceiling) : asked
     const run = shellRun(command)
     const folder = join(this.dir, id)
     await mkdir(folder, { recursive: true, mode: 0o700 })
@@ -465,7 +540,7 @@ export class Jobs {
         shell: run.shell,
         args: run.args,
         cwd,
-        deadline: Date.now() + minutes * 60_000,
+        deadline: minutes === null ? null : Date.now() + minutes * 60_000,
       },
       { ...this.env(), ...run.env },
     )
@@ -480,7 +555,8 @@ export class Jobs {
       what,
       command: scrub(command, '').slice(0, 2_000),
       cwd,
-      limit_s: minutes * 60,
+      ...(task === null ? {} : { task }),
+      ...(minutes === null ? {} : { limit_s: minutes * 60 }),
       by: ask.by,
     })
     return this.job(id)
@@ -496,8 +572,8 @@ export class Jobs {
   }
 
   /**
-   * Tade is closing: every job ends, each said as stopped with why, and the
-   * beat stops. A keeper that does not answer in time is killed with its group.
+   * Tade is closing: every job of the orchestrator's ends, each said as stopped
+   * with why, and the beat stops. A task's goes on. A keeper that does not answer in time is killed with its group.
    */
   async close(): Promise<void> {
     if (this.closed) return
@@ -505,7 +581,7 @@ export class Jobs {
     if (this.timer) clearInterval(this.timer)
     this.timer = null
     await Promise.all(
-      this.running().map((job) =>
+      jobsWithTade(this.running()).map((job) =>
         this.end(job, 'Tade closed', 'tade').catch((err: unknown) =>
           this.host.warn(
             `background job ${job.id} could not be stopped as Tade closed: ${String(err)}`,
@@ -555,17 +631,23 @@ export class Jobs {
         job: job.id,
         why: 'whatever held it ended without saying how',
       })
+      if (job.task !== null) this.told(job, await this.endedTell(this.job(job.id), folder))
       return
     }
-    const seen = this.watched.get(job.id) ?? { free: null, out: 0, stopping: false }
+    const seen = this.watched.get(job.id) ?? {
+      free: null,
+      out: 0,
+      stopping: false,
+      groups: [],
+    }
     this.watched.set(job.id, seen)
     if (seen.stopping) return
     const { pids: all, memory } = WINDOWS
       ? await inItsJob(folder)
-      : await commandOf(keeper).then(async ({ pids }) => ({
-          pids,
-          memory: await groupMemory(pids),
-        }))
+      : await commandOf(keeper).then(async ({ groups, pids }) => {
+          seen.groups = groups
+          return { pids, memory: await groupMemory(pids) }
+        })
     if (memory !== null && memory > MEMORY_MOST) {
       return this.guarded(
         job,
@@ -611,8 +693,26 @@ export class Jobs {
     await this.end(job, why, 'tade')
   }
 
-  /** End a job and write why; its tail is told the orchestrator. */
-  private async end(job: Job, why: string, by: string): Promise<void> {
+  /**
+   * End a job and write why. Who it is told: the orchestrator where a guard
+   * ended it, and the task's agent, which waits on it, whoever else did.
+   */
+  private async end(
+    job: Job,
+    why: string,
+    by: string,
+    tells = job.task === null ? by === 'tade' && why !== 'Tade closed' : by !== job.task,
+  ): Promise<void> {
+    if (this.stopping.has(job.id)) return
+    this.stopping.add(job.id)
+    try {
+      await this.endNow(job, why, by, tells)
+    } finally {
+      this.stopping.delete(job.id)
+    }
+  }
+
+  private async endNow(job: Job, why: string, by: string, tells: boolean): Promise<void> {
     if (job.kind === 'helper') {
       this.ending.add(job.id)
       try {
@@ -640,24 +740,22 @@ export class Jobs {
       ) {
         await new Promise((go) => setTimeout(go, 50))
       }
-      // A keeper that did not answer is ended, and its command's group with it.
-      if (await keeperAlive(folder, keeper)) {
-        // On Windows the keeper is enough: the job that holds the rest ends with it.
-        for (const pid of [WINDOWS ? keeper : -keeper, ...groups.map((group) => -group)]) {
-          try {
-            process.kill(pid, 'SIGKILL')
-          } catch (err) {
-            // Gone already is what killing it was for.
-            const { code } = err as NodeJS.ErrnoException
-            if (code !== 'ESRCH' && !(code === 'EPERM' && (await groupEnded(-pid)))) throw err
-          }
-        }
-      }
+      // The keeper ends the command's own group; one the command made is ended here. A keeper that
+      // did not answer is ended too: on Windows it is enough, as the job holding the rest ends with it.
+      const held = await keeperAlive(folder, keeper)
+      await killAll([
+        ...(held ? [WINDOWS ? keeper : -keeper] : []),
+        ...groups.map((group) => -group),
+      ])
     }
     await this.write('job_stopped', { job: job.id, by, why })
-    if (by !== 'tade' || why === 'Tade closed') return
-    // A guard ended it: the orchestrator is told why, with what it printed.
-    this.host.tell(await this.endedTell(this.job(job.id), folder))
+    if (tells) this.told(job, await this.endedTell(this.job(job.id), folder))
+  }
+
+  /** Whoever a job is for, told. */
+  private told(job: Job, text: string): void {
+    if (job.task !== null && this.host.tellTask) this.host.tellTask(job.task, text)
+    else this.host.tell(text)
   }
 
   private async finished(
@@ -673,14 +771,18 @@ export class Jobs {
     const folder = join(this.dir, job.id)
     const bytes = await sizeOf(join(folder, 'out'))
     if (exit.timedOut) {
+      // The keeper ended the command's own group alone.
+      await killAll((this.watched.get(job.id)?.groups ?? []).map((group) => -group))
       await this.write('job_stopped', {
         job: job.id,
         by: 'tade',
         why: `past its time limit of ${Math.round((job.limit ?? 0) / 60)}m`,
       })
     } else if (exit.stopped) {
-      // Stopped by `end`, which writes its own line.
-      return
+      // Stopped by `end`, which writes its own line. A task's, which outlives the window that was
+      // stopping it, is said here where that one closed first.
+      if (job.task === null || this.stopping.has(job.id)) return
+      await this.write('job_stopped', { job: job.id, by: 'tade', why: 'it was stopped' })
     } else if (exit.error) {
       await this.write('job_stopped', {
         job: job.id,
@@ -696,7 +798,7 @@ export class Jobs {
         bytes,
       })
     }
-    this.host.tell(await this.endedTell(this.job(job.id), folder))
+    this.told(job, await this.endedTell(this.job(job.id), folder))
   }
 
   /**
@@ -742,7 +844,7 @@ export class Jobs {
     }
   }
 
-  /** What the orchestrator is told of a command that ended: how, and the tail of what it printed. */
+  /** What is told of a command that ended: how, and the tail of what it printed. */
   private async endedTell(job: Job, folder: string): Promise<string> {
     const path = join(folder, 'out')
     const { tail, more } = await tailOf(path, JOB_TAIL_CHARS)

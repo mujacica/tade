@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Why 1900 was not a leap year</title>
+<link rel="stylesheet" href="kit/house.css">
+<link rel="stylesheet" href="kit/kit.css">
+<script src="kit/gsap.min.js"></script>
+<script src="words.js"></script>
+<style>
+  .day { position: absolute; bottom: 190px; background: var(--ink); }
+  .out { position: absolute; top: 0; height: 890px; width: 192px; background: var(--accent); border-right: 6px solid var(--night-paper); }
+  .year { position: absolute; left: 90px; font-size: 212px; white-space: nowrap; }
+  .gone { position: absolute; left: 70px; width: 560px; height: 22px; background: var(--accent); }
+</style>
+</head>
+<body>
+<div id="root" data-composition-id="root" data-start="0" data-duration="1" data-width="1920" data-height="1080" data-fps="30">
+<audio id="voice" src="voice.wav" data-start="0" data-duration="1" data-track-index="9" data-volume="1"></audio>
+
+<div class="s accent" id="open">
+  <p class="a big" id="y1900" style="left:70px;top:120px;font-size:700px;line-height:1">1900</p>
+  <p class="a big" id="feb" style="left:90px;top:250px;font-size:330px;white-space:nowrap">February<br>had 28 days</p>
+</div>
+
+<div class="s night" id="sun">
+  <p class="a big" id="d365" style="left:80px;top:120px;font-size:560px;line-height:1">365</p>
+  <p class="a label" id="ddays" style="left:1130px;top:520px;font-size:90px">days</p>
+  <div class="a" id="six" style="left:0;right:0;bottom:190px;height:220px;background:var(--accent);color:var(--ink)">
+    <p class="a big" style="left:96px;top:34px;font-size:150px;line-height:1;white-space:nowrap">+ 5 h 48 min 45 s</p></div>
+</div>
+
+<div class="s paper" id="four">
+  <div id="quarters">
+    <div class="day" style="left:110px;width:400px;height:170px"></div>
+    <div class="day" style="left:540px;width:400px;height:340px"></div>
+    <div class="day" style="left:970px;width:400px;height:510px"></div>
+    <div class="day" id="full" style="left:1400px;width:400px;height:680px"></div>
+  </div>
+  <p class="a label" id="qsaid" style="left:110px;top:60px;font-size:84px">A quarter of a day, each year</p>
+  <p class="a big" id="plus" style="left:1428px;top:240px;font-size:170px;line-height:1;white-space:nowrap">1 day</p>
+  <div class="a" id="eleven" style="left:0;top:0;width:1920px;height:890px;background:var(--accent)">
+    <p class="a big" style="left:80px;top:110px;font-size:560px;line-height:1">11</p>
+    <p class="a label" style="left:780px;top:430px;font-size:96px">minutes too many,<br>every year</p></div>
+</div>
+
+<div class="s night" id="drift">
+  <div id="outs"></div>
+  <div class="a" id="ten" style="left:0;top:0;width:1920px;height:890px;color:var(--ink)">
+    <p class="a big" style="left:80px;top:90px;font-size:600px;line-height:1">10</p>
+    <p class="a label" style="left:900px;top:490px;font-size:96px">days out, by 1582</p></div>
+</div>
+
+<div class="s paper" id="rule">
+  <p class="a label" id="every" style="left:800px;top:90px;font-size:96px">In every 400 years,<br>three leap days go</p>
+  <p class="big year" id="r1700" style="top:40px">1700</p>
+  <p class="big year" id="r1800" style="top:250px">1800</p>
+  <p class="big year" id="r1900" style="top:460px">1900</p>
+  <p class="big year" id="r2000" style="top:670px">2000</p>
+  <div class="gone" id="g1700" style="top:134px"></div>
+  <div class="gone" id="g1800" style="top:344px"></div>
+  <div class="gone" id="g1900" style="top:554px"></div>
+  <p class="a big" id="keeps" style="left:800px;top:640px;font-size:220px;color:var(--link);white-space:nowrap">29 February</p>
+</div>
+
+<div class="s accent" id="end">
+  <p class="a big" id="secs" style="left:80px;top:90px;font-size:560px;line-height:1">27 s</p>
+  <p class="a label" id="ayear" style="left:100px;top:680px;font-size:96px">a year, still</p>
+  <p class="a big" id="aday" style="left:80px;top:70px;font-size:300px;white-space:nowrap">A day in<br>3,200 years</p>
+  <p class="a mono" id="from" style="left:110px;top:760px;font-size:50px;white-space:nowrap">A year is 365 d 5 h 48 min 45 s. The calendar’s is 365.2425 d.</p>
+</div>
+
+<div id="cap"></div>
+</div>
+<script src="kit/kit.js"></script>
+<script>
+scenes({ open: 'cut', sun: 'left', four: 'bottom', drift: 'right', rule: 'top', end: 'left' })
+
+const why = cue('open', 'Why')
+go('#y1900', why - 0.15)
+rise('#feb', why)
+
+rise('#d365', cue('sun', '365'), 120)
+rise('#ddays', cue('sun', 'days'))
+grow('#six', cue('sun', 'almost'), 'left')
+
+// A quarter of a day is a quarter of the height, and the fourth is the day itself.
+$$('#quarters .day').forEach((one, n) => {
+  grow(one, first('four') - 0.1 + n * 0.28)
+})
+rise('#qsaid', first('four') - 0.1, 40)
+const gets = cue('four', 'gets a day')
+tl.to('#full', { backgroundColor: 'var(--accent)', duration: 0.2 }, gets)
+rise('#plus', gets)
+grow('#eleven', cue('four', '11'), 'left', 0.45)
+
+// Ten days: ten tenths of the frame.
+for (let n = 0; n < 10; n++) {
+  const one = document.createElement('div')
+  one.className = 'out'
+  one.style.left = `${n * 192}px`
+  $('#outs').append(one)
+  grow(one, cue('drift', 'those minutes') + n * 0.17)
+}
+rise('#ten', cue('drift', 'ten days'))
+
+for (const one of ['1700', '1800', '1900']) grow(`#g${one}`, cue('rule', one), 'left', 0.35)
+rise('#keeps', cue('rule', '2000'))
+
+const makes = cue('end', 'That makes')
+go(['#secs', '#ayear'], makes - 0.15)
+rise('#aday', makes)
+rise('#from', last('end') + 0.2, 30)
+
+captions({ open: 'var(--ink)', sun: 'var(--night-ink)', four: 'var(--ink)', drift: 'var(--night-ink)', rule: 'var(--ink)', end: 'var(--ink)' })
+finish()
+</script>
+</body>
+</html>

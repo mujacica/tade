@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>A film</title>
+<link rel="stylesheet" href="kit/house.css">
+<link rel="stylesheet" href="kit/kit.css">
+<script src="kit/gsap.min.js"></script>
+<script src="words.js"></script>
+</head>
+<body>
+<div id="root" data-composition-id="root" data-start="0" data-duration="1" data-width="1920" data-height="1080" data-fps="30">
+<audio id="voice" src="voice.wav" data-start="0" data-duration="1" data-track-index="9" data-volume="1"></audio>
+
+<div class="s accent" id="open">
+  <p class="a big" id="title" style="left:90px;top:200px;font-size:300px">The title</p>
+</div>
+
+<div class="s paper" id="point">
+  <p class="a big" id="figure" style="left:90px;top:220px;font-size:420px">55%</p>
+  <p class="a label" style="left:110px;top:660px">what the figure is of</p>
+</div>
+
+<div id="cap"></div>
+</div>
+<script src="kit/kit.js"></script>
+<script>
+scenes({ open: 'cut', point: 'left' })
+rise('#figure', cue('point', 'One point'))
+captions({ open: 'var(--ink)', point: 'var(--ink)' })
+finish()
+</script>
+</body>
+</html>

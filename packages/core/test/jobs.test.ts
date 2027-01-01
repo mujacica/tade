@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { type Job, jobOutcome, jobRunSaid, jobsShown, lastLineOf } from '../src/jobs.ts'
+import {
+  type Job,
+  jobLine,
+  jobOutcome,
+  jobRunSaid,
+  jobsFrom,
+  jobsShown,
+  jobsWithTade,
+  lastLineOf,
+} from '../src/jobs.ts'
 
 // What a list of background jobs shows — the window's modal, the page's sheet,
 // a phone's: what runs, then what ended in the last hour with how, each with
@@ -12,12 +21,29 @@ const job = (id: string, over: Partial<Job> = {}): Job => ({
   what: id,
   command: 'pnpm test',
   agent: null,
+  task: null,
   asked: null,
   cwd: '/work',
   at: NOW - 6 * 60_000,
   limit: 1_800,
   ended: null,
   ...over,
+})
+
+describe('a job of a task’s own', () => {
+  it('is read with its task, said as its, and is not one that ends with Tade', () => {
+    const started = (id: string, more: Record<string, unknown> = {}) => ({
+      type: 'job_started' as const,
+      ts: new Date(NOW - 60_000).toISOString(),
+      detail: { job: id, kind: 'command', what: 'Rendering', command: 'x', cwd: '/w', ...more },
+    })
+    const jobs = jobsFrom([started('j-tade00'), started('j-film00', { task: 'app/film' })])
+    expect(jobs.map((one) => one.task)).toEqual([null, 'app/film'])
+    expect(jobsWithTade(jobs).map((one) => one.id)).toEqual(['j-tade00'])
+    expect(jobLine(jobs[1] as Job, NOW)).toBe(
+      'j-film00 · Rendering · command of app/film · running · 1m',
+    )
+  })
 })
 
 describe('the jobs a list shows', () => {

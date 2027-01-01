@@ -62,6 +62,7 @@ import {
   isChatLane,
   isChatTask,
   isThreadAgent,
+  jobWork,
   type LaneId,
   type LookTrouble,
   leftOnOwn,
@@ -779,6 +780,8 @@ export class Workbench {
   heardIn: (() => HeardIn | null) | null = null
   /** Whether the orchestrator's turn now is on the person's own words: told by whatever holds it. */
   forPerson: (() => boolean) | null = null
+  /** The job a task's agent left running (`jobs.ts`): told by whatever holds the jobs. */
+  jobOf: ((task: string) => { id: string } | undefined) | null = null
   /** Naming and summarising threads on the small route (`thread-titles.ts`); null where nothing reaches a model. */
   readonly titles: ThreadTitles | null
   private readonly stoppingAgents = new Set<string>()
@@ -2318,7 +2321,7 @@ export class Workbench {
       // Code's accounts, so it moves with them (`signsInAs`).
       const signIn = signsInAs(lane.harness)
       if (!harnesses.includes(signIn)) continue
-      const background = this.workers.backgroundOf(handle.run)
+      const background = this.backgroundOf(handle.run)
       running.push({
         task: handle.task,
         worktree: lane.spec.cwd,
@@ -5683,8 +5686,7 @@ export class Workbench {
       working: async () => (this.boxed ? [] : (await this.workingAgents()).lanes),
       sender: (task) => this.senderOf(task),
       idle: (lane) =>
-        this.workers.turnOf(lane.id) === 'idle' &&
-        (this.workers.backgroundOf(lane.id)?.length ?? 0) === 0,
+        this.workers.turnOf(lane.id) === 'idle' && (this.backgroundOf(lane.id)?.length ?? 0) === 0,
       stop: (task) => this.stopAgent(task),
       again: async (lane) => {
         const now = this.registry.get(lane.id as LaneId) ?? lane
@@ -6094,7 +6096,8 @@ export class Workbench {
       !record?.alive ||
       this.stoppingAgents.has(task) ||
       this.boxed ||
-      !this.workers.quietForRetune(run)
+      !this.workers.quietForRetune(run) ||
+      (this.backgroundOf(run)?.length ?? 0) > 0
     )
       return null
     const start = this.workers.startOf(run)
@@ -6619,7 +6622,9 @@ export class Workbench {
   backgroundOf(run: string): BackgroundWork[] | undefined {
     const boxed = this.boxedOn(run)
     if (boxed) return boxed.background
-    return this.workers.backgroundOf(run)
+    const said = this.workers.backgroundOf(run)
+    const job = run.endsWith('/agent') ? this.jobOf?.(run.slice(0, -'/agent'.length)) : undefined
+    return job ? [...(said ?? []), jobWork(job)] : said
   }
 
   /** What an agent has up in its own lane for a person, or null for nothing. */

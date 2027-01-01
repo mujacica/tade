@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { ExtensionHost } from '../src/host.ts'
 import type { Caller, ExtensionWorkbench, TadeExtension, ToolContext } from '../src/port.ts'
 import { object, string } from '../src/schema.ts'
-import { NO_SUCH_PROJECT, NO_SUCH_TASK } from '../src/scope.ts'
+import { NO_SUCH_PROJECT, NO_SUCH_TASK, windowIn } from '../src/scope.ts'
 
 // What the host hands a tool of the projects, by who called it: an agent its
 // own project and nothing that says there is another, everybody else all of them.
@@ -119,6 +119,29 @@ describe('what an agent’s call is handed', () => {
     await call('looking_round', { project: 'shop', task: 'shop/other' }, byAgent)
     expect((await call('looking_named', {}, byAgent)).text).toBe('/src/shop')
     expect((await call('looking_start', { into: 'shop' }, byAgent)).text).toBe('shop/x')
+  })
+})
+
+describe('a command left running', () => {
+  it('is for a task of the agent’s own project alone', async () => {
+    const started: string[] = []
+    const inner = {
+      ...window,
+      startJob: async (task: string) => {
+        started.push(task)
+        return { id: 'j-000001' }
+      },
+      stopJob: async () => true,
+    }
+    const held = windowIn('shop', inner)
+    const job = { what: 'Rendering', command: 'true', cwd: '/src/shop' }
+    expect(await held.startJob?.('shop/a', job)).toEqual({ id: 'j-000001' })
+    expect(await held.stopJob?.('shop/a')).toBe(true)
+    await expect(held.startJob?.('ledger/b', job)).rejects.toThrow(NO_SUCH_TASK)
+    await expect(held.stopJob?.('ledger/b')).rejects.toThrow(NO_SUCH_TASK)
+    expect(started).toEqual(['shop/a'])
+    // A window that holds no jobs offers none.
+    expect(windowIn('shop', window).startJob).toBeUndefined()
   })
 })
 

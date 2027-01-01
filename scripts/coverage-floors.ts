@@ -221,6 +221,9 @@ export const FLOOR: Record<string, number> = {
   'packages/extensions/design': 95,
   // New on 1 Jan 2027. The engine is stood in for at the program's edge; no test installs it.
   'packages/extensions/impeccable': 96,
+  // New on 1 Jan 2027, and not measured yet: under where its tests should land, to be raised to
+  // what CI reads. The browser, ffmpeg and the voice are stood in for at the program's edge.
+  'packages/extensions/video': 85,
   // New on 31 Dec: every branch is driven through a stand-in `claude` that speaks the control
   // protocol. What is left is a start that fails some other way than not being there.
   'packages/extensions/connectors': 96,

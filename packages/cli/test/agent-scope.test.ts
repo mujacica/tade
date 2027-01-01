@@ -358,10 +358,10 @@ beforeAll(async () => {
   host = await ExtensionHost.load({
     brokered: [ferry],
     builtin: [
-      // Its engine is a pinned download no test fetches: called ready, its tool is asked all the
-      // same, and which files it will look at is settled before the engine is.
+      // What each works with is a pinned download no test fetches: called ready, its tools are
+      // asked all the same, and which files they will touch is settled before the download is.
       ...BUILTIN_EXTENSIONS.map((one) =>
-        one.name === 'impeccable' ? { ...one, ready: async () => null } : one,
+        ['impeccable', 'video'].includes(one.name) ? { ...one, ready: async () => null } : one,
       ),
       intakeExtension,
       notionExtension,

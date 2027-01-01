@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Check any year yourself</title>
+<link rel="stylesheet" href="kit/house.css">
+<link rel="stylesheet" href="kit/kit.css">
+<script src="kit/gsap.min.js"></script>
+<script src="words.js"></script>
+<style>
+  /* The captures are 2560 by 1440: everything on them is placed in their own pixels. */
+  .cam > * { position: absolute; left: 0; top: 0; width: 2560px; height: 1440px; }
+  .shot { position: absolute; left: 0; top: 0; width: 1920px; height: 890px; overflow: hidden; background: var(--paper); }
+  .rule { position: absolute; left: 90px; font-size: 250px; white-space: nowrap; }
+</style>
+</head>
+<body>
+<div id="root" data-composition-id="root" data-start="0" data-duration="1" data-width="1920" data-height="1080" data-fps="30">
+<audio id="voice" src="voice.wav" data-start="0" data-duration="1" data-track-index="9" data-volume="1"></audio>
+
+<div class="s accent" id="done">
+  <p class="a big" id="ask" style="left:80px;top:150px;font-size:400px">Leap<br>year?</p>
+  <div class="shot" id="doneShot"><div class="cam" id="doneCam"><img src="captures/year-no.png" alt=""></div></div>
+</div>
+
+<div class="s paper" id="start">
+  <div class="shot"><div class="cam" id="startCam"><img src="captures/year-empty.png" alt=""></div></div>
+</div>
+
+<div class="s paper" id="first">
+  <div class="shot"><div class="cam" id="firstCam">
+    <img src="captures/year-empty.png" alt="">
+    <img id="firstAfter" src="captures/year-no.png" alt="">
+    <video id="firstClip" src="captures/year.mp4" data-cue="first: Type 1900" data-duration="4.7" data-media-start="1" data-track-index="1" muted playsinline></video>
+  </div></div>
+</div>
+
+<div class="s paper" id="second">
+  <div class="shot"><div class="cam" id="secondCam">
+    <img src="captures/year-no.png" alt="">
+    <img id="secondAfter" src="captures/year-yes.png" alt="">
+    <video id="secondClip" src="captures/year.mp4" data-cue="second: type 2000" data-duration="4.7" data-media-start="5.77" data-track-index="2" muted playsinline></video>
+  </div></div>
+</div>
+
+<div class="s night" id="close">
+  <p class="big rule" id="r4" style="top:60px">Divides by 4.</p>
+  <p class="big rule" id="r100" style="top:330px;color:var(--night-dim)">Not by 100.</p>
+  <p class="big rule" id="r400" style="top:600px;color:var(--accent)">Or by 400.</p>
+</div>
+
+<div id="cap"></div>
+</div>
+<script src="kit/kit.js"></script>
+<script>
+scenes({ done: 'cut', start: 'right', first: 'cut', second: 'cut', close: 'bottom' })
+
+// The form, and the form with its answer, in the capture's pixels.
+const whole = [0, 0, 2560, 1440]
+const form = [180, 300, 1340, 621]
+const answer = [180, 560, 1900, 881]
+
+grow('#doneShot', cue('done', 'This page'), 'left', 0.45)
+camera('#doneCam', [{ at: 0, box: whole }, { at: cue('done', 'and tells you why'), box: answer }])
+camera('#startCam', [{ at: 0, box: whole }, { at: cue('start', 'one box'), box: form }])
+
+// What is under a recording is its last moment, from when it starts.
+on('#firstAfter', cue('first', 'Type 1900') + 0.1)
+tl.set('#firstAfter', { visibility: 'hidden' }, 0)
+camera('#firstCam', [{ at: 0, box: form }, { at: cue('first', 'It divides'), box: answer }])
+
+on('#secondAfter', cue('second', 'type 2000') + 0.1)
+tl.set('#secondAfter', { visibility: 'hidden' }, 0)
+camera('#secondCam', [
+  { at: 0, box: answer },
+  { at: cue('second', 'type 2000'), box: form, over: 0.6 },
+  { at: cue('second', 'That one divides'), box: answer },
+])
+
+rise('#r4', cue('close', 'Four'))
+rise('#r100', cue('close', 'unless a hundred'))
+rise('#r400', cue('close', 'Unless four hundred'))
+
+captions({ done: 'var(--ink)', start: 'var(--ink)', first: 'var(--ink)', second: 'var(--ink)', close: 'var(--night-ink)' })
+finish()
+</script>
+</body>
+</html>

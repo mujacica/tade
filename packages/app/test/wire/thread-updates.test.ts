@@ -66,6 +66,15 @@ describe('the work made in a thread, as the window knows it', () => {
     expect(liveInOf(waits, TASK)).toMatchObject({ queued: true, worked: null })
   })
 
+  it('says how far what an agent left running is, where it does nothing itself', () => {
+    const idle = { ...sources().client, workers: { doingByTask: () => [] } } as never
+    const left = (task: string) => (task === TASK ? 'Rendering: Drawing the film, 40%' : null)
+    expect(liveInOf(sources({ client: idle, left }), TASK)?.doing).toBe(
+      'Rendering: Drawing the film, 40%',
+    )
+    expect(liveInOf(sources({ client: idle }), TASK)?.doing).toBeNull()
+  })
+
   it('tells an orchestrator at its turn from one on something before it', () => {
     const at = vi.fn(() => false)
     expect(answeringNow({ to: '@tade', seq: 7 }, at, () => 'working')).toBe(false)

@@ -39,6 +39,19 @@
   },
   "overrides": [
     {
+      "includes": [
+        "packages/extensions/video/src/kit/starter.html",
+        "packages/extensions/video/samples/*/index.html"
+      ],
+      "linter": {
+        "rules": {
+          "a11y": {
+            "useMediaCaption": "off"
+          }
+        }
+      }
+    },
+    {
       "includes": ["packages/web/src/assets/**/*.js"],
       "linter": {
         "rules": {

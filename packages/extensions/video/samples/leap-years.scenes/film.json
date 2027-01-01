@@ -1,0 +1,31 @@
+{
+  "title": "Why 1900 was not a leap year",
+  "kind": "explainer",
+  "scenes": [
+    { "id": "open", "say": "1900 was not a leap year. Why?" },
+    { "id": "sun", "say": "Going round the Sun takes 365 days, and almost six hours more." },
+    {
+      "id": "four",
+      "say": "So every fourth year gets a day. But that is 11 minutes too many, every year."
+    },
+    { "id": "drift", "say": "By 1582, those minutes had put the calendar ten days out." },
+    {
+      "id": "rule",
+      "say": "So three days went, in every 400 years. 1700, 1800 and 1900 have none. 2000 kept its own."
+    },
+    {
+      "id": "end",
+      "say": "It is still out by 27 seconds a year. That makes a day, in about 3,200 years.",
+      "gap": 1.2
+    }
+  ],
+  "said": {
+    "1900": "nineteen hundred",
+    "1800": "eighteen hundred",
+    "1700": "seventeen hundred",
+    "1582": "fifteen eighty two",
+    "2000": "two thousand",
+    "3,200": "thirty two hundred"
+  },
+  "tail": 2.4
+}

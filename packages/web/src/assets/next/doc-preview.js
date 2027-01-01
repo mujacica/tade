@@ -155,17 +155,21 @@ export function previewOf(ctx, { as, of, bytes, scroll, more, place }) {
         poster: poster && docPath('small', { task: of.task, name: poster }),
       },
     })
-    if (heard.status === 200)
+    if (heard.status === 200) {
+      // A film that draws its own captions says so, and has these off until somebody turns them on.
+      const drawn = /^NOTE in the picture$/m.test(await heard.text())
+      if (over) return
       player.append(
         el('track', {
           attrs: {
             kind: 'captions',
             label: 'Captions',
-            default: '',
+            default: drawn ? undefined : '',
             src: docPath('captions', of),
           },
         }),
       )
+    }
     player.addEventListener('loadedmetadata', () => {
       const all = Math.round(player.duration)
       noted(

@@ -1965,6 +1965,8 @@ function asExtension(tade: ExtensionWorkbench, name: string): ExtensionWorkbench
     ...(tade.inBox ? { inBox: tade.inBox.bind(tade) } : {}),
     ...(tade.boxes ? { boxes: tade.boxes.bind(tade) } : {}),
     ...(tade.tell ? { tell: tade.tell.bind(tade) } : {}),
+    ...(tade.startJob ? { startJob: tade.startJob.bind(tade) } : {}),
+    ...(tade.stopJob ? { stopJob: tade.stopJob.bind(tade) } : {}),
     ...(tade.signIn ? { signIn: tade.signIn.bind(tade) } : {}),
     ...(tade.wrote ? { wrote: tade.wrote.bind(tade) } : {}),
     ...(tade.letThrough ? { letThrough: tade.letThrough.bind(tade) } : {}),

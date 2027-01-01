@@ -190,6 +190,8 @@ async function looseUnder(
     for (const one of entries) {
       const path = join(folder, one.name)
       if (one.name.startsWith('.') || out.length >= most) continue
+      // The pages and pictures a film is made from are not documents: the film is.
+      if (of === null && one.isDirectory() && one.name.endsWith('.scenes')) continue
       if (one.isDirectory() && deep < LOOSE_DEEP)
         await into(path, task ?? `${project}/${one.name}`, deep + 1)
       else if (one.isFile() && task !== null && !had.has(path)) {

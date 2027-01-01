@@ -163,6 +163,10 @@ the agents spent — never graded by the agent that did it, and never remembered
   looking wrong is a red `done-gate` check, which the orchestrator sends back or overrules after
   looking at the shots — or you do, with `decides: person`. It never approves anything. A pull request Tade opens that changes a UI
   gets before and after screenshots of what changed; in a public repository, only of made-up data.
+- **Video**, on unless you turn it off. Ask for a product demo, a walkthrough, an explainer or a
+  short presentation: an agent writes its scenes, a free voice on this machine speaks them, and it is
+  drawn in the background while its thread says how far it is. Extensions installs what it needs,
+  about 900 MB, when you press.
 - **Impeccable**, on unless you turn it off. Fixed rules, on this machine and with no model, name what
   makes a page look generated, with its file and line. An agent that changes a page runs it before it
   finishes, and the done-gate and the document check run it after. Extensions installs its engine.

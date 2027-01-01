@@ -128,6 +128,22 @@ export function windowIn(project: string, tade: ExtensionWorkbench): ExtensionWo
           },
         }
       : {}),
+    ...(tade.startJob
+      ? {
+          startJob: async (task: string, job: Parameters<NonNullable<typeof tade.startJob>>[1]) => {
+            if (!taskIn(project, task)) throw new Error(NO_SUCH_TASK)
+            return (tade.startJob as NonNullable<typeof tade.startJob>)(task, job)
+          },
+        }
+      : {}),
+    ...(tade.stopJob
+      ? {
+          stopJob: async (task: string) => {
+            if (!taskIn(project, task)) throw new Error(NO_SUCH_TASK)
+            return (tade.stopJob as NonNullable<typeof tade.stopJob>)(task)
+          },
+        }
+      : {}),
     startAgent: async (request) => {
       if (request.project !== project) throw new Error(NO_SUCH_PROJECT)
       return tade.startAgent(request)

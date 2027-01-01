@@ -1,0 +1,16 @@
+{
+  "name": "@tade/extension-video",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@tade/core": "workspace:*",
+    "@tade/extension-done-gate": "workspace:*",
+    "@tade/extensions-core": "workspace:*",
+    "@tade/web": "workspace:*"
+  }
+}

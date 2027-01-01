@@ -6,6 +6,7 @@
     "packages/*/*/src",
     "packages/*/*/test",
     "packages/*/scripts",
+    "packages/*/*/scripts",
     "scripts",
     "test",
     "vitest.config.ts"

@@ -1479,6 +1479,7 @@ describe('tade/1 at a laptop’s Away: what only a laptop’s door is', () => {
             what: 'the tests',
             command: 'pnpm test',
             agent: null,
+            task: null,
             asked: null,
             cwd: '/work/app',
             at: 0,

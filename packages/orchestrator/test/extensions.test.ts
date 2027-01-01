@@ -304,6 +304,7 @@ ${more}`,
       'done-gate',
       'design',
       'impeccable',
+      'video',
       'connectors',
       'jev',
       'models',
@@ -328,6 +329,8 @@ ${more}`,
       ['design', 'ready'],
       // Its engine is not in a new home, and nothing waits on it.
       ['impeccable', 'needs setup'],
+      // Nothing it makes a film with is in a new home either, and nothing waits on it.
+      ['video', 'needs setup'],
       // Off too: it reaches whatever their claude.ai account does.
       ['connectors', 'off'],
       ['jev', 'needs setup'],

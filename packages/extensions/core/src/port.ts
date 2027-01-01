@@ -516,6 +516,21 @@ export interface ExtensionWorkbench {
    */
   tell?(task: string, words: string): Promise<boolean>
   /**
+   * Leave a command running for a task's agent and answer at once: work of
+   * minutes its turn need not wait on. It is drawn and stopped as every
+   * background job is, its last printed line is what the agent's live message
+   * says, it goes on while Tade is closed, and the agent is told how it ended
+   * and the end of what it printed. One at a time for a task: throws where one
+   * runs already. `minutes` is when it is stopped; no limit where left out. A
+   * window that holds no jobs may leave it out.
+   */
+  startJob?(
+    task: string,
+    job: { what: string; command: string; cwd: string; minutes?: number },
+  ): Promise<{ id: string }>
+  /** End what a task's agent left running; false where nothing is. */
+  stopJob?(task: string): Promise<boolean>
+  /**
    * The sign-in a task's agent runs as; with no task, the one a project's new
    * agents would; with neither, the orchestrator's. For a tool that does
    * something as whoever asked. Throws, in words that say what to do, where it

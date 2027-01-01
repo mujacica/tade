@@ -112,3 +112,18 @@ it('says a film could not be played here, with the file still to download', asyn
   expect(node.textContent).toContain('It could not be played here')
   expect(node.querySelector('a').getAttribute('href')).toContain('name=tour.mp4')
 })
+
+it.each([
+  ['WEBVTT\n\n00:00.000 --> 00:02.000\nHello\n', ''],
+  ['WEBVTT\n\nNOTE in the picture\n\n00:00.000 --> 00:02.000\nHello\n', null],
+])('has a film’s captions on, but where its picture has them already', async (words, on) => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => ({ status: 200, text: async () => words })),
+  )
+  const of = { task: 'app/x', name: 'tour.mp4' }
+  const ask = vi.fn(async () => ({ status: 200, body: { files: [] } }))
+  const { node } = previewOf({ paint() {}, ask }, { as: 'film', of, bytes: 900 })
+  await vi.waitUntil(() => node.querySelector('track') !== null)
+  expect(node.querySelector('track').getAttribute('default')).toBe(on)
+})

@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Leap year?</title>
+<link rel="stylesheet" href="../kit/house.css">
+<link rel="stylesheet" href="../kit/kit.css">
+<style>
+  body { background: var(--paper); color: var(--ink); font-family: var(--body); min-height: 720px; }
+  main { position: absolute; left: 120px; top: 90px; width: 1040px; }
+  h1 { font-size: 52px; letter-spacing: -0.03em; }
+  form { display: flex; gap: 16px; align-items: end; margin-top: 36px; }
+  label { font-size: 20px; font-weight: 600; }
+  input { display: block; width: 280px; height: 72px; margin-top: 8px; padding: 0 20px; font: 500 36px var(--mono); border: 2px solid var(--dim); border-radius: 10px; background: #fff; color: var(--ink); }
+  input:focus { outline: 4px solid var(--accent); outline-offset: 0; }
+  button { height: 72px; padding: 0 36px; font: 650 26px var(--body); border: 0; border-radius: 10px; background: var(--ink); color: var(--paper); cursor: pointer; }
+  button:active { background: var(--dim); }
+  output { display: block; margin-top: 44px; min-height: 240px; }
+  output strong { display: block; font-size: 72px; letter-spacing: -0.035em; line-height: 1.05; }
+  output span { display: block; margin-top: 16px; font-size: 30px; color: var(--dim); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Leap year?</h1>
+  <form>
+    <label>Year<input id="year" inputmode="numeric" autocomplete="off" maxlength="4"></label>
+    <button type="submit">Check</button>
+  </form>
+  <output id="answer"></output>
+</main>
+<script>
+const year = document.getElementById('year')
+const answer = document.getElementById('answer')
+year.addEventListener('click', () => year.select())
+document.querySelector('form').addEventListener('submit', (event) => {
+  event.preventDefault()
+  const said = Number(year.value)
+  const line = document.createElement('strong')
+  const why = document.createElement('span')
+  if (!/^\d{4}$/.test(year.value) || said < 1583) {
+    line.textContent = 'A year from 1583'
+    why.textContent = 'The rule began in 1582.'
+  } else {
+    const leap = said % 4 === 0 && (said % 100 !== 0 || said % 400 === 0)
+    line.textContent = leap ? `${said} has 29 February` : `${said} is not a leap year`
+    why.textContent =
+      said % 400 === 0 ? 'It divides by 400.'
+      : said % 100 === 0 ? 'It divides by 100, and not by 400.'
+      : leap ? 'It divides by 4, and not by 100.'
+      : 'It does not divide by 4.'
+  }
+  answer.replaceChildren(line, why)
+})
+</script>
+</body>
+</html>

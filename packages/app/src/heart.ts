@@ -566,6 +566,7 @@ export class Heart {
       tasks: this.wire.live?.tasks ?? null,
       queued: this.wire.live?.queued ?? [],
       worked: this.wire.live?.workedByTask() ?? null,
+      left: (task) => this.background.doingOf(task),
     }
   }
 
@@ -1785,6 +1786,7 @@ export class Heart {
         this.stucks.beat()
         this.steersUnread.beat(this.now())
         this.waits.beat(this.now())
+        this.background.beat()
         this.limited.beat(this.now())
         this.overruns.beat(this.now())
         this.swaps.beat(this.now())
@@ -2319,7 +2321,7 @@ export class Heart {
       startedOn: () => this.ownCode.startedOn(),
       on: () => this.wire.opts.config.surfaces.window.reload_on_commit,
       busy: () => this.orchestrators.all().some((one) => one.busy()),
-      cost: () => reloadCost(reloadStopsOf(this.wire), this.background.running()),
+      cost: () => reloadCost(reloadStopsOf(this.wire), this.background.endsWithTade()),
       say: (text) => {
         this.put(withTranscript(this.current, tadeDid(this.current.transcript, text, this.now())))
         this.draw()
@@ -2361,7 +2363,7 @@ export class Heart {
           )
       },
       reloadStops: () => reloadStopsOf(this.wire),
-      background: () => this.background.running(),
+      background: () => this.background.endsWithTade(),
       arm: () => this.orchestrator.arm(),
       // A lane of its own, opened by the workbench in the first project: with
       // no screen nothing is put in front, and the phone that asked follows it
@@ -2422,6 +2424,8 @@ export class Heart {
   useExtensionWorkbench(workbench: ExtensionWorkbench): void {
     this.opts.extensionWorkbench = {
       ...this.agents.forExtensions(workbench),
+      startJob: (task, ask) => this.background.forExtensions().startJob(task, ask),
+      stopJob: (task) => this.background.forExtensions().stopJob(task),
       frozen: async () => {
         const copy = this.away.frozen()
         if (copy === null) throw new Error('tade/1 is not open on this machine’s Away')
@@ -2433,7 +2437,7 @@ export class Heart {
   /** What stopping closes, each named, for whoever says on the way out what did not close. */
   closes(): { name: string; close: () => Promise<void> }[] {
     return [
-      // Every background job ends with Tade and is said to have (`job_stopped`), never orphaned.
+      // The orchestrator's background jobs end with Tade and are said to have (`job_stopped`).
       { name: 'the background jobs', close: () => this.background.jobs.close() },
       { name: 'the away view', close: () => this.away.stop() },
       { name: 'the status look', close: async () => this.looked?.stop() },

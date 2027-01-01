@@ -11,6 +11,11 @@ import { duration } from './runtime.ts'
 // one before left running without anything kept beside it. The runner
 // (`@tade/workbench`'s `jobs.ts`) is what writes the lines; nothing here does.
 //
+// **A task's agent may have one too** (`Job.task`): a film being rendered, which
+// takes minutes. It is that agent's work left running, so it is told how it
+// ended, it goes on while Tade is closed as its agent does, and it is stopped
+// with its agent.
+//
 // Pure: no I/O, no clock read (`now` is handed in).
 
 export const JOB_LINES = ['job_started', 'job_finished', 'job_stopped', 'job_lost'] as const
@@ -36,6 +41,8 @@ export interface Job {
   /** The command it runs, or the agent it is (`here/<topic>`). */
   command: string | null
   agent: string | null
+  /** The task whose agent started it, and is told its end; null for the orchestrator's. */
+  task: string | null
   /** For a helper: everything it was told to find out; null for one started before that was kept. */
   asked: string | null
   cwd: string
@@ -74,6 +81,7 @@ export function jobsFrom(lines: readonly Pick<TadeEvent, 'type' | 'ts' | 'detail
         what: text(line.detail.what),
         command: text(line.detail.command) || null,
         agent: text(line.detail.agent) || null,
+        task: text(line.detail.task) || null,
         asked: text(line.detail.asked) || null,
         cwd: text(line.detail.cwd),
         at: Number.isFinite(at) ? at : 0,
@@ -104,6 +112,11 @@ export function jobsRunning(jobs: readonly Job[]): Job[] {
   return jobs.filter((one) => one.ended === null)
 }
 
+/** The jobs that end as Tade does: the orchestrator's. A task's goes on, as its agent does. */
+export function jobsWithTade(jobs: readonly Job[]): Job[] {
+  return jobs.filter((one) => one.task === null)
+}
+
 /** The thread a helper works in, in #general; null for a command. */
 export function jobThread(job: Pick<Job, 'agent'>): string | null {
   const topic = job.agent?.split('/')[1]
@@ -125,7 +138,12 @@ export function jobEndSaid(end: JobEnd): string {
 export function jobLine(job: Job, now: number): string {
   const what = job.what || job.command || job.agent || job.id
   const state = job.ended ? jobEndSaid(job.ended) : 'running'
-  const doing = job.kind === 'helper' ? `helper ${job.agent ?? ''}`.trim() : 'command'
+  const doing =
+    job.kind === 'helper'
+      ? `helper ${job.agent ?? ''}`.trim()
+      : job.task
+        ? `command of ${job.task}`
+        : 'command'
   return `${job.id} · ${what} · ${doing} · ${state} · ${jobAge(job, now)}`
 }
 

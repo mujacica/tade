@@ -1,0 +1,20 @@
+{
+  "title": "Check any year yourself",
+  "kind": "walkthrough",
+  "scenes": [
+    { "id": "done", "say": "Was it a leap year? This page tells you, and tells you why." },
+    { "id": "start", "say": "There is one box, and it takes a year." },
+    {
+      "id": "first",
+      "say": "Type 1900, and press Check. It divides by four, and it is still not a leap year."
+    },
+    {
+      "id": "second",
+      "say": "Now type 2000, and press Check again. That one divides by 400, so it is.",
+      "gap": 1.6
+    },
+    { "id": "close", "say": "Four, unless a hundred. Unless four hundred.", "gap": 1.4 }
+  ],
+  "said": { "1900": "nineteen hundred", "2000": "two thousand" },
+  "tail": 2
+}

@@ -16,6 +16,7 @@ const opened = (text: string, from: number, over: Partial<OpenedJob['job']> = {}
     what: 'pnpm test',
     command: 'pnpm test',
     agent: null,
+    task: null,
     asked: null,
     cwd: '/srv/shop',
     at: 0,

@@ -34,6 +34,7 @@ import { modelAdvisor } from '@tade/extension-models'
 import { machineWatch, resourcesExtension } from '@tade/extension-resources'
 import { reviewExtension } from '@tade/extension-review'
 import { sentryExtension } from '@tade/extension-sentry'
+import { videoExtension } from '@tade/extension-video'
 import {
   type Audience,
   ExtensionHost,
@@ -223,6 +224,7 @@ export const BUILTIN_EXTENSIONS: readonly TadeExtension[] = [
   doneGateExtension,
   designExtension,
   impeccableExtension,
+  videoExtension,
   // Off until somebody turns it on: it reaches whatever their claude.ai account does.
   connectorsExtension(),
   jevExtension,

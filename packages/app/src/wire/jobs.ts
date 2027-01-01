@@ -1,4 +1,5 @@
-import { type Job, type JobShown, jobLine, jobsCountSaid } from '@tade/core'
+import { type Job, type JobShown, jobLine, jobsCountSaid, jobsWithTade } from '@tade/core'
+import type { ExtensionWorkbench } from '@tade/extensions-core'
 import { inTime, type Outcome, type QuitCall } from '@tade/web'
 import { stopThreadAgent, threadAgentIn } from '@tade/workbench'
 import { helperTitle, type JobAsk, Jobs } from '@tade/workbench/jobs'
@@ -43,6 +44,9 @@ export class BackgroundJobs implements Subject {
   readonly jobs: Jobs
   private readonly deps: JobsWiring
   private readonly opened: JobOpen
+  /** What agents are still to be told of jobs of theirs that ended, said on the beat. */
+  private readonly owed: { task: string; text: string }[] = []
+  private telling: Promise<void> | null = null
 
   constructor(deps: JobsWiring) {
     this.deps = deps
@@ -94,6 +98,7 @@ export class BackgroundJobs implements Subject {
           deps.wire.note(err)
         })
       },
+      tellTask: (task, text) => this.owed.push({ task, text }),
       warn: (text) => {
         void client.log
           .append({ type: 'warning', detail: { message: text } })
@@ -106,6 +111,66 @@ export class BackgroundJobs implements Subject {
       () => knownHere(deps.wire, deps.wire.opts.config),
     )
     this.jobs.onChange(() => deps.wire.draw())
+    client.jobOf = (task) => this.jobs.ofTask(task)
+  }
+
+  /**
+   * Tell each agent whose job ended, one at a time, opened again where it left
+   * off if its lane has gone. Called on the look, once it is known where each works.
+   */
+  beat(): void {
+    if (this.telling !== null || this.owed.length === 0 || !this.deps.wire.live?.tasks) return
+    this.telling = this.tellOwed().finally(() => {
+      this.telling = null
+    })
+  }
+
+  private async tellOwed(): Promise<void> {
+    const { wire } = this.deps
+    const client = wire.opts.client
+    for (let next = this.owed.shift(); next; next = this.owed.shift()) {
+      const { task, text } = next
+      try {
+        if (!client.runs().some((run) => run.task === task)) {
+          const cwd = wire.live?.worktreeOf(task)
+          // Its task went while the job ran: nobody is left to tell.
+          if (!cwd) continue
+          await client.reopenAgent({ task: task as never, cwd, pastLimit: false })
+        }
+        await client.steerAgent(task, text)
+      } catch (err) {
+        wire.note(new Error(`${task} could not be told its job ended: ${why(err)}`))
+      }
+    }
+  }
+
+  /** What an extension starts for a task's agent, and how it ends one (`ExtensionWorkbench`). */
+  forExtensions(): Required<Pick<ExtensionWorkbench, 'startJob' | 'stopJob'>> {
+    return {
+      startJob: async (task, ask) => {
+        const job = await this.jobs.start({ ...ask, kind: 'command', task, by: task })
+        return { id: job.id }
+      },
+      stopJob: async (task) => {
+        const job = this.jobs.ofTask(task)
+        if (!job) return false
+        await this.jobs.stop(job.id, task)
+        return true
+      },
+    }
+  }
+
+  /** What a task's agent left running, in words: what it is, and the last it printed. */
+  doingOf(task: string): string | null {
+    const job = this.jobs.ofTask(task)
+    if (!job) return null
+    const last = this.jobs.lastOf(job.id)
+    return last === '' ? job.what : `${job.what}: ${last}`
+  }
+
+  /** What ends as Tade does: a task's own job goes on. */
+  endsWithTade(): Job[] {
+    return jobsWithTade(this.running())
   }
 
   /** What the orchestrator's `tade_background` does. */

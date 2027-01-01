@@ -1,0 +1,13 @@
+{
+  "name": "year",
+  "url": "page/leap.html",
+  "width": 1280,
+  "height": 720,
+  "steps": [
+    { "do": "wait", "hold": 0.5, "still": "empty" },
+    { "do": "type", "at": "#year", "text": "1900", "hold": 0.8 },
+    { "do": "click", "at": "button:text('Check')", "hold": 2.5, "still": "no" },
+    { "do": "type", "at": "#year", "text": "2000", "hold": 0.8 },
+    { "do": "click", "at": "button:text('Check')", "hold": 2.5, "still": "yes" }
+  ]
+}

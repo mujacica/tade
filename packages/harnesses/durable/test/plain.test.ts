@@ -122,6 +122,7 @@ describe('whose words are reworded', () => {
       what: 'Grep for Tade',
       command: 'x',
       agent: null,
+      task: null,
       asked: null,
     }
     const job: Job = { id: 'j-1', ...doing, cwd: '/w', at: 0, limit: 60, ended }

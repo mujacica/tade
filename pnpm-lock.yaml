@@ -769,6 +769,21 @@ importers:
         specifier: ^13.1.1
         version: 13.1.1
 
+  packages/extensions/video:
+    dependencies:
+      '@tade/core':
+        specifier: workspace:*
+        version: link:../../core
+      '@tade/extension-done-gate':
+        specifier: workspace:*
+        version: link:../done-gate
+      '@tade/extensions-core':
+        specifier: workspace:*
+        version: link:../core
+      '@tade/web':
+        specifier: workspace:*
+        version: link:../../web
+
   packages/forges/core:
     dependencies:
       '@tade/checks-core':
@@ -1175,6 +1190,9 @@ importers:
       '@tade/extension-sentry':
         specifier: workspace:*
         version: link:../extensions/sentry
+      '@tade/extension-video':
+        specifier: workspace:*
+        version: link:../extensions/video
       '@tade/extensions-core':
         specifier: workspace:*
         version: link:../extensions/core

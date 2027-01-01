@@ -100,6 +100,21 @@ describe('when a task is finished', () => {
     )
   })
 
+  it('counts a job a task left running as its agent’s, until that job ends', () => {
+    const job = { job: 'j-film00', kind: 'command', what: 'Rendering', task: 'app/film' }
+    const started = event('job_started', 'app/film', job)
+    const work = { kind: 'command', id: 'j-film00', until: null }
+    expect(backgroundFrom([started])).toEqual(new Map([['app/film/agent', [work]]]))
+    // It outlives the run that started it.
+    const again = { ...event('run_started', 'app/film'), run: 'app/film/agent' }
+    expect(backgroundFrom([started, again]).get('app/film/agent')).toEqual([work])
+    const ended = event('job_finished', 'app/film', { job: 'j-film00', code: 0 })
+    expect(backgroundFrom([started, ended]).size).toBe(0)
+    // The orchestrator's own is no agent's.
+    const own = event('job_started', 'app/film', { ...job, task: undefined })
+    expect(backgroundFrom([own]).size).toBe(0)
+  })
+
   it('meets its own rule only on evidence of that rule', () => {
     const idle = {
       state: 'blocked' as const,

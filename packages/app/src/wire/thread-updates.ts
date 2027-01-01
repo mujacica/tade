@@ -30,6 +30,8 @@ export interface LiveSources {
   queued: readonly { task: string }[]
   /** Time worked by task (`Live.workedByTask`); null until the journal is read. */
   worked: ReadonlyMap<string, TaskWorked> | null
+  /** What a task's agent left running and how far it is (`BackgroundJobs.doingOf`). */
+  left?(task: string): string | null
 }
 
 /** One piece of work as the window knows it now. Its steps are left out: Pi Durable keeps none. */
@@ -37,7 +39,7 @@ export function liveInOf(from: LiveSources, task: string): LiveIn {
   return {
     called: calledStateOf(from.client, from.tasks, task),
     queued: from.queued.some((one) => one.task === task),
-    doing: doingNow(from.client, `${task}/agent`),
+    doing: doingNow(from.client, `${task}/agent`) ?? from.left?.(task) ?? null,
     worked: from.worked?.get(task) ?? null,
   }
 }
@@ -64,6 +66,7 @@ export function liveInsOf(from: LiveSources): (task: string) => LiveIn {
         tasks: tasks && only(tasks.get(task)),
         queued: queued.has(task) ? [{ task }] : [],
         worked: from.worked,
+        ...(from.left ? { left: from.left } : {}),
       },
       task,
     )

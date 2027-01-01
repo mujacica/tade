@@ -691,6 +691,89 @@ describe('a background helper', () => {
   })
 })
 
+describe('a job of a task’s own', () => {
+  const TASK = 'app/film'
+  async function film(command: string, yaml = '') {
+    const mine: string[] = []
+    const all = await opened(yaml, { tellTask: (task, text) => mine.push(`${task}: ${text}`) })
+    const ask = { kind: 'command' as const, what: 'Rendering', cwd: all.home, by: TASK, task: TASK }
+    const job = await all.jobs.start({ ...ask, command })
+    return { ...all, mine, ask, job }
+  }
+
+  it('tells its agent how it ended, and the orchestrator nothing', async () => {
+    const { jobs, mine, told, job } = await film('echo "Drawing the film, 40%"; echo done')
+    expect(job).toMatchObject({ task: TASK, limit: null })
+    expect(jobs.ofTask(TASK)?.id).toBe(job.id)
+    await until(() => jobs.ofTask(TASK) === undefined, 'end')
+    expect(mine).toHaveLength(1)
+    expect(mine[0]).toContain('exit 0')
+    expect(mine[0]).toContain('Drawing the film, 40%')
+    expect(told).toEqual([])
+    expect(jobs.lastOf(job.id)).toBe('done')
+  })
+
+  it('is one at a time, outside how many the orchestrator may have', async () => {
+    const { home, jobs, ask, job } = await film(
+      'exec sleep 30',
+      'orchestrator:\n  background: { most: 1 }\n',
+    )
+    await expect(jobs.start({ ...ask, command: 'true' })).rejects.toThrow(/one at a time/)
+    const own = { kind: 'command' as const, what: 'du', command: 'exec sleep 30', cwd: home }
+    await jobs.start({ ...own, by: 'orchestrator' })
+    await expect(jobs.start({ ...own, by: 'orchestrator' })).rejects.toThrow()
+    await jobs.stop(job.id, TASK)
+  })
+
+  it('goes on while Tade is closed, and the next Tade tells its agent', async () => {
+    const { home, jobs, log, job, mine } = await film('until [ -e go ]; do sleep 0.05; done')
+    await jobs.close()
+    expect(await log.read({ types: ['job_stopped'] })).toEqual([])
+    const host = { home, log, config: configOf(), tell: () => {}, warn: () => {} }
+    const tellTask = (task: string, text: string) => mine.push(`${task}: ${text}`)
+    const next = new Jobs({ ...host, tellTask } as unknown as JobsHost)
+    await next.open()
+    try {
+      expect(next.ofTask(TASK)?.id).toBe(job.id)
+      writeFileSync(join(home, 'go'), '')
+      await until(async () => {
+        await next.beat()
+        return next.ofTask(TASK) === undefined
+      }, 'end under the next')
+      expect(mine).toHaveLength(1)
+    } finally {
+      await next.close()
+    }
+  })
+
+  it('tells its agent where somebody else stopped it, and not where it did', async () => {
+    const { jobs, mine, ask, job } = await film('exec sleep 30')
+    await jobs.stop(job.id, 'you')
+    expect(mine).toHaveLength(1)
+    const again = await jobs.start({ ...ask, command: 'exec sleep 30' })
+    await jobs.stop(again.id, TASK)
+    expect(mine).toHaveLength(1)
+  })
+
+  it('ends with its agent, and with everything it started, a group of its own included', async () => {
+    const apart = `const { pid } = require('node:child_process').spawn('sleep', ['30'], { detached: true, stdio: 'ignore' })
+      require('node:fs').writeFileSync('apart.part', String(pid))
+      require('node:fs').renameSync('apart.part', 'apart')
+      setTimeout(() => {}, 30000)`
+    const { home, jobs, log, mine } = await film(
+      `exec '${process.execPath}' -e "${apart.replace(/\n\s*/g, ';')}"`,
+    )
+    await until(() => existsSync(join(home, 'apart')), 'its own child')
+    const pid = Number(readFileSync(join(home, 'apart'), 'utf8'))
+    jobs.heard(
+      await log.append({ type: 'lane_closed', task: TASK, lane: `${TASK}/agent` } as never),
+    )
+    await until(() => jobs.ofTask(TASK) === undefined && !alive(pid), 'end of both')
+    expect(jobs.all()[0]?.ended).toMatchObject({ how: 'stopped', why: 'its agent was stopped' })
+    expect(mine).toEqual([])
+  })
+})
+
 describe('the guards', () => {
   // Without `lsof` nothing says what a job holds open, and this guard stops nothing.
   const lsof = spawnSync('lsof', ['-v'], { stdio: 'ignore' }).error === undefined

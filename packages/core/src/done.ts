@@ -1,4 +1,5 @@
 import type { TadeEvent } from './events.ts'
+import { JOB_LINES, jobsFrom, jobsRunning } from './jobs.ts'
 import { markOf } from './mark.ts'
 import {
   BackgroundWork,
@@ -192,8 +193,13 @@ export function turnsFrom(events: readonly TadeEvent[]): Map<string, TurnState> 
   return turns
 }
 
+/** A task's job as the work its agent left running. */
+export function jobWork(job: { id: string }): BackgroundWork {
+  return { kind: 'command', id: job.id, until: null }
+}
+
 /** What a run's `background` signals are journalled as, for whoever reads `backgroundFrom`. */
-export const BACKGROUND_READS = ['run_started', 'background_work'] as const
+export const BACKGROUND_READS = ['run_started', 'background_work', ...JOB_LINES] as const
 
 /**
  * What each run left running past its turn, from the journal (`background_work`):
@@ -201,7 +207,8 @@ export const BACKGROUND_READS = ['run_started', 'background_work'] as const
  * agent waiting on its tests read waiting on you in `tade status` while the
  * window drew it working. A run started again begins from nothing; a run never
  * said about is not in the map, which is "cannot say", never "nothing running";
- * a line whose work does not parse says nothing.
+ * a line whose work does not parse says nothing. A job its task left running
+ * (`Job.task`) is its agent's too, and outlives a run.
  */
 export function backgroundFrom(events: readonly TadeEvent[]): Map<string, BackgroundWork[]> {
   const left = new Map<string, BackgroundWork[]>()
@@ -211,6 +218,11 @@ export function backgroundFrom(events: readonly TadeEvent[]): Map<string, Backgr
     if (event.type !== 'background_work') continue
     const work = BackgroundWork.array().safeParse(event.detail.work)
     if (work.success) left.set(event.run, work.data)
+  }
+  for (const job of jobsRunning(jobsFrom(events))) {
+    if (job.task === null) continue
+    const run = `${job.task}/agent`
+    left.set(run, [...(left.get(run) ?? []), jobWork(job)])
   }
   return left
 }
