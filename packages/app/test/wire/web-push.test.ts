@@ -561,7 +561,7 @@ describe('a reply in a followed thread', () => {
     const notice = it_.pusher.sent[0]?.notice
     expect(notice?.body).toContain('mds_stores is reindexing')
     expect(notice?.opens).toBe('/c/topic%3Afan')
-    expect(deskAt(decodeURIComponent(notice?.opens ?? ''))).toBe('/?v=threads&at=topic%3Afan')
+    expect(deskAt(decodeURIComponent(notice?.opens ?? ''))).toBe('/?v=threads&at=topic:fan')
     const { threads } = threadsFrom(answered, { places: placesFrom(answered), now: T0 + 60_000 })
     expect(threads[0]?.fresh[0]?.seq).toBe(2)
   })
