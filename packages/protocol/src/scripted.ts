@@ -157,6 +157,7 @@ export class ScriptedBackend implements LinkBackend {
     createdAt: true,
     inThread: true,
     todoParts: true,
+    todoWork: true,
     attachments: true,
     hands: true,
     steerFiles: true,
@@ -1136,17 +1137,21 @@ export function readTodosOf(todos: readonly TodoSaid[], ask: ReadAsk): Readed {
     ask.task !== 'here' ||
     ask.n !== null ||
     !/^\d{1,12}$/.test(from) ||
-    [...query.keys()].some((key) => key !== 'from' && key !== 'parts') ||
+    [...query.keys()].some((key) => key !== 'from' && key !== 'parts' && key !== 'work') ||
     query.getAll('from').length > 1
   )
     return { body: null, refused: 'that read was not one this machine answers' }
   const at = Number(from)
-  // A row's part only where it is asked for (`todosAskOf`).
+  // A row's part, and what came of it, only where each is asked for (`todosAskOf`).
   const parts = query.get('parts') === '1'
-  const kept = todos.slice(at, at + TODOS_READ_PAGE).map(({ part, ...row }) => ({
-    ...row,
-    ...(parts && part !== undefined ? { part } : {}),
-  }))
+  const work = query.get('work') === '1'
+  const kept = todos
+    .slice(at, at + TODOS_READ_PAGE)
+    .map(({ part, work: came, followUps, until, ...row }) => ({
+      ...row,
+      ...(parts && part !== undefined ? { part } : {}),
+      ...(work ? { work: came ?? [], followUps: followUps ?? [], until: until ?? null } : {}),
+    }))
   const page: TodosSaid = {
     todos: kept,
     all: todos.length,

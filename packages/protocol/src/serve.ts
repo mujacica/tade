@@ -60,6 +60,7 @@ import {
   NO_THREAD_OWNERS_HERE,
   NO_THREADS_HERE,
   NO_TODO_PARTS,
+  NO_TODO_WORK,
   NO_TODOS_HERE,
   NO_TOOL_PREVIEW_HERE,
   NO_TOOLS,
@@ -480,6 +481,8 @@ export interface BackendCapabilities {
   inThread?: boolean
   /** Whether its own to-do rows say their part of the list (`TodoSaid.part`), beside `todos`. */
   todoParts?: boolean
+  /** Whether its own to-do rows say what came of each, its follow-ups and its time (`TodoSaid.work`), beside `todos`. */
+  todoWork?: boolean
   /** Whether it puts the whole Inbox on a glance (`Glance.waiting`): every kind and group. */
   inbox?: boolean
   /** Whether it answers one agent's menu as its window builds it (`MENU_READS`, `menus`). */
@@ -1707,6 +1710,7 @@ export class LinkServer {
           createdAt: frame.caps.createdAt === true,
           inThread: frame.caps.inThread === true,
           todoParts: frame.caps.todoParts === true,
+          todoWork: frame.caps.todoWork === true,
           inbox: frame.caps.inbox === true,
           queuePresses: frame.caps.queuePresses === true,
           attachments: frame.caps.attachments === true,
@@ -1838,6 +1842,8 @@ class Peer {
   private readsInThread = false
   /** Older clients read `TodoSaid.part` as malformed, and an older Tade refuses to be asked it (`todoParts`). */
   private readsTodoParts = false
+  /** Older clients read `TodoSaid.work` as malformed, and an older Tade refuses to be asked it (`todoWork`). */
+  private readsTodoWork = false
   /** Whether its device reads the whole Inbox on a glance (`inbox`), which no other is sent. */
   private readsInbox = false
   /** Whether its device reads a look's whole-project presses (`queuePresses`), which no other is sent. */
@@ -2001,6 +2007,7 @@ class Peer {
       createdAt?: boolean
       inThread?: boolean
       todoParts?: boolean
+      todoWork?: boolean
       inbox?: boolean
       queuePresses?: boolean
       attachments?: boolean
@@ -2053,6 +2060,7 @@ class Peer {
     this.readsCreatedAt = offers.createdAt === true
     this.readsInThread = offers.inThread === true
     this.readsTodoParts = offers.todoParts === true
+    this.readsTodoWork = offers.todoWork === true
     this.readsInbox = offers.inbox === true
     this.readsQueuePresses = offers.queuePresses === true
     this.readsAttachments = offers.attachments === true
@@ -2104,6 +2112,7 @@ class Peer {
         createdAt: this.saysOnGlance('createdAt'),
         inThread: this.saysInThread,
         todoParts: this.saysTodoParts,
+        todoWork: this.saysTodoWork,
         inbox: this.saysOnGlance('inbox'),
         menus: this.readsOwnMenus,
         trees: this.readsOwn('trees'),
@@ -2267,6 +2276,15 @@ class Peer {
                 (this.readsOwnTodos && !this.readsTodos
                   ? NO_TODOS_DEVICE
                   : (caps.why.todos ?? NO_TODO_PARTS)),
+            }),
+        ...(this.saysTodoWork
+          ? {}
+          : {
+              todoWork:
+                caps.why.todoWork ??
+                (this.readsOwnTodos && !this.readsTodos
+                  ? NO_TODOS_DEVICE
+                  : (caps.why.todos ?? NO_TODO_WORK)),
             }),
         ...(this.saysOnGlance('inbox') ? {} : { inbox: caps.why.inbox ?? NO_INBOX }),
         ...(this.readsOwnMenus ? {} : { menus: caps.why.menus ?? NO_MENUS_HERE }),
@@ -2543,6 +2561,11 @@ class Peer {
     return this.saysTodos && this.backend.capabilities.todoParts === true
   }
 
+  /** Whether its own to-do rows say what came of each (`todoWork`), to a device offered them. */
+  private get saysTodoWork(): boolean {
+    return this.saysTodos && this.backend.capabilities.todoWork === true
+  }
+
   /** Whether its orchestrators' lines say the thread they were asked in (`inThread`). */
   private get saysInThread(): boolean {
     return this.backend.capabilities.inThread === true
@@ -2812,8 +2835,17 @@ class Peer {
           reject(error)
         },
       })
-      // That Tade is asked a to-do's part only where its hello knows the word (`todoParts`).
-      const known = this.readsTodoParts ? ask : todosAskOf(ask, false)
+      // That Tade is asked a to-do's part, and what came of it, only where its hello knows the
+      // word (`todoParts`, `todoWork`); what it does not know is left off the query.
+      const query = new URLSearchParams(ask.query)
+      const known =
+        this.readsTodoParts && this.readsTodoWork
+          ? ask
+          : todosAskOf(
+              ask,
+              this.readsTodoParts && query.get('parts') === '1',
+              this.readsTodoWork && query.get('work') === '1',
+            )
       this.out({ t: 'read', id, ask: known, by })
     })
   }
@@ -3390,7 +3422,11 @@ class Peer {
                 ? NO_TODOS_DEVICE
                 : (caps(this.backend).todos ?? NO_TODOS_HERE),
             })
-          const ask = todosAskOf(frame.ask, this.readsTodoParts && this.saysTodoParts)
+          const ask = todosAskOf(
+            frame.ask,
+            this.readsTodoParts && this.saysTodoParts,
+            this.readsTodoWork && this.saysTodoWork,
+          )
           const readed = await this.backend.read(this.asker, frame.place, ask)
           return this.out({
             t: 'readed',
@@ -3712,7 +3748,7 @@ class Peer {
         const readed = await this.backend.read(
           this.asker,
           frame.place,
-          todosAskOf(frame.ask, this.readsTodoParts),
+          todosAskOf(frame.ask, this.readsTodoParts, this.readsTodoWork),
         )
         return this.out({
           t: 'readed',

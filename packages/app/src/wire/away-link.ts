@@ -225,6 +225,8 @@ function capabilitiesOf(deps: AwayLinkDeps): BackendCapabilities {
     todos: deps.read !== undefined,
     // And which part of the list each is in, as its To-do page groups them.
     todoParts: deps.read !== undefined,
+    // And what came of each, its follow-ups and when it comes back, as its opened to-do draws them.
+    todoWork: deps.read !== undefined,
     // And which thread a question was asked in, where the window holds the threads (`Threads.askedIn`).
     inThread: deps.inThread !== undefined,
     commits: deps.read !== undefined,
@@ -313,6 +315,7 @@ function capabilitiesOf(deps: AwayLinkDeps): BackendCapabilities {
             documentGallery: NOT_DOCUMENTS,
             todos: NOT_TODOS,
             todoParts: NOT_TODOS,
+            todoWork: NOT_TODOS,
             commits: NOT_COMMITS,
             hunks: NOT_HUNKS,
             trees: NOT_TREES,

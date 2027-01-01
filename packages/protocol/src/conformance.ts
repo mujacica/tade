@@ -3449,9 +3449,11 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       if (!server.todoing) {
         expect(newer.welcome.caps.todos).not.toBe(true)
         expect(newer.welcome.why.todos).toBeTruthy()
-        const parts = await socket(token, { todos: true, todoParts: true })
+        const parts = await socket(token, { todos: true, todoParts: true, todoWork: true })
         expect(parts.welcome.caps.todoParts).not.toBe(true)
         expect(parts.welcome.why.todoParts).toBeTruthy()
+        expect(parts.welcome.caps.todoWork).not.toBe(true)
+        expect(parts.welcome.why.todoWork).toBeTruthy()
         const said = await read(newer.raw, 't0')
         expect(said.body).toBeNull()
         expect(said.refused).toBeTruthy()
@@ -3519,6 +3521,31 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
         for (const row of rows) expect(row).not.toHaveProperty('part')
       }
       expect(parts.raw.closed).toBeNull()
+
+      // What came of each, its follow-ups and its time go only to a device whose hello reads
+      // them, whatever it asks; and to one that does, all three on every row, fitted to a frame.
+      const wanted = await read(newer.raw, 't-wanted', 'here', 'from=0&work=1')
+      for (const row of TodosSaid.parse(JSON.parse(wanted.body ?? '{}')).todos)
+        for (const key of ['work', 'followUps', 'until']) expect(row).not.toHaveProperty(key)
+      const works = await socket(token, { todos: true, todoWork: true })
+      const worked = await read(works.raw, 't-work')
+      expect(new TextEncoder().encode(JSON.stringify(worked.body)).length).toBeLessThanOrEqual(
+        READ_MOST,
+      )
+      const came = TodosSaid.parse(JSON.parse(worked.body ?? '{}')).todos
+      expect(came.length).toBeGreaterThan(0)
+      if (works.welcome.caps.todoWork === true)
+        for (const row of came) {
+          expect(Array.isArray(row.work)).toBe(true)
+          expect(Array.isArray(row.followUps)).toBe(true)
+          expect(row.until === null || typeof row.until === 'string').toBe(true)
+          expect(row).not.toHaveProperty('part')
+        }
+      else {
+        expect(works.welcome.why.todoWork).toBeTruthy()
+        for (const row of came) expect(row).not.toHaveProperty('work')
+      }
+      expect(works.raw.closed).toBeNull()
 
       // Only `task` `here` and one whole `from` are a read; a bad ask never ends the socket.
       for (const [n, task, query] of [
@@ -6782,8 +6809,9 @@ export function clientConformance(name: string, make: ClientMaker): void {
         query: 'from=0',
       })
       expect(readed.refused).toBeNull()
+      // Its hello says `todoWork`, so each row says what came of it too, empty where nothing did.
       expect(TodosSaid.parse(JSON.parse(readed.body ?? '{}'))).toEqual({
-        todos: [row],
+        todos: [{ ...row, work: [], followUps: [], until: null }],
         all: 1,
         from: 0,
         next: null,

@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
   fitTodosSaid,
+  TODO_RESULT_SAID,
+  TODO_WORK_SAID,
   TODOS_READ_PAGE,
-  type TodoSaid,
+  TodoSaid,
   TodosSaid,
   todosAskOf,
 } from '../src/todos.ts'
@@ -64,7 +66,52 @@ describe('asking a Tade for each to-do’s part of the list', () => {
     expect(todosAskOf(ask('parts=0&parts=1'), true).query).toBe('parts=1')
   })
 
+  it('asks what came of each only where the hello reads it, beside or without the part', () => {
+    expect(todosAskOf(ask('from=0'), false, true).query).toBe('from=0&work=1')
+    expect(todosAskOf(ask('from=0'), true, true).query).toBe('from=0&parts=1&work=1')
+    expect(todosAskOf(ask('from=0&work=1&parts=1'), true, false).query).toBe('from=0&parts=1')
+    expect(todosAskOf(ask('from=0&work=1'), false, false).query).toBe('from=0')
+  })
+
   it('leaves every other read as it came', () => {
     expect(todosAskOf(ask('parts=1', 'documents'), false)).toEqual(ask('parts=1', 'documents'))
+  })
+})
+
+describe('what came of one to-do, fitted to a frame', () => {
+  const work = (n: number) => ({
+    task: `demo/work-${n}`,
+    project: 'demo',
+    stage: 'finished' as const,
+    summary: 's'.repeat(TODO_RESULT_SAID),
+    tested: 'passed' as const,
+    reviewed: { state: 'merged', url: `https://example.com/pull/${n}` },
+    from: null,
+  })
+  const big: TodoSaid = {
+    ...row(0),
+    work: Array.from({ length: TODO_WORK_SAID }, (_, n) => work(n)),
+    followUps: Array.from({ length: TODO_WORK_SAID }, (_, n) => work(100 + n)),
+    until: null,
+  }
+
+  it('parses a row that says its work, follow-ups and time, and one that says none', () => {
+    expect(TodoSaid.parse(big)).toEqual(big)
+    expect(TodoSaid.parse(row(1))).toEqual(row(1))
+    expect(() => TodoSaid.parse({ ...big, work: [{ ...work(0), stage: 'gone' }] })).toThrow()
+  })
+
+  it('says less of it where one row alone is too long, the follow-ups first, never losing the row', () => {
+    const page = (most: number) =>
+      fitTodosSaid({ todos: [big], all: 1, from: 0, next: null, why: null }, most)
+    const quiet = page(22_000)
+    expect(bytes(JSON.stringify(quiet))).toBeLessThanOrEqual(22_000)
+    expect(quiet.todos[0]?.followUps?.every((one) => one.summary === '')).toBe(true)
+    expect(quiet.todos[0]?.work?.some((one) => one.summary !== '')).toBe(true)
+    const tight = page(3_000)
+    expect(bytes(JSON.stringify(tight))).toBeLessThanOrEqual(3_000)
+    expect(tight.todos[0]?.task).toBe('demo/todo-0')
+    expect(tight.todos[0]?.work?.length).toBeLessThan(TODO_WORK_SAID)
+    expect(TodosSaid.parse(tight)).toEqual(tight)
   })
 })

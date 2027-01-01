@@ -1155,7 +1155,9 @@ first.** What breaks quietly:
   the Tade that answers is asked `parts=1` only if its own hello knows it, `todosAskOf`).
   `createdAt` is another glance row's; `documentGallery` is both at once — a list field (`set`)
   asked for as `gallery=1` (`documentsAskOf`), and two reads (`DOCUMENT_GALLERY_READS`) refused in
-  words to a device that did not say it.
+  words to a device that did not say it. `todoWork` is `todoParts` again with three fields at once
+  (`work`, `followUps`, `until`), asked as `work=1`, and a lone row too big for its frame loses its
+  follow-ups' words, then its work's, then half of each (`fitTodosSaid`).
 - **A stream's epoch changes only when its history is lost** (`bumpEpoch`), never at a start: it is
   kept in `server.json`, so a restarted server's clients resume by cursor. Minting one per start
   makes every client read everything again, which looks like nothing is wrong.

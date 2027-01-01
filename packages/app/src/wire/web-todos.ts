@@ -12,7 +12,14 @@ import {
   todosInOrder,
   todoTitle,
 } from '@tade/core'
-import { fitTodosSaid, TODOS_READ_PAGE, type TodosSaid } from '@tade/protocol/todos'
+import {
+  fitTodosSaid,
+  TODO_RESULT_SAID,
+  TODO_WORK_SAID,
+  TODOS_READ_PAGE,
+  type TodosSaid,
+  type TodoWorkSaid,
+} from '@tade/protocol/todos'
 import {
   cleanText,
   Moved,
@@ -78,6 +85,21 @@ const workOf = (work: TodoWork, known: readonly string[]): TodoWorkOut => ({
   from: work.by.startsWith('agent:') ? work.by.slice('agent:'.length) : null,
 })
 
+/** One piece of work as a `tade/1` row says it: the page's own, its project never empty. */
+const workSaidOf = (work: TodoWork, known: readonly string[]): TodoWorkSaid => {
+  const out = workOf(work, known)
+  return {
+    ...out,
+    project: out.project || NO_PROJECT,
+    summary: cut(out.summary, TODO_RESULT_SAID),
+    reviewed:
+      out.reviewed === null
+        ? null
+        : { state: cut(out.reviewed.state, 40), url: out.reviewed.url.slice(0, 500) },
+    from: out.from === null ? null : out.from.slice(0, 300),
+  }
+}
+
 const oneOf = (item: Todo, now: number, known: readonly string[]): TodoOne => ({
   ...rowOf(item, now, known),
   words: clean(item.asked || todoTitle(item), known, TODO_WHOLE),
@@ -113,11 +135,14 @@ export async function todosOut(
 /** The same rows as a frame-bounded `tade/1` read, a page at a time, in the shape every device reads. */
 export function todoReads(wire: Wiring, known: () => readonly string[]): WebTodoReads {
   return {
-    async list(from, most, parts = false) {
+    async list(from, most, parts = false, work = false) {
       const all = todosInOrder(await read(wire), wire.now())
       const todos = all.slice(from, from + TODOS_READ_PAGE).map((item) => {
         const row = rowOf(item, wire.now(), known())
         const { task, project, asked, at, marks, open, confirmed, rev } = row
+        // What came of it as the opened one on the page draws it (`oneOf`), bounded for a frame.
+        const works = (of: TodoWork[]) =>
+          of.slice(0, TODO_WORK_SAID).map((one) => workSaidOf(one, known()))
         return {
           task,
           project: project || NO_PROJECT,
@@ -128,6 +153,13 @@ export function todoReads(wire: Wiring, known: () => readonly string[]): WebTodo
           confirmed,
           rev,
           ...(parts ? { part: row.part } : {}),
+          ...(work
+            ? {
+                work: works(item.work),
+                followUps: works(item.followUps),
+                until: item.until === null ? null : new Date(item.until).toISOString(),
+              }
+            : {}),
         }
       })
       const page: TodosSaid = {

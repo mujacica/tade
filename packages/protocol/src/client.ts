@@ -255,6 +255,10 @@ export const NO_IN_THREAD =
 export const NO_TODO_PARTS =
   'that Tade is older than this device and does not say which part of the list a to-do is in: update it'
 
+/** Why no to-do row says what came of it: the server's welcome does not say `todoWork`. */
+export const NO_TODO_WORK =
+  'that Tade is older than this device and does not say what came of a to-do: update it'
+
 /** Why a tool line carries no preview: the server's welcome does not say `toolPreview`. */
 export const NO_TOOL_PREVIEW_HERE =
   'that Tade is older than this device and says no line of what a tool answered: update it'
@@ -1429,6 +1433,8 @@ export class LinkClient {
           inThread: true,
           // And which part of the list each to-do is in (`TodoSaid.part`).
           todoParts: true,
+          // And what came of each, its follow-ups and when it comes back (`TodoSaid.work`).
+          todoWork: true,
           // And the whole Inbox, every kind and group, with the answers each card offers (`inbox`).
           inbox: true,
           // And a project's queue and its schedules' revision on a look (`queuePresses`).

@@ -100,6 +100,39 @@ describe('the to-do list for a page', () => {
     expect(new TextEncoder().encode(JSON.stringify(body)).length).toBeLessThanOrEqual(1_000)
   })
 
+  it('says what came of each, its follow-ups and its time only where the read asks it', async () => {
+    const wire = await opened()
+    await client?.log.append({
+      type: 'task_created',
+      task: 'app/test',
+      detail: { intent_spoken: 'Add a test', by: 'agent:app/login' },
+    })
+    const reads = todoReads(wire, () => ['sekret-key-123456'])
+    const plain = TodosSaid.parse(JSON.parse(await reads.list(0, READ_MOST, true)))
+    for (const key of ['work', 'followUps', 'until']) expect(plain.todos[0]).not.toHaveProperty(key)
+    const said = TodosSaid.parse(JSON.parse(await reads.list(0, READ_MOST, false, true)))
+    const login = said.todos.find((row) => row.task === 'app/login')
+    expect(login).not.toHaveProperty('part')
+    expect(login?.until).toBeNull()
+    expect(login?.work).toEqual([
+      {
+        task: 'app/login',
+        project: 'app',
+        stage: 'finished',
+        summary: '',
+        tested: null,
+        reviewed: null,
+        from: null,
+      },
+    ])
+    expect(login?.followUps?.map((one) => [one.task, one.from])).toEqual([
+      ['app/test', 'app/login'],
+    ])
+    // The same words the page's opened one draws, keys out.
+    const one = (await todosOut(wire, ['sekret-key-123456'], 'app/login')).one
+    expect(login?.work).toEqual(one?.work)
+  })
+
   it('refuses work nobody asked for', async () => {
     const wire = await opened()
     const call = { item: 'app/none', was: 'x', confirmed: true }

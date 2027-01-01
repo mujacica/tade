@@ -737,6 +737,13 @@ export const CAPABILITIES = [
    */
   'todoParts',
   /**
+   * What came of each to-do (`TodoSaid.work`), what agents started out of it (`followUps`) and
+   * when it comes back where it was left (`until`), as Away's opened to-do draws them. Said by a
+   * server's welcome where it says `todos`, read by a device whose hello says it; an older device
+   * gets none of the three on any row.
+   */
+  'todoWork',
+  /**
    * One agent's menu (`place.ts`'s `menu` read, `menus.ts`): the window's own list for it — open,
    * start, stop, start fresh, mark finished, rename, model, thinking, account, park, remove and the
    * rest — each with its window's word for why not where it cannot be done now, the choices under
