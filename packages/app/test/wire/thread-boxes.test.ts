@@ -1,5 +1,6 @@
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { THINKING_LEVELS } from '@tade/core'
 import { describe, expect, it } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
 import { asPaste } from '../../src/images.ts'
@@ -10,7 +11,7 @@ import { type FakeTerminal, screenOf, until, windowUnderTest } from './harness.t
 
 describe('writing in the Threads place', () => {
   let terminal: FakeTerminal
-  const { start, click, find } = windowUnderTest((wired) => {
+  const { start, newTerminal, click, find } = windowUnderTest((wired) => {
     terminal = wired.terminal
   })
   const shown = (what: RegExp) => screenOf(terminal.written).some((row) => what.test(row))
@@ -98,5 +99,95 @@ describe('writing in the Threads place', () => {
     await see('the thread it began, and who is asked', /Tade is thinking/)
     await until('the box emptied', () => !shown(/││ *(▣ shot\.png|pasted words)/))
     expect(shown(/pasted words/)).toBe(true)
+  })
+
+  const atChannel = async () => {
+    await until('the first frame', () => terminal.written.includes('refunds'))
+    terminal.press('\x1f')
+    type('/threads')
+    terminal.press('\r')
+    await see('the channel’s box', /╭─ New thread/)
+    terminal.press('\x1b')
+    terminal.press('n')
+    await see('the cursor in the box', /╭─ New thread ─ To Tade/)
+  }
+
+  it('begins a thread with a dropped file alone, and draws it there by its name', async () => {
+    const log = join(tmp('tade-log-'), 'build.log')
+    writeFileSync(log, 'it failed')
+    terminal.rows = 40
+    await start()
+    await atChannel()
+    terminal.press(asPaste(log))
+    await see('the file in the box', /││ *▣ build\.log/)
+    terminal.press('\r')
+    await see('who is asked', /Tade is thinking/)
+    await until('the box emptied', () => !shown(/││ *▣ build\.log/))
+    await see('the file under the message', /▣ build\.log/)
+  })
+
+  it('brings back what was said there on ↑, as Tade’s line does', async () => {
+    await start()
+    await atChannel()
+    type('what is left')
+    terminal.press('\r')
+    await see('who is asked', /Tade is thinking/)
+    await until('the box emptied', () => !shown(/││ *what is left/))
+    terminal.press('\x1b[A')
+    await see('the words again', /││ *what is left/)
+  })
+
+  it('keeps what is half written past a restart', async () => {
+    const first = await start()
+    await atChannel()
+    type('half a question')
+    await see('the words', /││ *half a question/)
+    await first.stop()
+    terminal = newTerminal()
+    await start()
+    await atChannel()
+    await see('the words again', /││ *half a question/)
+  })
+
+  it('stops the answer in the open thread on escape, and leaves what is typed there alone', async () => {
+    let stopped = 0
+    let fail = (_: Error) => {}
+    await start({
+      thinker: {
+        onEvent: () => () => {},
+        offers: {
+          harness: 'pi',
+          interrupt: { shown: true, support: 'live', note: null },
+          levels: THINKING_LEVELS,
+        },
+        ask: async () => '',
+        askAlone: (_text, _images, opts) => {
+          opts?.began?.()
+          return new Promise<string>((_, reject) => {
+            fail = reject
+          })
+        },
+        interrupt: async () => {
+          stopped++
+          fail(new Error('it was stopped before it said anything'))
+        },
+      },
+    })
+    await atChannel()
+    type('a long question')
+    terminal.press('\r')
+    await see('who is asked', /Tade is thinking/)
+    const root = find('a long question')
+    click(root.col + 1, root.row)
+    await see('the thread’s box', /Reply in this thread/)
+    const box = find('Reply in this thread')
+    click(box.col + 1, box.row + 1)
+    await see('the cursor in the thread’s box', /╭─ Reply in this thread ─ To Tade/)
+    type('half a reply')
+    await see('the words', /││ *half a reply/)
+    const before = stopped
+    terminal.press('\x1b')
+    await until('the answer stopped', () => stopped === before + 1)
+    expect(shown(/││ *half a reply/)).toBe(true)
   })
 })

@@ -385,6 +385,16 @@ body.on-talk .talk-tabs-at {
   align-items: flex-end;
   max-width: 85%;
 }
+/* A file handed back, by its name: a press saves it. */
+a.file {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  min-width: 44px;
+  min-height: 44px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
 .pic {
   display: block;
   border: 1px solid var(--line);

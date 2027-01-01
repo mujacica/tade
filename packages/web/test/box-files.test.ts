@@ -190,3 +190,36 @@ describe('what goes with words in a box', () => {
     expect(asked).toEqual([])
   })
 })
+
+describe('one box at many places', () => {
+  it('keeps what waits at each place its own', async () => {
+    const { files, field } = boxOf()
+    files.at('channel:a')
+    files.take([fileOf('a.log')])
+    await settled()
+    files.at('channel:b')
+    expect(files.count()).toBe(0)
+    expect(field.querySelector('.box-files')?.hidden).toBe(true)
+    files.at('channel:a')
+    expect(files.count()).toBe(1)
+  })
+
+  it('sends what left the box with the words, and puts it back at its own place where they were not taken', async () => {
+    const { files } = boxOf()
+    files.at('channel:a')
+    files.take([fileOf('a.log')])
+    await settled()
+    const lifted = files.lift()
+    expect(files.count()).toBe(0)
+    files.at('channel:b')
+    const sent: string[][] = []
+    await files.send(async (ids) => {
+      sent.push(ids)
+      return { ok: false }
+    }, lifted)
+    expect(sent).toEqual([[`${'a'.repeat(23)}1`]])
+    expect(files.count()).toBe(0)
+    files.at('channel:a')
+    expect(files.count()).toBe(1)
+  })
+})

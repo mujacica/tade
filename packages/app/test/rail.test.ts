@@ -759,7 +759,7 @@ describe('what goes to which orchestrator, standing on a server', () => {
     expect(attachedSays(null, 2, 0)).toBe('say or type what to do with them')
     // What could not be read is said first, wherever you stand.
     expect(attachedSays('vps', 2, 1)).toBe(
-      '1 could not be read as a picture: over 20 MB, or not an image',
+      '1 could not be attached: over 20 MB, or not a file that can be read',
     )
   })
 })

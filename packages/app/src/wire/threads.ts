@@ -67,6 +67,7 @@ import { automationName, everyOf, parseCommand } from '../commands.ts'
 import type { AgentWord, Frame, ThreadsFacts } from '../frame.ts'
 import {
   type AppState,
+  boxDraft,
   channelTypedInto,
   nextThreadSort,
   ORCHESTRATOR_TAB,
@@ -312,6 +313,8 @@ export class Threads implements Subject {
    * the window once its router is made, after this; `/` opens Find through it.
    */
   run: ((action: string) => Promise<void> | void) | null = null
+  /** Open a file said with words in a thread, by its id: the window's, as it opens any file. */
+  opensFile: ((id: string) => Promise<void>) | null = null
   /** Whether an open thread is drawn beside its channel, and so read while the line is the channel's: the window's own width. */
   beside: () => boolean = () => false
   /** The words of messages the journal keeps only by number, by thread: read once, since a message never changes. */
@@ -1183,8 +1186,9 @@ export class Threads implements Subject {
     channel: string | null = channelTypedInto(this.wire.state),
   ): Promise<string | null> {
     const words = text.trim()
-    if (channel === null || words === '' || (words.startsWith('/') && skill === undefined))
-      return null
+    if (channel === null || (words.startsWith('/') && skill === undefined)) return null
+    // What is attached in its box begins a thread with no words too.
+    if (words === '' && boxDraft(this.wire.state, channel).attached.length === 0) return null
     const draft = this.wire.state.threads.draft
     const chosen = draft?.place === channel ? draft : undefined
     if (this.deps.begin === undefined) throw new Error('This window starts no threads.')
@@ -1262,6 +1266,11 @@ export class Threads implements Subject {
       [THREADS_ACTIONS.place]: (place) =>
         this.open({ place: place === '' ? null : place, thread: null }),
       [THREADS_ACTIONS.thread]: (thread) => this.open({ thread }),
+      [THREADS_ACTIONS.file]: (id) =>
+        act(async () => {
+          if (this.opensFile === null) throw new Error('This window opens no files.')
+          await this.opensFile(id)
+        }),
       // From a thread to what it was opened from; from a card to the list; from the list to the channel.
       [THREADS_ACTIONS.back]: () => {
         const { thread, all } = this.wire.state.threads

@@ -150,11 +150,28 @@ export async function threadPictureSaid(
   }
 }
 
+/** A file said with words in a thread that is no picture, by the same rule (`threadPictureSaid`). */
+export async function threadFileSaid(
+  kept: KeptFiles,
+  id: string,
+  named: (id: string) => boolean,
+): Promise<{ name: string; bytes: Buffer } | null> {
+  if (!FILE_ID.test(id) || !named(id)) return null
+  const path = await kept.path(id)
+  if (path === null) return null
+  try {
+    return { name: basename(path).slice(id.length + 1), bytes: await readFile(path) }
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null
+    throw err
+  }
+}
+
 /**
  * Files attached at the window's line, for words said in a thread (`Heart.sayInThreadWith`):
  * each kept where a device's handed files are (`keptFiles`), by the id its content and name give,
  * so the thread's line names it by that id and the `attachment` read and its away view draw it as
- * one a phone sent. One that cannot be read is left out, as `handOffFiles` says a gone one is.
+ * one a phone sent. One that cannot be read throws, so the words go back in their box with it.
  */
 export async function keptForThread(
   home: string,
@@ -165,8 +182,10 @@ export async function keptForThread(
   const out: { id: string; name: string; picture: boolean; path: string }[] = []
   for (const path of paths) {
     const bytes = await readFile(path).catch(() => null)
-    if (bytes === null || bytes.length > IMAGE_MAX_BYTES) continue
     const name = basename(path)
+    if (bytes === null)
+      throw new Error(`${name} could not be read. Take it out, or attach it again.`)
+    if (bytes.length > IMAGE_MAX_BYTES) throw new Error(`${name} is over 20 MB. Take it out.`)
     const id = await kept.keep(name, bytes)
     const at = await kept.path(id)
     if (at !== null)

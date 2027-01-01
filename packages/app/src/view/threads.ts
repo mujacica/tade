@@ -34,8 +34,10 @@ import { calledName, happeningIn, rootWords, saidBy, streamRows } from './channe
 import {
   dayOf,
   dayRows,
+  fileRows,
   headOf,
   namesIn,
+  OPEN_FILE,
   resultOf,
   type Speaker,
   speakerOf,
@@ -94,6 +96,8 @@ export const THREADS_ACTIONS = {
   place: 'threads-place:',
   /** Followed by a thread's key: open it in the pane. */
   thread: 'threads-open:',
+  /** Followed by a file's id: what was said with words in a thread, opened (`fileRows`). */
+  file: OPEN_FILE,
   /** Back from a thread to its place's list. */
   back: 'threads-back',
   /** Followed by an Inbox item's key: the thread its card is in (`↳`). */
@@ -797,6 +801,7 @@ export function lineRows(
     for (const text of wordRows(says, typed, room, names, skin))
       out.push(new Row(width, skin, pointer).space(UNDER_NAME).text(text).build())
     out.push(
+      ...fileRows(line.files, UNDER_NAME, width, skin, pointer),
       ...reactionRows(
         line.seq,
         more.facts,
@@ -1440,13 +1445,7 @@ function firstRows(
     if (result !== null) words.text('▌ ', skin[result])
     out.push(words.text(text).build())
   }
-  const files = root.files?.length ?? 0
-  if (files > 0)
-    out.push(
-      row()
-        .text(`▣ ${files} file${files === 1 ? '' : 's'}`, skin.hint)
-        .build(),
-    )
+  out.push(...fileRows(root.files, 1, width, skin, pointer))
   out.push(...reactionRows(root.seq, facts, 1, width, skin, pointer, spin))
   return out
 }

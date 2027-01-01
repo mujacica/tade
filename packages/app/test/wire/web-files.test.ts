@@ -17,7 +17,14 @@ import { chatLines, saidFile } from '../../src/away.ts'
 import { PLAIN } from '../../src/skin.ts'
 import { deviceSaid, emptyTranscript, youSaid } from '../../src/transcript.ts'
 import { transcriptLines } from '../../src/transcript-view.ts'
-import { KEPT_BYTES, keptFiles, pictureSaid, safeName } from '../../src/wire/web-files.ts'
+import {
+  KEPT_BYTES,
+  keptFiles,
+  keptForThread,
+  pictureSaid,
+  safeName,
+  threadFileSaid,
+} from '../../src/wire/web-files.ts'
 
 // What a paired device hands Tade: kept where a pasted picture is, by its own
 // content, and a picture said earlier found again only through the conversation.
@@ -140,5 +147,27 @@ describe('a message a device sent with files', () => {
     mkdirSync(join(home, 'dir', `${id}-shot.png`), { recursive: true })
     expect(await pictureSaid(said(join(home, 'dir')), `${at}-0-0`)).toBeNull()
     await expect(pictureSaid(said(join(home, `${id}-notes.txt`)), `${at}-0-0`)).rejects.toThrow()
+  })
+})
+
+describe('a file said with words in a thread', () => {
+  it('is handed back by its id to be saved, only where a thread names it', async () => {
+    const home = tmp('tade-thread-file-')
+    const kept = keptFiles(home)
+    const id = await kept.keep('build.log', Buffer.from('it failed'))
+    expect(await threadFileSaid(kept, id, () => true)).toEqual({
+      name: 'build.log',
+      bytes: Buffer.from('it failed'),
+    })
+    expect(await threadFileSaid(kept, id, () => false)).toBeNull()
+    expect(await threadFileSaid(kept, 'f'.repeat(24), () => true)).toBeNull()
+    expect(await threadFileSaid(kept, '../x', () => true)).toBeNull()
+  })
+
+  it('says which could not be read rather than leaving it out', async () => {
+    const home = tmp('tade-thread-file-')
+    await expect(keptForThread(home, [join(home, 'gone.txt')])).rejects.toThrow(
+      'gone.txt could not be read',
+    )
   })
 })

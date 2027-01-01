@@ -680,6 +680,12 @@ export function asksOf(view) {
     }))
 }
 
+/** Whether an orchestrator is answering in a thread now: what Stop stops there. */
+export const answeringIn = (view) =>
+  (view?.asks ?? []).some(
+    (one) => one.failed === undefined && !one.to.includes('/') && !(one.ahead > 0),
+  )
+
 /** How long a piece of work has worked: what is done of it, and the turn under way up to `now`. */
 function workedSaid(worked, now) {
   if (!worked) return ''

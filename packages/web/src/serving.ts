@@ -14,7 +14,7 @@ import type { WebDocuments } from './documents.ts'
 import type { WebEarlier } from './earlier.ts'
 import type { MachineRoots } from './fields.ts'
 import type { WebFinding } from './finding.ts'
-import type { SaidPicture, WebSaidPicture } from './handed.ts'
+import type { SaidPicture, WebSaidFile, WebSaidPicture } from './handed.ts'
 import type { JobRead } from './job-out.ts'
 import type { LinkedDoor } from './linked-door.ts'
 import type { WebOpened } from './opened.ts'
@@ -254,6 +254,8 @@ export interface ServerOptions {
   answers?: WebAnswers
   /** A picture said in the conversation, by the id its row carries (`handed.ts`). Absent, there is none. */
   saidPicture?: WebSaidPicture
+  /** A file said in a thread that is no picture, by the same route and only ever saved. Absent, there is none. */
+  saidFile?: WebSaidFile
   /** A picture the person sent to an agent, by where it was said (`sent-picture.ts`). Absent, there is none. */
   sentPicture?: WebSentPicture
   /**

@@ -23,6 +23,7 @@ import {
   dayOf,
   dayRows,
   faceOf,
+  fileRows,
   headOf,
   namesIn,
   resultOf,
@@ -197,14 +198,7 @@ function rootRows(
       said.text(cut ? shortened(`${text.trimEnd()} …`, room) : text, undefined, target).build(),
     )
   })
-  const files = line.files?.length ?? 0
-  if (files > 0)
-    rows.push(
-      row()
-        .space(UNDER_NAME)
-        .text(`▣ ${files} file${files === 1 ? '' : 's'}`, skin.hint, target)
-        .build(),
-    )
+  rows.push(...fileRows(line.files, UNDER_NAME, width, skin, pointer))
   rows.push(...reactionRows(line.seq, facts, UNDER_NAME, width, skin, pointer, spin, target))
   // Replies only above nought; what is happening is said whether or not anybody has answered yet,
   // and stands where the last reply's time would. Neither: the way to be the first.

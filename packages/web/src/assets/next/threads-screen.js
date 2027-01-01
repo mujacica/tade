@@ -16,6 +16,7 @@ import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { icon } from '../icons.js'
 import { deliver, press, standing } from './acts.js'
 import { SPLIT } from './aside.js'
+import { dropOn } from './box-clip.js'
 import { channelStream } from './channel-stream.js'
 import { askInTime, readSaid } from './in-time.js'
 import { itemIdOf } from './inbox.js'
@@ -24,6 +25,7 @@ import { button, markIn as groupIn, markOf, onPocket, topHeading } from './make.
 import { sheetRead } from './pane-later.js'
 import { CATCH_UP, docIdOf, HOME, pathOf, UNREAD } from './place.js'
 import {
+  answeringIn,
   answersIn,
   asksOf,
   automationRows,
@@ -294,9 +296,11 @@ export function threadsScreen(ctx, shell) {
     },
     mentions: () => threadsPath('mentions', { channel: shownOpen }),
     model: (from) => void nextModel(from),
+    history: () => stream.said(),
     begin: (words) => beginThread(words),
   })
   chan.build(chanBox.node, stream.newer, stream.node, page, news, cards)
+  dropOn(chan.node, chanBox.take)
 
   // ── the thread: its head, its conversation, and its box ──
   const toChan = pressOf('th-to-chan', {
@@ -345,9 +349,16 @@ export function threadsScreen(ctx, shell) {
     skills: () => `/api/thread/skills?thread=${encodeURIComponent(ctx.place().at)}`,
     mentions: () => threadsPath('mentions', { thread: ctx.place().at }),
     model: (from) => void threadModel(from),
+    history: () => [
+      ...(held.thread.body?.lines ?? [])
+        .filter((one) => one.by === 'you' || one.by === 'device')
+        .map((one) => one.says),
+      ...replies.filter((one) => one.thread === ctx.place().at).map((one) => one.says),
+    ],
     begin: (words) => beginReply(words, ctx.place().at),
   })
   main.build(mainBox.node, end.newer, lines)
+  dropOn(main.node, mainBox.take)
 
   /** What was read, the path it was read by, when, and why there is nothing. */
   const fresh = () => ({ body: null, path: '', at: 0, why: '', reading: false })
@@ -617,10 +628,10 @@ export function threadsScreen(ctx, shell) {
     const thread = held.thread.body?.thread
     if (thread) ctx.announce((await act(thread, thread.pinned ? 'unpin' : 'pin')).said)
   }
-  /** Its topic's own agent, or else its task's, as the agent's own Stop does. */
+  /** Its orchestrator's answer, its topic's own agent, or else its task's, as the agent's own Stop does. */
   async function stopIt() {
     const thread = held.thread.body?.thread
-    if (pressesOf(thread).stop) return agentAct(thread, 'stop')
+    if (pressesOf(thread).stop || answeringIn(held.thread.body)) return agentAct(thread, 'stop')
     ctx.announce((await press(ctx, taskRow(thread), 'stop')).said)
     held.thread.at = 0
     ctx.paint()
@@ -1186,7 +1197,10 @@ export function threadsScreen(ctx, shell) {
     const channels = held.places.body?.channels
     const can = pressesOf(thread, channels)
     more.hidden = thread === null
-    stop.hidden = !can.stop && standing(taskRow(thread), 'stop', ctx.session()).kind !== 'yes'
+    const answering = answeringIn(answer)
+    stop.setAttribute('aria-label', answering ? 'Stop the answer' : 'Stop its agent')
+    stop.hidden =
+      !can.stop && !answering && standing(taskRow(thread), 'stop', ctx.session()).kind !== 'yes'
     if (lines.dataset.of !== place.at) end.reset()
     lines.dataset.of = place.at
     const { out, keys } = linesOf(answer, thread, now)

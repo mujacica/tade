@@ -170,7 +170,7 @@ import { connectingFor } from './web-connect.ts'
 import type { AwayDeps } from './web-deps.ts'
 import { documentsFor, documentsHeld, documentsListed } from './web-documents.ts'
 import { pagesBack } from './web-earlier.ts'
-import { keptFiles, pictureSaid, threadPictureSaid } from './web-files.ts'
+import { keptFiles, pictureSaid, threadFileSaid, threadPictureSaid } from './web-files.ts'
 import { type Finding, findingFor } from './web-finding.ts'
 import { builtFrom, turnTo } from './web-follow.ts'
 import { halvesFor } from './web-halves.ts'
@@ -976,6 +976,7 @@ export class Away implements Subject {
     const sent = this.workHalf().sentPicture
     return {
       said: (id) => (this.talking() ? this.pictureIn(id) : Promise.resolve(null)),
+      file: (id) => this.fileIn(id),
       sent: (task, wanted, signal) =>
         sent === undefined ? Promise.resolve(null) : sent(task, wanted, signal),
       small: (picture) => thumbOf(picture, (err) => this.thumbTrouble(err)),
@@ -1271,6 +1272,7 @@ export class Away implements Subject {
       // The Threads place, read by the page as a device reads it over `tade/1` (`thread-reads.ts`).
       ...(this.deps.threads === undefined ? {} : { threads: this.deps.threads.reads }),
       saidPicture: (id) => (this.talking() ? this.pictureIn(id) : Promise.resolve(null)),
+      saidFile: (id) => this.fileIn(id),
       // A picture made small for the row under its message (`?thumb=1`), off the window's thread.
       thumb: (picture) => thumbOf(picture, (err) => this.thumbTrouble(err)),
       looking: (device, at) => this.push.looking(device, at),
@@ -2938,6 +2940,13 @@ export class Away implements Subject {
         openedAt: this.wire.openedAt,
       },
     }
+  }
+
+  /** A file said with words in a thread that is no picture, by its id: to be saved. */
+  private async fileIn(id: string): ReturnType<typeof threadFileSaid> {
+    const named = this.deps.threads?.namesFile
+    if (!this.talking() || named === undefined) return null
+    return threadFileSaid(keptFiles(this.wire.opts.home), id, named)
   }
 
   /** A picture said in any of the conversations, or with words in a thread (`threadPictureSaid`). */

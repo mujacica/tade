@@ -30,6 +30,7 @@ import { ThreadAgentNotStarted, theirLine } from '@tade/workbench'
 import { actingAs } from '@tade/workbench/acting-as'
 import type { AskedInThread } from '@tade/workbench/thread-asks'
 import type { ThreadWords } from '@tade/workbench/thread-words'
+import { isImagePath } from '../images.ts'
 import { type AppState, typedInto } from '../model.ts'
 import type { AskedLine } from '../transcript.ts'
 import { inThread, labelOf, UNNAMED_THREAD } from './thread-asked.ts'
@@ -283,10 +284,12 @@ const why = (err: unknown): string => (err instanceof Error ? err.message : Stri
 const asked = (known: readonly Askable[], to: readonly string[]): Askable[] =>
   known.filter((one) => to.includes(one.id))
 
-/** An agent is told with words, so it is told where each picture is kept: it reads them there. */
-function withPaths(words: string, files: readonly string[]): string {
+/** An agent is told with words, so it is told where each file is kept: it reads them there. */
+export function withPaths(words: string, files: readonly string[]): string {
   if (files.length === 0) return words
-  return `${words}\n\n(${files.length === 1 ? 'A picture went' : `${files.length} pictures went`} with this: ${files.join(', ')})`
+  const what = files.every(isImagePath) ? 'picture' : 'file'
+  const went = files.length === 1 ? `A ${what} went` : `${files.length} ${what}s went`
+  return `${words}\n\n(${went} with this: ${files.join(', ')})`.trim()
 }
 
 export class ThreadTalk {
@@ -384,7 +387,8 @@ export class ThreadTalk {
     const going = whoAnswers({ text, picked: req.to, known })
     if (going.refused !== null) throw new Error(going.refused)
     const words = withoutMentions(text, asked(known, going.to))
-    const title = req.title?.trim() || firstWords(words || text)
+    // Files alone begin one too, called by the first of them.
+    const title = req.title?.trim() || firstWords(words || text) || (files[0]?.name ?? '')
     if (title === '') throw new Error('Say something to begin it with.')
     const to =
       text === '' && files.length === 0

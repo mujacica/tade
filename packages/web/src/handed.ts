@@ -3,7 +3,7 @@ import { z } from 'zod'
 import type { Did } from './acted.ts'
 import { NotThere, OutOfScope, TooMuch } from './acting.ts'
 import type { Standing } from './acts.ts'
-import { FILE_BYTES, type WebAsking } from './asking.ts'
+import { FILE_BYTES, FILE_ID, type WebAsking } from './asking.ts'
 import { DevicesUnread } from './devices.ts'
 import { type Refusal, refuse, refuseUnread } from './errors.ts'
 import { readBody } from './request.ts'
@@ -43,6 +43,9 @@ export const PICTURE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/web
 
 /** The window's half of handing one back: by the id on its row, looked up in the conversation. */
 export type WebSaidPicture = (id: string) => Promise<SaidPicture | null>
+
+/** A file said with words in a thread that is no picture, by its id: its name, and the bytes. */
+export type WebSaidFile = (id: string) => Promise<{ name: string; bytes: Buffer } | null>
 
 export interface Handing extends Standing {
   asking: WebAsking
@@ -115,9 +118,18 @@ export async function pictureHere(
   id: string,
   said: WebSaidPicture | undefined,
 ): Promise<SaidPicture | null> {
-  // The shape a row's id has, so a path is never even asked about.
-  if (said === undefined || !/^\d{1,15}-\d{1,6}-\d{1,4}$/.test(id)) return null
+  // The shape a row's id has, or a thread's file, so a path is never even asked about.
+  if (said === undefined || !(/^\d{1,15}-\d{1,6}-\d{1,4}$/.test(id) || FILE_ID.test(id)))
+    return null
   const found = await said(id)
   if (found === null || !(PICTURE_TYPES as readonly string[]).includes(found.type)) return null
   return found
+}
+
+/** The file an id names, to be saved and never drawn, or null where there is none. */
+export async function fileHere(
+  id: string,
+  said: WebSaidFile | undefined,
+): Promise<{ name: string; bytes: Buffer } | null> {
+  return said === undefined || !FILE_ID.test(id) ? null : said(id)
 }

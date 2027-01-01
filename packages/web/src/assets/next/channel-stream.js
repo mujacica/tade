@@ -256,6 +256,14 @@ export function channelStream(ctx, on) {
       for (const one of held.values()) one.pages[0].at = 0
     },
     /** Words said here, on the screen before any read has them; `settled(thread)` or `gone()` after. */
+    /** What the person said in the open channel, oldest first: what ↑ in its box goes back through. */
+    said() {
+      const roots = rootsOf(of(open).pages.map((page) => page.body))
+      return [
+        ...roots.filter((one) => one.by === 'you' || one.by === 'device'),
+        ...sent.filter((one) => one.channel === open),
+      ].map((one) => one.says)
+    },
     sending(channel, says) {
       const one = { channel, says, at: new Date().toISOString(), thread: `sent:${++sents}` }
       sent.push(one)

@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { perCompany } from '@tade/core'
 import { isChatLane, type ReloadJob } from '@tade/core/pure'
@@ -17,6 +17,7 @@ import { type Machines, selectAgent, withoutHidden } from '../machines.ts'
 import {
   type AgentMark,
   type AppState,
+  type BoxDraft,
   conversing,
   FOLDED_AT_START,
   laneWithKeyboard,
@@ -72,6 +73,8 @@ export interface WindowDeps {
   waiting?(): number
   /** What waits on the linked machines passed here, through that same effective projection. */
   waitingThere?(machines: Machines): number
+  /** What is half written in each box (`Keyboard.drafts`), there again in the next window. */
+  drafts?(): Record<string, BoxDraft>
 }
 
 /**
@@ -308,6 +311,7 @@ export class Window implements Subject {
     const state = this.wire.state
     this.wire.put({
       ...state,
+      ...this.draftsBack(view.drafts ?? {}),
       sizes: {
         ...(sidebarWidth ? { sidebarWidth } : {}),
         ...(stripHeight ? { stripHeight } : {}),
@@ -329,6 +333,18 @@ export class Window implements Subject {
       there: view.there ?? state.there,
     })
     this.thereWritten = this.wire.state.there
+  }
+
+  /** What was half written, in its boxes again; an attachment gone since is not. */
+  private draftsBack(
+    drafts: NonNullable<RememberedWindow['drafts']>,
+  ): Pick<AppState, 'boxes' | 'orchestratorDraft' | 'attached'> {
+    const there = Object.entries(drafts).map(
+      ([box, { text, attached }]) =>
+        [box, { text, attached: attached.filter(existsSync) }] as const,
+    )
+    const { '': own, ...boxes } = Object.fromEntries(there)
+    return { boxes, orchestratorDraft: own?.text ?? '', attached: own?.attached ?? [] }
   }
 
   private read(): RememberedWindow | null {
@@ -354,7 +370,9 @@ export class Window implements Subject {
       const queueViews = Object.fromEntries(
         Object.entries(this.wire.state.queueViews).filter(([, view]) => narrowing(view)),
       )
+      const drafts = this.deps.drafts?.() ?? {}
       const kept: RememberedWindow = {
+        ...(Object.keys(drafts).length > 0 ? { drafts } : {}),
         focused: this.wire.state.focused,
         ...this.wire.state.sizes,
         // Only what is not what a window starts at, exactly as a dragged size
@@ -383,7 +401,9 @@ export class Window implements Subject {
         ...(Object.keys(spots).length > 0 ? { spots } : {}),
         ...(Object.keys(queueViews).length > 0 ? { queueViews } : {}),
       }
-      writeFileSync(this.memoryFile, `${JSON.stringify(kept, null, 2)}\n`)
+      // Somebody's own words may be in it.
+      writeFileSync(this.memoryFile, `${JSON.stringify(kept, null, 2)}\n`, { mode: 0o600 })
+      chmodSync(this.memoryFile, 0o600)
     } catch {
       // Coming back to the same pane is a convenience, not a reason to fail
       // on the way out.

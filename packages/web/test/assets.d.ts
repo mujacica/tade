@@ -2005,6 +2005,7 @@ declare module '*/assets/next/threads.js' {
   ): { state: { said: string; tone: string; group: string } | null; where: string }
   export function dayOf(at: string, now: number): string
   export function cardRow<T extends Said>(card: { waiting: string }, rows: readonly T[]): T | null
+  export function answeringIn(view: Said | null): boolean
   export function pressesOf(
     thread: Said | null,
     channels?: readonly Said[],
@@ -3192,6 +3193,7 @@ declare module '*/assets/next/mic.js' {
 }
 
 declare module '*/assets/next/box-clip.js' {
+  export function dropOn(node: unknown, take: (files: unknown[]) => void): void
   export function boxClipOf(
     ctx: unknown,
     came: (said: string) => void,

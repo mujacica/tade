@@ -33,7 +33,7 @@ import {
 import type { SkillSaid, SkillsHere } from '@tade/harnesses-core'
 import { doingWords } from '@tade/web/queue-figures'
 import type { Frame } from '../frame.ts'
-import { readImage } from '../images.ts'
+import { handedToModel } from '../images.ts'
 import {
   addEnded,
   addNews,
@@ -713,8 +713,8 @@ export class Orchestrator implements Subject {
       this.wire.draw()
       return ''
     }
-    const images = files.flatMap((path) => readImage(path) ?? [])
-    const { message } = this.framed(text, about)
+    const { words, images } = handedToModel(text, files)
+    const { message } = this.framed(words, about)
     try {
       return await this.thinker.ask(message, images, skill ? { skill } : undefined)
     } catch (err) {
@@ -780,7 +780,8 @@ export class Orchestrator implements Subject {
     if (!this.thinker) await this.arrives()
     const thinker = this.thinker
     if (!thinker) throw new Error(`${this.called()} is not running`)
-    const images = files.flatMap((path) => readImage(path) ?? [])
+    const handed = handedToModel(text, files)
+    const { images } = handed
     let unsaid = () => {}
     let begun = false
     const begins = () => {
@@ -797,7 +798,7 @@ export class Orchestrator implements Subject {
       began()
     }
     const words = async () => {
-      const framed = this.framed(text, await about())
+      const framed = this.framed(handed.words, await about())
       unsaid = framed.unsaid
       return framed.message
     }
@@ -843,7 +844,6 @@ export class Orchestrator implements Subject {
     said: string,
     typed: (thread: string, line: string) => Promise<{ to: string; answer?: string }>,
   ): void {
-    if (said === '') return
     this.wire.put(ownTalkInFront(this.wire.state))
     this.wire.draw()
     void typed(thread, said)
@@ -987,13 +987,7 @@ export class Orchestrator implements Subject {
       withTranscript(this.wire.state, thinking(this.wire.state.transcript, this.wire.now())),
     )
     this.wire.draw()
-    const images = files.flatMap((path) => readImage(path) ?? [])
-    // A file the model cannot be handed as a picture is named by its path, which
-    // it reads with its own tools.
-    const named = files.filter((path) => !images.some((one) => one.path === path))
-    const words = [text, ...named.map((path) => `[file: ${path}]`)].join(
-      named.length > 0 ? '\n\n' : '',
-    )
+    const { words, images } = handedToModel(text, files)
     const began = () => {
       // For an agent this turn starts, as files attached at the keyboard are. Only
       // as the turn begins: words waiting behind another turn would have their

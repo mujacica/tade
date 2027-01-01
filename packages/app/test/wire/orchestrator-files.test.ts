@@ -1,8 +1,9 @@
 import { writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import type { Arm } from '@tade/core'
 import { describe, expect, it, vi } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
+import { attachable, handedToModel } from '../../src/images.ts'
 import { initialState } from '../../src/model.ts'
 import type { ThinkerEvent } from '../../src/transcript.ts'
 import type { Thinker, Wiring, WorkerImageFile } from '../../src/wire/context.ts'
@@ -186,5 +187,23 @@ describe('a message from a device', () => {
     one.remoteSaid('hello', 'phone', { key: 'k'.repeat(16) })
     say({ type: 'delta', text: 'hi' })
     expect(moved).toHaveLength(2)
+  })
+})
+
+describe('a question asked in a thread with files', () => {
+  it('hands the model its picture and names any other file by its path', () => {
+    const { picture, notes } = files()
+    const handed = handedToModel('what is this?', [picture, notes])
+    expect(handed.images.map((one) => one.path)).toEqual([picture])
+    expect(handed.words).toBe(`what is this?\n\n[file: ${notes}]`)
+    expect(handedToModel('', [notes]).words).toBe(`[file: ${notes}]`)
+    expect(handedToModel('words', []).words).toBe('words')
+  })
+
+  it('takes any file that is there to attach, and no folder and nothing gone', () => {
+    const { notes } = files()
+    expect(attachable(notes)).toBe(true)
+    expect(attachable(dirname(notes))).toBe(false)
+    expect(attachable(`${notes}.gone`)).toBe(false)
   })
 })

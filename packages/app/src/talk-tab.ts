@@ -71,7 +71,7 @@ export function ownTalkInFront(state: AppState): AppState {
  */
 export function attachedSays(machine: string | null, pasted: number, unreadable: number): string {
   if (unreadable > 0) {
-    return `${unreadable} could not be read as a picture: over 20 MB, or not an image`
+    return `${unreadable} could not be attached: over 20 MB, or not a file that can be read`
   }
   if (machine !== null) {
     const stays = pasted === 1 ? 'the picture stays' : 'the pictures stay'

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { OutOfScope, TooMuch } from '../src/acting.ts'
 import { FILE_BYTES, type HandedFile, type WebAsking } from '../src/asking.ts'
 import { DevicesUnread } from '../src/devices.ts'
-import { FILE_BODY_MAX, pictureHere } from '../src/handed.ts'
+import { FILE_BODY_MAX, fileHere, pictureHere } from '../src/handed.ts'
 import { ask, closeAll, homeFor, pair, start } from './harness.ts'
 
 // A picture or a file handed to Tade from a page, over a real listener: what is
@@ -144,5 +144,31 @@ describe('a picture said earlier', () => {
     const one = await start({ talking: true }, { owned: { saidPicture: async () => null } })
     const { cookie } = await pair(one)
     expect((await ask(one, '/api/talk/file/1-0-0', { headers: { cookie } })).status).toBe(404)
+  })
+})
+
+describe('a file said in a thread', () => {
+  const id = 'c'.repeat(24)
+  const file = { name: 'build "1".html', bytes: Buffer.from('<script>1</script>') }
+
+  it('is answered by its id to be saved under its name, never as a page', async () => {
+    const one = await start(
+      { talking: true },
+      { owned: { saidPicture: async () => null, saidFile: async () => file } },
+    )
+    const { cookie } = await pair(one)
+    const answer = await ask(one, `/api/talk/file/${id}`, { headers: { cookie } })
+    expect([answer.status, answer.text]).toEqual([200, '<script>1</script>'])
+    expect(answer.headers['content-type']).toBe('application/octet-stream')
+    expect(answer.headers['content-disposition']).toMatch(/^attachment; filename="build _1_.html"/)
+    expect((await ask(one, `/api/talk/file/${id}`)).status).toBe(401)
+  })
+
+  it('has its picture read by the id a thread names it by, and a file only by that', async () => {
+    const png = { type: 'image/png', bytes: Buffer.from('png') }
+    expect(await pictureHere(id, async () => png)).toBe(png)
+    expect(await fileHere(id, async () => file)).toBe(file)
+    expect(await fileHere('1-0-0', async () => file)).toBeNull()
+    expect(await fileHere(id, undefined)).toBeNull()
   })
 })

@@ -8,6 +8,7 @@ import { classOn, el, into, textIn } from '../dom.js'
 import { chatOf, omitted, talkOf } from '../store.js'
 import { unheard } from '../trouble.js'
 import { maybeSaid } from './acts.js'
+import { dropOn } from './box-clip.js'
 import { composerOf } from './composer.js'
 import { backgroundSaid } from './foot.js'
 import { openJobs } from './frame.js'
@@ -276,9 +277,9 @@ export function talkScreen(ctx, of = { id: null }) {
       readBack()
     },
   })
-  const drop = el('p', { class: 'drop-here', text: 'Drop it to add it to your message' })
-  drop.hidden = true
-  into(node, phoneHeading, head, opening, scroll, latest, jobs, composer.node, drop)
+  into(node, phoneHeading, head, opening, scroll, latest, jobs, composer.node)
+  // Dropped anywhere on the conversation: the box has it.
+  dropOn(node, (files) => composer.take(files))
 
   const drawing = () => ({
     now: view.now,
@@ -447,29 +448,6 @@ export function talkScreen(ctx, of = { id: null }) {
   }
   void timesLater(draw)
 
-  // Dropped anywhere on the conversation: the box has it.
-  let over = 0
-  const carries = (event) => [...(event.dataTransfer?.types ?? [])].includes('Files')
-  node.addEventListener('dragenter', (event) => {
-    if (!carries(event)) return
-    over += 1
-    drop.hidden = false
-  })
-  node.addEventListener('dragover', (event) => {
-    if (carries(event)) event.preventDefault()
-  })
-  node.addEventListener('dragleave', (event) => {
-    if (!carries(event)) return
-    over = Math.max(0, over - 1)
-    drop.hidden = over === 0
-  })
-  node.addEventListener('drop', (event) => {
-    over = 0
-    drop.hidden = true
-    if (!carries(event)) return
-    event.preventDefault()
-    composer.take([...event.dataTransfer.files])
-  })
   // Words are kept past the page. A picture or a file never is, and nor are
   // words in a browser that keeps nothing.
   globalThis.addEventListener('beforeunload', (event) => {

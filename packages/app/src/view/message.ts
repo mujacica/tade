@@ -11,7 +11,7 @@ import {
 } from '@tade/core/pure'
 import type { Hit, Target } from '../hits.ts'
 import { MACHINE_TONES, type Skin, TADE_TONE, YOU_TONE } from '../skin.ts'
-import { Row } from '../ui.ts'
+import { type Pointer, Row } from '../ui.ts'
 import { linkTint, markdownLines, markdownTints } from '../viewer.ts'
 import { widthOf } from '../width.ts'
 import { ownersMarked } from './owner-marks.ts'
@@ -27,6 +27,9 @@ type Drawn1 = { text: string; hits: Hit[] }
 
 /** The columns before a message's words: its mark, and the room either side of it. */
 export const UNDER_NAME = 5
+
+/** Opens a file said with words in a thread (`THREADS_ACTIONS.file`): `threads.ts` imports this file. */
+export const OPEN_FILE = 'threads-file:'
 
 /** Somebody, as a mark: a letter on their colour, grey (`tone` null) for one that is gone. */
 export interface Face {
@@ -215,6 +218,25 @@ export function wordRows(
   if (laidOut.size > 4_000) laidOut.clear()
   laidOut.set(key, lit)
   return lit
+}
+
+/** What was said with a line's words, each by its name on a row of its own; a press opens it. */
+export function fileRows(
+  files: ThreadLine['files'],
+  indent: number,
+  width: number,
+  skin: Skin,
+  pointer?: Pointer,
+): Drawn1[] {
+  return (files ?? []).map((one) =>
+    new Row(width, skin, pointer)
+      .space(indent)
+      .text(shortened(`▣ ${printable(one.name)}`, width - indent - 1), skin.link, {
+        kind: 'action',
+        name: `${OPEN_FILE}${one.id}`,
+      })
+      .build(),
+  )
 }
 
 /** Today, Yesterday, or the day: `Sun 13 Sep`. */

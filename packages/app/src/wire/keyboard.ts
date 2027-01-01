@@ -48,7 +48,9 @@ import { resolveLayout } from '../layout.ts'
 import {
   type AppState,
   activeTerminal,
+  type BoxDraft,
   boxBy,
+  boxDraft,
   inboxBoxIn,
   inboxInFront,
   inboxKeysIn,
@@ -60,6 +62,7 @@ import {
   notSeen,
   openBox,
   openFront,
+  orchestratorWords,
   panelMoved,
   scrollBy,
   searchKey,
@@ -161,6 +164,8 @@ export interface KeyboardDeps {
   run(action: string): void
   /** Escape with a turn in flight: stop it, and nothing else. */
   interrupt(): void
+  /** Escape in a thread's own box: stop who is at work in that thread, and whether anybody was. */
+  stopIn?(thread: string): boolean
   /** ctrl+c with nothing left to clear. */
   quit(): void
   /** Look at the lanes sooner than the next beat: a terminal typed into was scrolled back. */
@@ -396,6 +401,8 @@ export class Keyboard implements Subject {
       this.typeBox(box, null)
       return { consume: true }
     }
+    // In a thread's own box, what escape stops is who is at work in that thread.
+    if (key === 'escape' && this.stopsInThread()) return { consume: true }
     const action = key ? keyAction(key, this.wire.state) : { kind: 'none' as const }
     // After the leader, the next press is the window's whatever it is, and
     // one that means nothing to the window is not typed into the lane either.
@@ -1047,13 +1054,44 @@ export class Keyboard implements Subject {
     })
   }
 
+  private stopsInThread(): boolean {
+    const { typingIn, dictation, panel, historySearch, leading } = this.wire.state
+    if (dictation === null || typingIn === null || typingIn.startsWith('channel:')) return false
+    if (panel || historySearch || leading) return false
+    return this.deps.stopIn?.(typingIn) === true
+  }
+
+  /**
+   * What is half written in each box, the orchestrator's by '': a long paste in full, since the
+   * marker it folds to means nothing to the next window.
+   */
+  drafts(): Record<string, BoxDraft> {
+    const { state } = this.wire
+    const out: Record<string, BoxDraft> = {}
+    const keep = (key: string, { text, attached }: BoxDraft) => {
+      const editor = this.lines.get(key)?.editor
+      const whole = editor?.getText() === text ? editor.getExpandedText() : text
+      if (whole !== '' || attached.length > 0) out[key] = { text: whole, attached }
+    }
+    keep('', { text: orchestratorWords(state), attached: state.attached })
+    const keys = [...Object.keys(state.boxes), ...(state.typingIn === null ? [] : [state.typingIn])]
+    for (const key of new Set(keys)) keep(key, boxDraft(state, key))
+    return out
+  }
+
+  /** What was said in a channel or a thread, for up and ctrl+r: that line of the journal is the thread's. */
+  recallable(said: string): void {
+    if (said === '') return
+    this.history = remembered(this.history, said, HISTORY_MAX)
+    for (const { editor } of this.lines.values()) editor.addToHistory(said)
+  }
+
   /**
    * Kept, verbatim, for up and ctrl+r: in this window at once, and in the
    * journal so the next window has it too.
    */
   remember(said: string, at?: number, whose: { with?: string } = {}): void {
-    this.history = remembered(this.history, said, HISTORY_MAX)
-    for (const { editor } of this.lines.values()) editor.addToHistory(said)
+    this.recallable(said)
     void this.wire.opts.client.log
       .append({ type: 'said', task: null, detail: saidDetail(said, at, whose) })
       .catch(() => {})
@@ -1062,13 +1100,19 @@ export class Keyboard implements Subject {
   /** What was said in windows before this one, oldest first, for up and ctrl+r. */
   async load(): Promise<void> {
     const events = await this.wire.opts.client
-      .events({ types: ['said'], limit: HISTORY_MAX })
+      .events({ types: ['said', 'thread_started'], limit: HISTORY_MAX })
       .catch(() => [])
     const before: string[] = []
     const keep = (text: unknown) => {
       if (typeof text === 'string' && text !== '' && before.at(-1) !== text) before.push(text)
     }
-    for (const event of events) keep(event.detail.text)
+    for (const { type, detail } of events)
+      if (type === 'said') keep(detail.text)
+      // What began a thread in a channel: the person's own words, never its file's name.
+      else if (detail.by === 'you') {
+        const files = Array.isArray(detail.files) ? detail.files : []
+        if (!files.some((one) => one?.name === detail.said)) keep(detail.said)
+      }
     // Before lines were journaled, what you asked the orchestrator is still in
     // its own sessions, where pi keeps the conversation.
     if (before.length === 0)

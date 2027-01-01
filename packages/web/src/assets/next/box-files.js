@@ -27,6 +27,9 @@ export function boxFilesOf(ctx, came, changed = () => {}) {
     if (words !== '') came.hidden = false
   }
   let files = []
+  /** Where the box is, and what waits in it at each other place (`at`). */
+  let here = ''
+  const left = new Map()
   let n = 0
   const picker = el('input', { attrs: { type: 'file', multiple: '', tabindex: '-1' } })
   picker.hidden = true
@@ -49,17 +52,28 @@ export function boxFilesOf(ctx, came, changed = () => {}) {
       n += 1
       const key = `b${n}`
       const name = file.name || 'picture'
-      files = [...files, { key, reading: true, name, picture: isPicture(file.type), id: null }]
+      const one = { key, reading: true, name, picture: isPicture(file.type), id: null }
+      files = [...files, one]
       draw()
       try {
-        const read = await readFile(file, n)
-        files = files.map((one) => (one.key === key ? { ...read, key, reading: false } : one))
+        // Written on the one it is, wherever the box has gone since.
+        Object.assign(one, { id: null }, await readFile(file, n), { key, reading: false })
       } catch (err) {
-        files = files.filter((one) => one.key !== key)
+        without([one])
         say(`It was not added: ${err.message}.`, true)
       }
       draw()
     }
+  }
+
+  /** Out of the box, here or at any other place. */
+  function without(gone) {
+    files = files.filter((one) => !gone.includes(one))
+    for (const [place, held] of left)
+      left.set(
+        place,
+        held.filter((one) => !gone.includes(one)),
+      )
   }
 
   function draw() {
@@ -128,14 +142,14 @@ export function boxFilesOf(ctx, came, changed = () => {}) {
      * Each one handed over (`/api/ask/file`), once: the ids to send with the words, null where
      * one is still being read or was not taken — said under the box, and nothing is sent.
      */
-    async ids() {
-      if (files.length === 0) return []
-      if (files.some((one) => one.reading)) {
+    async ids(going = files) {
+      if (going.length === 0) return []
+      if (going.some((one) => one.reading)) {
         say('A picture is still being read. Press Send again in a moment.', true)
         return null
       }
       const ids = []
-      for (const one of files) {
+      for (const one of going) {
         if (one.id === null) {
           const answer = await ctx.ask('POST', '/api/ask/file', { name: one.name, data: one.data })
           const id = answer.status === 200 ? (answer.body?.id ?? null) : null
@@ -153,11 +167,36 @@ export function boxFilesOf(ctx, came, changed = () => {}) {
       files = []
       draw()
     },
-    async send(go) {
-      const ids = await this.ids()
-      if (ids === null) return { ok: false }
-      const got = await go(ids)
-      if (got.ok) this.clear()
+    /** The box is at another place: what was left in it there is shown, and what is here waits. */
+    at(place) {
+      if (place === here) return
+      left.set(here, files)
+      files = left.get(place) ?? []
+      left.delete(place)
+      here = place
+      draw()
+    },
+    /** What is in it, out of it: `{ files, back() }`, where `back` puts it where it was. */
+    lift() {
+      const from = here
+      const going = files
+      files = []
+      draw()
+      return {
+        files: going,
+        back() {
+          if (from === here) files = [...going, ...files]
+          else left.set(from, [...going, ...(left.get(from) ?? [])])
+          draw()
+        },
+      }
+    },
+    /** `lifted` is what `lift` took out, for words that go later than they left the box. */
+    async send(go, lifted = null) {
+      const ids = await this.ids(lifted?.files)
+      const got = ids === null ? { ok: false } : await go(ids)
+      if (!got.ok) lifted?.back()
+      else if (lifted === null) this.clear()
       return got
     },
   }

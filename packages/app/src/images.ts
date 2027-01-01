@@ -111,6 +111,30 @@ export function shellQuote(path: string): string {
   return /^[\w@%+=:,./-]+$/.test(path) ? path : `'${path.replace(/'/g, `'\\''`)}'`
 }
 
+/** Whether a path can go with words: a file that is there, no larger than one may be. */
+export function attachable(path: string): boolean {
+  try {
+    const found = statSync(path)
+    return found.isFile() && found.size <= IMAGE_MAX_BYTES
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Files as a model is handed them: a picture as one, and any other named by its path under the
+ * words, which it reads with its own tools.
+ */
+export function handedToModel(
+  text: string,
+  files: readonly string[],
+): { words: string; images: { path: string; data: string; mimeType: string }[] } {
+  const images = files.flatMap((path) => readImage(path) ?? [])
+  const named = files.filter((path) => !images.some((one) => one.path === path))
+  const words = [text, ...named.map((path) => `[file: ${path}]`)]
+  return { words: words.join(named.length > 0 ? '\n\n' : '').trimStart(), images }
+}
+
 /** A picture to send: its bytes, base64, and what kind of picture. Null when it cannot be. */
 export function readImage(path: string): { path: string; data: string; mimeType: string } | null {
   const mimeType = TYPES[extname(path).toLowerCase()]

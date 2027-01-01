@@ -321,6 +321,7 @@ describe('a device', () => {
       told: () => undefined,
       thinksAt: () => [],
     } as never)
+    const stopped: string[] = []
     const reads = new ThreadReads({
       threads: window.threads,
       waiting: () => [],
@@ -333,13 +334,17 @@ describe('a device', () => {
       },
       startAgent: async () => ({ agent: 'here/x', back: false }),
       stopAgent: async () => {},
+      stopAnswer: async (thread) => {
+        stopped.push(thread)
+        return true
+      },
       now: () => NOW,
       more,
     })
     const channel = (call: Record<string, unknown>) =>
       reads.acting().channel?.({ channel: '', name: '', was: 'new', ...call } as never, from)
     const places = async () => JSON.parse((await reads.read('places', '')) ?? '{}')
-    return { window, channel, places }
+    return { window, channel, places, reads, stopped }
   }
 
   it('makes one for a company, reads whose each is, and gives it to another against its rev', async () => {
@@ -363,6 +368,22 @@ describe('a device', () => {
     await expect(
       channel({ change: 'owner', channel: 'channel:refunds', owner: TADE, was: made.rev }),
     ).rejects.toThrow('changed since')
+  })
+
+  it('stops the orchestrator answering in a thread, its agent or none', async () => {
+    const { window, reads, stopped } = device()
+    await window.threads.told(
+      'thread_started',
+      { thread: 'topic:q1', home: 'channel:general', title: 'a question', said: 'a question' },
+      'you',
+    )
+    const read = JSON.parse((await reads.read('thread', 'thread=topic:q1')) ?? '{}')
+    const call = { change: 'stop', thread: 'topic:q1', was: read.thread.rev }
+    expect(await reads.acting().threadagent?.(call as never, from)).toMatchObject({
+      did: true,
+      said: 'stopped the answer; the thread and its conversation stay',
+    })
+    expect(stopped).toEqual(['topic:q1'])
   })
 
   it('is refused #general, and an owner there is not', async () => {

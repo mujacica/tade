@@ -678,6 +678,12 @@ devices are phones and browsers, and the one way to another Tade is a Tade Serve
   scopes to draw a control from); and it lives in Cache Storage under a URL the machine does not
   serve and the worker does not know, under the one prefix signing out clears (`offline.js`).
   *No text at all* is true of this view and not of the device: the Desk keeps unsent words.
+- **A channel's box and a thread's are one maker** (`boxOf`, `threads-parts.js`) **out of the other
+  boxes' parts**: `saidKeysOf`, `boxClipOf` (`at` keeps each place's files its own, `lift` takes them out
+  with the words), `dropOn`, and `unsentOf` under `box:<place>`. A file said there is asked for by its 24
+  hex at `/api/talk/file/<id>` and over `tade/1`'s `attachment` read: a picture is drawn, anything else
+  (`saidFile`) is only ever saved, as bytes and an attachment. Stop in a thread's head is `threadagent`
+  `stop`, which stops an orchestrator answering there before it stops an agent.
 - **Unsent words are the one text a page keeps** (`next/unsent.js`), on the person's yes: anyone who can
   open that browser could read them, so it is the least there can be. A message
   is deleted the moment it is sent or cleared, and all of them when the pairing is over — by both

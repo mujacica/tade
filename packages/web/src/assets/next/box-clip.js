@@ -2,7 +2,40 @@
 // picks, shows and hands over pictures and files (`box-files.js`, and its sheet) is read the
 // first time the clip is pressed or files are pasted, never with the box.
 
+import { el, into } from '../dom.js'
 import { button } from './make.js'
+
+/**
+ * Files dropped anywhere on `node`, a positioned part of the page, are its box's: `take(files)`.
+ * While some are held over it, it says so.
+ */
+export function dropOn(node, take) {
+  const drop = el('p', { class: 'drop-here', text: 'Drop it to add it to your message' })
+  drop.hidden = true
+  into(node, drop)
+  let over = 0
+  const carries = (event) => [...(event.dataTransfer?.types ?? [])].includes('Files')
+  node.addEventListener('dragenter', (event) => {
+    if (!carries(event)) return
+    over += 1
+    drop.hidden = false
+  })
+  node.addEventListener('dragover', (event) => {
+    if (carries(event)) event.preventDefault()
+  })
+  node.addEventListener('dragleave', (event) => {
+    if (!carries(event)) return
+    over = Math.max(0, over - 1)
+    drop.hidden = over === 0
+  })
+  node.addEventListener('drop', (event) => {
+    over = 0
+    drop.hidden = true
+    if (!carries(event)) return
+    event.preventDefault()
+    take([...event.dataTransfer.files])
+  })
+}
 
 /** `came` says what came of it under the box. The same answers as `box-files.js`'s, read lazily. */
 export function boxClipOf(ctx, came) {
@@ -11,10 +44,12 @@ export function boxClipOf(ctx, came) {
   let field = null
   let input = null
   let chips = null
+  let place = ''
   const read = () => {
     reading ??= import('./box-files.js').then(({ boxFilesOf }) => {
       real = boxFilesOf(ctx, came)
       real.into(field, input, chips)
+      real.at(place)
       clip.replaceWith(real.clip)
       return real
     })
@@ -26,7 +61,7 @@ export function boxClipOf(ctx, came) {
     label: 'Add a picture or a file',
     does: () => void read().then((one) => one.picker.click()),
   })
-  const place = (into, given, row, strip, rest) => {
+  const seat = (into, given, row, strip, rest) => {
     field = into
     input = given
     chips = strip
@@ -42,12 +77,21 @@ export function boxClipOf(ctx, came) {
   return {
     /** A box's field, its writing row and the seat above that for attachment chips (a thread's: its field). */
     intoRow(into, row, strip, given, ...rest) {
-      place(into, given, row, strip, rest)
+      seat(into, given, row, strip, rest)
       return this
     },
     count: () => real?.count() ?? 0,
     clear: () => real?.clear(),
+    /** Files given any other way: dropped on what the box is under. */
+    take: (list) => void read().then((one) => one.take(list)),
+    /** One box for many places: what is in it is each one's own. */
+    at(next) {
+      place = next
+      real?.at(next)
+    },
+    /** What is in it, taken out to go with words; `send` puts it back where they were not taken. */
+    lift: () => real?.lift() ?? { files: [], back() {} },
     /** Words alone until anything was taken. */
-    send: (go) => (real === null ? go([]) : real.send(go)),
+    send: (go, lifted) => (real === null ? go([]) : real.send(go, lifted)),
   }
 }

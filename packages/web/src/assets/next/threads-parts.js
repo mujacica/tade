@@ -8,14 +8,16 @@ import { classOn, el, into, keyed, placeholderOn, textIn } from '../dom.js'
 import { icon } from '../icons.js'
 import { deliver } from './acts.js'
 import { boxClipOf } from './box-clip.js'
-import { fitWords } from './composer.js'
+import { fitWords, sendSaid } from './composer.js'
 import { askInTime } from './in-time.js'
 import { button, markIn as stateIn, markOf as stateOf } from './make.js'
 import { micOf } from './mic.js'
 import { HOME, pathOf } from './place.js'
+import { historyOf, saidKeysOf } from './said-keys.js'
 import { filesIn } from './talk-row.js'
 import { enterSends, mentionsIn, namedIn, ownerNamed, quotedAfter } from './threads.js'
 import { triggerOn } from './trigger.js'
+import { unsentOf } from './unsent.js'
 
 // The rows the Threads place lists threads by, and the mark of whose one is. Read with the
 // place (`threads-screen.js`).
@@ -368,7 +370,12 @@ export function pieceIn(box, { says, files = [], markdown, names, quiet = false 
     }
     filesIn(
       shelf,
-      files.map((one) => ({ ...one, src: `/api/talk/file/${one.id}`, link: true })),
+      files.map((one) => ({
+        ...one,
+        src: `/api/talk/file/${one.id}`,
+        link: true,
+        save: !one.picture,
+      })),
     )
   }
   classOn(box, 'quiet', quiet)
@@ -614,7 +621,8 @@ const NARROW = 640
 
 /**
  * `on`: `label`, for a screen reader; `skills()` and `mentions()`, where each list is read, and
- * `commands`, whether `/` lists those too; `model(anchor)`, what its press opens; `begin(words)`,
+ * `commands`, whether `/` lists those too; `model(anchor)`, what its press opens; `history()`, what
+ * the person said where it is, oldest first; `begin(words)`,
  * asked as they leave the box, which answers what sends them — `send({ ids, to })`, answering
  * `{ ok, said }` — and `gone()`, for words that were not taken.
  *
@@ -640,7 +648,13 @@ export function boxOf(ctx, on) {
   const field = el('div', { class: 'composer talk-field th-field' })
   const row = el('div', { class: 'talk-row' })
   files.intoRow(field, row, field, words, goes, model, mic.node, send)
-  into(node, into(field, row), said)
+  // What was said here before, back on ↑, ↓ and ctrl+r, as in every other box.
+  const before = saidKeysOf(words, {
+    history: () => historyOf(on.history?.() ?? []),
+    put: (w) => put(w),
+    send: () => go(),
+  })
+  into(node, into(field, row), before.node, said)
 
   /** Who can be asked where the words go, once an `@` was typed there; `asked`, the names looked for past its end. */
   let known = null
@@ -654,6 +668,10 @@ export function boxOf(ctx, on) {
   /** What it is on now, and the words left unsent in each other place. */
   let at = null
   const unsent = new Map()
+  /** The words of each place past this page too, as the other boxes keep theirs. */
+  let drafted = false
+  const keptOf = (place) => unsentOf(`box:${place}`, () => ctx.session?.()?.device ?? null)
+  const keep = () => at !== null && drafted && keptOf(at).setDraft(words.value, 0)
   const ASKS = { name: 'Tade', none: '' }
   let shown = { box: [''], model: null, asks: ASKS }
   /** Whom the words in the box ask; nobody where the orchestrator they would is gone. */
@@ -690,6 +708,7 @@ export function boxOf(ctx, on) {
     failed: (why) => textIn(said, why),
   })
   words.addEventListener('input', (event) => {
+    before.typed()
     list.typed(event)
     moved(/^insertFrom(Paste|Drop)/.test(event?.inputType ?? ''))
     draw()
@@ -699,6 +718,7 @@ export function boxOf(ctx, on) {
   function moved(pasted = false) {
     quoted = quotedAfter(quoted, last, words.value, pasted)
     last = words.value
+    keep()
   }
   function put(text) {
     words.value = text
@@ -709,6 +729,7 @@ export function boxOf(ctx, on) {
   function hold(text, at_) {
     words.value = last = text
     quoted = at_
+    keep()
   }
 
   /** `known`, or as much more of it as says who `names` are; null where it could not be read. */
@@ -793,12 +814,16 @@ export function boxOf(ctx, on) {
   let turn = Promise.resolve()
   function go() {
     const typed = words.value
-    if (typed.trim() === '') return
+    if (typed.trim() === '') {
+      // Files alone are nothing anybody was asked: said as the orchestrator's box says it.
+      if (files.count() > 0) textIn(said, sendSaid('', files.count()).said)
+      return
+    }
     list.close()
     const from = at
     const named = namesIn(typed, known, quoted)
     if (named.stops) return draw()
-    const as = { typed, quoted, known, named, path: on.mentions() }
+    const as = { typed, quoted, known, named, path: on.mentions(), lifted: files.lift() }
     const mine = on.begin(typed)
     textIn(said, 'Sending…')
     // Out of the box at once: the words are on the screen where they were said, or back here.
@@ -819,20 +844,24 @@ export function boxOf(ctx, on) {
     const { typed } = as
     let came = null
     const { to, why } = await whom(as)
-    if (to === undefined) came = { ok: false, said: why }
-    else
+    if (to === undefined) {
+      came = { ok: false, said: why }
+      as.lifted.back()
+    } else
       await files.send(async (ids) => {
         came = await mine.send({ ids, to })
         return came
-      })
+      }, as.lifted)
     const ok = came?.ok === true
     // A file not taken was said under the box already, and the words were not sent.
     if (ok) textIn(said, '')
     else if (came !== null) textIn(said, came.said)
     if (!ok) {
       mine.gone()
-      if (from !== at) unsent.set(from, as)
-      else if (words.value === '') hold(typed, as.quoted)
+      if (from !== at) {
+        unsent.set(from, as)
+        keptOf(from).setDraft(typed, 0)
+      } else if (words.value === '') hold(typed, as.quoted)
       else
         hold(`${typed}\n${words.value}`, [
           ...as.quoted,
@@ -841,7 +870,7 @@ export function boxOf(ctx, on) {
     }
     draw()
   }
-  enterSends(words, go, list)
+  enterSends(words, go, { key: (event) => list.key(event) || before.key(event) })
 
   return {
     node,
@@ -858,17 +887,29 @@ export function boxOf(ctx, on) {
       words.setSelectionRange?.(words.value.length, words.value.length)
     },
     say: (text) => textIn(said, text),
+    /** Files dropped on the column it is under; none where it is not shown. */
+    take: (list) => node.hidden || files.take(list),
     /** What it is on and what it says there: the words left unsent in each place wait in it. */
     update(place, says) {
       if (place !== at) {
         if (at !== null && words.value !== '') unsent.set(at, { typed: words.value, quoted })
         const left = unsent.get(place)
-        hold(left?.typed ?? '', left?.quoted ?? [])
         unsent.delete(place)
         at = place
+        before.typed()
+        files.at(place)
+        hold(left?.typed ?? '', left?.quoted ?? [])
+        drafted = false
         known = null
         list.close()
         textIn(said, '')
+      }
+      // What was kept past the page, once this pairing is known, and never over words typed since.
+      if (!drafted && ctx.session?.()?.device) {
+        drafted = true
+        const { words: kept } = keptOf(at).draft()
+        if (words.value === '' && kept !== '') hold(kept, [])
+        else keep()
       }
       shown = says
       draw()

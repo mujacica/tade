@@ -58,7 +58,7 @@ import {
   type Verdict,
   Window,
 } from './guard.ts'
-import { carryFile, pictureHere, type SaidPicture } from './handed.ts'
+import { carryFile, fileHere, pictureHere, type SaidPicture } from './handed.ts'
 import { framedHeaders, framedHtml, headersFor } from './headers.ts'
 import { keepingOf } from './installable.ts'
 import { jobAsked } from './job-out.ts'
@@ -186,6 +186,23 @@ const taskIn = (params: Record<string, string>): string =>
 
 /** Said for the terminals of another machine on the rail: only its own away view shows them. */
 const SHELLS_THERE = 'Another machine’s terminals are shown by its own away view.'
+
+/**
+ * The headers of a file to be saved: never drawn by the browser from here, whatever its name says
+ * it is (`attachment`, and no type but bytes).
+ */
+function savedAs(name: string, bytes: number): Record<string, string> {
+  const plain = name.replace(/[^\w. -]/g, '_')
+  const whole = encodeURIComponent(name).replace(
+    /['()*]/g,
+    (one) => `%${one.charCodeAt(0).toString(16).toUpperCase()}`,
+  )
+  return {
+    ...headersFor('api', 'application/octet-stream'),
+    'content-length': String(bytes),
+    'content-disposition': `attachment; filename="${plain}"; filename*=UTF-8''${whole}`,
+  }
+}
 
 /** The routes of an agent's work that another place answers itself (`PlaceSource.read`). */
 const WORK_ROUTES = new Set(['agent work', 'agent work text', 'agent work find'])
@@ -893,8 +910,12 @@ export function webServer(opts: ServerOptions): WebServer {
       case 'talk answer':
         return json(res, await answerHere(found.params, opts))
       case 'talk file': {
-        const picture = await pictureHere(found.params.id ?? '', opts.saidPicture)
-        return pictured(res, await smallIf(req, picture))
+        const id = found.params.id ?? ''
+        const picture = await pictureHere(id, opts.saidPicture)
+        const file = picture === null ? await fileHere(id, opts.saidFile) : null
+        if (file === null) return pictured(res, await smallIf(req, picture))
+        res.writeHead(200, savedAs(file.name, file.bytes.length))
+        return void res.end(file.bytes)
       }
       case 'devices':
         return json(
@@ -1557,12 +1578,7 @@ export function webServer(opts: ServerOptions): WebServer {
     if (wanted === null) return answer(res, refuse('malformed'))
     const file = (await opts.documents?.file(wanted)) ?? null
     if (file === null) return answer(res, refuse('no_such'))
-    const plain = file.name.replace(/[^\w. -]/g, '_')
-    res.writeHead(200, {
-      ...headersFor('api', 'application/octet-stream'),
-      'content-length': String(file.bytes),
-      'content-disposition': `attachment; filename="${plain}"; filename*=UTF-8''${encodeURIComponent(file.name).replace(/['()*]/g, (one) => `%${one.charCodeAt(0).toString(16).toUpperCase()}`)}`,
-    })
+    res.writeHead(200, savedAs(file.name, file.bytes))
     // One that stops half way ends the answer, which is then shorter than it said: the browser says so.
     file.read.on('error', () => res.destroy())
     res.on('close', () => file.read.destroy())

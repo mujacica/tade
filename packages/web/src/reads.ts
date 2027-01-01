@@ -174,6 +174,8 @@ export interface WebThreadReads {
  */
 export interface WebAttachmentReads {
   said(id: string, signal: AbortSignal): Promise<SaidPicture | null>
+  /** A file said in a thread that is no picture, by its 24 hex: read whole, to be saved and never drawn. */
+  file?(id: string, signal: AbortSignal): Promise<{ bytes: Buffer } | null>
   sent(task: string, wanted: SentPictureWanted, signal: AbortSignal): Promise<SaidPicture | null>
   small(
     picture: SaidPicture,
@@ -276,6 +278,8 @@ export const NO_CARD_READS = 'this Tade shows its accounts and projects only on 
 
 /** What a picture may be sent as: `handed.ts`'s `PICTURE_TYPES`, said again so this stays pure. */
 const DRAWN = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp'])
+/** What a file that is no picture is sent as: to be saved, and never drawn. */
+const SAVED = 'application/octet-stream'
 
 /** The most of a whole picture one `attachment` read carries: `ATTACHMENT_PIECE`, said again. */
 export const ATTACHMENT_PIECE_HERE = 40 * 1024
@@ -593,8 +597,14 @@ async function readAttachment(
     const whole = agents
       ? await half.sent(ask.task, sent as SentPictureWanted, signal)
       : await half.said(id, signal)
-    const picture = whole === null ? null : size === 'thumb' ? await half.small(whole) : whole
-    if (picture === null || !DRAWN.has(picture.type)) return { body: none('gone'), refused: null }
+    const drawn = whole === null ? null : size === 'thumb' ? await half.small(whole) : whole
+    const file =
+      whole === null && size === 'whole' && /^[0-9a-f]{24}$/.test(id)
+        ? ((await half.file?.(id, signal)) ?? null)
+        : null
+    const picture = file === null ? drawn : { type: SAVED, bytes: file.bytes }
+    if (picture === null || !(file !== null || DRAWN.has(picture.type)))
+      return { body: none('gone'), refused: null }
     const piece = picture.bytes.subarray(at, at + ATTACHMENT_PIECE_HERE)
     const sized = picture as { width?: number | null; height?: number | null }
     return {

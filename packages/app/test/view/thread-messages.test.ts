@@ -108,3 +108,28 @@ describe('a thread’s messages', () => {
     expect(rows.slice(1)).toEqual(['     two things:', '     1. *this*', '     2. that'])
   })
 })
+
+describe('what was said with words in a thread', () => {
+  const files = [
+    { id: 'a'.repeat(24), name: 'shot.png', picture: true },
+    { id: 'b'.repeat(24), name: 'build.log', picture: false },
+  ]
+  it('is drawn by name under its words, each opened by a press', () => {
+    const rows = messageRows(
+      [line({ says: 'why did this fail?', files })],
+      thread,
+      90,
+      PLAIN,
+      NO_POINTER,
+      () => '15:47',
+      new Map(),
+      [],
+      undefined,
+    )
+    const words = rows.map((row) => stripTerminalSequences(row.text).trim())
+    expect(words).toContain('▣ shot.png')
+    expect(words).toContain('▣ build.log')
+    const targets = JSON.stringify(rows)
+    for (const { id } of files) expect(targets).toContain(`threads-file:${id}`)
+  })
+})

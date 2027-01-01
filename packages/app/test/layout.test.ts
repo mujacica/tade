@@ -295,3 +295,22 @@ describe('grownSince', () => {
     expect(grownSince(null, 1_000, { ...over, open: true })).toBeNull()
   })
 })
+
+describe('what was half written', () => {
+  it('reads back each box’s words and what was attached, and leaves out what has the wrong shape', () => {
+    const drafts = {
+      '': { text: 'for tade', attached: [] },
+      'channel:general': { text: 'a question', attached: ['/tmp/a.png', 4] },
+      'topic:x': 'words',
+      'topic:y': { text: 3, attached: [] },
+    }
+    expect(asRemembered({ focused: null, drafts })).toEqual({
+      focused: null,
+      drafts: {
+        '': { text: 'for tade', attached: [] },
+        'channel:general': { text: 'a question', attached: ['/tmp/a.png'] },
+      },
+    })
+    expect(asRemembered({ focused: null, drafts: [] })).toEqual({ focused: null })
+  })
+})

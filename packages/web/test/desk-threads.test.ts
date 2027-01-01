@@ -7,6 +7,7 @@ import { threadsFound } from '../src/assets/next/find.js'
 import { HOME, pathOf, placeOf } from '../src/assets/next/place.js'
 import {
   ageSaid,
+  answeringIn,
   answersIn,
   asksOf,
   authorOf,
@@ -1922,6 +1923,68 @@ describe('the screen', () => {
       files: ['beef0000beef0000beef0000'],
     })
     expect(form.querySelector('.box-files')?.hidden).toBe(true)
+  })
+
+  it('goes back through what was said there on ↑', async () => {
+    const m = machine()
+    await settle(m, { of: 'channel:general', at: APNS.key }, 1)
+    const box = type(m, MAIN, 'try it again')
+    enter(box)
+    await settled()
+    expect(box.value).toBe('')
+    box.dispatchEvent(Object.assign(new StillEvent('keydown'), { key: 'ArrowUp' }))
+    expect(box.value).toBe('try it again')
+  })
+
+  it('keeps half-written words past the page, each place’s its own', async () => {
+    keeping({})
+    try {
+      const m = machine()
+      await settle(m, { of: 'channel:general', at: APNS.key }, 1)
+      type(m, MAIN, 'half a reply')
+      type(m, CHAN, 'half a question')
+      const again = machine()
+      await settle(again, { of: 'channel:general', at: APNS.key }, 1)
+      const words = (box: string) =>
+        (again.shell.node.querySelector(`${box} textarea`) as StillElement).value
+      expect([words(MAIN), words(CHAN)]).toEqual(['half a reply', 'half a question'])
+    } finally {
+      Reflect.deleteProperty(globalThis, 'localStorage')
+    }
+  })
+
+  it('takes a file dropped anywhere on the thread', async () => {
+    const m = machine()
+    await settle(m, { of: 'channel:general', at: APNS.key }, 1)
+    const main = m.shell.node.querySelector('.th-main') as StillElement
+    const over = main.querySelector('.drop-here') as StillElement
+    const dataTransfer = { types: ['Files'], files: [{ name: 'a.bin', type: '', size: 1e9 }] }
+    main.dispatchEvent(Object.assign(new StillEvent('dragenter'), { dataTransfer }))
+    expect(over.hidden).toBe(false)
+    main.dispatchEvent(Object.assign(new StillEvent('drop'), { dataTransfer }))
+    expect(over.hidden).toBe(true)
+    // Too large: the box says so, so it is the box that was given it.
+    await vi.waitUntil(() => main.querySelector('.th-box')?.textContent?.includes('a.bin'))
+  })
+
+  it('says a file that is no picture as a link that saves it', async () => {
+    const m = machine()
+    const view = m.answers.thread as { lines: Record<string, unknown>[] }
+    const files = [{ id: 'd'.repeat(24), name: 'build.log', picture: false }]
+    m.answers.thread = { ...view, lines: view.lines.map((one) => ({ ...one, files })) }
+    await settle(m, { of: 'channel:general', at: APNS.key })
+    const link = m.shell.node.querySelector('.th-main a.file')
+    expect(link?.getAttribute('href')).toBe(`/api/talk/file/${'d'.repeat(24)}`)
+    expect(link?.getAttribute('download')).toBe('build.log')
+  })
+
+  it('stops an orchestrator answering there, and not one still on something else', () => {
+    const asks = (over: object) => ({ asks: [{ line: 1, to: '@tade', name: 'Tade', ...over }] })
+    expect(answeringIn(asks({ ahead: 0 }))).toBe(true)
+    expect(answeringIn(asks({ ahead: 2 }))).toBe(false)
+    expect(answeringIn(asks({ failed: 'no model' }))).toBe(false)
+    expect(answeringIn(asks({ to: 'here/k7' }))).toBe(false)
+    expect(answeringIn(null)).toBe(false)
   })
 
   it('lists on a slash what whoever the thread’s lines go to can be asked for, and Enter chooses', async () => {

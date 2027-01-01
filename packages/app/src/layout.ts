@@ -360,6 +360,8 @@ export function worthKeeping(spots: Readonly<Record<string, Spot>>): Record<stri
  * but the window that drew them, and they are one person's, on one machine.
  */
 export interface RememberedWindow {
+  /** What was half written in each channel's and thread's box, and on the orchestrator's line (''). */
+  drafts?: Readonly<Record<string, { text: string; attached: readonly string[] }>>
   /** The task whose pane had focus. */
   focused: string | null
   sidebarWidth?: number
@@ -459,7 +461,20 @@ export function asRemembered(value: unknown): RememberedWindow | null {
     }
   }
   const there = thereViews(raw.there)
+  const drafts: Record<string, { text: string; attached: readonly string[] }> = {}
+  if (typeof raw.drafts === 'object' && raw.drafts !== null && !Array.isArray(raw.drafts)) {
+    for (const [box, value] of Object.entries(raw.drafts)) {
+      if (typeof value !== 'object' || value === null) continue
+      const { text, attached } = value as Record<string, unknown>
+      if (typeof text !== 'string' || !Array.isArray(attached)) continue
+      drafts[box] = {
+        text,
+        attached: attached.filter((path): path is string => typeof path === 'string'),
+      }
+    }
+  }
   return {
+    ...(Object.keys(drafts).length > 0 ? { drafts } : {}),
     focused: typeof raw.focused === 'string' ? raw.focused : null,
     ...size('sidebarWidth'),
     ...size('railWidth'),

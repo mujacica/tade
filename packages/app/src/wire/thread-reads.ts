@@ -113,6 +113,8 @@ export interface ThreadReadsDeps {
   startAgent(thread: string, prompt: string): Promise<{ agent: string; back: boolean }>
   /** Stop a topic's own agent (`stopThreadAgent`). */
   stopAgent(thread: string): Promise<void>
+  /** Stop the orchestrator answering in a thread now, and whether one was (`Heart.answeringIn`). */
+  stopAnswer?(thread: string): Promise<boolean>
   now(): number
   /**
    * The second shape (`threadModels`): what the window resolves of the config
@@ -807,6 +809,13 @@ export class ThreadReads implements WebThreadReads {
 
   private async threadAgent(call: ThreadAgentCall, from: From): Promise<Outcome> {
     const { thread, out } = await this.drawn(call.thread, call.was)
+    // Its orchestrator answering there is what is going on in it, so that is what stops.
+    if (call.change === 'stop' && (await this.deps.stopAnswer?.(thread.key)))
+      return {
+        did: true,
+        rev: await this.threadRev(thread.key),
+        said: 'stopped the answer; the thread and its conversation stay',
+      }
     if (threadAgentOf(thread.key) === null)
       throw new NotThere(`${thread.key} is not a topic, so it has no agent of its own`)
     if (call.change === 'fresh') {

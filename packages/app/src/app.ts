@@ -80,6 +80,7 @@ import { Todos } from './wire/todos.ts'
 import { unseenTerminal } from './wire/unseen.ts'
 import { Updates, type UpdateTools } from './wire/updates.ts'
 import type { Away } from './wire/web.ts'
+import { keptFiles } from './wire/web-files.ts'
 import { Window } from './wire/window.ts'
 
 // The window: every project down the side, the agent you are watching in the
@@ -360,6 +361,12 @@ export class App {
       if (elsewhere(path) !== '') void this.files.showInApp(path)
       else this.files.openFile(path)
     }
+    // A file said with words in a thread, pressed: as Documents opens one, a picture in its own app.
+    this.heart.threads.opensFile = async (id) => {
+      const path = await keptFiles(this.opts.home).path(id)
+      if (path === null) throw new Error('That file is not kept here any more.')
+      this.heart.decisions.reads?.(path)
+    }
     this.search = new Search(this.wire, {
       settings: () => this.settings.rows(),
       copyLink: (of, server) => this.heart.links.copy(of, server),
@@ -385,6 +392,7 @@ export class App {
       machines: () => this.servers.machines(),
       waiting: () => this.heart.decisions.count(),
       waitingThere: (machines) => this.heart.decisions.countThere(machines),
+      drafts: () => this.keyboard.drafts(),
     })
     this.machine = new Machine(this.wire, {
       reload: () => this.window.reload(),
@@ -513,10 +521,10 @@ export class App {
       act: (said, typed) => void this.router.act(said, typed),
       // What is typed in a channel's or a thread's own box is said there (`thread-talk.ts`).
       say: (said, typed) =>
-        this.heart.sayInChannel(said, typed) ||
-        this.heart.sayInThread(said, typed) ||
-        this.servers.say(said) ||
-        this.front.say(said),
+        this.heart.sayInChannel(said, typed) || this.heart.sayInThread(said, typed)
+          ? this.keyboard.recallable(said)
+          : this.servers.say(said) || this.front.say(said),
+      stopIn: (thread) => this.heart.stopTurnIn(thread),
       threads: () => this.heart.threads.shown() ?? undefined,
       skills: () => this.skills.shown(),
       mentioned: () => this.mentions.shown(),

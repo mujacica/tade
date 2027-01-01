@@ -2,6 +2,10 @@
 // pictures and files beside the words of an agent's box and a thread's.
 
 declare module '*/assets/next/box-files.js' {
+  export interface Lifted {
+    files: readonly unknown[]
+    back(): void
+  }
   export interface BoxFiles {
     clip: unknown
     strip: unknown
@@ -12,7 +16,12 @@ declare module '*/assets/next/box-files.js' {
     count(): number
     ids(): Promise<string[] | null>
     clear(): void
-    send<T extends { ok: boolean }>(go: (ids: string[]) => Promise<T>): Promise<T | { ok: false }>
+    at(place: string): void
+    lift(): Lifted
+    send<T extends { ok: boolean }>(
+      go: (ids: string[]) => Promise<T>,
+      lifted?: Lifted | null,
+    ): Promise<T | { ok: false }>
   }
   export function boxFilesOf(
     ctx: {

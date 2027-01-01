@@ -9,6 +9,7 @@ import {
   channelsNamed,
   type Document,
   keptFromCleanup,
+  type LaneId,
   loadConfig,
   mayHearPlace,
   modelLabel,
@@ -1324,6 +1325,11 @@ export class Heart {
         await stopThreadAgentOp(this.wire.opts.client, thread)
         await this.wire.live?.refresh()
       },
+      stopAnswer: async (thread) => {
+        const answering = this.answeringIn(thread)
+        await answering?.interrupt()
+        return answering !== null
+      },
       now: () => this.now(),
       // Threads' second shape on tade/1 (`threadModels`): models, words from the files, search.
       more: this.threadMore(),
@@ -2109,7 +2115,7 @@ export class Heart {
    */
   sayInChannel(said: string, typed?: AsTyped, skill?: SkillSaid, to?: readonly string[]): boolean {
     const { channel } = typedInto(this.wire.state)
-    if (channel === null || said.trim() === '') return false
+    if (channel === null || (said.trim() === '' && !this.attachedIn(channel))) return false
     if (said.trimStart().startsWith('/') && skill === undefined) return false
     // What refused it is said where the person is looking, and its words are put back on the line:
     // going quiet looks like thinking.
@@ -2126,10 +2132,46 @@ export class Heart {
    * it always did — a command, or no thread open.
    */
   sayInThread(said: string, typed?: AsTyped): boolean {
-    const thread = threadTyping(this.wire.state, said)
+    const box = typedInto(this.wire.state).thread
+    // Files alone are said too: what is attached in its box goes as it is.
+    const bare = said.trim() === '' && box !== null && this.attachedIn(box)
+    const thread = bare ? box : threadTyping(this.wire.state, said)
     if (thread === null) return false
     this.sayInThreadWith(thread, said, { ...(typed ? { typed } : {}) })
     return true
+  }
+
+  private attachedIn(box: string): boolean {
+    return boxDraft(this.wire.state, box).attached.length > 0
+  }
+
+  /**
+   * Stop who is at work in a thread, as escape in its box does, and whether anybody was: the
+   * orchestrator answering there, or the turn its agent is on — stopped as escape in that agent's
+   * own lane stops it, so the agent and its conversation stay.
+   */
+  stopTurnIn(thread: string): boolean {
+    const answering = this.answeringIn(thread)
+    if (answering !== null) {
+      void answering.interrupt()
+      return true
+    }
+    const { client } = this.wire.opts
+    const agents = this.threads.shown()?.fold.byKey.get(thread)?.agents
+    const agent = agentOfThread(thread, agents)
+    const lane = `${agent}/agent` as LaneId
+    if (agent === null || client.turnOf(lane) !== 'running') return false
+    void client.write(lane, '\x1b').then(
+      () => notify(this.wire, 'stopped: the agent and its conversation stay'),
+      (err: unknown) => notify(this.wire, err instanceof Error ? err.message : String(err)),
+    )
+    return true
+  }
+
+  /** The orchestrator answering in a thread now, or null: one on it from its main conversation is not. */
+  private answeringIn(thread: string): Orchestrator | null {
+    const one = this.threadTalk.atWork().get(thread)
+    return one === undefined || one.seq === null ? null : this.orchestrators.of(one.who)
   }
 
   /** What is attached in a channel's or a thread's box, taken out of it to be sent, and how it goes back. */

@@ -3,13 +3,13 @@ import { type LaneId, orchestratorAttachments, taskDir } from '@tade/core'
 import type { Frame } from '../frame.ts'
 import {
   asPaste,
+  attachable,
   type ClipboardCopy,
   type ClipboardWatch,
   clipboardImage,
   clipboardText,
   handOffFiles,
   isImagePath,
-  readImage,
   shellQuote,
   watchClipboard,
 } from '../images.ts'
@@ -231,19 +231,20 @@ export class Images implements Subject {
    * (`orchestratorTabOf`), saying where it will go (`attachedSays`).
    */
   attach(paths: readonly string[]): void {
-    const readable = paths.filter((path) => readImage(path) !== null)
+    const fits = paths.filter(attachable)
+    const refused = paths.length - fits.length
     const machine = this.wire.state.machine
     // In a channel's or a thread's box they are that box's, and go with its words.
     const thread = this.box()
     const open = thread === null ? openLine(this.wire.state) : openBox(this.wire.state, thread)
-    const all = [...new Set([...attachedHere(open), ...paths])]
+    const all = [...new Set([...attachedHere(open), ...fits])]
     this.wire.put({
       ...withAttached(open, thread, all),
       ...(thread === null ? { bottom: orchestratorTabOf(machine) } : {}),
       notice:
-        thread === null
-          ? attachedSays(machine, paths.length, paths.length - readable.length)
-          : `${paths.length === 1 ? 'it goes' : 'they go'} with what you say here`,
+        thread === null || refused > 0
+          ? attachedSays(machine, fits.length, refused)
+          : `${fits.length === 1 ? 'it goes' : 'they go'} with what you say here`,
     })
     this.wire.draw()
   }

@@ -7,7 +7,7 @@ import { tmp } from '../../../../test/fixtures/mkrepo.ts'
 import { type AppState, initialState, openBox, openLine, withProjects } from '../../src/model.ts'
 import { askableIn } from '../../src/wire/askable.ts'
 import type { Wiring } from '../../src/wire/context.ts'
-import { ThreadTalk, threadTyping, whereSaid } from '../../src/wire/thread-talk.ts'
+import { ThreadTalk, threadTyping, whereSaid, withPaths } from '../../src/wire/thread-talk.ts'
 import { Threads } from '../../src/wire/threads.ts'
 
 // The orchestrator in threads (THREADS.md §3.4, row 1.4): a line typed in a
@@ -936,5 +936,37 @@ describe('tade_thread', () => {
     expect((await window.list({ q: 'zzzz-no-such-words' })).threads).toEqual([])
     expect((await window.list({ kind: 'waiting' })).threads).toEqual([])
     await expect(window.list({ in: 'nowhere' })).rejects.toThrow('no channel here')
+  })
+})
+
+describe('files said in a thread', () => {
+  const log = { id: 'a'.repeat(24), name: 'build.log', picture: false, path: '/k/build.log' }
+
+  it('begin one with no words, called by the first of them', async () => {
+    const window = talking()
+    const asked = await window.talk.start({
+      channel: 'channel:general',
+      text: '',
+      files: [log],
+      by: 'you',
+    })
+    await asked.answered
+    const started = window.appended.find((one) => one.type === 'thread_started')
+    expect(started?.detail).toMatchObject({
+      title: 'build.log',
+      files: [{ id: log.id, name: 'build.log', picture: false }],
+    })
+    await expect(
+      window.talk.start({ channel: 'channel:general', text: ' ', by: 'you' }),
+    ).rejects.toThrow('Say something')
+  })
+
+  it('reach an agent as where each is kept, called a picture only where all of them are', () => {
+    expect(withPaths('look', ['/k/a.png'])).toBe('look\n\n(A picture went with this: /k/a.png)')
+    expect(withPaths('look', ['/k/a.png', '/k/b.log'])).toBe(
+      'look\n\n(2 files went with this: /k/a.png, /k/b.log)',
+    )
+    expect(withPaths('', ['/k/b.log'])).toBe('(A file went with this: /k/b.log)')
+    expect(withPaths('look', [])).toBe('look')
   })
 })

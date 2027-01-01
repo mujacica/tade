@@ -745,3 +745,33 @@ describe('a read of one file from its top', () => {
     expect(await read(file('shop', 'path=a.ts'))).toEqual({ body: null, refused: NO_FILE_READS })
   })
 })
+
+describe('a file of a thread that is no picture', () => {
+  const id = 'e'.repeat(24)
+  const half = {
+    said: async () => null,
+    file: async () => ({ bytes: Buffer.from('it failed') }),
+    sent: async () => null,
+    small: async () => null,
+    base64: (bytes: Uint8Array) => Buffer.from(bytes).toString('base64'),
+    trouble: () => {},
+  }
+  const read = async (query: string, given: object = half) => {
+    const asked = { name: 'attachment' as const, task: 'here', n: null, query }
+    const pages = { attachments: given } as never
+    const got = await readHere(asked, undefined, new AbortController().signal, MOST, pages)
+    return JSON.parse(got.body ?? '{}')
+  }
+
+  it('is read whole as bytes to be saved, never small, and gone where nothing hands it back', async () => {
+    expect(await read(`id=${id}&size=whole`)).toMatchObject({
+      type: 'application/octet-stream',
+      bytes: 9,
+      data: Buffer.from('it failed').toString('base64'),
+      why: null,
+    })
+    expect(await read(`id=${id}&size=thumb`)).toMatchObject({ type: null, why: 'gone' })
+    const { file: _, ...older } = half
+    expect(await read(`id=${id}&size=whole`, older)).toMatchObject({ type: null, why: 'gone' })
+  })
+})

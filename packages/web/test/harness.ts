@@ -265,6 +265,7 @@ export async function start(
       | 'threads'
       | 'asking'
       | 'saidPicture'
+      | 'saidFile'
       | 'sentPicture'
       | 'shells'
       | 'shellActs'

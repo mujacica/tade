@@ -175,7 +175,7 @@ export function filesIn(node, files) {
     node,
     files,
     (one) => one.id,
-    (one) => (one.picture ? pictureOf(one, () => node.tadePics) : nameOf()),
+    (one) => (one.picture ? pictureOf(one, () => node.tadePics) : nameOf(one)),
     (item, one) => {
       if (!one.picture) textIn(item.lastChild, one.name)
     },
@@ -199,7 +199,15 @@ function pictureOf(one, all) {
   return into(holder, picture)
 }
 
-const nameOf = () => into(el('span', { class: 'file' }), icon('file'), el('span'))
+/** A file by its name; `save` is one this machine hands back, which a press saves. */
+const nameOf = ({ save, src, name }) =>
+  into(
+    save
+      ? el('a', { class: 'file', attrs: { href: src, download: name } })
+      : el('span', { class: 'file' }),
+    icon('file'),
+    el('span'),
+  )
 
 // ── an answer, and the agents it names ──────────────────────────────────────
 

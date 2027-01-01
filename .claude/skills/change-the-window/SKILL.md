@@ -971,7 +971,12 @@ a shell with `vim` open in it is the same situation as an agent that draws its o
   `boxes` keeps the others' words and pictures. Where a line is sent is `typedInto`, never which thread
   happens to be open; `boxSettled` runs at the one writer (`Heart.put`), so a cursor can never be left in
   a box that is not drawn. Each has its own editor in `wire/keyboard.ts`, so caret, undo and folded
-  pastes stay in their box. Escape leaves one with its words still shown in it.
+  pastes stay in their box. Escape in a thread's box first stops who is at work in that thread
+  (`Heart.stopTurnIn`: the orchestrator answering there, or its agent's turn), and with nobody at work
+  leaves the box with its words still shown in it. **What any box can do, these two do**: up and ctrl+r
+  (`Keyboard.recallable`), any file by paste or drop, alone or with words (`Images.attach`,
+  `handedToModel`), and drafts kept past a restart in `window.json` (`Keyboard.drafts`). What was said
+  with words is drawn by name on a row that opens it (`fileRows`).
 - **Escape stops what is thinking; ctrl+c throws away what you typed; neither ever does the other's
   job.** This is not Tade's invention — pi and the other coding agents all answer these two keys this way,
   each interrupting the turn and each leaving the editor exactly as it was — and a window full of other

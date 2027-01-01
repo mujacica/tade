@@ -29,7 +29,9 @@ import { z } from 'zod'
 // **A thread's line names its files too** (`threads.ts`'s `ThreadLineSaid.files`):
 // the same shape, its ids the 24 hex a device's handed file was given, read
 // with the same `attachment` read of `here` — looked up only among the thread
-// lines that name that id.
+// lines that name that id. One that is no picture is read `whole` too, as
+// `application/octet-stream`: a device saves or shares it under the name its line
+// says, and never draws it. An older machine answers it `gone`.
 
 /** The most pixels a small picture is on its long side: twice the 160–240 px it is drawn at, for a sharp screen. */
 export const THUMB_EDGE = 480
@@ -119,7 +121,10 @@ export function attachmentWanted(task: string, query: string): AttachmentWanted 
 export const AttachmentSaid = z.strictObject({
   id: z.string().max(40),
   size: z.enum(['thumb', 'whole']),
-  /** `image/png`, `image/jpeg`, `image/gif` or `image/webp`; null where there is none. */
+  /**
+   * `image/png`, `image/jpeg`, `image/gif` or `image/webp`, or `application/octet-stream` for a file
+   * of a thread that is no picture, read whole and only to be saved; null where there is none.
+   */
   type: z.string().max(40).nullable(),
   /** Where this piece begins in its picture's bytes; always 0 for a small one. */
   from: z.int().nonnegative(),
