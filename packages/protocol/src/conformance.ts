@@ -6920,8 +6920,10 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       // A server that relays no read is held to saying so above.
       if (!places || newer.welcome.caps.reads !== true) return
       const older = await hello(await linkDevice(server), place)
-      const phone = await hello(await linkDevice(server, 'phone'), { todoKept: true })
-      const plain = await hello(await linkDevice(server, 'phone'), {})
+      // One phone on two sockets: a Tade Server lets one address link three devices a minute.
+      const held = await linkDevice(server, 'phone')
+      const phone = await hello(held, { todoKept: true })
+      const plain = await hello(held, {})
       for (const { welcome } of [newer, older])
         await until(() => places.held(welcome.device)?.read !== undefined, 'the place held')
       const body = JSON.stringify({ todos: [], all: 0, from: 0, next: null, why: null })
