@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { type HowToInstall, installWith, located, namesFile, shellWord } from '@tade/core'
+import { envNamed, type HowToInstall, installWith, resolveCommand, shellWord } from '@tade/core'
 import { runnerDir, runnerInstall } from '@tade/extension-done-gate'
 import type { ExtensionContext, ExtensionInstall } from '@tade/extensions-core'
 
@@ -76,11 +76,16 @@ interface Missing {
   cannot?: string
 }
 
+/** Whether a program is here now: `located` remembers a miss for a minute, and a press has just ended one. */
+const here = (command: string, env: Ctx['env']): boolean =>
+  resolveCommand(command, { PATH: envNamed(env, 'PATH'), PATHEXT: envNamed(env, 'PATHEXT') }) !==
+  null
+
 /** What is not on this machine, each with what installs it. Looks at files alone. */
 export function missing(ctx: Ctx): Missing[] {
   const out: Missing[] = []
-  if (!namesFile(located('ffmpeg', ctx.env))) {
-    const managers = ['brew', 'apt-get', 'dnf'].filter((one) => namesFile(located(one, ctx.env)))
+  if (!here('ffmpeg', ctx.env)) {
+    const managers = ['brew', 'apt-get', 'dnf'].filter((one) => here(one, ctx.env))
     const how = installWith(FFMPEG, {
       platform: process.platform,
       managers,
