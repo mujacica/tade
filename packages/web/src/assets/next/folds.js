@@ -80,6 +80,15 @@ export function rowMark(row) {
 /** The last part of a task's id, which is what a person calls it. */
 export const nameOf = (id) => id.slice(id.indexOf('/') + 1)
 
+/** What a person reads for a task: its title, or its id's name made into words, never the id itself. */
+export function titleOf(row, id = row.id) {
+  const said = row?.task?.title?.words
+  // A task nobody titled may be called by its own name there.
+  if (said && said !== nameOf(id)) return said
+  const words = nameOf(id).replace(/[-_]+/g, ' ').trim()
+  return words === '' ? id : words[0].toUpperCase() + words.slice(1)
+}
+
 /**
  * Running agents across every open project: the sum of `tade/1`'s
  * `glance.projects[].working`, before the task page's budget can cut any rows.

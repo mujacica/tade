@@ -163,12 +163,12 @@ describe('what waits on it, and the facts of it', () => {
   it('draws the chain only where it is more than a step each way', () => {
     const deep = on('chain')
     const drawn = planIn(deep.rows, APP, NOW, deep.row.id)
-    expect(stepsOf(drawn).steps.length).toBeGreaterThan(2)
+    expect(stepsOf(drawn).length).toBeGreaterThan(2)
     expect(drawn.boxes.filter((box) => box.here).map((box) => box.id)).toEqual([`${APP}/chain`])
     // Another wait of a neighbour is on that one's page, not this one's picture.
     expect(drawn.boxes.map((box) => box.id)).not.toContain(`${APP}/next`)
     const flat = on('six-waits')
-    expect(stepsOf(planIn(flat.rows, APP, NOW, flat.row.id)).steps).toHaveLength(2)
+    expect(stepsOf(planIn(flat.rows, APP, NOW, flat.row.id))).toHaveLength(2)
   })
 })
 
@@ -244,9 +244,8 @@ describe('the page drawn', () => {
     show('chain')
     const chain = section(node, 'The chain it is in')
     expect(chain?.hidden).toBe(false)
-    const heads = chain?.querySelectorAll('.pl-heads span').map((one) => one.textContent)
-    expect(heads).toContain('This one')
-    expect(heads?.[0]).toBe('First')
+    const here = chain?.querySelectorAll('.pl-row.is-here')
+    expect(here?.map((one) => one.getAttribute('data-key'))).toEqual([`${APP}/chain`])
     show('six-waits')
     expect(chain?.hidden).toBe(true)
   })

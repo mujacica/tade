@@ -8,9 +8,10 @@
 import { money, onPlan, shortClockOf } from '../figures.js'
 import { joined, queueSaid } from '../glyphs.js'
 import { byText, projectsOf, rowsOf } from '../store.js'
-import { nameOf, sorted } from './folds.js'
+import { finishedAgent, isOver } from './agent-lifecycle.js'
+import { nameOf, rowMark, sorted, titleOf } from './folds.js'
 import { inFilter } from './place.js'
-import { waitsIn } from './queue-tree.js'
+import { worksIn } from './queue-tree.js'
 
 const capital = (said) => (said === '' ? '' : said[0].toUpperCase() + said.slice(1))
 const dayOf = (at) => new Date(at).toDateString()
@@ -97,7 +98,7 @@ export const agentsSaid = ({ work, wait, idle }) =>
 
 /**
  * One project's queue: what waits, in the order it starts, then
- * what is held or parked, then why nothing starts where nothing can.
+ * what is held or parked.
  */
 export function queueView(host, rows, now) {
   const mine = rows
@@ -123,11 +124,10 @@ export function queueView(host, rows, now) {
     key: row.key,
     row,
     n: at + 1,
-    next: paused === null && ready[0] === row,
     you: (row.queued.state.approval ?? []).length > 0,
     docs: docsFor(row, rows),
     stands: whySaid(row, { ...about, turn: ready.indexOf(row) }),
-    why: parts([whySaid(row, { ...about, turn: ready.indexOf(row) }), planned.get(row.id) ?? '']),
+    route: planned.get(row.id) ?? '',
   }))
   return {
     key: host.key,
@@ -139,13 +139,10 @@ export function queueView(host, rows, now) {
       key: row.key,
       row,
       n: null,
-      next: false,
       you: row.queued.state.kind === 'held',
-      why: parts([whySaid(row, about), planned.get(row.id) ?? '']),
+      stands: whySaid(row, about),
+      route: planned.get(row.id) ?? '',
     })),
-    lead: leadSaid(items, held, about),
-    // Whether the project has a plan to open: anything in it waits on other work.
-    planned: waitsIn(rows, host.project).length > 0,
   }
 }
 
@@ -195,23 +192,14 @@ function waitSaid(state) {
   return parts.length > 0 ? `Waits ${parts.join(', and ')}` : 'Waits'
 }
 
-/** The line over a queue: why nothing starts, or nothing where a row says what does. */
-function leadSaid(items, aside, { paused }) {
-  if (items.length === 0) {
-    return aside.length === 0 ? 'The queue is empty.' : 'Nothing is waiting to start.'
-  }
-  if (paused !== null) return ''
-  return items.some((one) => one.next) ? '' : `Nothing can start yet. First: ${items[0].row.name}.`
-}
-
-/** Who paused a queue, when, and how to let it go: the band over it. `press` is whether its Resume is here. */
+/** Who paused a queue and when, and how to let it go where its Resume is not here: the band over it. */
 export function pausedSaid(view, now, press) {
   const { paused, host } = view
   if (paused === null) return ''
   const by = paused.by === null ? 'Paused' : `Paused by ${paused.by}`
   const at = paused.at === null ? '' : ` at ${momentSaid(paused.at, now)}`
   const all = paused.everywhere ? ', with every project’s queue' : ''
-  return `${by}${at}${all}. Nothing new starts by itself, and whoever works keeps working. ${press ? 'Press Resume, or tell' : 'Tell'} Tade to resume ${host.project}.`
+  return `${by}${at}${all}.${press ? '' : ` Tell Tade to resume ${host.project}.`}`
 }
 
 const some = (n, word) => (n === 0 ? '' : `${n} ${word}`)
@@ -283,38 +271,24 @@ export function costSaid(spend, when = '') {
   return plan === null ? `${said}${when}` : `${said}${when} · ${covered} on plans, not billed`
 }
 
-/** The four facts at the top of a project's screen. */
-export function factsFor(host, rows, now) {
+/** A project's own facts, as its page opens them. */
+export function factsFor(host) {
   const { desk } = host
   if (desk === null) {
-    return [
-      {
-        key: 'Branch',
-        said: 'Not known',
-        under: 'This machine runs an older Tade, which does not say',
-        bad: false,
-      },
-      { key: 'Machine', said: 'This machine', under: '', bad: false },
-      checkFact(host, now),
-      { key: 'Cost', said: 'Not known', under: '', bad: false },
-    ]
+    const under = 'This machine runs an older Tade, which does not say'
+    return [{ key: 'Branch', said: 'Not known', under }]
   }
   return [
     branchFact(desk.branch),
     {
-      key: 'Machine',
-      said: 'This machine',
-      under: capital(
-        `${agentsSaid(agentsOf(host, rows))}, ${desk.limit === null ? 'no limit' : `${desk.limit} at most`}`,
-      ),
-      bad: false,
+      key: 'Agents',
+      said: desk.limit === null ? 'No limit' : `${desk.limit} at once at most`,
+      under: '',
     },
-    checkFact(host, now),
     {
       key: 'Cost',
       said: capital(costSaid(desk.today, ' today')),
       under: capital(costSaid(desk.week, ' in 7 days')),
-      bad: false,
     },
   ]
 }
@@ -325,7 +299,6 @@ function branchFact(branch) {
       key: 'Branch',
       said: 'Not known',
       under: 'No agent works in it, so it was not looked at',
-      bad: false,
     }
   }
   return {
@@ -345,15 +318,7 @@ function branchFact(branch) {
           ? 'nothing uncommitted'
           : `${branch.dirty} ${branch.dirty === 1 ? 'file' : 'files'} not committed`,
     ]),
-    bad: false,
   }
-}
-
-function checkFact(host, now) {
-  const checks = checksOf(host, now)
-  const n = checks.list.length
-  const under = n === 0 ? '' : `${n} ${n === 1 ? 'check' : 'checks'} on record`
-  return { key: 'Checks', said: checks.said, under, bad: checks.bad }
 }
 
 /** One schedule or watch, as its row says it. */
@@ -380,178 +345,38 @@ export function clocksOf(host, now) {
   }))
 }
 
-/** What finished today, newest first, each with its row where it is still here. */
-export function finishedOf(host, rows, now) {
-  return (host.desk?.finished ?? []).map((one) => ({
-    key: one.task,
-    name: nameOf(one.task),
-    at: one.at,
-    said: `${momentSaid(one.at, now)}, said by ${one.by}`,
-    row: rows.find((row) => row.id === one.task) ?? null,
-  }))
-}
+const OVER_WORDS = { done: 'Finished', parked: 'Parked' }
 
-/**
- * One project at a glance: what needs you, who
- * works, what is queued and starts next, what finished today, how its checks
- * stand, the reviews open and the documents to decide — a figure each, with
- * where to look. A figure nobody could say is `null`, drawn as `—`, never 0.
- */
-export function glanceOf(view, now, stands = []) {
-  const mine = view.rows
-  const of = (group) => mine.filter((row) => row.group === group)
-  const queues = view.hosts.map((one) => one.queue)
-  const said = view.hosts.every((one) => one.host.desk !== null)
-  const queued = queues.reduce((n, one) => n + one.items.length + one.aside.length, 0)
-  const next = queues.flatMap((one) => one.items).find((one) => one.next) ?? null
-  const finished = view.hosts.reduce((n, one) => n + one.finished.length, 0)
-  const docs = mine.filter((row) => row.kind === 'doc').length
-  const need = of('need').length + of('fail').length
-  const work = of('work').length
-  return [
-    {
-      key: 'need',
-      word: 'Needs you',
-      n: need,
-      said:
-        need === 0
-          ? 'Nothing waits on you'
-          : of('fail').length > 0
-            ? `${of('fail').length} failed`
-            : 'Answer, approve or decide',
-      tone: need > 0 ? 'need' : 'quiet',
-      to: 'now',
-    },
-    {
-      key: 'work',
-      word: 'Working',
-      n: work,
-      said:
-        work === 0
-          ? of('idle').length > 0
-            ? `${of('idle').length} idle`
-            : 'Nobody'
-          : of('idle').length > 0
-            ? `${of('idle').length} idle besides`
-            : 'Agents at it',
-      tone: work > 0 ? 'work' : 'quiet',
-      to: 'now',
-    },
-    {
-      key: 'queue',
-      word: 'Queued',
-      n: said || queued > 0 ? queued : null,
-      said:
-        next !== null
-          ? `Next: ${next.row.name}`
-          : queued > 0
-            ? 'Nothing can start yet'
-            : 'Nothing waits',
-      tone: queued > 0 ? 'queue' : 'quiet',
-      to: 'queue',
-    },
-    {
-      key: 'done',
-      word: 'Finished today',
-      n: said ? finished : null,
-      said:
-        finished === 0
-          ? said
-            ? 'Nothing yet'
-            : 'Not known'
-          : `Last: ${lastFinished(view.hosts, now)}`,
-      tone: finished > 0 ? 'done' : 'quiet',
-      to: 'done',
-    },
-    checkTile(view.hosts, stands),
-    {
-      key: 'review',
-      word: 'Open for review',
-      n: of('review').length,
-      said:
-        of('review').length === 0
-          ? 'None open'
-          : of('review')
-              .map((row) => row.name)
-              .slice(0, 2)
-              .join(', '),
-      tone: of('review').length > 0 ? 'review' : 'quiet',
-      to: 'now',
-    },
-    {
-      key: 'docs',
-      word: 'To decide',
-      n: docs,
-      said:
-        docs === 0
-          ? 'No documents wait'
-          : docs === 1
-            ? '1 document waits for you'
-            : `${docs} documents wait for you`,
-      tone: docs > 0 ? 'need' : 'quiet',
-      to: 'now',
-    },
-  ]
-}
-
-/**
- * The tiles worth a tile — a count above nothing, or a state to look at — and
- * the rest as one quiet line, so a quiet project is a line rather than seven
- * noughts that each repeat a section below.
- */
-export function glanceSplit(tiles) {
-  const loud = tiles.filter((one) => one.tone !== 'quiet')
-  // A figure known to be nought says nothing a person needs: left out, never
-  // drawn as a row of zeros. One nobody could say (`—`) is still said.
-  const rest = tiles
-    .filter((one) => one.tone === 'quiet' && !(one.n === 0 && one.shown === undefined))
-    .map(
-      (one) =>
-        `${one.word}: ${(one.shown ?? (one.n === null ? '—' : String(one.n))).toLowerCase()}`,
-    )
-  return { tiles: loud, rest: rest.join(' · ') }
-}
-
-const STAND_TONES = { fail: 'fail', pass: 'pass', work: 'work', idle: 'quiet' }
-
-/**
- * The checks' tile: how the list of them under it stands (`standSaid`), so
- * the two never disagree. Before
- * that list is read, what the runs on record say, and that it is the record.
- */
-function checkTile(hosts, stands) {
-  const read = stands.filter((one) => one !== null && one !== undefined)
-  const tile = { key: 'checks', word: 'Checks', n: null, to: 'checks' }
-  if (read.length > 0) {
-    const worst =
-      read.find((one) => one.group === 'fail') ??
-      read.find((one) => one.group === 'work') ??
-      read.find((one) => one.group === 'idle') ??
-      read[0]
-    const said = worst.said.replace(/\.$/, '')
-    return { ...tile, shown: worst.word, said, tone: STAND_TONES[worst.group] ?? 'quiet' }
-  }
-  const records = hosts.map((one) => one.checks)
-  const red = records.find((one) => one.bad)
-  if (red !== undefined) {
+/** What is over: finished today first, then whatever else finished, stopped or was put away. */
+export function overOf(host, rows, now) {
+  const today = (host.desk?.finished ?? []).flatMap((one) => {
+    const row = rows.find((each) => each.id === one.task) ?? null
+    // Finished, then given more to do: it is in the plan again.
+    if (row !== null && !isOver(row)) return []
     return {
-      ...tile,
-      shown: 'Red',
-      said: `${red.said.replace(/^Red: /, '')}, as last run`,
-      tone: 'fail',
+      key: one.task,
+      name: titleOf(row, one.task),
+      said: `Finished ${momentSaid(one.at, now)}, said by ${one.by}`,
+      mark: 'done',
+      today: true,
+      row,
     }
-  }
-  return { ...tile, shown: '—', said: 'Reading…', tone: 'quiet' }
+  })
+  const had = new Set(today.map((one) => one.key))
+  const rest = rows
+    .filter((row) => worksIn(row, host.project) && !had.has(row.id))
+    .filter(isOver)
+    .sort(sorted)
+    .map((row) => {
+      const mark = finishedAgent(row) ? 'done' : rowMark(row)
+      const at = row.at === null ? '' : momentSaid(row.at, now)
+      const said = [OVER_WORDS[mark] ?? 'Stopped', at].filter(Boolean).join(' ')
+      return { key: row.id, name: titleOf(row, row.id), said, mark, today: false, row }
+    })
+  return [...today, ...rest]
 }
 
-/** The newest of what finished today, with when. */
-function lastFinished(hosts, now) {
-  const all = hosts.flatMap((one) => one.finished)
-  const top = all.reduce((best, one) => (best === null || one.at > best.at ? one : best), null)
-  return top === null ? '' : `${top.name}, ${momentSaid(top.at, now)}`
-}
-
-/** The groups of a project's own work, in order; what is over or put away opens on a press. */
+/** The groups of what is listed on a project's page, in order. */
 const WORK = [
   { key: 'need', word: 'Needs you' },
   { key: 'fail', word: 'Failed' },
@@ -560,45 +385,31 @@ const WORK = [
   { key: 'idle', word: 'Idle' },
 ]
 
-/** One project, whole: its own work, then what the machine says of it. */
+/**
+ * One project, whole. Where it is open here its tasks are its plan's (`queue-part.js`), so what is
+ * listed is the rest: a document to decide, a review, a request. Elsewhere all of it is listed.
+ */
 export function projectView(store, rows, name, place, now) {
   const mine = rows
     .filter((row) => row.project === name && inFilter({ ...place, projects: [] }, row))
     .sort(sorted)
-  const hosts = hostsOf(store, { ...place, projects: [name] })
-  const over = mine.filter((row) => row.group === 'done' || row.group === 'off')
+  const host = hostsOf(store, { ...place, projects: [name] })[0] ?? null
+  const listed = host === null ? mine : mine.filter((row) => !worksIn(row, name))
   return {
     name,
-    rows: mine,
-    here: hosts.length > 0,
-    sections: [
-      ...WORK.map((group) => ({
-        key: `w:${group.key}`,
-        word: group.word,
-        open: true,
-        project: true,
-        rows: mine.filter((row) => row.group === group.key),
-      })),
-    ].filter((section) => section.rows.length > 0),
-    over: [
-      {
-        key: 'w:over',
-        word: 'Finished, stopped or set aside',
-        open: false,
-        project: true,
-        rows: over,
-      },
-    ].filter((section) => section.rows.length > 0),
-    quiet: !mine.some((row) => row.group === 'need' || row.group === 'work'),
-    hosts: hosts.map((host) => ({
-      key: host.key,
-      host,
-      facts: factsFor(host, rows, now),
-      queue: queueView(host, rows, now),
-      clocks: clocksOf(host, now),
-      checks: checksOf(host, now),
-      finished: finishedOf(host, rows, now),
-    })),
+    here: host !== null,
+    sections: WORK.map((group) => ({
+      key: `w:${group.key}`,
+      word: group.word,
+      open: true,
+      project: true,
+      rows: listed.filter((row) => row.group === group.key),
+    })).filter((section) => section.rows.length > 0),
+    host,
+    facts: host === null ? [] : factsFor(host),
+    queue: host === null ? null : queueView(host, rows, now),
+    clocks: host === null ? [] : clocksOf(host, now),
+    over: host === null ? [] : overOf(host, rows, now),
   }
 }
 

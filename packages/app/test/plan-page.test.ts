@@ -29,13 +29,9 @@ describe('the window’s plan and the page’s', () => {
     const known = new Set(ids)
     expect(sorted(plan.boxes.map((box) => box.id))).toEqual(sorted(ids))
     expect(drawn(plan.waits, known)).toEqual(drawn(window.waits, known))
-    const everyStep = new Set(rows.map((_row, i) => i))
-    expect(
-      stepped(
-        stepsOf(plan, everyStep).steps.map((slots) => slots.map((slot) => slot.id)),
-        known,
-      ),
-    ).toEqual(stepped(layoutPlan(ids, window.waits).columns, known))
+    expect(stepped(stepsOf(plan), known)).toEqual(
+      stepped(layoutPlan(ids, window.waits).columns, known),
+    )
     // `plan` is offered by the same rule.
     expect(waitsIn(page, 'app').length > 0).toBe(window.waits.length > 0)
   })

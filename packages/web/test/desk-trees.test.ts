@@ -188,6 +188,8 @@ function page(merges = true) {
       draw()
       // Its files are read the first time it is opened.
       await vi.waitFor(() => {
+        for (const sheet of doc.querySelectorAll('link'))
+          sheet.dispatchEvent(new StillEvent('load'))
         if (screens.node.textContent.includes('Opening…')) throw new Error('not read yet')
       })
       for (let n = 0; n < 4; n += 1) {
@@ -1562,38 +1564,54 @@ describe('a project’s own screen', () => {
     await all.at({ ...HOME, view: 'project', project: PROJECT })
     expect(all.words).toBeDefined()
     const links = all.all('.tree-links a').map((one) => one.textContent)
-    expect(links).toEqual(['Changes', 'Commits', 'Checks', 'Reviews', 'Files', 'Terminals'])
-    const part = all.all('.sec').find((one) => one.textContent.startsWith('Checks'))
-    expect(part?.querySelectorAll('.ck')).toHaveLength(4)
-    expect(part?.textContent).toContain('Red')
+    expect(links).toEqual(['Changes', 'Commits', 'Reviews', 'Files', 'Terminals'])
+    const part = all.all('.pf').find((one) => one.textContent.startsWith('Checks'))
+    // What runs here is a row each; what does not is said with its reason, once.
+    expect(part?.querySelectorAll('.ck')).toHaveLength(3)
+    expect(part?.querySelector('.cks-off')?.textContent).toBe(
+      'tests (windows) not run here: it needs Windows, and this machine is Linux.',
+    )
+    expect(part?.querySelector('.pf-s')?.textContent).toBe('tests')
+    expect(shown(part?.querySelector('.pf-acts a'))).toBe('Logs')
     all.press('Run the checks')
     await settled()
     expect(all.posts[0]?.body).toMatchObject({ project: PROJECT, task: '' })
   })
 
-  it('keeps one press and a “⋯” in its head on a phone, the other two in its menu', async () => {
+  it('says a reason several checks share once, with all their names', async () => {
+    const all = page()
+    const off = all.world.checks.at(-1)!
+    all.world.checks = [...all.world.checks, { ...off, id: 'mac', title: 'tests (mac)' }]
+    await all.at({ ...HOME, view: 'project', project: PROJECT })
+    const said = all.all('.cks-off p').map((one) => one.textContent)
+    expect(said).toEqual([
+      'tests (windows), tests (mac) not run here: it needs Windows, and this machine is Linux.',
+    ])
+  })
+
+  it('keeps one press and a “⋯” in its head, and the rest in its menu', async () => {
     const all = page()
     const filtered: unknown[] = []
     all.ctx.filter = (to: unknown) => filtered.push(to)
     await all.at({ ...HOME, view: 'project', project: PROJECT })
-    const head = all.one('.screen .mh .acts')
-    const presses = [...(head?.children ?? [])]
-    // The two a phone has no room for are marked, and the "⋯" is the phone's (`pane.css`).
-    expect(presses.filter((one) => one.classList.contains('acts-wide')).map(shown)).toEqual([
-      'Only this project',
-      'Talk about it',
-    ])
-    const more = presses.find((one) => one.classList.contains('acts-more'))
-    expect(more?.getAttribute('aria-label')).toBe('More about this project')
+    const presses = [...(all.one('.project-screen .mh .acts')?.children ?? [])]
+    expect(shown(presses[0])).toBe('New agent')
+    expect(presses[1]?.getAttribute('aria-label')).toBe('More about this project')
+    expect(presses).toHaveLength(2)
     const menu: any = all.screens.node.querySelector('dialog.wmenu')
     expect(menu?.open).toBe(false)
-    click(more)
+    click(presses[1])
     expect(menu.open).toBe(true)
     expect(menu.querySelector('h2').textContent).toBe(PROJECT)
     const items = [...menu.querySelectorAll('.wmenu-item > *')]
-    expect(items.map(shown)).toEqual(['Only this project', 'Talk about it'])
-    expect(items[1].getAttribute('href')).toBe(pathOf({ ...HOME, view: 'tade' }))
-    click(items[0])
+    expect(items.map(shown)).toEqual([
+      'Add to queue',
+      'Pause queue',
+      'Only this project',
+      'Talk about it',
+    ])
+    expect(items[3].getAttribute('href')).toBe(pathOf({ ...HOME, view: 'tade' }))
+    click(items[2])
     expect(menu.open).toBe(false)
     expect(filtered).toEqual([{ projects: [PROJECT] }])
   })
@@ -1602,7 +1620,7 @@ describe('a project’s own screen', () => {
     const all = page()
     all.falls(true)
     await all.at({ ...HOME, view: 'project', project: PROJECT })
-    const part = all.all('.sec').find((one) => one.textContent.startsWith('Checks'))
+    const part = all.all('.pf').find((one) => one.textContent.startsWith('Checks'))
     expect(part?.textContent).toContain('The machine did not answer.')
   })
 })
@@ -1638,7 +1656,8 @@ describe('reviews in the list', () => {
     const hrefs = all.all('a.row').map((one) => one.getAttribute('href') ?? '')
     expect(hrefs.filter((one) => one.includes('v=reviews'))).toHaveLength(1)
     expect(hrefs.find((one) => one.includes('v=reviews'))).toContain(`j=${PROJECT}&at=415`)
-    expect(hrefs.some((one) => one.includes(`t=${TASK}`))).toBe(true)
+    // A task is in the plan over it, not in the list as well.
+    expect(hrefs.some((one) => one.includes(`t=${TASK}`))).toBe(false)
     // One that is a task's here is that task's row.
     all.world.reviews[1] = { ...all.world.reviews[1]!, task: TASK }
     rows.due(NOW + REVIEWS_MS)

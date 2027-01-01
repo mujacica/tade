@@ -70,10 +70,6 @@
 .acts .btn {
   padding: 0 var(--s3);
 }
-/* A head's "⋯" is a phone's: wider, what it holds is in the head itself. */
-.acts .acts-more {
-  display: none;
-}
 .head-came {
   padding: var(--s2) var(--s5);
   border-bottom: 1px solid var(--line);
@@ -564,15 +560,6 @@
   .mh .acts .btn {
     padding: 0 var(--s3);
     font-size: var(--fs2);
-  }
-  /* One press and a "⋯" on a phone, never a second line: the rest is in its menu. */
-  .mh .acts .acts-wide {
-    display: none;
-  }
-  .mh .acts .acts-more {
-    display: inline-flex;
-    min-width: 44px;
-    justify-content: center;
   }
   .acts:not(:has(> :not([hidden]))) {
     display: none;

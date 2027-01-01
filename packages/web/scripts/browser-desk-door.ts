@@ -192,7 +192,7 @@ async function away(
   await page.waitForSelector(tryNow, { timeout: 8_000 })
   down = false
   await page.click(tryNow)
-  await page.waitForSelector('.qr, .row', { state: 'attached', timeout: 8_000 })
+  await page.waitForSelector('.pl-row, .row', { state: 'attached', timeout: 8_000 })
   note('answers', size.name, addressOf(page) === '/?v=docs', `open at ${addressOf(page)}`)
   await context.close()
 

@@ -1,218 +1,343 @@
-// What waits on what, drawn: the window's plan (`view/queue.ts`'s `renderPlan`) for a page, and
-// the one drawing of it here — a project's whole plan (`plan-screen.js`) and the chain a queued
-// task is in (`queued-page.js`). Which tasks, which step each is in and what each reason hangs
-// from are `@tade/core`'s `plan-layout.ts`, which the window draws from too; the words are the
-// queue's and the agent rows' own (`queue-tree.js`, `agents.js`).
+// What waits on what, drawn: each chain of work is a card, its tasks one under another in the order
+// they run, and a rail beside them that forks where one thing lets several go and joins where one
+// thing waits for several. So nothing ever goes sideways, and a wait is a line, never a sentence.
+// A task pressed says why it waits and by whose name, with its own chain lit.
 //
-// Two things are this page's alone: a task of another project that something here waits on has a
-// box naming its project, and a step of more than `STEP_MOST` boxes ends in `N more`.
+// The one drawing of it here: a project's whole plan (`plan-screen.js`), its page (`queue-part.js`)
+// and the chain a queued task is in (`queued-page.js`). Which tasks are in a plan, their steps and
+// their waits are the window's own (`@tade/core`'s `plan-layout.ts`); how it looks is this page's.
 //
 // All but `pictureOf` is pure, held by `test/desk-plan.test.ts` and, with the window's own plan,
-// by `packages/app/test/plan-page.test.ts`.
+// by `packages/app/test/plan-page.test.ts`. That nothing is over anything at any size is asked of
+// a browser (`scripts/plan-overlap.ts`).
 
 import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { agentCost } from '../figures.js'
 import { inPlan, layoutPlan, onPath } from '../plan-layout.js'
-import { finishedAgent } from './agent-lifecycle.js'
+import { finishedAgent, isOver } from './agent-lifecycle.js'
 import { agentSays } from './agents.js'
-import { CLASH, clashOf } from './clash.js'
-import { nameOf, rowMark } from './folds.js'
+import { clashOf } from './clash.js'
+import { rowMark, titleOf } from './folds.js'
 import { markIn, markOf } from './make.js'
 import { pathOf } from './place.js'
-import { queueLook, queueSays, waitsIn, worksIn } from './queue-tree.js'
+import { waitsIn, worksIn } from './queue-tree.js'
 import { momentSaid } from './work.js'
 
-/** The boxes a step shows before the rest are one line that opens. */
-export const STEP_MOST = 8
+/** The most rows a card shows whole, and how many it keeps when it has more. */
+export const CARD_MOST = 7
+export const CARD_KEEP = 5
+/** How many rails a card may have side by side: what does not fit is counted, never squeezed. */
+export const LANES = 6
+/** A rail's width, where the first one stands, how round a turn is, and the room before the words. */
+export const RAIL = { wide: 18, first: 20, turn: 9, after: 16 }
 
 const projectOf = (id) => id.slice(0, id.indexOf('/'))
 
+const AGENT_WORDS = {
+  need: 'Needs you',
+  fail: 'Failed',
+  review: 'In review',
+  work: 'Working',
+  stall: 'Quiet',
+  idle: 'Idle',
+  done: 'Done',
+  off: 'Stopped',
+  parked: 'Parked',
+}
+
 /**
  * A project's plan out of every row: a box each for what is in it (`planOf`), and its waits. With
- * `path`, only the chain that task is on (`chainOf`).
+ * `path`, only the chain that task is on (`chainOf`). With `all`, every task in the project
+ * that is not over is in it too, waiting on something or not: its page's.
  */
-export function planIn(rows, project, now, path = null) {
+export function planIn(rows, project, now, path = null, all = false) {
   const byId = new Map(rows.filter((row) => worksIn(row, row.project)).map((row) => [row.id, row]))
-  const here = [...byId.values()].filter((row) => row.project === project).map((row) => row.id)
-  const all = waitsIn(rows, project)
-  const away = [...new Set(all.map((one) => one.from))].filter((id) => projectOf(id) !== project)
-  const kept = path === null ? null : onPath(path, all)
-  const known = new Set([...here, ...away])
-  const tasks = inPlan([...here, ...away], all).filter((id) => kept === null || kept.has(id))
+  const at = (row) => row.queued?.place ?? row.queued?.order ?? 1e9
+  const mine = [...byId.values()]
+    .filter((row) => row.project === project)
+    .sort((a, b) => at(a) - at(b))
+  const waits = waitsIn(rows, project)
+  const away = [...new Set(waits.map((one) => one.from))].filter((id) => projectOf(id) !== project)
+  const kept = path === null ? null : onPath(path, waits)
+  const known = new Set([...mine.map((row) => row.id), ...away])
+  const planned = new Set(inPlan([...known], waits))
+  const going = (row) => row && (row.queued || !isOver(row))
+  const tasks = [...known].filter(
+    (id) => (planned.has(id) || (all && going(byId.get(id)))) && (kept === null || kept.has(id)),
+  )
   const inside = new Set(tasks)
+  const held = waits.filter((one) => inside.has(one.from) && inside.has(one.to))
   return {
-    boxes: tasks.map((id) => boxOf(id, byId.get(id) ?? null, project, now, path)),
-    waits: all.filter((one) => known.has(one.from) && inside.has(one.from) && inside.has(one.to)),
+    boxes: tasks.map((id) => boxOf(id, byId.get(id) ?? null, project, now, path, waits, byId)),
+    waits: held,
   }
 }
 
-/** One box (`planBoxes`): its mark, its name, its cost or when it starts, and what it is doing. */
-function boxOf(id, row, project, now, path) {
+/** What a plan comes to, in the words its rows use, each task counted once. */
+export function countsOf(plan) {
+  const mine = plan.boxes.filter((box) => box.other === '')
+  const count = (is) => mine.filter(is).length
+  const you = count((box) => box.word === 'Needs you')
+  const all = [
+    [you, you === 1 ? 'needs you' : 'need you'],
+    [count((box) => box.mark === 'fail'), 'failed'],
+    [count((box) => box.work), 'working'],
+    [count((box) => box.queued && box.word !== 'Needs you'), 'queued'],
+  ]
+  return (
+    all
+      .filter(([n]) => n > 0)
+      // A number and its word are never on two lines.
+      .map(([n, word]) => `${n} ${word}`.replaceAll(' ', '\u00a0'))
+      .join(' · ')
+  )
+}
+
+/** One task: its title, its one state by mark and word, and what it says once it is pressed. */
+function boxOf(id, row, project, now, path, waits, byId) {
   const other = projectOf(id) === project ? '' : projectOf(id)
-  const from = (says) => (other === '' ? says : [other, says].filter(Boolean).join(' · '))
-  const box = { id, row, other, name: row?.name ?? nameOf(id), here: id === path, work: false }
-  if (row === null)
-    return {
-      ...box,
-      mark: '·',
-      tone: 'off',
-      right: '',
-      says: from(''),
-      queued: false,
-      calls: false,
-    }
-  const mine = projectOf(id)
-  if (row.queued) {
-    const look = queueLook(row, false, (at) => momentSaid(at, now))
-    const held = row.queued.state.kind === 'held'
-    return {
-      ...box,
-      mark: look.glyph,
-      tone: look.tone,
-      right: look.when,
-      says: from(queueSays(row, mine)),
-      queued: true,
-      calls: held || row.task?.mark === 'needs-you',
-    }
-  }
-  const group = finishedAgent(row) ? 'done' : rowMark(row)
-  const clash = clashOf(row.task)
-  const cost = agentCost(row.task?.vitals?.row?.spend)
-  return {
-    ...box,
-    mark: null,
-    tone: group,
-    right: [clash === '' ? '' : CLASH, cost].filter(Boolean).join(' '),
-    says: from(clash || agentSays(row, group)),
+  const box = {
+    id,
+    row,
+    other,
+    name: titleOf(row, id),
+    here: id === path,
+    work: row?.task?.mark === 'working',
     queued: false,
-    calls: group === 'need' || group === 'fail',
-    work: row.task?.mark === 'working',
+    next: false,
+    calls: false,
+    says: '',
+    cost: '',
+  }
+  if (row === null) return { ...box, mark: 'off', word: 'Not here' }
+  // Another project's queued work has a task and no row of a queue: it is queued all the same.
+  if (row.queued || (row.task?.state === 'queued' && !box.work)) {
+    const is = queuedIs(row, now, () =>
+      waits
+        .filter((one) => one.to === id)
+        .every((one) => byId.has(one.from) && !waitsToStart(byId.get(one.from))),
+    )
+    const calls = is.calls === true || row.task?.mark === 'needs-you'
+    return { ...box, queued: true, next: false, says: '', ...is, calls }
+  }
+  const mark = finishedAgent(row) ? 'done' : rowMark(row)
+  const word = AGENT_WORDS[mark] ?? 'Stopped'
+  const does = agentSays(row, mark)
+  const says = [clashOf(row.task), does === word ? '' : does].filter(Boolean).join('. ')
+  const calls = mark === 'need' || mark === 'fail'
+  return { ...box, mark, word, says, calls, cost: agentCost(row.task?.vitals?.row?.spend) }
+}
+
+const waitsToStart = (row) => Boolean(row.queued) || row.task?.state === 'queued'
+
+/** Where queued work stands, in a word or two. `front` is whether all it waits for has started. */
+function queuedIs(row, now, front) {
+  const state = row.queued?.state ?? { kind: '' }
+  if ((state.approval ?? []).length > 0)
+    return { mark: 'need', word: 'Needs you', says: 'Waits for you to approve a plan', calls: true }
+  switch (state.kind) {
+    case 'held':
+      return { mark: 'need', word: 'Held', says: state.because, calls: true }
+    case 'scheduled':
+      return { mark: 'queue', word: momentSaid(state.at, now) }
+    case 'paused':
+      return { mark: 'parked', word: state.parked ? 'Parked' : 'Paused' }
+    case 'ready':
+      return { mark: 'queue', word: 'Next', next: true }
+    case 'waiting':
+      return front()
+        ? { mark: 'queue', word: 'Next', next: true }
+        : { mark: 'queue', word: 'Queued' }
+    default:
+      return { mark: 'queue', word: 'Queued' }
   }
 }
 
+/** What is looked at first: what needs somebody, what works, what is next, what waits, the rest. */
+const rankOf = (box) => (box.calls ? 0 : box.work ? 1 : box.next ? 2 : box.queued ? 3 : 4)
+
+/** The steps a plan runs in, the same as the window's: each with the tasks in it. */
+export function stepsOf(plan) {
+  const ids = new Set(plan.boxes.map((box) => box.id))
+  return layoutPlan([...ids], plan.waits).columns.map((column) =>
+    column.filter((id) => ids.has(id)),
+  )
+}
+
 /**
- * The steps drawn: each column's boxes and the lines passing through it, a step past `STEP_MOST`
- * ending in the rest as one. What calls for somebody is always drawn, as is what is looked at.
+ * The cards: a chain each, and whatever is in no chain together in one. Every row has its rail, and
+ * the lines are the waits drawn on them. A card of more than `CARD_MOST` rows folds what is between
+ * the ones worth seeing into a count each, which opens the card (`opened`, by its key).
  */
-export function stepsOf(plan, opened = new Set()) {
+export function cardsOf(plan, opened = new Set()) {
   const by = new Map(plan.boxes.map((box) => [box.id, box]))
-  const { columns, through } = layoutPlan([...by.keys()], plan.waits)
-  const shownAs = new Map()
-  const more = new Map()
-  for (const [step, column] of columns.entries()) {
-    const boxes = column.filter((id) => by.has(id))
-    const rest =
-      boxes.length <= STEP_MOST || opened.has(step)
-        ? []
-        : boxes.slice(STEP_MOST).filter((id) => !by.get(id).calls && !by.get(id).here)
-    for (const id of boxes) shownAs.set(id, id)
-    for (const id of rest) shownAs.set(id, `more:${step}`)
-    if (rest.length > 0) more.set(step, rest.length)
+  const place = new Map([...by.keys()].map((id, at) => [id, at]))
+  const step = new Map(stepsOf(plan).flatMap((ids, at) => ids.map((id) => [id, at])))
+  const before = new Map([...by.keys()].map((id) => [id, new Set()]))
+  const after = new Map([...by.keys()].map((id) => [id, new Set()]))
+  for (const { from, to } of plan.waits) {
+    if (from === to) continue
+    before.get(to).add(from)
+    after.get(from).add(to)
   }
-  // The waits of what is folded run to the line it is folded into, one for all of them.
-  const lines = new Map()
-  for (const wait of plan.waits) {
-    const from = shownAs.get(wait.from)
-    const to = shownAs.get(wait.to)
-    if (from !== to) lines.set(`${from}\u001f${to}`, { from, to, via: [] })
+  const first = (a, b) => rankOf(by.get(a)) - rankOf(by.get(b)) || place.get(a) - place.get(b)
+
+  // Which tasks hang together, and those that hang from nothing.
+  const chains = []
+  const alone = []
+  const found = new Set()
+  for (const id of by.keys()) {
+    if (found.has(id)) continue
+    found.add(id)
+    const chain = [id]
+    for (const one of chain)
+      for (const next of [...before.get(one), ...after.get(one)])
+        if (!found.has(next)) {
+          found.add(next)
+          chain.push(next)
+        }
+    if (chain.length === 1) alone.push(id)
+    else chains.push(chain)
   }
-  const steps = columns.map((column, step) => {
-    const slots = []
-    const seen = new Set()
-    for (const id of column) {
-      if (by.has(id)) {
-        if (shownAs.get(id) === id) slots.push({ id, box: by.get(id) })
-        continue
+
+  /** Each task right after the last thing it waits for, so a line is as short as it can be. */
+  const inOrder = (ids) => {
+    const out = []
+    const put = new Set()
+    const walk = (id) => {
+      if (put.has(id)) return
+      put.add(id)
+      const on = [...before.get(id)]
+      on.sort((a, b) => step.get(b) - step.get(a) || place.get(a) - place.get(b))
+      for (const one of on) walk(one)
+      out.push(id)
+    }
+    for (const id of ids.filter((one) => after.get(one).size === 0).sort(first)) walk(id)
+    // A ring of waits has no end to start from: its tasks are still work.
+    for (const id of ids) walk(id)
+    return out
+  }
+  const cards = chains.map((ids) => ({ key: [...ids].sort()[0], ids: inOrder(ids) }))
+  if (alone.length > 0) cards.push({ key: 'alone', ids: alone.sort(first) })
+  const best = (card) => Math.min(...card.ids.map((id) => rankOf(by.get(id))))
+  return cards
+    .map((card) => ({ ...card, best: best(card) }))
+    .sort((a, b) => a.best - b.best)
+    .map(({ key, ids }) => {
+      const rows = foldedIn(key, ids, by, opened.has(key), first)
+      const at = new Map(rows.flatMap((row, i) => row.of.map((id) => [id, i])))
+      const edges = new Map()
+      for (const to of ids)
+        for (const from of before.get(to)) {
+          const [a, b] = [at.get(from), at.get(to)]
+          // A ring's line back up is not drawn: nobody could say which of them is first.
+          if (a < b) edges.set(`${a} ${b}`, [a, b])
+        }
+      return {
+        key,
+        rows,
+        folds: ids.length > CARD_MOST,
+        ...laned(rows.length, [...edges.values()]),
       }
-      const wait = through.get(id)
-      const key = `${shownAs.get(wait.from)}\u001f${shownAs.get(wait.to)}`
-      if (seen.has(key)) continue
-      seen.add(key)
-      lines.get(key)?.via.push(`${key}@${step}`)
-      slots.push({ id: `${key}@${step}`, box: null })
-    }
-    if (more.has(step)) slots.push({ id: `more:${step}`, box: null, more: more.get(step), step })
-    return slots
-  })
-  return { steps, lines: [...lines.values()] }
+    })
+}
+
+/** A card's rows: every task, or the ones worth seeing with a count for each run between them. */
+function foldedIn(key, ids, by, open, first) {
+  if (open || ids.length <= CARD_MOST) return ids.map((id) => ({ id, box: by.get(id), of: [id] }))
+  const kept = new Set(ids.filter((id) => by.get(id).calls || by.get(id).here))
+  for (const id of [...ids].sort(first)) {
+    if (kept.size >= CARD_KEEP) break
+    kept.add(id)
+  }
+  const rows = []
+  for (const id of ids) {
+    const last = rows.at(-1)
+    if (kept.has(id)) rows.push({ id, box: by.get(id), of: [id] })
+    else if (last !== undefined && last.box === null) last.of.push(id)
+    else rows.push({ id: `more:${key}:${id}`, box: null, of: [id] })
+  }
+  // A count of one takes the room of the task itself.
+  return rows.map((row) =>
+    row.box === null && row.of.length === 1
+      ? { ...row, id: row.of[0], box: by.get(row.of[0]) }
+      : row,
+  )
 }
 
 /**
- * A box's width across and down (two to a phone's width), the room between steps and boxes, a
- * passing line's, and where a line meets one.
+ * Which rail each row stands on, and which each line runs down. What leads to the same place shares
+ * a rail, so twenty things one task waits for are two rails wide and not twenty; a wait the chain
+ * already says (a before b before c, and a before c) is not drawn a second time.
  */
-export const SIZE = {
-  box: 220,
-  down: 173,
-  high: 64,
-  step: 40,
-  gap: 12,
-  pass: 14,
-  head: 24,
-  port: 20,
+function laned(n, edges) {
+  const ins = Array.from({ length: n }, () => [])
+  for (const [a, b] of edges) ins[b].push(a)
+  for (const [b, on] of ins.entries()) if (on.length > 1) ins[b] = direct(on, ins)
+  const outs = Array.from({ length: n }, () => [])
+  for (const [b, on] of ins.entries()) for (const a of on) outs[a].push(b)
+
+  /** For each rail in use, the rows it still leads to, in order. */
+  const open = []
+  const lanes = []
+  const lines = []
+  /** How many waits of a row are not drawn, for want of a rail. */
+  const undrawn = Array(n).fill(0)
+  const free = (near) => {
+    const made = [...Array(open.length + 1).keys()].filter((lane) => (open[lane] ?? null) === null)
+    const crossed = (lane) => {
+      const [a, b] = lane < near ? [lane, near] : [near, lane]
+      return open.slice(a + 1, b).filter((one) => one !== null && one !== undefined).length
+    }
+    return made.sort((a, b) => crossed(a) - crossed(b) || a - b)[0]
+  }
+  for (let i = 0; i < n; i++) {
+    const coming = []
+    for (const [lane, to] of open.entries()) if (to?.[0] === i) coming.push(lane)
+    const mine = coming.find((lane) => open[lane].length === 1) ?? free(coming[0] ?? 0)
+    lanes[i] = mine
+    for (const lane of coming) open[lane] = open[lane].length === 1 ? null : open[lane].slice(1)
+    const to = outs[i].sort((a, b) => a - b)
+    if (to.length === 0) continue
+    const same = open.findIndex((one) => one?.join() === to.join())
+    // The last rail is only ever stood on, so there is always somewhere to stand.
+    if (same === -1 && mine >= LANES - 1) {
+      for (const b of to) undrawn[b] += 1
+      continue
+    }
+    if (same === -1) open[mine] = to
+    for (const b of to) lines.push({ from: i, to: b, lane: same === -1 ? mine : same })
+  }
+  return { lanes, lines, undrawn, wide: Math.max(0, ...lanes) + 1 }
 }
 
-/**
- * Where each box and line goes, in pixels: across, each step a column; down, each step a row.
- * `highOf` says how tall a box came out, since its name is never cut.
- */
-export function placed({ steps, lines }, how, highOf = () => SIZE.high) {
-  const across = how === 'across'
-  const box = across ? SIZE.box : SIZE.down
-  const at = new Map()
-  const heads = []
-  let main = 0
-  let widest = 0
-  for (const slots of steps) {
-    heads.push(across ? { x: main, y: 0 } : { x: 0, y: main })
-    const tall = Math.max(0, ...slots.map((slot) => (passes(slot) ? 0 : highOf(slot.id))))
-    let cross = across ? SIZE.head : 0
-    for (const slot of slots) {
-      const high = passes(slot) ? SIZE.pass : highOf(slot.id)
-      const wide = passes(slot) ? SIZE.pass : box
-      at.set(
-        slot.id,
-        across
-          ? { x: main, y: cross, wide: box, high }
-          : { x: cross, y: main + SIZE.head, wide, high: passes(slot) ? tall : high },
-      )
-      cross += (across ? high : wide) + SIZE.gap
+/** Of what a row waits for, what nothing else it waits for is already behind. */
+function direct(on, ins) {
+  const implied = new Set()
+  const seen = new Set()
+  const edge = [...on]
+  while (edge.length > 0) {
+    for (const back of ins[edge.pop()]) {
+      implied.add(back)
+      if (seen.has(back)) continue
+      seen.add(back)
+      edge.push(back)
     }
-    widest = Math.max(widest, cross - SIZE.gap)
-    main += (across ? box : SIZE.head + tall) + SIZE.step
   }
-  main = Math.max(0, main - SIZE.step)
-  const port = (one) => (one.high === SIZE.pass ? SIZE.pass / 2 : SIZE.port)
-  const out = (one) =>
-    across ? [one.x + one.wide, one.y + port(one)] : [one.x + one.wide / 2, one.y + one.high]
-  const inn = (one) => (across ? [one.x, one.y + port(one)] : [one.x + one.wide / 2, one.y])
-  const bend = (from, to) => {
-    const half = (across ? to[0] - from[0] : to[1] - from[1]) / 2
-    const [c1, c2] = across
-      ? [
-          [from[0] + half, from[1]],
-          [to[0] - half, to[1]],
-        ]
-      : [
-          [from[0], from[1] + half],
-          [to[0], to[1] - half],
-        ]
-    return `C${c1.join(' ')} ${c2.join(' ')} ${to.join(' ')}`
-  }
-  const paths = lines.map((line) => {
-    const hops = [line.from, ...line.via, line.to].map((id) => at.get(id))
-    let d = `M${out(hops[0]).join(' ')}`
-    for (let i = 1; i < hops.length; i++) {
-      d += ` ${bend(out(hops[i - 1]), inn(hops[i]))}`
-      // Through the slot kept for it, straight across.
-      if (i < hops.length - 1) d += ` L${out(hops[i]).join(' ')}`
-    }
-    return { from: line.from, to: line.to, d }
-  })
-  return { at, heads, paths, width: across ? main : widest, height: across ? widest : main }
+  return on.filter((one) => !implied.has(one))
 }
 
-const passes = (slot) => slot.box === null && slot.more === undefined
+const railAt = (lane) => RAIL.first + lane * RAIL.wide
+
+/** One line as a path, from the middle of one row's mark to another's. `ys` is where each is. */
+export function lineIn({ lanes }, { from, to, lane }, ys) {
+  const [xa, xb, x] = [railAt(lanes[from]), railAt(lanes[to]), railAt(lane)]
+  const [ya, yb] = [ys[from], ys[to]]
+  const r = RAIL.turn
+  const out = xa === x ? '' : `H${x + (xa > x ? r : -r)}Q${x} ${ya} ${x} ${ya + r}`
+  const turn = xb === x ? `V${yb}` : `V${yb - r}Q${x} ${yb} ${x + (xb > x ? r : -r)} ${yb}H${xb}`
+  return `M${xa} ${ya}${out}${turn}`
+}
 
 /* ── the page ─────────────────────────────────────────────────────────────── */
 
@@ -228,150 +353,232 @@ const svg = (tag, attrs = {}) => {
   return node
 }
 
-/** Whether it goes down rather than across: one pane's width. */
-const narrow = () => globalThis.matchMedia?.('(max-width: 720px)').matches === true
+/** Why one thing waits for another, where somebody wrote more than that it does. */
+const reasonOf = (wait, name) => {
+  const why = wait.why.trim()
+  const bare = why.toLowerCase().replace(/^after\s+/, '')
+  const said = [name, wait.from, wait.from.slice(wait.from.indexOf('/') + 1)]
+  return said.some((one) => one.toLowerCase() === bare) ? '' : why
+}
 
-let marks = 0
-
-/** The drawing: `update(plan, headOf)`, where `headOf(step)` is the word over a step. */
-export function pictureOf(ctx) {
-  const node = el('figure', { class: 'pl', attrs: { tabindex: '0' } })
-  const inner = el('div', { class: 'pl-in' })
-  const lines = svg('svg', { class: 'pl-lines', 'aria-hidden': 'true', focusable: 'false' })
-  const arrow = `pl-arrow-${++marks}`
-  const head = svg('marker', {
-    id: arrow,
-    viewBox: '0 0 8 8',
-    refX: '7',
-    refY: '4',
-    markerWidth: '7',
-    markerHeight: '7',
-    orient: 'auto',
-  })
-  head.append(svg('path', { d: 'M0 0 L8 4 L0 8 z' }))
-  const defs = svg('defs')
-  defs.append(head)
-  const runs = svg('g')
-  lines.append(defs, runs)
-  const heads = el('div', { class: 'pl-heads' })
-  const boxes = el('ol', { class: 'pl-boxes' })
-  into(node, into(inner, lines, heads, boxes))
+/**
+ * The drawing: `update(plan)`. `acts(box)` is the presses a pressed task has besides opening it, as
+ * nodes with a key that says when they changed, and `says`, what they know of when it starts.
+ */
+export function pictureOf(ctx, { acts = () => null } = {}) {
+  const node = el('div', { class: 'pl' })
   const opened = new Set()
-  let drawn = ''
+  /** The task pressed, whose reasons are said and whose chain is lit. */
+  let chosen = null
   let last = null
 
-  function slotNode(slot) {
-    if (slot.more !== undefined) {
-      const press = el('button', { class: 'pl-more', attrs: { type: 'button' } })
+  const redraw = () => {
+    if (last !== null) draw(last)
+  }
+  const size = globalThis.ResizeObserver ? new ResizeObserver(() => redraw()) : null
+  size?.observe(node)
+
+  function rowNode(row) {
+    const press = el('button', { class: 'pl-p', attrs: { type: 'button' } })
+    const mark = markOf('off')
+    if (row.box === null) {
       press.addEventListener('click', () => {
-        const first = [...boxes.children].indexOf(press.parentNode)
-        opened.add(Number(press.dataset.step))
-        if (last !== null) draw(...last)
-        boxes.children[first]?.querySelector('a, button')?.focus({ preventScroll: true })
+        const item = press.parentNode
+        const at = [...item.parentNode.children].indexOf(item)
+        const list = item.parentNode
+        opened.add(item.tadeCard)
+        redraw()
+        list.children[at]?.querySelector('button')?.focus({ preventScroll: true })
       })
-      return into(el('li', { class: 'pl-box is-more' }), press)
+      return into(
+        el('li', { class: 'pl-row is-more' }),
+        into(press, mark, el('b', { class: 'pl-t' })),
+      )
     }
-    const top = into(
-      el('span', { class: 'pl-1' }),
-      markOf('off'),
-      el('span', { class: 'mk', attrs: { 'aria-hidden': 'true' } }),
-      el('b'),
-      el('span', { class: 'pl-r' }),
+    press.addEventListener('click', () => {
+      const id = press.parentNode.getAttribute('data-key')
+      chosen = chosen === id ? null : id
+      redraw()
+    })
+    into(
+      press,
+      mark,
+      into(
+        el('span', { class: 'pl-n' }),
+        el('b', { class: 'pl-t' }),
+        el('span', { class: 'pl-o' }),
+      ),
+      el('span', { class: 'sr-only' }),
+      el('span', { class: 'pl-st' }),
     )
-    return into(el('li', { class: 'pl-box' }), into(el('a'), top, el('span', { class: 'pl-s' })))
+    return into(el('li', { class: 'pl-row' }), press, el('div', { class: 'pl-d' }))
   }
 
-  function slotIn(item, slot, place) {
-    if (slot.more !== undefined) {
-      item.firstChild.dataset.step = String(slot.step)
-      textIn(item.firstChild, `${slot.more} more`)
+  function rowIn(item, row, card, plan, lit, names) {
+    const [press, detail] = item.children
+    const mark = press.firstChild
+    item.tadeCard = card.key
+    const at = card.rows.indexOf(row)
+    const x = railAt(card.lanes[at])
+    if (mark.style.left !== `${x - 9}px`) mark.style.left = `${x - 9}px`
+    classOn(item, 'is-dim', lit !== null && !row.of.some((id) => lit.has(id)))
+    if (row.box === null) {
+      textIn(press.lastChild, `${row.of.length} more`)
+      textIn(mark.firstChild, '⋮')
       return
     }
-    const { box } = slot
-    const link = item.firstChild
-    const [top, says] = link.children
-    const [mark, queue, name, right] = top.children
-    mark.hidden = box.mark !== null
-    queue.hidden = box.mark === null
-    if (box.mark === null) markIn(mark, box.tone)
-    else {
-      queue.className = `mk mk-${box.tone}`
-      textIn(queue, box.mark)
-    }
+    const { box } = row
+    const [name, other] = press.children[1].children
+    markIn(mark, box.mark)
     textIn(name, box.name)
-    textIn(right, box.right)
-    textIn(says, box.says)
-    says.hidden = box.says === ''
-    link.setAttribute('title', [box.name, box.says].filter(Boolean).join(': '))
-    classOn(item, 'is-work', box.work)
-    classOn(item, 'is-done', box.tone === 'done')
-    classOn(item, 'is-other', box.other !== '')
-    if (box.here) link.setAttribute('aria-current', 'page')
-    else link.removeAttribute('aria-current')
-    if (box.row === null) link.removeAttribute('href')
-    else {
-      const to = { ...place, view: 'agents', project: box.row.project, of: '', at: '', item: null }
-      link.setAttribute('href', pathOf({ ...to, task: box.id }))
-    }
+    textIn(other, box.other)
+    other.hidden = box.other === ''
+    const on = plan.waits.filter((one) => one.to === box.id)
+    const after = on.map((one) => names.get(one.from)).join(', ')
+    textIn(press.children[2], after === '' ? '' : `after ${after}`)
+    const left = card.undrawn[at]
+    textIn(press.children[3], left === 0 ? box.word : `${box.word}, ${left} ahead`)
+    const open = chosen === box.id
+    for (const [klass, is] of [
+      ['is-work', box.work],
+      ['is-calls', box.calls],
+      ['is-next', box.next],
+      ['is-here', box.here],
+      ['is-open', open],
+    ])
+      classOn(item, klass, is)
+    if (box.here) press.setAttribute('aria-current', 'true')
+    else press.removeAttribute('aria-current')
+    press.setAttribute('aria-expanded', open ? 'true' : 'false')
+    detail.hidden = !open
+    if (open) detailIn(detail, box, on, names)
   }
 
-  function draw(plan, headOf) {
-    last = [plan, headOf]
-    const laid = stepsOf(plan, opened)
-    const how = narrow() ? 'down' : 'across'
-    const place = ctx.place()
-    classOn(node, 'is-down', how === 'down')
-    const slots = laid.steps.flat().filter((slot) => !passes(slot))
+  /** What a pressed task says: what it is at, what it waits for and why, and where to go. */
+  function detailIn(detail, box, on, names) {
+    const more = acts(box)
+    const is = JSON.stringify([
+      box.says,
+      box.cost,
+      on,
+      [...on].map((one) => names.get(one.from)),
+      more?.key,
+      more?.says,
+    ])
+    if (detail.tadeIs === is) return
+    detail.tadeIs = is
+    const to = (id) =>
+      pathOf({
+        ...ctx.place(),
+        view: 'agents',
+        project: projectOf(id),
+        of: '',
+        at: '',
+        item: null,
+        task: id,
+      })
+    const lines = [[box.says, more?.says, box.cost].filter(Boolean).join(' · ')]
+      .filter(Boolean)
+      .map((text) => el('p', { text }))
+    for (const [at, wait] of on.entries()) {
+      const name = names.get(wait.from)
+      const why = reasonOf(wait, name)
+      lines.push(
+        into(
+          el('p', { class: 'pl-why' }),
+          el('span', { text: at === 0 ? 'Waits for ' : 'and ' }),
+          el('b', { text: name }),
+          why === '' ? null : el('span', { text: `: ${why}` }),
+        ),
+      )
+    }
+    const row = el('div', { class: 'pl-acts' })
+    if (box.row !== null && !box.here)
+      into(row, el('a', { class: 'btn', text: 'Open', attrs: { href: to(box.id) } }))
+    into(row, ...(more?.nodes ?? []))
+    detail.replaceChildren(...lines, row)
+  }
+
+  function cardNode() {
+    const lines = svg('svg', { class: 'pl-lines', 'aria-hidden': 'true', focusable: 'false' })
+    const fewer = el('button', { class: 'pl-fewer', text: 'Show fewer', attrs: { type: 'button' } })
+    const card = into(el('div', { class: 'pl-card' }), lines, el('ol'), fewer)
+    fewer.addEventListener('click', () => {
+      opened.delete(card.getAttribute('data-key'))
+      redraw()
+      card.querySelector('.is-more button')?.focus({ preventScroll: true })
+      card.scrollIntoView?.({ block: 'nearest' })
+    })
+    return card
+  }
+
+  function draw(plan) {
+    last = plan
+    if (!plan.boxes.some((box) => box.id === chosen)) chosen = null
+    const lit = chosen === null ? null : onPath(chosen, plan.waits)
+    const names = new Map(plan.boxes.map((box) => [box.id, box.name]))
+    const cards = cardsOf(plan, opened)
     keyed(
-      boxes,
-      slots,
-      (slot) => slot.id,
-      slotNode,
-      (item, slot) => slotIn(item, slot, place),
-    )
-    // Read after every word is in, so a long name makes its own box taller and no other's.
-    const high = new Map(
-      slots.map((slot, i) => [slot.id, boxes.children[i].offsetHeight || SIZE.high]),
-    )
-    const spots = placed(laid, how, (id) => high.get(id))
-    const is = JSON.stringify([how, spots.width, spots.height, spots.paths, [...spots.at]])
-    keyed(
-      heads,
-      spots.heads,
-      (one) => `${one.x} ${one.y}`,
-      () => el('span'),
-      (item, one) => {
-        item.style.left = `${one.x}px`
-        item.style.top = `${one.y}px`
-        textIn(item, headOf(spots.heads.indexOf(one), laid.steps))
+      node,
+      cards,
+      (card) => card.key,
+      cardNode,
+      (item, card) => {
+        const [, list, fewer] = item.children
+        list.style.setProperty('--rail', `${railAt(card.wide - 1) + RAIL.after}px`)
+        keyed(
+          list,
+          card.rows,
+          (row) => row.id,
+          rowNode,
+          (one, row) => rowIn(one, row, card, plan, lit, names),
+        )
+        fewer.hidden = !(card.folds && opened.has(card.key))
       },
     )
-    if (is === drawn) return
-    drawn = is
-    inner.style.width = `${spots.width}px`
-    inner.style.height = `${spots.height}px`
-    for (const [name, value] of Object.entries({
-      width: spots.width,
-      height: spots.height,
-      viewBox: `0 0 ${spots.width} ${spots.height}`,
+    // Read once every word is in and no sooner: a name of two lines moves only what is under it.
+    const spots = cards.map((_, c) =>
+      [...node.children[c].children[1].children].map(
+        (row) => row.offsetTop + (row.firstChild.offsetHeight || 0) / 2,
+      ),
+    )
+    for (const [c, card] of cards.entries())
+      linesIn(node.children[c].firstChild, card, spots[c], lit)
+  }
+
+  function linesIn(lines, card, ys, lit) {
+    const on = (row) => lit !== null && card.rows[row].of.some((id) => lit.has(id))
+    const drawn = card.lines.map((line) => ({
+      d: lineIn(card, line, ys),
+      from: card.rows[line.from].id,
+      to: card.rows[line.to].id,
+      lit: on(line.from) && on(line.to),
     }))
-      lines.setAttribute(name, String(value))
-    slots.forEach((slot, i) => {
-      const { x, y } = spots.at.get(slot.id)
-      boxes.children[i].style.left = `${x}px`
-      boxes.children[i].style.top = `${y}px`
-    })
-    runs.replaceChildren(
-      ...spots.paths.map((one) => svg('path', { d: one.d, 'marker-end': `url(#${arrow})` })),
+    const is = JSON.stringify(drawn)
+    if (lines.tadeIs === is) return
+    lines.tadeIs = is
+    lines.replaceChildren(
+      // What is lit is drawn last, over what it shares a rail with.
+      ...drawn
+        .sort((a, b) => Number(a.lit) - Number(b.lit))
+        .map((one) =>
+          svg('path', {
+            d: one.d,
+            'data-from': one.from,
+            'data-to': one.to,
+            class: one.lit ? 'is-lit' : '',
+          }),
+        ),
     )
   }
 
   return {
     node,
     update: draw,
-    /** Another plan: what was opened in the one before is not open in it. */
-    reset: () => opened.clear(),
-    /** The first box of something at work, or null. */
-    working: () => boxes.querySelector('.is-work'),
+    /** Another plan: what was opened or pressed in the one before is not in it. */
+    reset() {
+      opened.clear()
+      chosen = null
+    },
   }
 }

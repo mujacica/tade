@@ -1,17 +1,15 @@
-// One project's queue on one machine, drawn and pressed: the same part on the
-// Queue screen and on the project's own. Patched in place, so a row under a
-// thumb or with the focus stays the same row, and a press asked twice keeps its
-// question. A row's presses are made the first time they are looked at: a long
-// queue is hundreds of rows and one of them is being pressed.
+// One project's queue on its page: the plan is its list (`plan-picture.js`), so what runs, what
+// comes next and what it waits for are said once, and what can be done with a piece is in its row
+// once it is pressed. The keys a row answers are the ones the old list had.
 
 import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { press } from './acts.js'
 import { leaving } from './agent-lifecycle.js'
-import { rowMark } from './folds.js'
 import { button, sureButton } from './make.js'
-import { HOME, pathOf, planPlace } from './place.js'
+import { HOME, pathOf } from './place.js'
+import { pictureOf, planIn } from './plan-picture.js'
 import { pausedSaid } from './work.js'
-import { dropOf, meantForTade, pressOn, queueActs, standingOn } from './work-acts.js'
+import { meantForTade, pressOn, queueActs, standingOn } from './work-acts.js'
 
 /** The keys a row answers, by what each does. */
 const KEYS = { K: 'up', J: 'down', h: 'hold', s: 'start', u: 'back' }
@@ -29,27 +27,16 @@ export function headOf(word, level = 'h3') {
 }
 
 export function queuePart(ctx) {
-  const node = el('section', { class: 'sec queue-part' })
-  const head = headOf('Queue')
-  const turn = button('Pause queue', { does: () => void turned('pause') })
-  const turnWhy = el('span', { class: 'quiet' })
-  // What waits on what is drawn in one place, the project's plan (`plan-screen.js`).
-  const plan = el('a', { class: 'q-plan', text: 'plan' })
-  into(head.end, turnWhy, plan, turn)
+  const node = el('section', { class: 'queue-part', attrs: { 'aria-label': 'Plan' } })
   const band = el('div', { class: 'band' })
   const bandSaid = el('p')
   const resume = button('Resume', { kind: 'main', does: () => void turned('resume') })
   into(band, bandSaid, resume)
-  const lead = el('p', { class: 'quiet lead' })
-  const list = el('ol', { class: 'qrs' })
   const came = el('p', { class: 'came', attrs: { role: 'status' } })
   came.hidden = true
-  const asideHead = headOf('Held and parked', 'h4')
-  const aside = el('ul', { class: 'qrs aside' })
-  into(node, head.node, band, lead, list, came, asideHead.node, aside)
+  const picture = pictureOf(ctx, { acts: (box) => actsIn(box) })
+  into(node, band, came, picture.node)
   let view = null
-  let opened = null
-  let counts = null
 
   const say = (words, ok) => {
     came.hidden = false
@@ -89,122 +76,52 @@ export function queuePart(ctx) {
     say(`${about} ${done.said}`, done.ok)
   }
 
-  const itemOf = (key) => [...view.items, ...view.aside].find((one) => one.key === key)
-
-  function rowNode() {
-    const item = el('li', { class: 'qr' })
-    const main = el('button', { class: 'qm', attrs: { type: 'button', 'aria-expanded': 'false' } })
-    const first = el('span', { class: 'q1' })
-    into(first, el('b'), el('span', { class: 'nx' }))
-    into(main, first, el('span', { class: 'q2' }))
-    into(item, el('span', { class: 'qn' }), main, el('div', { class: 'qa' }))
-    const key = () => item.getAttribute('data-key')
-    main.addEventListener('click', () => {
-      opened = opened === key() ? null : key()
-      draw()
-    })
-    // Made as soon as somebody is near enough to want them, and not before.
-    for (const near of ['pointerenter', 'focusin']) {
-      item.addEventListener(near, () => actsIn(item, itemOf(key())))
-    }
-    item.addEventListener('keydown', (event) => keyOn(event, item))
-    item.addEventListener('dragstart', (event) => {
-      event.dataTransfer.setData('text/plain', key())
-      event.dataTransfer.effectAllowed = 'move'
-      dragged = key()
-    })
-    item.addEventListener('dragend', () => {
-      dragged = null
-      marked(null)
-    })
-    item.addEventListener('dragover', (event) => {
-      const drop = dropAt(event, item)
-      if (drop === null) return
-      event.preventDefault()
-      marked(item, below(event, item))
-    })
-    item.addEventListener('dragleave', () => marked(null))
-    item.addEventListener('drop', (event) => {
-      const drop = dropAt(event, item)
-      marked(null)
-      if (drop === null) return
-      event.preventDefault()
-      const act = queueActs(view, drop.item, ctx.session()).find((one) => one.verb === 'place')
-      if (act !== undefined) void did(drop.item, { ...act, typed: drop.typed })
-    })
-    return item
+  const itemOf = (id) => [...view.items, ...view.aside].find((one) => one.row.id === id)
+  /** An act as it is now: where a piece stands may have moved since its press was drawn. */
+  const now = (id, key) => {
+    const item = itemOf(id)
+    const act = item && queueActs(view, item, ctx.session()).find((each) => each.key === key)
+    if (act) void did(item, act)
+    return Boolean(act)
   }
 
-  let dragged = null
-  const below = (event, item) => {
-    const box = item.getBoundingClientRect()
-    return event.clientY > box.top + box.height / 2
-  }
-  const dropAt = (event, item) =>
-    dragged === null
-      ? null
-      : dropOf(view, dragged, item.getAttribute('data-key'), below(event, item))
-  const marked = (item, under = false) => {
-    for (const one of list.children) {
-      classOn(one, 'drop-over', one === item && !under)
-      classOn(one, 'drop-under', one === item && under)
-    }
-  }
-
-  function keyOn(event, item) {
+  // Up and down walk the rows, and a queued one answers its acts' keys.
+  picture.node.addEventListener('keydown', (event) => {
     if (event.ctrlKey || event.metaKey || event.altKey) return
-    // Up and down walk the rows, from a row's own button or any press on it.
+    const row = event.target.closest?.('.pl-row')
+    if (!row) return
     const by = { ArrowDown: 1, j: 1, ArrowUp: -1, k: -1 }[event.key]
     if (by !== undefined) {
-      const rows = [...node.querySelectorAll('.qm')]
-      const to = rows[rows.indexOf(item.querySelector('.qm')) + by]
+      const rows = [...picture.node.querySelectorAll('.pl-p')]
+      const to = rows[rows.indexOf(row.querySelector('.pl-p')) + by]
       if (to === undefined) return
-      event.preventDefault()
-      event.stopPropagation()
       to.focus()
-      return
+    } else {
+      const key = KEYS[event.key]
+      if (key === undefined || !now(row.getAttribute('data-key'), key)) return
     }
-    const name = KEYS[event.key]
-    const one = itemOf(item.getAttribute('data-key'))
-    if (name === undefined || one === undefined) return
-    const act = queueActs(view, one, ctx.session()).find((each) => each.key === name)
-    if (act === undefined) return
     event.preventDefault()
     event.stopPropagation()
-    void did(one, act)
-  }
+  })
 
-  function actsIn(item, one) {
-    if (one === undefined) return
-    const box = item.lastChild
+  /** What a pressed piece of the queue can be told, for the picture to draw in its row. */
+  function actsIn(box) {
+    const one = view === null ? undefined : itemOf(box.id)
+    if (one === undefined) return null
     const acts = queueActs(view, one, ctx.session())
     const docs = one.docs ?? []
-    const is = [
-      ...acts.map((act) => `${act.word}${act.off}${act.sure}${act.why}`),
-      ...docs.map((doc) => doc.key),
-    ].join('|')
-    item.tadeItem = one
-    // Rebuilt only when the presses change, so one being asked twice keeps its question.
-    if (item.tadeActs === is) return
-    item.tadeActs = is
-    const now = (act) =>
-      queueActs(view, item.tadeItem, ctx.session()).find((each) => each.key === act.key)
-    const presses = acts.map((act) => {
-      const does = () => {
-        const fresh = now(act)
-        if (fresh !== undefined) void did(item.tadeItem, fresh)
-      }
-      const made =
-        act.sure === undefined
-          ? button(act.word, { kind: 'qb', key: SHOWN[act.key], does })
-          : sureButton(act.word, does, { kind: 'qb', sure: act.sure })
-      made.disabled = act.off
-      if (act.off) made.title = act.why
-      return made
-    })
+    // What it waits for is the picture's to say; when it starts, and as what, is said here.
+    const waiting = one.row.queued.state.kind === 'waiting'
+    const says = [waiting || box.says !== '' ? '' : one.stands, one.route]
+      .filter(Boolean)
+      .join('. ')
+    const key = JSON.stringify([
+      acts.map((act) => [act.word, act.off, act.sure, act.why]),
+      docs.map((doc) => doc.key),
+    ])
     const reads = docs.map((doc) =>
       el('a', {
-        class: 'btn qb',
+        class: 'btn',
         text: `Read ${doc.name}`,
         attrs: { href: pathOf({ ...HOME, task: doc.id }) },
       }),
@@ -212,88 +129,57 @@ export function queuePart(ctx) {
     if (one.you && docs.length === 0 && one.n !== null)
       reads.push(
         el('a', {
-          class: 'btn qb',
+          class: 'btn',
           text: 'All documents',
           attrs: { href: pathOf({ ...HOME, view: 'docs' }) },
         }),
       )
-    const open = el('a', { class: 'btn qb', text: docs.length === 0 ? 'Read it' : 'Read the task' })
-    open.setAttribute('href', pathOf({ ...ctx.place(), task: one.row.id }))
+    const presses = acts.map((act) => {
+      const does = () => void now(box.id, act.key)
+      const made =
+        act.sure === undefined
+          ? button(act.word, { key: SHOWN[act.key], does })
+          : sureButton(act.word, does, { sure: act.sure })
+      made.disabled = act.off
+      if (act.off) made.title = act.why
+      return made
+    })
     const off = acts.find((act) => act.off && act.why !== '')
-    box.replaceChildren(open, ...reads, ...presses)
-    if (off !== undefined) box.append(el('p', { class: 'quiet qa-why', text: `${off.why}.` }))
-  }
-
-  function rowIn(item, one) {
-    const [n, main] = item.children
-    const [first, why] = main.children
-    textIn(n, one.n === null ? (rowMark(one.row) === 'parked' ? '‖' : '') : String(one.n))
-    textIn(first.firstChild, one.row.name)
-    textIn(first.lastChild, one.next ? 'next' : '')
-    first.lastChild.hidden = !one.next
-    textIn(why, one.why)
-    classOn(item, 'is-next', one.next)
-    classOn(item, 'is-you', one.you)
-    const open = opened === one.key
-    classOn(item, 'open', open)
-    main.setAttribute('aria-expanded', open ? 'true' : 'false')
-    const drags = one.n !== null && fine()
-    if (item.draggable !== drags) item.draggable = drags
-    if (open || item.tadeActs !== undefined) actsIn(item, one)
-  }
-
-  const fine = () => globalThis.matchMedia?.('(pointer: fine)').matches === true
-
-  function draw() {
-    if (view === null) return
-    const focused = document.activeElement?.closest?.('.qr')
-    const was =
-      focused !== null && focused !== undefined && node.contains(focused)
-        ? focused.getAttribute('data-key')
-        : null
-    const can = standingOn(view.host, 'queues', ctx.session())
-    const paused = view.paused !== null
-    band.hidden = !paused
-    textIn(bandSaid, pausedSaid(view, ctx.now(), can.kind === 'yes'))
-    resume.hidden = can.kind !== 'yes'
-    turn.hidden = paused || can.kind !== 'yes'
-    turnWhy.hidden = can.kind === 'yes' || can.why === ''
-    textIn(turnWhy, can.kind === 'yes' || can.why === '' ? '' : `${can.why}.`)
-    lead.hidden = view.lead === ''
-    textIn(lead, view.lead)
-    plan.hidden = !view.planned
-    plan.setAttribute('href', pathOf(planPlace(view.host.project)))
-    textIn(head.count, counts ?? (view.items.length === 0 ? '' : String(view.items.length)))
-    // A piece removed behind an Undo is off the list until it comes back (`undo.js`).
-    const here = (one) => !leaving.has(one.row.key)
-    keyed(list, view.items.filter(here), (one) => one.key, rowNode, rowIn)
-    list.hidden = view.items.length === 0
-    asideHead.node.hidden = view.aside.length === 0
-    textIn(asideHead.count, String(view.aside.length))
-    aside.hidden = view.aside.length === 0
-    keyed(aside, view.aside.filter(here), (one) => one.key, rowNode, rowIn)
-    // A row that moved takes the focus with it.
-    if (was !== null && !node.contains(document.activeElement)) {
-      for (const one of node.querySelectorAll('.qr')) {
-        if (one.getAttribute('data-key') === was)
-          one.querySelector('.qm').focus({ preventScroll: true })
-      }
-    }
+    const why = off === undefined ? [] : [el('p', { class: 'pl-off', text: `${off.why}.` })]
+    return { key, says, nodes: [...reads, ...presses, ...why] }
   }
 
   return {
     node,
-    head,
     turn: (change) => turned(change),
-    /** Draw a queue. `said` is its count in other words, where one screen says more. */
-    update(next, said = null) {
-      counts = said
-      if (view !== null && view.key !== next.key) {
-        opened = null
-        came.hidden = true
-      }
+    /** Another project: what was pressed in the one before is not in it. */
+    reset() {
+      came.hidden = true
+      picture.reset()
+    },
+    /** Whether this queue can be paused from here. */
+    pauses: () =>
+      view !== null &&
+      view.paused === null &&
+      standingOn(view.host, 'queues', ctx.session()).kind === 'yes',
+    /** Draw a queue, and hand back the plan that was drawn. */
+    update(next, rows) {
       view = next
-      draw()
+      const can = standingOn(view.host, 'queues', ctx.session()).kind === 'yes'
+      band.hidden = view.paused === null
+      textIn(bandSaid, pausedSaid(view, ctx.now(), can))
+      resume.hidden = !can
+      // A piece removed behind an Undo is off the plan until it comes back (`undo.js`).
+      const plan = planIn(
+        rows.filter((row) => !leaving.has(row.key)),
+        view.host.project,
+        ctx.now(),
+        null,
+        true,
+      )
+      picture.node.hidden = plan.boxes.length === 0
+      picture.update(plan)
+      return plan
     },
   }
 }

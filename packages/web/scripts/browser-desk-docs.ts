@@ -294,8 +294,10 @@ const LOOKS: { name: string; path: string; before?(): void; does?(page: Page): P
     name: 'doc-queue',
     path: '?v=project&j=atlas-docs',
     does: async (page) => {
-      await press(page, '.qm', 'search-build')
-      await page.evaluate(`document.querySelector('.qr.open')?.scrollIntoView({ block: 'center' })`)
+      await openRow(page, 'atlas-docs/search-build')
+      await page.evaluate(
+        `document.querySelector('.pl-row.is-open')?.scrollIntoView({ block: 'center' })`,
+      )
       await page.waitForTimeout(200)
     },
   },
@@ -365,6 +367,14 @@ async function plays(page: Page, name: string): Promise<void> {
   note('plays', name, got.at > 2.2, `at ${got.at} s after 0.7 s from 2 s`)
   note('captions', name, captioned === (got.said !== ''), got.said || 'none')
   note('full screen', name, got.full, 'the player can fill the screen')
+}
+
+/** A task's row on its project's page, pressed open. */
+async function openRow(page: Page, task: string): Promise<void> {
+  const row = `.project-screen .pl-row[data-key="${task}"] .pl-p`
+  await page.waitForSelector(row)
+  await page.click(row)
+  await page.waitForTimeout(250)
 }
 
 async function toFoot(page: Page): Promise<void> {
@@ -498,10 +508,10 @@ async function used(made: Engine, origin: string, state: object): Promise<void> 
   note('again', 'used', !(await has(page, '.doc-again', 'written again')), 'and it is read again')
   // The queue's own press.
   await go(page, origin, '?v=project&j=atlas-docs')
-  await press(page, '.qm', 'search-build')
+  await openRow(page, 'atlas-docs/search-build')
   asked.length = 0
-  await press(page, '.qr.open button', 'Go ahead with plan.md')
-  await press(page, '.qr.open button', 'Go ahead with plan.md')
+  await press(page, '.pl-row.is-open button', 'Go ahead with plan.md')
+  await press(page, '.pl-row.is-open button', 'Go ahead with plan.md')
   await page.waitForTimeout(400)
   note(
     'queue',

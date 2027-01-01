@@ -345,14 +345,8 @@ export function queuedPart(ctx) {
   /** The chain it is on, drawn where that is more than one step each way, which the lists say. */
   function chainDrawn(rows, now) {
     const plan = planIn(rows, row.project, now, row.id)
-    const { steps } = stepsOf(plan)
-    chain.hidden = steps.length < 3
-    if (chain.hidden) return
-    const mine = steps.findIndex((slots) => slots.some((slot) => slot.id === row.id))
-    picture.node.setAttribute('aria-label', `The chain ${row.name} is in`)
-    picture.update(plan, (step) =>
-      step === mine ? 'This one' : step > mine ? 'After it' : step === 0 ? 'First' : 'Then',
-    )
+    chain.hidden = stepsOf(plan).length < 3
+    if (!chain.hidden) picture.update(plan)
   }
 
   return {

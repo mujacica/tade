@@ -1008,12 +1008,11 @@ declare module '*/assets/next/work.js' {
     key: string
     row: Row
     n: number | null
-    next: boolean
     you: boolean
     docs?: readonly Row[]
     /** Where it stands by itself, whoever's agents it waits for. */
-    stands?: string
-    why: string
+    stands: string
+    route: string
   }
   export interface QueueView {
     key: string
@@ -1022,9 +1021,6 @@ declare module '*/assets/next/work.js' {
     paused: { by: string | null; at: string | null; everywhere: boolean } | null
     items: readonly QueueItem[]
     aside: readonly QueueItem[]
-    lead: string
-    /** Whether the project has a plan to open: anything in it waits on other work. */
-    planned: boolean
   }
   export interface Agents {
     work: number
@@ -1060,11 +1056,7 @@ declare module '*/assets/next/work.js' {
   }
   export function closedWaiting(store: unknown, place: unknown): Closed[]
   export function closedWaitingSaid(one: Closed): string
-  export function factsFor(
-    host: Host,
-    rows: readonly Row[],
-    now: number,
-  ): { key: string; said: string; under: string; bad: boolean }[]
+  export function factsFor(host: Host): { key: string; said: string; under: string }[]
   export function clocksOf(
     host: Host,
     now: number,
@@ -1077,27 +1069,15 @@ declare module '*/assets/next/work.js' {
     said: string
     when: string
   }[]
-  export function finishedOf(
-    host: Host,
-    rows: readonly Row[],
-    now: number,
-  ): { key: string; name: string; at: string; said: string; row: Row | null }[]
-  export interface Tile {
+  export interface Over {
     key: string
-    word: string
-    n: number | null
-    /** A word in the figure's place, where the figure is a state. */
-    shown?: string
+    name: string
     said: string
-    tone: string
-    to: string
+    mark: string
+    today: boolean
+    row: Row | null
   }
-  export function glanceOf(
-    view: ReturnType<typeof projectView>,
-    now: number,
-    stands?: readonly ({ word: string; said: string; group: string } | null)[],
-  ): Tile[]
-  export function glanceSplit(tiles: readonly Tile[]): { tiles: Tile[]; rest: string }
+  export function overOf(host: Host, rows: readonly Row[], now: number): Over[]
   export function projectView(
     store: Store,
     rows: readonly Row[],
@@ -1106,18 +1086,13 @@ declare module '*/assets/next/work.js' {
     now: number,
   ): {
     name: string
-    rows: readonly Row[]
     here: boolean
-    quiet: boolean
     sections: readonly Section[]
-    over: readonly Section[]
-    hosts: readonly {
-      key: string
-      host: Host
-      queue: QueueView
-      checks: ReturnType<typeof checksOf>
-      finished: ReturnType<typeof finishedOf>
-    }[]
+    host: Host | null
+    facts: ReturnType<typeof factsFor>
+    queue: QueueView | null
+    clocks: ReturnType<typeof clocksOf>
+    over: readonly Over[]
   }
   export function projectsView(
     store: Store,
@@ -1160,56 +1135,57 @@ declare module '*/assets/next/plan-picture.js' {
     /** The one whose page the picture is on. */
     here: boolean
     work: boolean
-    /** The queue's glyph, or null where an agent's own mark is drawn. */
-    mark: string | null
-    tone: string
-    right: string
-    says: string
     queued: boolean
+    /** Starts once what works now is done. */
+    next: boolean
     /** Held, failed or waiting for somebody: never folded away. */
     calls: boolean
+    mark: string
+    word: string
+    says: string
+    cost: string
   }
   export interface PlanOf {
     boxes: Box[]
     waits: Wait[]
   }
-  export interface Slot {
-    id: string
-    box: Box | null
-    more?: number
-    step?: number
+  export function countsOf(plan: PlanOf): string
+  export interface Line {
+    from: number
+    to: number
+    lane: number
   }
-  export interface Steps {
-    steps: Slot[][]
-    lines: { from: string; to: string; via: string[] }[]
+  export interface Card {
+    key: string
+    /** A task each, or `box: null` with the tasks folded into one count. */
+    rows: { id: string; box: Box | null; of: string[] }[]
+    folds: boolean
+    lanes: number[]
+    lines: Line[]
+    undrawn: number[]
+    wide: number
   }
-  export const STEP_MOST: number
-  export const SIZE: Readonly<
-    Record<'box' | 'down' | 'high' | 'step' | 'gap' | 'pass' | 'head' | 'port', number>
-  >
+  export const CARD_MOST: number
+  export const CARD_KEEP: number
+  export const LANES: number
+  export const RAIL: Readonly<Record<'wide' | 'first' | 'turn' | 'after', number>>
   export function planIn(
     rows: readonly Row[],
     project: string,
     now: number,
     path?: string | null,
+    all?: boolean,
   ): PlanOf
-  export function stepsOf(plan: PlanOf, opened?: ReadonlySet<number>): Steps
-  export function placed(
-    steps: Steps,
-    how: 'across' | 'down',
-    highOf?: (id: string) => number,
+  export function stepsOf(plan: PlanOf): string[][]
+  export function cardsOf(plan: PlanOf, opened?: ReadonlySet<string>): Card[]
+  export function lineIn(card: Pick<Card, 'lanes'>, line: Line, ys: readonly number[]): string
+  export function pictureOf(
+    ctx: unknown,
+    opts?: { acts?: (box: Box) => { key: string; nodes: any[] } | null },
   ): {
-    at: Map<string, { x: number; y: number; wide: number; high: number }>
-    heads: { x: number; y: number }[]
-    paths: { from: string; to: string; d: string }[]
-    width: number
-    height: number
-  }
-  export function pictureOf(ctx: unknown): {
     node: any
-    update(plan: PlanOf, headOf: (step: number) => string): void
+    update(plan: PlanOf): void
     reset(): void
-    working(): any
   }
 }
 
@@ -1242,12 +1218,6 @@ declare module '*/assets/next/work-acts.js' {
   export function queueActs(view: QueueView, item: QueueItem | undefined, session: unknown): Act[]
   export function waitersOn(view: QueueView, row: Row): string[]
   export function meantForTade(words: string): boolean
-  export function dropOf(
-    view: QueueView,
-    key: string,
-    over: string,
-    below: boolean,
-  ): { item: QueueItem; typed: { from: number; before: string } } | null
   export function pressOn(
     ctx: {
       ask(method: string, path: string, body: Record<string, unknown>): Promise<unknown>

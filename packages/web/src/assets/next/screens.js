@@ -46,8 +46,17 @@ const treeFiles = () => [
   import('./code-colour.js'),
 ]
 const readProject = async () =>
-  (await Promise.all([import('./project-screen.js'), import('./queue-part.js'), ...treeFiles()]))[0]
-    .projectScreen
+  (
+    await Promise.all([
+      import('./project-screen.js'),
+      import('./queue-part.js'),
+      import('./plan-picture.js'),
+      import('../plan-layout.js'),
+      import('./clash.js'),
+      sheetRead('plan-sheet', 'plan.css'),
+      ...treeFiles(),
+    ])
+  )[0].projectScreen
 const readPlan = async () =>
   (
     await Promise.all([
@@ -184,7 +193,7 @@ export function screensOf(ctx) {
     move(by) {
       const found = [
         ...screens[now].node.querySelectorAll(
-          'a.row, a.dt, .pl-box a, .qm, a.prow, .file-fold, .ck b a, .entry a, .plain-row a, .plain-row button',
+          'a.row, a.dt, .pl-p, a.prow, .file-fold, .ck b a, .entry a, .plain-row a, .plain-row button',
         ),
       ]
       const rows = found.filter((one) => one.closest('[hidden]') === null)

@@ -204,7 +204,7 @@ describe('what the page works out', () => {
     const view = queueView(host, rows, NOW)
     const item = view.items[0]
     expect(item?.you).toBe(true)
-    expect(item?.why).toContain('for you to approve what search-plan wrote')
+    expect(item?.stands).toContain('for you to approve what search-plan wrote')
     const act = queueActs(view, item, DEVICE).find((one) => one.verb === 'decide')
     expect(act).toMatchObject({
       word: 'Go ahead with plan.md',

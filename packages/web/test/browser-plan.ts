@@ -124,9 +124,9 @@ export const CUT_ALLOWED: readonly Cut[] = [
   { selector: '.qi b', how: 'ellipsis', mark: null },
   { selector: '.qi-why > span:last-child', how: 'ellipsis', mark: null },
   { selector: '.qi-told > span:last-child', how: 'ellipsis', mark: null },
-  // What a box in a plan does, three lines of it, as the TUI's box cuts it to one: its title says it
-  // whole, the reasons are whole under the picture, and the box opens the task (`plan-picture.js`).
-  { selector: '.pl-s', how: 'clamp', mark: null },
+  // A task's title in a plan, two lines of it at most, as the person asked (1 Jan): the press that
+  // opens its row opens the title whole with it (`plan-picture.js`).
+  { selector: '.pl-t', how: 'clamp', mark: null },
   // An automation's name and when down the side; its menu is headed by every word of its name.
   { selector: '.ci-w > *', how: 'ellipsis', mark: null },
   // What a heading says at its right (a branch and its commit beside GIT, `vs main`), opened by it.

@@ -9,7 +9,7 @@ import { HOME, pathOf, TREE_VIEWS, TREE_WORDS, treePlace } from './place.js'
 import { checksPart, runPress, standPart } from './tree-checks.js'
 import { filesPart, textPart } from './tree-files.js'
 import { findingsPart } from './tree-findings.js'
-import { mergeBand, partOf, reviewsPart } from './tree-reviews.js'
+import { mergeBand, reviewsPart } from './tree-reviews.js'
 import {
   changesSaid,
   checkGroup,
@@ -18,6 +18,7 @@ import {
   crumbsOf,
   linesSaid,
   listReader,
+  overruledSaid,
   RUNNING_MS,
   reviewFor,
   sameTree,
@@ -516,11 +517,14 @@ export function treeSheet() {
   into(document.head, el('link', { class: 'tree-sheet', attrs }))
 }
 
-/** The links to a tree's screens, where a project's own screen says them. */
+/** The links to a tree's screens on a project's page; its checks' own line has theirs. */
 export function treeLinks() {
   const node = el('p', { class: 'tree-links' })
   const links = new Map(
-    TREE_VIEWS.map((key) => [key, el('a', { class: 'btn', text: TREE_WORDS[key] })]),
+    TREE_VIEWS.filter((key) => key !== 'checks').map((key) => [
+      key,
+      el('a', { class: 'btn', text: TREE_WORDS[key] }),
+    ]),
   )
   into(node, ...links.values())
   return {
@@ -532,20 +536,20 @@ export function treeLinks() {
   }
 }
 
-/** A project's own checks on its screen: how they stand, each, and the press. */
-export function projectChecks(ctx) {
+/**
+ * A project's own checks on its page (`project-screen.js`), in `fold`: how they stand on its one
+ * line, and opened, each one that runs here, then those that do not, a reason said once.
+ */
+export function projectChecks(ctx, fold) {
   treeSheet()
-  const part = partOf('Checks')
   const checks = listReader(ctx, 'checks', 'checks', () => ctx.paint())
-  const top = el('div', { class: 'stand-row' })
-  const stand = standPart()
+  const note = el('p', { class: 'quiet' })
+  const list = el('ul', { class: 'cks' })
+  const skipped = el('div', { class: 'cks-off' })
   const run = runPress(ctx, () => checks.again())
-  into(top, stand.node, run.node)
-  part.head.after(top)
-  const all = el('a', { class: 'more', text: 'Every check, its log, and what can be done' })
-  into(part.node, all)
+  const all = el('a', { class: 'btn', text: 'Logs' })
+  into(fold.body, note, list, skipped, into(el('div', { class: 'pf-acts' }), run.node, all))
   return {
-    node: part.node,
     update(host, place, now) {
       const tree = { project: host.project, of: '' }
       checks.open(tree)
@@ -553,20 +557,25 @@ export function projectChecks(ctx) {
       const going = held !== null && (held.running !== null || held.waiting !== '')
       checks.fresh(now, going ? RUNNING_MS : undefined)
       const page = checks.held()
-      top.hidden = page === null
-      stand.update(page, now)
+      const is = page === null ? null : standSaid(page)
+      // What is red is named on the line itself; anything else it says waits for the press.
+      const red = is?.group === 'fail'
+      const line = is === null ? (checks.failed() ? 'No answer' : 'Loading…') : is.word
+      fold.say(red && is.said !== '' ? is.said.replace(/\.$/, '') : line, is?.group ?? 'idle')
+      const said = [
+        page === null && checks.failed() ? 'The machine did not answer.' : '',
+        is === null || red || is.group === 'pass' ? '' : is.said,
+        page === null || page.waiting === '' ? '' : whySaid(page.waiting),
+        page === null || page.trouble === '' ? '' : `It did not run: ${page.trouble}`,
+        overruledSaid(page?.overruled ?? null, now),
+      ]
+      textIn(note, said.filter(Boolean).join(' '))
+      note.hidden = note.textContent === ''
       run.update({ tree, host, page })
-      textIn(part.count, (page?.checks.length ?? 0) === 0 ? '' : `${page.checks.length}`)
-      part.say(
-        checks.failed() && page === null
-          ? 'The machine did not answer.'
-          : page === null
-            ? 'Loading…'
-            : '',
-      )
+      const rows = page?.checks ?? []
       keyed(
-        part.list,
-        page?.checks ?? [],
+        list,
+        rows.filter((one) => one.skip === ''),
         (one) => one.id,
         () => {
           const words = el('div')
@@ -578,22 +587,24 @@ export function projectChecks(ctx) {
           markIn(mark, checkGroup(one.state))
           textIn(mark.firstChild, '')
           textIn(words.children[0], one.title)
-          textIn(
-            words.children[1],
-            one.skip === '' ? checkSaid(one, now) : `Does not run here: ${one.skip}`,
-          )
-          words.children[1].classList.toggle(
-            'is-bad',
-            one.required && checkGroup(one.state) === 'fail',
-          )
+          textIn(words.children[1], checkSaid(one, now))
+          classOn(words.children[1], 'is-bad', one.required && checkGroup(one.state) === 'fail')
+        },
+      )
+      const off = new Map()
+      for (const one of rows)
+        if (one.skip !== '') off.set(one.skip, [...(off.get(one.skip) ?? []), one.title])
+      keyed(
+        skipped,
+        [...off],
+        ([why]) => why,
+        () => into(el('p', { class: 'quiet' }), el('b'), el('span')),
+        (item, [why, names]) => {
+          textIn(item.firstChild, names.join(', '))
+          textIn(item.lastChild, ` not run here: ${why.replace(/[.\s]+$/, '')}.`)
         },
       )
       all.setAttribute('href', pathOf(treePlace(place, tree, 'checks')))
-    },
-    /** How they stand, as the list says it (`standSaid`), or null before it is read. */
-    standing() {
-      const page = checks.held()
-      return page === null ? null : standSaid(page)
     },
   }
 }

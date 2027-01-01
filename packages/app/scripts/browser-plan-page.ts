@@ -18,9 +18,11 @@ import {
   TABLETS,
   uncut,
 } from '../../web/scripts/desk-harness.ts'
+import { OVERLAPS } from '../../web/scripts/plan-overlap.ts'
 import type { SnapshotInput } from '../../web/src/input.ts'
 import { projector } from '../../web/src/reading.ts'
 import { exitFor, sayReport, said as words, worstOf } from '../../web/test/browser-plan.ts'
+import { treesWorld } from '../../web/test/desk-trees-world.ts'
 import { deskInput } from '../../web/test/desk-world.ts'
 import { NOW } from '../../web/test/fixtures.ts'
 import { showPlan } from '../src/model.ts'
@@ -44,15 +46,59 @@ const REAL: Row[] = [
   ['release-notes', false, ['refund-emails', 'refund-button', 'schema-for-refunds']],
   ['tidy-the-readme', true, []],
 ]
+/** His own kind of project: names far longer than a row, a fork and a join, and another's work. */
+const LONG: Row[] = [
+  ['apps-threads-question-and-updates-for-every-surface-we-have', true, []],
+  ['project-map-in-the-apps-with-everything-it-waits-for', true, []],
+  [
+    'terminal-in-apps-beside-the-orchestrator-on-every-wide-screen',
+    false,
+    [
+      'apps-threads-question-and-updates-for-every-surface-we-have',
+      'api/orchestrator-beside-everything-else-on-the-desk-and-tablet',
+    ],
+  ],
+  ['a', false, ['terminal-in-apps-beside-the-orchestrator-on-every-wide-screen']],
+  [
+    'Donaudampfschifffahrtsgesellschaftskapitaensmuetzenabzeichen',
+    false,
+    ['a', 'apps-threads-question-and-updates-for-every-surface-we-have'],
+  ],
+  ['last', false, ['a', 'project-map-in-the-apps-with-everything-it-waits-for']],
+]
+/** Many that several others each wait for, which is as many lines as a plan gets. */
+const WEB: Row[] = Array.from(
+  { length: 14 },
+  (_, i): Row => [
+    `step-${i}-of-the-tangle`,
+    i < 3,
+    [i - 3, i - 5, i - 7].filter((on) => on >= 0).map((on) => `step-${on}-of-the-tangle`),
+  ],
+)
+
 const ALL: [string, Row[]][] = [
   ['real', REAL],
   ['nothing', CASES[0]?.[1] ?? []],
   ['chain-5', CASES[1]?.[1] ?? []],
   ['one-20', CASES[2]?.[1] ?? []],
   ['tasks-60', CASES[3]?.[1] ?? []],
+  ['long', LONG],
+  ['tangle', WEB],
 ]
 
 let input: Partial<SnapshotInput> = {}
+/** Checks as this project's own are: one red, one green, and several left to CI for one reason. */
+const trees = treesWorld()
+trees.checks = [
+  ...trees.checks.slice(0, 2),
+  ...['secrets', 'server image', 'server container', 'smoke'].map((title) => ({
+    ...(trees.checks.at(-1) as (typeof trees.checks)[number]),
+    id: title,
+    title,
+    skip: 'it uses something only the runner knows',
+  })),
+]
+
 async function serve(home: string) {
   const tickets = new Tickets()
   const server = webServer({
@@ -60,6 +106,7 @@ async function serve(home: string) {
     roots: FALLBACK_ROOTS,
     surface: { ...OFF, enabled: true, port: 0, acting: false, talking: false, installing: false },
     streams: new Streams(),
+    trees: { read: (kind, wanted) => trees.read(kind, wanted) },
     readingFor: (reach) => projector(deskInput({ reach, ...input }), NOW),
     tickets,
     tell: () => {},
@@ -77,6 +124,7 @@ const shot = async (page: Page, name: string) => {
   if (shots !== null) await page.screenshot({ path: join(shots, `${name}.png`) })
 }
 const AT = `location.search`
+const TO_TASK = `document.querySelector('.pl-d:not([hidden]) a').click()`
 const OPEN = `(document.querySelector('.plan-screen')?.checkVisibility() === true && document.querySelector('.plan-screen').textContent.includes('app › plan'))`
 /** What the list scrolls in: the nearest thing round its `plan` press with more than it shows. */
 const LIST = `(() => { let at = document.querySelector('.q-plan'); while (at && !(at.scrollHeight > at.clientHeight + 200 && /auto|scroll/.test(getComputedStyle(at).overflowY))) at = at.parentElement; return at })()`
@@ -98,15 +146,86 @@ async function looks(made: Engine, origin: string, state: object) {
         await go('/?v=plan&j=app')
         await until(
           page,
-          `${OPEN} && (document.querySelector('.pl-box') ?? document.querySelector('.plan-screen .quiet:not(.ld):not([hidden])')) !== null`,
+          `${OPEN} && (document.querySelector('.pl-row') ?? document.querySelector('.plan-screen .quiet:not(.ld):not([hidden])')) !== null`,
         )
         await page.waitForTimeout(150)
         await shot(page, where)
         await measured(page, at, where)
         await uncut(page, where)
+        await clean(page, where)
+        // A row opened says the most it ever does, and every fold opened draws the most rows.
+        if (await page.evaluate(PRESS)) {
+          await page.waitForTimeout(150)
+          await shot(page, `${where}-pressed`)
+          await measured(page, at, `${where}-pressed`)
+          await clean(page, `${where}-pressed`)
+        }
+        if (await page.evaluate(UNFOLD)) {
+          await page.waitForTimeout(150)
+          if (at.name === 'duo-small') await shot(page, `${where}-opened`)
+          await clean(page, `${where}-opened`)
+        }
         await context.close()
       }
   }
+}
+
+/** A project's own page: as it opens, a queued row pressed, then every line of it opened. */
+async function pages(made: Engine, origin: string, state: object) {
+  for (const [name, rows] of ALL) {
+    input = both(rows).input
+    for (const at of LOOKS)
+      for (const dark of name === 'real' ? [true, false] : [true]) {
+        const { context, page, go } = await opened(made, origin, state, at, dark)
+        const where = `page-${name}-${at.name}${dark ? '' : '-light'}`
+        await go('/?v=project&j=app')
+        await until(page, `document.querySelector('.project-screen .pl-row') !== null`)
+        await page.waitForTimeout(300)
+        const looked = async (to: string) => {
+          await page.waitForTimeout(150)
+          await shot(page, to)
+          await measured(page, at, to)
+          await uncut(page, to)
+          await clean(page, to)
+        }
+        await looked(where)
+        const pressed = await page.evaluate(
+          `(() => { const row = document.querySelector('.pl-row:has(.mk-queue) .pl-p'); row?.click(); return row !== null })()`,
+        )
+        if (pressed) await looked(`${where}-pressed`)
+        await page.evaluate(
+          `for (const one of document.querySelectorAll('.pf:not([hidden])')) one.open = true`,
+        )
+        await page.waitForTimeout(150)
+        await page.evaluate(`document.querySelector('.project-screen .scroll').scrollTop = 1e6`)
+        await looked(`${where}-open`)
+        await context.close()
+      }
+  }
+}
+
+/** Presses the row with the most leading to it; false where nothing is drawn. */
+const PRESS = `(() => {
+  const count = (row) => document.querySelectorAll('.pl-lines [data-to="' + row.getAttribute('data-key') + '"]').length
+  const row = [...document.querySelectorAll('.pl-row:not(.is-more)')].sort((a, b) => count(b) - count(a))[0]
+  row?.querySelector('.pl-p').click()
+  return row !== undefined
+})()`
+const UNFOLD = `(() => {
+  const all = document.querySelectorAll('.is-more .pl-p')
+  for (let n = 0; n < 99 && document.querySelector('.is-more .pl-p'); n++) document.querySelector('.is-more .pl-p').click()
+  return all.length > 0
+})()`
+
+/** Nothing over anything else: no words, no card, no line (`plan-overlap.ts`). */
+async function clean(page: Page, where: string) {
+  const bad = (await page.evaluate(OVERLAPS)) as string[]
+  note(
+    'overlap',
+    where,
+    bad.length === 0,
+    bad.length === 0 ? 'nothing over anything' : bad.slice(0, 5).join('; '),
+  )
 }
 
 /** Every press that opens or closes it, on two panes and on one. */
@@ -127,7 +246,7 @@ async function presses(made: Engine, origin: string, state: object) {
     await shot(page, `closed-${name}`)
     await is('not open by itself', OPEN, false)
     await page.click(TAB)
-    await page.waitForSelector('.pl-box')
+    await page.waitForSelector('.pl-row')
     await is('the tab opens it', OPEN, true)
     if (name === 'desk') {
       await is(
@@ -147,13 +266,15 @@ async function presses(made: Engine, origin: string, state: object) {
     await page.evaluate(`document.querySelector('.plan-screen .scroll').scrollTop = 120`)
     await page.waitForTimeout(150)
     const was = await page.evaluate(`document.querySelector('.plan-screen .scroll').scrollTop`)
-    await page.evaluate(`document.querySelectorAll('.pl-box a[href]')[1].click()`)
-    await is('a box opens its task', `${AT}.includes('t=app')`, true)
+    await page.evaluate(`document.querySelectorAll('.pl-p')[1].click()`)
+    await is('a row opens where it is', OPEN, true)
+    await page.evaluate(TO_TASK)
+    await is('and leads to its task', `${AT}.includes('t=app')`, true)
     await shot(page, `box-${name}`)
     await page.evaluate(`history.back()`)
     await is('back is the plan', OPEN, true)
     await is('where it was left', `document.querySelector('.plan-screen .scroll').scrollTop`, was)
-    await page.evaluate(`document.querySelectorAll('.pl-box a[href]')[1].click()`)
+    await page.evaluate(TO_TASK)
     await page.waitForTimeout(250)
     await page.keyboard.press('Escape')
     await is('Escape from the task is the plan', OPEN, true)
@@ -179,7 +300,7 @@ async function still(made: Engine, origin: string, state: object) {
     const was = await page.evaluate(`${LIST}.scrollTop`)
     note('press', name, was === 150, `the list scrolls: ${was}`)
     await page.click('.ptabs-row .ptab.on')
-    await page.waitForSelector('.pl-box')
+    await page.waitForSelector('.pl-row')
     await page.waitForTimeout(250)
     if (name === 'desk') {
       const beside = await page.evaluate(`${LIST}?.scrollTop`)
@@ -300,6 +421,7 @@ else {
     await headings(made, origin, state)
     await windows(made, origin, state)
     await looks(made, origin, state)
+    await pages(made, origin, state)
   } catch (problem) {
     note('run', 'all', false, words(problem))
   } finally {

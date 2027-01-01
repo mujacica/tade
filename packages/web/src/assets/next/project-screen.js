@@ -1,138 +1,124 @@
-// One project's screen, read at a glance: a tile each for what needs you, who
-// works, what is queued and starts next, what finished today, the checks, the
-// reviews and the documents; then that work, the queue drawn as what waits on
-// what, the checks, what finished, the clocks, and the facts last. Built once and patched from one view (`work.js`), and
-// read once somebody opens a project (`screens.js`).
+// One project's page: its plan, which is its queue and who works (`queue-part.js`), what else waits
+// for somebody, then a line each for its checks, what is over, its automations and the facts about
+// it, opened by a press. Every fact is on it once, and what there is none of is not on it. Built once
+// and patched from one view (`work.js`), and read once somebody opens a project (`screens.js`).
 
 import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { listOf } from './list.js'
-import { button, markOf } from './make.js'
+import { button, markIn, markOf } from './make.js'
 import { dialogOf } from './over.js'
 import { HOME, pathOf, shellPlace } from './place.js'
-import { addPart, headOf, queuePart } from './queue-part.js'
+import { countsOf } from './plan-picture.js'
+import { addPart, queuePart } from './queue-part.js'
 import { projectChecks, treeLinks } from './tree-screen.js'
-import { glanceOf, glanceSplit, projectView } from './work.js'
+import { projectView } from './work.js'
 import { pressOn, standingOn } from './work-acts.js'
 
 export function projectScreen(ctx, shell) {
-  const only = button('Only this project', { does: () => onlyThis() })
-  const talk = el('a', {
-    class: 'btn',
-    text: 'Talk about it',
-    attrs: { href: pathOf({ ...HOME, view: 'tade' }) },
-  })
   const start = el('a', { class: 'btn', text: 'New agent' })
-  // On a phone the head keeps one press and a "⋯", never a second line: the
-  // other two are in its menu (`.acts-wide`, `.acts-more`).
-  for (const one of [only, talk]) one.classList.add('acts-wide')
-  const menu = projectMenuOf(() => onlyThis())
+  const queue = queuePart(ctx)
+  const menu = projectMenuOf({
+    add: () => adding(),
+    pause: () => queue.turn('pause'),
+    only: () => onlyThis(),
+  })
   const more = button('', {
-    kind: 'bare acts-more',
+    kind: 'bare',
     icon: 'more',
     label: 'More about this project',
     does: () => menu.open(),
   })
-  into(shell.acts, start, only, talk, more)
-  const glance = glancePart((to) => jump(to))
+  into(shell.acts, start, more)
+  const none = el('p', { class: 'quiet' })
   const work = listOf(ctx)
-  const quiet = el('p', { class: 'quiet' })
-  const hosts = el('div', { class: 'parts' })
-  const over = listOf(ctx)
-  for (const one of [work, over]) one.node.classList.add('in-work')
-  /** Where the work is drawn when the project is not open here. */
-  const own = el('div', { class: 'slot' })
-  into(shell.col, glance.node, own, hosts, over.node)
+  work.node.classList.add('in-work')
+  const folds = foldsOf(ctx)
+  into(shell.col, none, queue.node, work.node, folds.node)
+  const add = addPart(ctx, () => addable(), false)
+  /** Work is put in the queue from the ⋯, and its box is on the page only from then until it is left. */
+  let adds = false
+  into(shell.node, menu.node)
   let name = null
   let view = null
-  const add = addPart(ctx, () => addable(), false)
-  into(shell.node, add.node, menu.node)
 
-  /** A tile pressed: the section it counts, at the top of the column. */
-  function jump(to) {
-    const first = hosts.firstChild?.tade
-    const at =
-      to === 'now'
-        ? work.node
-        : to === 'queue'
-          ? first?.queue
-          : to === 'checks'
-            ? first?.checks
-            : to === 'done'
-              ? first?.finished
-              : null
-    at?.scrollIntoView({ block: 'start', behavior: 'smooth' })
-    at?.querySelector('a, button')?.focus({ preventScroll: true })
+  function adding() {
+    if (addable().length === 0) return
+    adds = true
+    add.update()
+    boxed()
+    add.type()
   }
-
+  const boxed = () => {
+    if (!adds) add.node.remove()
+    else if (add.node.parentNode !== shell.node) into(shell.node, add.node)
+  }
   function onlyThis() {
     const on = ctx.place().projects
     ctx.filter({ projects: on.length === 1 && on[0] === name ? [] : [name] })
   }
-  function addable() {
-    const list = (view?.hosts ?? []).map((one) => one.host)
-    const can = list.filter((host) => standingOn(host, 'add', ctx.session()).kind === 'yes')
-    return can.length > 0 ? can : list
-  }
+  const addable = () => (view?.host ? [view.host] : [])
 
   return {
     node: shell.node,
     title: shell.title,
-    type: () => add.type(),
+    type: () => adding(),
     update({ store, rows, place, now }) {
       view = projectView(store, rows, place.project, place, now)
       if (name !== place.project) {
         name = place.project
         shell.scroll.scrollTop = 0
+        adds = false
         add.reset()
+        queue.reset()
+        folds.reset()
       }
       textIn(shell.title, name)
       start.setAttribute('href', pathOf({ ...HOME, view: 'start', at: name ?? '' }))
-      const filteredTo = place.projects.length === 1 && place.projects[0] === name
+
+      queue.node.hidden = !view.here
+      const plan = view.here ? queue.update(view.queue, rows) : { boxes: [] }
       textIn(
-        only.querySelector('.btn-words'),
-        filteredTo ? 'Show every project' : 'Only this project',
+        shell.sub,
+        !store.had
+          ? 'Asking the machine…'
+          : view.here
+            ? countsOf(plan)
+            : 'It is not open here now.',
       )
-      only.setAttribute('aria-pressed', filteredTo ? 'true' : 'false')
-      menu.update(name, filteredTo)
-      textIn(shell.sub, subSaid(store, view))
-      keyed(
-        hosts,
-        view.hosts,
-        (one) => one.key,
-        () => {
-          const part = hostPart(ctx)
-          part.node.tade = part
-          return part.node
-        },
-        (part, one) => part.tade.update(one),
-      )
-      // What needs you and who works come after the facts, where it is open here.
-      const at = view.hosts.length === 1 ? hosts.firstChild.tade.slot : own
-      if (work.node.parentNode !== at) into(at, work.node, quiet)
+      none.hidden = !view.here || plan.boxes.length > 0
+      textIn(none, 'Nobody works here and nothing is queued.')
+      work.node.hidden = view.sections.length === 0
       work.update({ sections: view.sections, place, open: null, now, none: '' })
-      quiet.hidden = !view.here || !view.quiet
-      textIn(quiet, 'Nothing here needs you and nobody is working.')
-      const stands = [...hosts.children].map((one) => one.tade.standing())
-      glance.update(view.here ? glanceOf(view, now, stands) : [])
-      over.update({ sections: view.over, place, open: null, now, none: '' })
+      folds.node.hidden = !view.here
+      if (view.here) folds.update(view, now)
+      const filteredTo = place.projects.length === 1 && place.projects[0] === name
+      menu.update(name, {
+        filteredTo,
+        pauses: queue.pauses(),
+        adds: view.here && standingOn(view.host, 'add', ctx.session()).kind === 'yes',
+      })
       add.update()
+      boxed()
     },
   }
 }
 
-/** The phone's "⋯": what the head has no room for there, done as it is done in the head. */
-function projectMenuOf(onlyThis) {
+/** The ⋯: what is done with a project now and then, so its head stays one line at every size. */
+function projectMenuOf(does) {
   const node = dialogOf('wmenu', 'More about this project')
-  const head = el('div', { class: 'over-head' })
   const title = el('h2')
-  into(head, title, button('Close', { kind: 'sheet-close', does: () => node.close() }))
-  const only = button('Only this project', {
-    kind: 'wide',
-    does() {
-      node.close()
-      onlyThis()
-    },
-  })
+  const close = button('Close', { kind: 'sheet-close', does: () => node.close() })
+  const press = (words, act) =>
+    button(words, {
+      kind: 'wide',
+      does() {
+        node.close()
+        act()
+      },
+    })
+  const add = press('Add to queue', does.add)
+  const pause = press('Pause queue', does.pause)
+  const only = press('Only this project', does.only)
   const talk = el('a', {
     class: 'btn wide',
     text: 'Talk about it',
@@ -140,19 +126,18 @@ function projectMenuOf(onlyThis) {
   })
   talk.addEventListener('click', () => node.close())
   const body = el('div', { class: 'over-body' })
-  into(
-    body,
-    into(el('div', { class: 'wmenu-item' }), only),
-    into(el('div', { class: 'wmenu-item' }), talk),
-  )
-  into(node, head, body)
+  for (const one of [add, pause, only, talk])
+    into(body, into(el('div', { class: 'wmenu-item' }), one))
+  into(node, into(el('div', { class: 'over-head' }), title, close), body)
   return {
     node,
     open() {
       if (!node.open) node.showModal()
     },
-    update(name, filteredTo) {
+    update(name, { filteredTo, pauses, adds }) {
       textIn(title, name ?? '')
+      add.parentNode.hidden = !adds
+      pause.parentNode.hidden = !pauses
       textIn(
         only.querySelector('.btn-words'),
         filteredTo ? 'Show every project' : 'Only this project',
@@ -162,129 +147,169 @@ function projectMenuOf(onlyThis) {
   }
 }
 
-function subSaid(store, view) {
-  if (!store.had) return 'Asking the machine…'
-  if (view.here) return ''
-  return 'It is not open here now.'
+/** One line that opens: what it is, how it stands, and the rest under it once it is pressed. */
+function foldOf(word, opened) {
+  const node = el('details', { class: 'pf' })
+  const mark = markOf('idle')
+  const said = el('span', { class: 'pf-s' })
+  const body = el('div', { class: 'pf-b' })
+  into(node, into(el('summary'), el('b', { text: word }), mark, said), body)
+  node.addEventListener('toggle', () => node.open && opened())
+  mark.hidden = true
+  return {
+    node,
+    body,
+    say(words, group = null) {
+      textIn(said, words)
+      mark.hidden = group === null || group === 'idle'
+      if (group !== null) markIn(mark, group)
+      classOn(said, 'is-bad', group === 'fail')
+    },
+  }
 }
 
-/** A project open here: its facts, its queue, its clocks, its checks, what finished. */
-function hostPart(ctx) {
-  const node = el('div', { class: 'host' })
-  const facts = el('dl', { class: 'wfacts' })
-  const slot = el('div', { class: 'slot' })
-  const queue = queuePart(ctx)
-  const clocks = secOf('Automations')
-  const checks = projectChecks(ctx)
+function foldsOf(ctx) {
+  const node = el('div', { class: 'pfs' })
+  let held = null
+  const redraw = () => held !== null && update(...held)
+  const checksFold = foldOf('Checks', redraw)
+  const over = foldOf('Finished', redraw)
+  const clocks = foldOf('Automations', redraw)
+  const about = foldOf('About', redraw)
+  const all = [checksFold, over, clocks, about]
+  into(node, ...all.map((one) => one.node))
+  const checks = projectChecks(ctx, checksFold)
+  const overList = el('ul', { class: 'cks' })
+  into(over.body, overList)
+  const clockList = el('ul', { class: 'cks' })
+  const clockCame = el('p', { class: 'came', attrs: { role: 'status' } })
+  clockCame.hidden = true
+  into(clocks.body, clockCame, clockList)
+  const facts = el('dl', { class: 'pf-facts' })
   const links = treeLinks()
   const terminals = el('a', { class: 'btn', text: 'Terminals' })
   links.node.append(terminals)
-  const finished = secOf('Finished today')
-  const clockCame = el('p', { class: 'came', attrs: { role: 'status' } })
-  clockCame.hidden = true
-  into(clocks.node, clockCame)
-  const about = el('section', { class: 'sec about' })
-  const aboutHead = headOf('About it')
-  into(about, aboutHead.node, facts, links.node)
-  into(node, slot, queue.node, checks.node, finished.node, clocks.node, about)
-  let host = null
+  into(about.body, facts, links.node)
 
   async function turn(clock, change) {
     clockCame.hidden = false
     textIn(clockCame, 'Sending…')
-    const done = await pressOn(ctx, host, 'clock', { clock, change })
+    const done = await pressOn(ctx, held[0].host, 'clock', { clock, change })
     textIn(clockCame, `${clock.name?.words ?? clock.id} ${done.said}`)
     classOn(clockCame, 'is-bad', !done.ok)
   }
 
-  return {
-    node,
-    slot,
-    queue: queue.node,
-    checks: checks.node,
-    finished: finished.node,
-    standing: () => checks.standing(),
-    update(one) {
-      host = one.host
-      keyed(
-        facts,
-        // How the checks stand is their own section's, and the tile's over it.
-        one.facts.filter((fact) => fact.key !== 'Checks'),
-        (fact) => fact.key,
-        () => {
-          const item = el('div')
-          const said = el('dd')
-          into(said, el('b'), el('span'))
-          return into(item, el('dt'), said)
-        },
-        (item, fact) => {
-          textIn(item.firstChild, fact.key)
-          textIn(item.lastChild.firstChild, fact.said)
-          textIn(item.lastChild.lastChild, fact.under)
-          classOn(item, 'is-bad', fact.bad)
-        },
-      )
-      queue.update(one.queue)
-      const unknown = host.desk === null
+  function clockNode() {
+    const item = el('li', { class: 'ck' })
+    const words = into(
+      el('div'),
+      el('b'),
+      el('span', { class: 'ck-when' }),
+      el('span', { class: 'q2' }),
+    )
+    const press = button('Pause', {
+      does: () => void turn(item.tadeClock, item.tadeClock.paused ? 'resume' : 'pause'),
+    })
+    return into(item, words, press)
+  }
 
-      textIn(clocks.count, one.clocks.length === 0 ? '' : String(one.clocks.length))
-      clocks.say(unknown ? 'Not known.' : one.clocks.length === 0 ? 'None.' : '')
-      const can = standingOn(host, 'clock', ctx.session())
+  function clockIn(item, row, can) {
+    const [words, press] = item.children
+    item.tadeClock = row.clock
+    textIn(words.children[0], row.name)
+    textIn(words.children[1], row.when)
+    classOn(words.children[1], 'is-bad', row.bad)
+    textIn(words.children[2], row.said)
+    classOn(item, 'is-off', row.paused)
+    press.hidden = !can
+    textIn(press.querySelector('.btn-words'), row.paused ? 'Turn back on' : 'Pause')
+    press.setAttribute('aria-label', `${row.paused ? 'Turn back on' : 'Pause'} ${row.name}`)
+  }
+
+  function overNode() {
+    const words = into(el('div'), el('b'), el('span', { class: 'q2' }))
+    return into(el('li', { class: 'ck' }), markOf('done'), words)
+  }
+
+  function factNode() {
+    return into(el('div'), el('dt'), into(el('dd'), el('b'), el('span')))
+  }
+
+  function update(view, now) {
+    held = [view, now]
+    const { host } = view
+    checks.update(host, ctx.place(), now)
+
+    const today = view.over.filter((one) => one.today).length
+    over.node.hidden = view.over.length === 0
+    over.say(today > 0 ? `${today} today` : String(view.over.length))
+    // Hundreds of finished tasks cost nothing until somebody asks for them.
+    if (over.node.open)
       keyed(
-        clocks.list,
-        one.clocks,
+        overList,
+        view.over,
         (row) => row.key,
-        () => {
-          const item = el('li', { class: 'ck' })
-          const words = el('div')
-          into(words, el('b'), el('span', { class: 'ck-when' }), el('span', { class: 'q2' }))
-          const press = button('Pause', {
-            does: () => void turn(item.tadeClock, item.tadeClock.paused ? 'resume' : 'pause'),
-          })
-          return into(item, words, press)
-        },
+        overNode,
         (item, row) => {
-          const [words, press] = item.children
-          item.tadeClock = row.clock
-          textIn(words.children[0], row.name)
-          textIn(words.children[1], row.when)
-          classOn(words.children[1], 'is-bad', row.bad)
-          textIn(words.children[2], row.said)
-          classOn(item, 'is-off', row.paused)
-          press.hidden = can.kind !== 'yes'
-          textIn(press.querySelector('.btn-words'), row.paused ? 'Turn back on' : 'Pause')
-          press.setAttribute('aria-label', `${row.paused ? 'Turn back on' : 'Pause'} ${row.name}`)
-        },
-      )
-
-      links.update(ctx.place(), { project: host.project, of: '' })
-      terminals.setAttribute('href', pathOf(shellPlace(host.project)))
-      checks.update(host, ctx.place(), ctx.now())
-
-      textIn(finished.count, one.finished.length === 0 ? '' : String(one.finished.length))
-      finished.say(unknown ? 'Not known.' : one.finished.length === 0 ? 'Nothing yet.' : '')
-      keyed(
-        finished.list,
-        one.finished,
-        (row) => row.key,
-        () => {
-          const item = el('li', { class: 'ck' })
-          const words = el('div')
-          into(words, el('b'), el('span', { class: 'q2' }))
-          return into(item, markOf('done'), words)
-        },
-        (item, row) => {
+          markIn(item.firstChild, row.mark)
           const words = item.lastChild
-          finishedIn(words.firstChild, row, ctx.place())
+          nameIn(words.firstChild, row, ctx.place())
           textIn(words.lastChild, row.said)
         },
       )
+
+    clocks.node.hidden = view.clocks.length === 0
+    const paused = view.clocks.filter((one) => one.paused).length
+    const failed = view.clocks.filter((one) => one.bad).length
+    clocks.say(
+      [
+        String(view.clocks.length),
+        failed > 0 ? `${failed} failed` : '',
+        paused > 0 ? `${paused} paused` : '',
+      ]
+        .filter(Boolean)
+        .join(' · '),
+      failed > 0 ? 'fail' : null,
+    )
+    const can = standingOn(host, 'clock', ctx.session()).kind === 'yes'
+    if (clocks.node.open)
+      keyed(
+        clockList,
+        view.clocks,
+        (row) => row.key,
+        clockNode,
+        (item, row) => clockIn(item, row, can),
+      )
+
+    about.say(host.desk?.branch?.name ?? '')
+    keyed(
+      facts,
+      view.facts,
+      (fact) => fact.key,
+      factNode,
+      (item, fact) => {
+        textIn(item.firstChild, fact.key)
+        textIn(item.lastChild.firstChild, fact.said)
+        textIn(item.lastChild.lastChild, fact.under)
+      },
+    )
+    links.update(ctx.place(), { project: host.project, of: '' })
+    terminals.setAttribute('href', pathOf(shellPlace(host.project)))
+  }
+
+  return {
+    node,
+    update,
+    /** Another project: every line is closed again. */
+    reset() {
+      for (const one of all) one.node.open = false
+      clockCame.hidden = true
     },
   }
 }
 
 /** A finished task's name: a link while it is still here to be read. */
-function finishedIn(node, row, place) {
+function nameIn(node, row, place) {
   if (row.row === null) {
     if (node.firstElementChild !== null) node.replaceChildren()
     textIn(node, row.name)
@@ -293,72 +318,4 @@ function finishedIn(node, row, place) {
   if (node.firstElementChild === null) node.replaceChildren(el('a'))
   textIn(node.firstElementChild, row.name)
   node.firstElementChild.setAttribute('href', pathOf({ ...place, task: row.row.id }))
-}
-
-function secOf(word) {
-  const node = el('section', { class: 'sec' })
-  const head = headOf(word)
-  const none = el('p', { class: 'quiet lead' })
-  const list = el('ul', { class: 'cks' })
-  into(node, head.node, none, list)
-  return {
-    node,
-    list,
-    count: head.count,
-    say(words) {
-      none.hidden = words === ''
-      textIn(none, words)
-      list.hidden = words !== ''
-    },
-  }
-}
-
-/**
- * The tiles over a project: a figure each and a line under it, pressed to go to
- * what it counts — only those with something to say; the rest is one quiet line
- * (`glanceSplit`). A figure nobody could say is `—`, never 0.
- */
-function glancePart(go) {
-  const list = el('ul', { class: 'glance', attrs: { 'aria-label': 'At a glance' } })
-  const rest = el('p', { class: 'quiet' })
-  const node = into(el('div', { class: 'glance-all' }), list, rest)
-  return {
-    node,
-    update(all) {
-      const { tiles, rest: said } = glanceSplit(all)
-      node.hidden = all.length === 0
-      list.hidden = tiles.length === 0
-      textIn(rest, said)
-      rest.hidden = said === ''
-      keyed(
-        list,
-        tiles,
-        (one) => one.key,
-        (one) => {
-          const item = el('li')
-          const press = el('button', { class: 'gl', attrs: { type: 'button' } })
-          into(
-            press,
-            el('span', { class: 'gl-n' }),
-            el('span', { class: 'gl-w' }),
-            el('span', { class: 'gl-s' }),
-          )
-          press.addEventListener('click', () => go(item.tadeTo))
-          item.append(press)
-          item.tadeTo = one.to
-          return item
-        },
-        (item, one) => {
-          const press = item.firstChild
-          const [n, word, said] = press.children
-          item.tadeTo = one.to
-          press.className = `gl t-${one.tone}${one.shown === undefined ? '' : ' is-word'}`
-          textIn(n, one.shown ?? (one.n === null ? '—' : String(one.n)))
-          textIn(word, one.word)
-          textIn(said, one.said)
-          // Named by what it draws, in the order it draws it: no label of its own.
-        },
-      )
-    },
-  }
 }

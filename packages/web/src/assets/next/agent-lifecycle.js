@@ -33,6 +33,9 @@ export { leaving }
 /** The mark from the window, not a guess from the lane or review. */
 export const finishedAgent = (row) => row.task?.mark === 'done'
 
+/** Work that is over: a project's page has it under Finished, and never in its plan as well. */
+export const isOver = (row) => finishedAgent(row) || row.group === 'done' || row.group === 'off'
+
 /** As in the terminal, hiding finished work never hides the agent you have open. */
 export const showsAgent = (row, focused, hide = false) =>
   !leaving.has(row.key) && (!hide || !finishedAgent(row) || row.id === focused)

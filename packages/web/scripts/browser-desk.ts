@@ -87,7 +87,11 @@ const LOOKS = [
   // The Inbox with nothing waiting in it: Tade's mark in the pane's place.
   { name: 'inbox-quiet', path: '/?p=atlas-docs', waits: '.sec, .empty' },
   // The Queue screen went: a project's overview draws its queue.
-  { name: 'queue-open', path: '/?v=project&j=parcel-api', open: '.qr:nth-child(2) .qm' },
+  {
+    name: 'queue-open',
+    path: '/?v=project&j=parcel-api',
+    open: '.project-screen .pl-row[data-key="parcel-api/rate-limit-headers"] .pl-p',
+  },
   { name: 'projects', path: '/?v=projects' },
   { name: 'one-project', path: '/?v=project&j=parcel-api' },
   { name: 'one-project-end', path: '/?v=project&j=parcel-api', end: true },
@@ -1457,9 +1461,10 @@ async function pressed(made: Engine, origin: string, state: object): Promise<voi
   const phone = await contextOf(made, SIZES[0], true, state)
   const hand = await phone.newPage()
   await hand.goto(`${origin}/?v=project&j=harbor-web`)
-  await hand.waitForSelector('.qr')
-  await hand.click('.qr:nth-child(2) .qm')
-  await hand.click('.qr.open .qb:has-text("Move up")')
+  const second = '.pl-row[data-key="harbor-web/empty-cart"]'
+  await hand.waitForSelector(second)
+  await hand.click(`${second} .pl-p`)
+  await hand.click(`${second} .btn:has-text("Move up")`)
   await hand.waitForTimeout(400)
   note('move by thumb', 'phone', asked.at(-1)?.verb === 'place', JSON.stringify(asked.at(-1)))
   // The Queue screen that was is a project's overview now, and its old address leads there.
@@ -1546,7 +1551,7 @@ async function pressed(made: Engine, origin: string, state: object): Promise<voi
   await phone.close()
 }
 
-/** A project's queue's own presses, by key, by pointer and by dragging. */
+/** A project's queue's own presses, by key and by pointer. */
 async function queuePressed(page: Page, origin: string): Promise<void> {
   const last = () => asked.at(-1)
   const said = async (check: string, ok: () => boolean) => {
@@ -1554,27 +1559,21 @@ async function queuePressed(page: Page, origin: string): Promise<void> {
     note(check, 'desk', ok(), JSON.stringify(last()))
   }
   await page.goto(`${origin}/?v=project&j=harbor-web`)
-  await page.waitForSelector('.qr')
-  await page.evaluate(`document.querySelector('.qr:nth-child(2) .qm').focus()`)
+  const second = '.pl-row[data-key="harbor-web/empty-cart"] .pl-p'
+  await page.waitForSelector(second)
+  await page.evaluate(`document.querySelector(${JSON.stringify(second)}).focus()`)
   await page.keyboard.press('Shift+K')
   await said(
     'move up by key',
     () => last()?.verb === 'place' && last()?.before === 'harbor-web/card-errors',
   )
   const focused = await page.evaluate(
-    `document.activeElement.closest('.qr')?.querySelector('b').textContent`,
+    `document.activeElement.closest('.pl-row')?.getAttribute('data-key')`,
   )
-  note('focus stays on its row', 'desk', focused === 'empty-cart', String(focused))
+  note('focus stays on its row', 'desk', focused === 'harbor-web/empty-cart', String(focused))
   await page.keyboard.press('h')
   await said('hold by key', () => last()?.verb === 'queue' && last()?.change === 'pause')
   await startByKey(page)
-  await page.dragAndDrop('.qr:nth-child(3)', '.qr:nth-child(1)', {
-    targetPosition: { x: 60, y: 4 },
-  })
-  await said(
-    'move by dragging',
-    () => last()?.task === 'harbor-web/image-sizes' && last()?.before === 'harbor-web/card-errors',
-  )
   // An approval opened before is not on this screen, so its keys are off.
   await page.keyboard.press('Control+k')
   await page.keyboard.type('webhook')
@@ -1599,14 +1598,19 @@ async function queuePressed(page: Page, origin: string): Promise<void> {
   )
   note('a command in the list', 'desk', Number(lines) < 2.5, `${lines} lines at most`)
   await page.goto(`${origin}/?v=project&j=harbor-web`)
-  await page.waitForSelector('.qr')
-  await page.click('.queue-part header .btn')
+  const more = async (words: string) => {
+    await page.click('.project-screen .acts .btn:has(use[href$="#i-more"])')
+    await page.click(`.project-screen dialog.wmenu[open] .wmenu-item > :has-text("${words}")`)
+  }
+  await page.waitForSelector(second)
+  await more('Pause queue')
   await said('pause a queue', () => last()?.verb === 'queues' && last()?.change === 'pause')
   await page.keyboard.press('Escape')
   await page.goto(`${origin}/?v=project&j=tally-billing`)
   await page.waitForSelector('.band:not([hidden])')
   await page.click('.band .btn')
   await said('resume a queue', () => last()?.verb === 'queues' && last()?.change === 'resume')
+  await more('Add to queue')
   await page.fill('.project-screen .addw textarea', 'Write the changelog for the last release')
   await page.keyboard.press('Enter')
   await said(
@@ -1614,10 +1618,10 @@ async function queuePressed(page: Page, origin: string): Promise<void> {
     () => last()?.verb === 'add' && last()?.project === 'tally-billing' && last()?.words !== '',
   )
   await page.goto(`${origin}/?v=project&j=parcel-api`)
-  await page.waitForSelector('.ck .btn')
-  await page.click('.ck .btn')
+  await page.click('.pf:has-text("Automations") summary')
+  await page.click('.pf:has-text("Automations") .ck .btn')
   await said('pause a schedule', () => last()?.verb === 'clock' && last()?.change === 'pause')
-  await page.click('.project-screen .acts .btn:has-text("Only this project")')
+  await more('Only this project')
   await page.waitForTimeout(300)
   note(
     'only this project',

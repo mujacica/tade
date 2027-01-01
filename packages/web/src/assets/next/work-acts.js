@@ -74,20 +74,6 @@ export function waitersOn(view, row) {
     .map((one) => one.row.name)
 }
 
-/** Where a drop puts a piece: before another, in the same queue, or nowhere it is not already. */
-export function dropOf(view, key, over, below) {
-  const from = view.items.findIndex((one) => one.key === key)
-  const to = view.items.findIndex((one) => one.key === over)
-  if (from === -1 || to === -1 || from === to) return null
-  const before = view.items[below ? to + 1 : to] ?? null
-  if (before?.key === key || (before === null && from === view.items.length - 1)) return null
-  if (view.items[from + 1]?.key === before?.key && before !== null) return null
-  return {
-    item: view.items[from],
-    typed: { from: view.items[from].row.queued.place, before: before?.row.id ?? '' },
-  }
-}
-
 /**
  * Press one about the whole project, and say what came of it (`deliver`). `key`
  * is the press's own: the same press sent again keeps it, so work put in over a

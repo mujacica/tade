@@ -10,17 +10,17 @@ import {
   closedWaitingSaid,
   costSaid,
   factsFor,
-  finishedOf,
   type Host,
   hostsOf,
   momentSaid,
+  overOf,
   pausedSaid,
   projectsView,
   projectView,
   type QueueView,
   queueView,
 } from '../src/assets/next/work.js'
-import { dropOf, pressOn, queueActs, standingOn, waitersOn } from '../src/assets/next/work-acts.js'
+import { pressOn, queueActs, standingOn, waitersOn } from '../src/assets/next/work-acts.js'
 import { applySnapshot, emptyStore } from '../src/assets/store.js'
 import type { DeskIn } from '../src/desk.ts'
 import type { SnapshotInput } from '../src/input.ts'
@@ -88,7 +88,7 @@ const ready = (name: string, over = {}) => ({
 })
 const names = (view: QueueView) => view.items.map((one) => one.row.name)
 const why = (view: QueueView, name: string) =>
-  [...view.items, ...view.aside].find((one) => one.row.name === name)?.why
+  [...view.items, ...view.aside].find((one) => one.row.name === name)?.stands
 
 describe('a project’s queue', () => {
   it('shows the task’s planned route and the schedule’s own route separately', () => {
@@ -100,11 +100,12 @@ describe('a project’s queue', () => {
       },
       clocks: [clock({ planned: 'Route default · claude-code/claude-opus-5-5' })],
     })
-    expect(why(view, 'daily-1')).toBe('Starts in a moment, Small · openrouter/vendor/small')
+    expect(why(view, 'daily-1')).toBe('Starts in a moment')
+    expect(view.items[0]?.route).toBe('Small · openrouter/vendor/small')
     expect(clocksOf(host, NOW)[0]?.said).toContain('Route default · claude-code/claude-opus-5-5')
   })
 
-  it('is in the order it starts, whatever order it came in, with what starts next marked', () => {
+  it('is in the order it starts, whatever order it came in', () => {
     const { view } = only([
       ready('second', { place: 1 }),
       ready('third', { place: 2 }),
@@ -112,9 +113,7 @@ describe('a project’s queue', () => {
     ])
     expect(names(view)).toEqual(['first', 'second', 'third'])
     expect(view.items.map((one) => one.n)).toEqual([1, 2, 3])
-    expect(view.items.filter((one) => one.next).map((one) => one.row.name)).toEqual(['first'])
     expect(why(view, 'second')).toBe('Starts in a moment')
-    expect(view.lead).toBe('')
   })
 
   it('says each thing’s own reason it has not started', () => {
@@ -154,17 +153,7 @@ describe('a project’s queue', () => {
     expect(why(room, 'b')).toBe('Ready, waits for its turn')
   })
 
-  it('names the first thing where nothing can start, and says an empty one is empty', () => {
-    const stuck = only([{ task: 'app/wait', state: { kind: 'waiting', on: ['app/x'] } }]).view
-    expect(stuck.lead).toBe('Nothing can start yet. First: wait.')
-    expect(only([]).view.lead).toBe('The queue is empty.')
-    const aside = only([
-      { task: 'app/p', state: { kind: 'paused', all: false, parked: true } },
-    ]).view
-    expect(aside.lead).toBe('Nothing is waiting to start.')
-  })
-
-  it('says who paused it, when and how to resume, and that nothing starts next', () => {
+  it('says who paused it and when, and how to resume where no press does', () => {
     const paused = { by: 'you, from another device', at: NOW - 60_000, everywhere: false }
     const { view } = only(
       [{ task: 'app/a', state: { kind: 'paused', all: true, parked: false } }],
@@ -174,11 +163,10 @@ describe('a project’s queue', () => {
     )
     const said = pausedSaid(view, NOW, true)
     expect(said).toContain('Paused by you, from another device at ')
-    expect(said).toContain('Press Resume, or tell Tade to resume app.')
+    expect(said).not.toContain('Resume')
+    expect(said).not.toContain('resume')
     const noPress = pausedSaid(view, NOW, false)
-    expect(noPress).toContain('keeps working. Tell Tade to resume app.')
-    expect(noPress).not.toContain('Press')
-    expect(view.items.map((one) => one.next)).toEqual([false])
+    expect(noPress).toContain('. Tell Tade to resume app.')
     expect(why(view, 'a')).toBe('This queue is paused')
     const all = only([], { queue: { paused: { ...paused, everywhere: true }, changes: 1 } }).view
     expect(pausedSaid(all, NOW, true)).toContain('with every project’s queue')
@@ -191,7 +179,7 @@ describe('a project’s queue', () => {
       null,
     )
     expect(host.desk).toBeNull()
-    expect(pausedSaid(view, NOW, true)).toMatch(/^Paused\. Nothing new starts/)
+    expect(pausedSaid(view, NOW, true)).toBe('Paused.')
     const going = only([ready('a'), ready('b')], null).view
     expect(why(going, 'a')).toBe('Starts next')
     expect(why(going, 'b')).toBe('Ready, waits for its turn')
@@ -269,23 +257,6 @@ describe('what a row of a queue offers', () => {
     expect(standingOn(here, 'add', { device: 'x', clear: true }).kind).not.toBe('yes')
   })
 
-  it('drops a row where it was let go, and nowhere it already is', () => {
-    const { view } = only([ready('a'), ready('b'), ready('c')])
-    const [a, b, c] = view.items.map((one) => one.key) as [string, string, string]
-    expect(dropOf(view, c, a, false)?.typed).toEqual({ from: 2, before: 'app/a' })
-    expect(dropOf(view, a, b, true)?.typed).toEqual({ from: 0, before: 'app/c' })
-    expect(dropOf(view, a, c, true)?.typed).toEqual({ from: 0, before: '' })
-    for (const [from, over, below] of [
-      [a, a, false],
-      [a, b, false],
-      [b, a, true],
-      [c, c, true],
-      [c, b, true],
-      [a, 'elsewhere', false],
-    ] as const)
-      expect(dropOf(view, from, over, below), `${over} ${below}`).toBeNull()
-  })
-
   it('sends a press about the whole project with its own key, and says what came of it', async () => {
     const sent: { path: string; body: Record<string, unknown> }[] = []
     let status = 200
@@ -334,7 +305,7 @@ describe('the Queue screen', () => {
     expect(deskQueue().length).toBe(11)
   })
 
-  it('says the agents of a project the same way at the top, beside it and on its screen', () => {
+  it('says the agents of a project the same way wherever they are counted', () => {
     const store = storeOf()
     const rows = everyRow(store)
     const all = queuesOf(store, rows, { ...HOME, projects: ['parcel-api'] }, NOW)
@@ -342,7 +313,6 @@ describe('the Queue screen', () => {
     expect(countsSaid(all)).toBe(`4 queued, 2 held or parked, ${said}`)
     expect(agentsSaid((all.views[0] as QueueView).agents)).toBe(said)
     const host = all.views[0]?.host as Host
-    expect(factsFor(host, rows, NOW)[1]?.under).toBe(`${said}, 3 at most`)
     // With nobody working or waiting, what counts against the limit is idle.
     expect(agentsSaid(agentsOf(host, []))).toBe('2 idle')
     expect(agentsSaid(agentsOf({ ...host, desk: null }, rows))).toBe(said)
@@ -367,40 +337,30 @@ describe('a project’s screen', () => {
   const store = storeOf()
   const rows = everyRow(store)
 
-  it('has its own work in groups, what needs a person first and what is over folded', () => {
+  it('lists beside its plan only what is no task of it, and what is over by itself', () => {
     const view = projectView(store, rows, 'parcel-api', HOME, NOW)
-    expect(view.sections.map((one) => one.word)).toEqual(['Needs you', 'Working'])
-    expect(view.over.flatMap((one) => one.rows).map((one) => one.name)).toContain(
-      'audit-log-export',
-    )
-    expect(view.over.every((one) => !one.open)).toBe(true)
-    expect(view.hosts).toHaveLength(1)
-    expect(view.quiet).toBe(false)
+    const listed = view.sections.flatMap((one) => one.rows)
+    expect(listed.filter((one) => one.kind === 'task' || one.kind === 'queue')).toEqual([])
+    expect(view.over.map((one) => one.key)).toContain('parcel-api/audit-log-export')
+    expect(new Set(view.over.map((one) => one.key)).size).toBe(view.over.length)
+    expect(view.host?.project).toBe('parcel-api')
     const gone = projectView(store, rows, 'nowhere', HOME, NOW)
-    expect(gone).toMatchObject({ here: false, quiet: true, hosts: [] })
+    expect(gone).toMatchObject({ here: false, host: null, queue: null, over: [] })
   })
 
-  it('is drawn as the machine has it', () => {
-    const here = projectView(store, rows, 'tally-billing', HOME, NOW)
-    expect(here.hosts.map((one) => one.host.project)).toEqual(['tally-billing'])
-    // The project filter is about the list: a project that was opened is drawn.
-    const other = projectView(
-      store,
-      rows,
+  it('is drawn whatever the list is filtered to', () => {
+    const place = { ...HOME, projects: ['lumen-cli'] }
+    expect(projectView(store, rows, 'tally-billing', place, NOW).host?.project).toBe(
       'tally-billing',
-      { ...HOME, projects: ['lumen-cli'] },
-      NOW,
     )
-    expect(other.hosts).toHaveLength(1)
   })
 
   it('says its facts, and what is not known as not known', () => {
     const facts = (over: Partial<DeskIn> | null) =>
-      factsFor(only([], over).host, [], NOW).map((one) => `${one.key}: ${one.said} | ${one.under}`)
+      factsFor(only([], over).host).map((one) => `${one.key}: ${one.said} | ${one.under}`)
     expect(facts({ limit: 3, running: 1 })).toEqual([
       'Branch: main at a1b2c3d | 2 ahead of origin/main, 3 files not committed',
-      'Machine: This machine | 1 idle, 3 at most',
-      'Checks: Not read yet | ',
+      'Agents: 3 at once at most | ',
       'Cost: $4.50 today · ≈$0.40 on plans, not billed | $31.00 in 7 days · ≈$0.40 on plans, not billed',
     ])
     const bare = { name: 'main', head: null, dirty: null, ahead: null, base: null }
@@ -415,8 +375,8 @@ describe('a project’s screen', () => {
     expect(facts({ branch: null })[0]).toBe(
       'Branch: Not known | No agent works in it, so it was not looked at',
     )
-    expect(facts({ limit: null, running: 2 })[1]).toBe('Machine: This machine | 2 idle, no limit')
-    expect(facts({ today: null, week: null })[3]).toBe(
+    expect(facts({ limit: null, running: 2 })[1]).toBe('Agents: No limit | ')
+    expect(facts({ today: null, week: null })[2]).toBe(
       'Cost: Not read yet today | Not read yet in 7 days',
     )
     expect(facts(null)[0]).toContain('Branch: Not known | This machine runs an older Tade')
@@ -487,18 +447,17 @@ describe('a project’s screen', () => {
   })
 
   it('says what finished today, and opens it only where it is still here', () => {
-    const { host, rows: mine } = only([ready('a')], {
+    const made = only([ready('again')], {
       finished: [
-        { task: 'app/a', at: NOW, by: 'its agent' },
+        { task: 'app/again', at: NOW, by: 'its agent' },
         { task: 'app/gone', at: NOW, by: 'you' },
       ],
     })
-    const done = finishedOf(host, mine, NOW)
-    expect(done.map((one) => [one.name, one.row !== null])).toEqual([
-      ['a', true],
-      ['gone', false],
-    ])
-    expect(done[1]?.said).toMatch(/said by you$/)
+    // Finished and then queued again: it is in the plan, and is not said to be over.
+    const { host, rows: mine } = made
+    const done = overOf(host, mine, NOW)
+    expect(done.map((one) => [one.name, one.row !== null])).toEqual([['Gone', false]])
+    expect(done[0]?.said).toMatch(/said by you$/)
   })
 })
 
