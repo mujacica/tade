@@ -379,8 +379,7 @@ export const videoExtension: TadeExtension = {
     'For a film, read the make-a-film skill and use the video_ tools: never render or speak one with programs of your own. video_voice and video_render run in the background: end your turn, and you are told when each ends.',
   setup: (ctx) => ({
     guide: [
-      'Ask Tade for a film: say what it is about and who it is for.',
-      'Three things make one, each by a press here: FFmpeg, the done-gate’s browser, and the film tools, about 900 MB. None costs anything, and what is said never leaves this machine.',
+      'Free, and all on this machine. It needs FFmpeg, the done-gate’s browser and the film tools (about 900 MB), each installed by a press here.',
       ...missing(ctx).flatMap((one) =>
         one.install ? [`${one.install.title} runs \`${one.install.command}\``] : [],
       ),
