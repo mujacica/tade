@@ -6,6 +6,7 @@ import {
   createWriteStream,
   existsSync,
   mkdirSync,
+  realpathSync,
   renameSync,
   rmSync,
   writeFileSync,
@@ -49,10 +50,11 @@ async function digestOf(path) {
   return hash.digest('hex')
 }
 
-async function fetched(one, to) {
+/** A file kept under its name only once it is the one pinned: until then it is `.part`. */
+export async function fetched(one, to, get = fetch) {
   if (existsSync(to) && (await digestOf(to)) === one.sha256) return
   say(`\nDownloading ${one.name}, ${one.size}`)
-  const answer = await fetch(`${FROM}/${one.name}`)
+  const answer = await get(`${FROM}/${one.name}`)
   if (!answer.ok || !answer.body)
     throw new Error(`${one.name} could not be downloaded: ${answer.status}`)
   const part = `${to}.part`
@@ -66,7 +68,7 @@ async function fetched(one, to) {
 }
 
 /** The npm that came with this Node where there is one: a Windows `npm.cmd` is not a program. */
-function npm(args, cwd) {
+function npm(run, args, cwd) {
   const bin = dirname(process.execPath)
   const own = [join(bin, 'node_modules'), join(bin, '..', 'lib', 'node_modules')]
     .map((one) => join(one, 'npm', 'bin', 'npm-cli.js'))
@@ -75,7 +77,11 @@ function npm(args, cwd) {
   else run('npm', args, cwd)
 }
 
-async function main(folder, version) {
+const REAL = { run, has, get: fetch, model: MODEL, voices: VOICES }
+
+/** All of it. `on` is what a test stands in for: the programs run, and what is downloaded. */
+export async function install(folder, version, on = {}) {
+  const { run, has, get, model: pinnedModel, voices } = { ...REAL, ...on }
   say('The tools films are made with, about 900 MB, each from its makers:')
   say('  HyperFrames (Apache-2.0) draws the pages; GSAP (its own free licence) moves them.')
   say('  Kokoro (Apache-2.0) is the voice, on this machine: nothing said is sent anywhere.')
@@ -84,7 +90,7 @@ async function main(folder, version) {
   rmSync(join(folder, 'ready'), { force: true })
   copyFileSync(join(PINNED, 'tools.json'), join(folder, 'package.json'))
   copyFileSync(join(PINNED, 'tools-lock.json'), join(folder, 'package-lock.json'))
-  npm(['ci', '--ignore-scripts', '--no-audit', '--no-fund'], folder)
+  npm(run, ['ci', '--ignore-scripts', '--no-audit', '--no-fund'], folder)
 
   const env = join(folder, 'python')
   const python =
@@ -103,10 +109,10 @@ async function main(folder, version) {
   else run(python, ['-m', 'pip', 'install', '--disable-pip-version-check', ...pinned], folder)
 
   const timed = join(folder, 'kokoro-timed.onnx')
-  const model = join(folder, MODEL.name)
-  await fetched(VOICES, join(folder, 'voices.bin'))
+  const model = join(folder, pinnedModel.name)
+  await fetched(voices, join(folder, 'voices.bin'), get)
   if (!existsSync(timed)) {
-    await fetched(MODEL, model)
+    await fetched(pinnedModel, model, get)
     say('\nAsking the voice for the second of every word')
     run(python, [PATCH, model, `${timed}.part`], folder)
     renameSync(`${timed}.part`, timed)
@@ -116,13 +122,19 @@ async function main(folder, version) {
   say('\nDone: films can be made here.')
 }
 
-const [, , folder, version] = process.argv
-if (!folder || !version) {
-  say('install.mjs <folder> <version>')
-  process.exitCode = 2
-} else {
-  await main(folder, version).catch((err) => {
-    process.stderr.write(`\nNot installed: ${err instanceof Error ? err.message : String(err)}\n`)
-    process.exitCode = 1
-  })
+// By its real name, as `make.mjs` is: read by a test, it installs nothing.
+if (
+  process.argv[1] &&
+  realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))
+) {
+  const [, , folder, version] = process.argv
+  if (!folder || !version) {
+    say('install.mjs <folder> <version>')
+    process.exitCode = 2
+  } else {
+    await install(folder, version).catch((err) => {
+      process.stderr.write(`\nNot installed: ${err instanceof Error ? err.message : String(err)}\n`)
+      process.exitCode = 1
+    })
+  }
 }

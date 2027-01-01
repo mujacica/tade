@@ -1,0 +1,85 @@
+# The video extension's two sample films, made for real: its tools installed by
+# its own installer, a page recorded in a browser, the voice, the picture and
+# the check of each finished file. Started by hand only, since it takes
+# twenty minutes or more and its films are for somebody to watch and hear.
+#
+# It needs no key and calls no paid service: the voice is Kokoro, on the
+# runner. This repository is public and so is what a run keeps, so nothing goes
+# in but the samples, and no copy of GSAP, which is not ours to hand on.
+name: films
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  films:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: "22"
+          cache: pnpm
+      # The runner has no uv, so the installer makes its environment out of this.
+      - uses: actions/setup-python@83679a892e2d95755f2dac6acb0bfd1e9ac5d548 # v6.1.0
+        id: python
+        with:
+          python-version: "3.13"
+      - run: pnpm install --frozen-lockfile
+      - name: where it all goes
+        run: |
+          echo "TADE_HOME=$RUNNER_TEMP/tade" >> "$GITHUB_ENV"
+          echo "FILMS=$RUNNER_TEMP/films" >> "$GITHUB_ENV"
+      # By the pinned lists, the installer that holds the voice's digests, and
+      # the Python its environment links to by its whole version.
+      - name: tools kept from another run
+        id: kept
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ env.TADE_HOME }}/video/tools
+          key: film-tools-${{ runner.os }}-${{ runner.arch }}-py${{ steps.python.outputs.python-version }}-${{ hashFiles('packages/extensions/video/src/install/**', 'packages/extensions/video/src/run/install.mjs', 'packages/extensions/video/src/run/patch.py', 'packages/extensions/video/src/machine.ts') }}
+      - name: install
+        id: install
+        timeout-minutes: 30
+        run: node packages/extensions/video/scripts/install.ts
+      # Straight after the install: a film that fails does not cost the next
+      # run the download again.
+      - name: keep the tools
+        if: steps.kept.outputs.cache-hit != 'true'
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ env.TADE_HOME }}/video/tools
+          key: ${{ steps.kept.outputs.cache-primary-key }}
+      # Each is made whatever became of the other, and checked as it is
+      # finished (`judged` in make.mjs): one that is not right ends its step red.
+      - name: check-a-year, with its page recorded
+        timeout-minutes: 40
+        run: node packages/extensions/video/scripts/make.ts check-a-year "$FILMS"
+      - name: leap-years
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        timeout-minutes: 40
+        run: node packages/extensions/video/scripts/make.ts leap-years "$FILMS"
+      - name: put together what is kept
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: |
+          for film in check-a-year leap-years; do
+            kept="$RUNNER_TEMP/kept/$film"
+            work="$TADE_HOME/video/work/samples/$film/$film"
+            scenes="$FILMS/$film.scenes"
+            mkdir -p "$kept"
+            for one in "$FILMS/$film".{mp4,jpg,vtt} "$work/sheet.jpg" "$work/stills" "$scenes/captures" "$scenes/voice.wav"; do
+              if [ -e "$one" ]; then cp -r "$one" "$kept/"; fi
+            done
+          done
+          find "$RUNNER_TEMP/kept" -type f -size +0 | sort
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        with:
+          name: films
+          path: ${{ runner.temp }}/kept/
+          if-no-files-found: error

@@ -33,6 +33,8 @@ async function main(name: string | undefined, into: string | undefined): Promise
     config: { extensions: {}, projects: { samples: { root: out } } },
     home,
     env,
+    // A render is waited for inside its call here, which a window leaves running.
+    timeoutMs: 60 * 60_000,
   })
   // What a window leaves running is run here, and waited for.
   const tade = {
