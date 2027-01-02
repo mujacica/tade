@@ -27,7 +27,7 @@ async function read(projects: Record<string, { root: string }>, exists = true, p
   const tade = {
     config: ConfigSchema.parse({ projects }),
     configExists: exists,
-    log: { read: async () => ({ events }) },
+    log: { read: async () => events },
   } as unknown as Workbench
   const handler = todoMethods(tade)['todos/read']
   if (!handler) throw new Error('no to-do read')

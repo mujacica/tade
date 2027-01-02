@@ -113,7 +113,12 @@ describe('one of their own', () => {
     const now = async () => (await readTodos(tade.log)).find((one) => one.id === 'app/login')
     const before = await now()
     expect(before && stillWorking(before)).toBeNull()
+    // Only opened again after it finished, it is not at work: a tick is ahead of nothing.
     await tade.log.append({ type: 'run_started', task: 'app/login', detail: {} })
+    const reopened = await now()
+    expect(reopened && stillWorking(reopened)).toBeNull()
+    // Told something, it is.
+    await tade.log.append({ type: 'run_started', task: 'app/login', detail: { told: true } })
     const after = await now()
     expect(after && stillWorking(after)).toBe('login is still working. Tick it off anyway?')
   })

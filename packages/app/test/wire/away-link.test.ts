@@ -1601,6 +1601,9 @@ describe('tade/1 at a laptop’s Away: what only a laptop’s door is', () => {
       outcome: { did: true, said: 'Shared with Ana.' },
       there: { server: 'ipax', given: [{ to: 'u_2', name: 'Ana' }] },
     })
+    // An act is answered before its line is on disk, but its line is queued first: once one
+    // appended here is written, every line of an act already answered is.
+    await one.client.log.append({ type: 'said', detail: { text: 'after the shares' } })
     const lines = (await one.client.events({ types: ['web_did'] })).map((event) => event.detail)
     expect(lines.map((line) => line.tool)).toEqual(['share make', 'share set', 'share people'])
     expect(JSON.stringify(lines)).not.toContain(link.split('#')[1])

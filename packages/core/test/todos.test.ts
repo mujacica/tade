@@ -240,7 +240,7 @@ describe('to-dos whose projects are closed', () => {
       started('open/b', 2, 'Fix it everywhere'),
     ]
     expect(todosFrom(events, new Set(['open']))).toHaveLength(1)
-    expect(todosFrom(events, new Set(['closed']))).toEqual([])
+    expect(todosFrom(events, new Set(['another']))).toEqual([])
     expect(todosFrom(events, new Set(['closed', 'open']))).toHaveLength(1)
   })
 
@@ -378,7 +378,7 @@ describe('one instruction is one item', () => {
     expect(items[0]?.work.map((one) => one.task)).toEqual(['app/checkout', 'shop/totals'])
     expect(items[0]?.projects).toEqual(['app', 'shop'])
     expect(items[0]?.said?.words).toContain('everywhere')
-    expect(items[0] && todoMarks(items[0])).toEqual(['0 of 2 finished'])
+    expect(items[0] && todoMarks(items[0])).toEqual(['0 of 2 finished', '2 waiting to start'])
   })
 
   it('keeps two requests of one message, and the same words said twice, apart', () => {

@@ -26,7 +26,7 @@ function world() {
   let state: AppState = initialState()
   let now = 1_000
   const wire = {
-    opts: { config: config(HELD), client: {}, extensions: null },
+    opts: { home: '/no-such-tade-home', config: config(HELD), client: {}, extensions: null },
     get state() {
       return state
     },

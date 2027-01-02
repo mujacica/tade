@@ -50,7 +50,11 @@ beforeEach(() => {
   doc = new StillDocument()
   vi.stubGlobal('document', doc)
 })
-afterEach(() => vi.unstubAllGlobals())
+afterEach(async () => {
+  // The side reads its extensions' sections lazily, and draws them in this document.
+  await vi.dynamicImportSettled()
+  vi.unstubAllGlobals()
+})
 
 const settled = async () => {
   for (let n = 0; n < 40; n += 1) await Promise.resolve()
