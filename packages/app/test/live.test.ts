@@ -476,6 +476,9 @@ describe('the last look at a task, read without starting one', () => {
     // Finished, in a gated project: waiting for its gate's word, never done.
     expect(live.queueFacts().finished.has('app/plans')).toBe(false)
     expect(live.queueFacts().gated?.has('app/plans')).toBe(true)
+    // Asked several times a frame, so copied once and handed back until it changes.
+    expect(live.queueFacts().finished).toBe(live.queueFacts().finished)
+    expect(live.queueFacts().gated).toBe(live.queueFacts().gated)
     // Steps that cannot be read leave it checking, and why is said once however often it is looked at.
     mkdirSync(looksFile(repo.home, 'app/plans'), { recursive: true })
     await live.refresh()

@@ -14,6 +14,7 @@ import {
   effortsIn,
   type Finished,
   finishedFrom,
+  foldOf,
   type Gated,
   type GateStanding,
   gateHolds,
@@ -622,7 +623,51 @@ export class Live {
    * so a held task is never finished twice.
    */
   private held(): ReadonlyMap<string, Finished> {
-    return heldFinished(this.finished, this.gates, this.now())
+    return this.standing().finished
+  }
+
+  /** How many finishes were heard: one again under the same name leaves the map's size as it was. */
+  private finishes = 0
+
+  /** What `standing` last answered, and what it was of. */
+  private stood: {
+    of: ReadonlyMap<string, Finished>
+    size: number
+    version: number
+    held: string
+    finished: ReadonlyMap<string, Finished>
+    gated: ReadonlySet<string>
+  } | null = null
+
+  /**
+   * What counts as finished, and what a gate holds: the same two until a task
+   * finishes or a gate takes or lets go of one. Asked several times a frame,
+   * it copied every finish of the journal's life each time.
+   */
+  private standing(): { finished: ReadonlyMap<string, Finished>; gated: ReadonlySet<string> } {
+    const now = this.now()
+    const gated: string[] = []
+    for (const [task, one] of this.gates)
+      if (this.finished.has(task) && gateHolds(one, now)) gated.push(task)
+    const held = gated.join('\n')
+    const was = this.stood
+    if (
+      was !== null &&
+      was.of === this.finished &&
+      was.size === this.finished.size &&
+      was.version === this.finishes &&
+      was.held === held
+    )
+      return was
+    this.stood = {
+      of: this.finished,
+      size: this.finished.size,
+      version: this.finishes,
+      held,
+      finished: heldFinished(this.finished, this.gates, now),
+      gated: new Set(gated),
+    }
+    return this.stood
   }
 
   /** Whether a gate holds this task's finish now: nothing may say it finished, or close its agent. */
@@ -787,12 +832,12 @@ export class Live {
   /** Everything the queue's rules read, as of now. */
   queueFacts(): QueueFacts {
     const nowhere = this.opts.client.agentsNowhere()
-    const finished = this.held()
+    const { finished, gated } = this.standing()
     return {
       tasks: this.states,
       finished,
       // Held by a gate: what waits on one waits, and is held by nothing else.
-      gated: new Set([...this.finished.keys()].filter((task) => !finished.has(task))),
+      gated,
       events: this.queueEvents,
       now: this.now(),
       reality: this.realities,
@@ -1859,6 +1904,7 @@ export class Live {
     }
     if (event.task && event.type === 'task_done') {
       for (const [task, done] of finishedFrom([event])) this.finished.set(task, done)
+      this.finishes++
       this.runVersion++
     }
     gateStep(this.gates, event, this.gatedBy)
@@ -1918,14 +1964,13 @@ export class Live {
 }
 
 /** Why each task taken from another machine was placed here, where the take said (`placed`). */
-function placedFrom(events: readonly TadeEvent[]): Map<string, string> {
-  const out = new Map<string, string>()
-  for (const event of events) {
-    if (event.type !== 'task_taken' || !event.task) continue
+const placedFrom: (events: readonly TadeEvent[]) => ReadonlyMap<string, string> = foldOf(
+  () => new Map<string, string>(),
+  (out, event) => {
+    if (event.type !== 'task_taken' || !event.task) return
     if (typeof event.detail.placed === 'string') out.set(event.task, event.detail.placed)
-  }
-  return out
-}
+  },
+)
 
 /**
  * The warnings of a look that were not standing at the last, and every one
