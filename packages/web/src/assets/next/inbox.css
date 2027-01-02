@@ -281,12 +281,8 @@
   min-width: 0;
 }
 .icard-doc-name {
-  display: -webkit-box;
-  overflow: hidden;
   font-weight: 600;
   overflow-wrap: anywhere;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
 }
 .icard-doc-kind {
   color: var(--dim);

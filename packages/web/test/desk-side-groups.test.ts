@@ -37,7 +37,11 @@ beforeEach(() => {
     removeItem: (key: string) => kept.delete(key),
   })
 })
-afterEach(() => vi.unstubAllGlobals())
+afterEach(async () => {
+  // What a side reads once it is drawn is made in this document.
+  await vi.dynamicImportSettled()
+  vi.unstubAllGlobals()
+})
 
 const part = (node: unknown, key: string) =>
   (node as StillElement).querySelector(`[data-section="${key}"]`) as StillElement
@@ -278,7 +282,8 @@ describe('the X over the finished agents', () => {
 
 describe('the project’s own menu', () => {
   const ctx = (steer: boolean) => ({
-    session: () => ({ acts: { steer } }),
+    // One paired in the clear reads and never acts (`actsOf`).
+    session: () => ({ device: 'dev_7f3a9c21', clear: !steer }),
     place: () => HOME,
     paint: () => {},
   })
@@ -299,7 +304,7 @@ describe('the project’s own menu', () => {
 
   it('says why a press is off, rather than leaving it out', () => {
     const acts = projectActs(ctx(false), { ...viewOf(), host: null }, () => {}).flat()
-    for (const label of ['New to-do', 'New note', 'Pause the queue'])
+    for (const label of ['New to-do', 'New automation', 'New note', 'Pause the queue'])
       expect(acts.find((one) => one.label === label)?.off).toBe('not from this device')
   })
 })

@@ -406,6 +406,8 @@ describe('what it does not start for', () => {
   }, 60_000)
 
   // What happens as the window is loaded, in a process something else keeps from ending by itself.
+  // As its own code asks for a package from outside: its own it loads from what it kept as it
+  // started (`kept-code.ts`), which no hook put in before it is asked about.
   it.each([
     ['thrown where it starts', "throw new Error('no window here')"],
     ['thrown where nobody catches it', "setImmediate(() => { throw new Error('no window here') })"],
@@ -418,9 +420,13 @@ describe('what it does not start for', () => {
         first,
         `import { registerHooks } from 'node:module'
 setInterval(() => {}, 1_000)
+let happened = false
 registerHooks({
   resolve(what, from, next) {
-    if (what === '@tade/app/app') ${happens}
+    if (!happened && what === '@earendil-works/pi-tui' && from.parentURL?.includes('/packages/app/src/')) {
+      happened = true
+      ${happens}
+    }
     return next(what, from)
   },
 })

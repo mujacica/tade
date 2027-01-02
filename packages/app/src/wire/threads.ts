@@ -652,14 +652,17 @@ export class Threads implements Subject {
     return shown
   }
 
-  /** The fold alone, for what reads the threads with nobody looking: nothing a page is drawn from is built. */
-  private foldUnseen(asks: readonly Waiting[]): ThreadFold | null {
+  /**
+   * The fold alone, for what reads the threads with nobody looking: nothing a page is drawn from is
+   * built. `asks` is called only once there is something to fold: what waits is not free to work out.
+   */
+  private foldUnseen(asks: () => readonly Waiting[]): ThreadFold | null {
     this.read()
     const places = this.placesNow()
     if (this.folder === null || places === null) return null
     return this.folder.finish({
       places,
-      waiting: this.kept?.waiting ?? asks,
+      waiting: this.kept?.waiting ?? asks(),
       chats: this.chats,
       now: this.wire.now(),
     })
@@ -667,10 +670,11 @@ export class Threads implements Subject {
 
   /** `ready`, for an act nobody is looking at (`unansweredSaid`): the fold, and no page's collections. */
   async readyUnseen(): Promise<ThreadFold> {
-    const first = this.foldUnseen(this.deps.archiveWaiting())
+    const asks = () => this.deps.archiveWaiting()
+    const first = this.foldUnseen(asks)
     if (first !== null) return first
     if (this.reading !== null) await this.reading
-    const fold = this.foldUnseen(this.deps.archiveWaiting())
+    const fold = this.foldUnseen(asks)
     if (fold === null) throw new Error(this.failed ?? 'the threads could not be read')
     return fold
   }
@@ -683,14 +687,18 @@ export class Threads implements Subject {
    * what a page draws as waiting is not changed by it.
    */
   forArchive(): QuietThread[] | null {
-    const asks = this.deps.archiveWaiting()
+    let waits: readonly Waiting[] | null = null
+    const asks = () => {
+      waits ??= this.deps.archiveWaiting()
+      return waits
+    }
     const fold = this.foldUnseen(asks)
     const places = this.placesNow()
     if (fold === null || this.folder === null || places === null) return null
     const pins = new Set(places.pinned)
     // Only a channel pin protects its threads, as the area's pinned places did; a project pin does not.
     const pinned = new Set(places.channels.filter((one) => pins.has(one.key)).map((one) => one.key))
-    const waitingIn = this.folder.waitingIn(asks)
+    const waitingIn = this.folder.waitingIn(asks())
     // Only what a channel shows can go quiet in one: a project's own tasks and findings are in
     // none, and archiving each of them wrote 29,360 lines nobody could see into one journal.
     const filed = fold.threads.filter((one) => one.channels.length > 0)

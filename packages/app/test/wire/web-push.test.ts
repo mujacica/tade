@@ -606,7 +606,7 @@ describe('a reply in a followed thread', () => {
     await it_.beat()
     it_.repliesSee(now(answered))
     await it_.beat(() => it_.pusher.sent.length > 0)
-    expect(it_.pusher.sent[0]?.notice.body).toBe('A thread replied')
+    expect(it_.pusher.sent[0]?.notice.body).toBe('[Reply] A thread')
     expect(it_.pusher.sent[0]?.notice.opens).toBeUndefined()
   })
 

@@ -797,7 +797,8 @@ describe('a linked server in the project list', () => {
       change: 'pause',
     })
     // A quiet watch there: made loud with its timer's `was`, as a phone makes it.
-    const more = wired.find('[ ≡ ]')
+    // Its page's own ≡, beside its ×: the rail's Settings is the same glyph, further down.
+    const more = wired.find('[ ≡ ] [ × ]')
     wired.click(more.col + 2, more.row)
     await until(said('its watch menu'), () => rows().some((row) => row.includes('Make loud')))
     const loud = wired.find('Make loud')

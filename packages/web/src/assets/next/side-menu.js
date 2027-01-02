@@ -40,6 +40,7 @@ export function projectActs(ctx, view, hide) {
       {
         label: 'New automation',
         glyph: 'clock',
+        off: steer ? '' : NOT_HERE,
         pick: () => void newClock(ctx, view.project, 'agent'),
       },
       {

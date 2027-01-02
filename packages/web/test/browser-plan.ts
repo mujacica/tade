@@ -55,6 +55,9 @@ export const CUT_ALLOWED: readonly Cut[] = [
   // The Desk's: what an agent was asked, over 420 characters, with `Show all`
   // under it that opens every character in place (`foldable`, next/make.js).
   { selector: '.fold-text.is-folded', how: 'clamp', mark: 'button.more' },
+  // What is asked over a file opened from its Inbox card, two lines of it on a small screen so
+  // the file has the room: Answer beside it opens it whole, in place (`doc-answer.js`).
+  { selector: '.doc-answer:not(.is-open) .doc-top > h3', how: 'clamp', mark: '.doc-fold' },
   // A thread's title on its row, and who spoke last and what on the line under it,
   // one line each as Claude Desktop's list draws them (design `threads-ux-pass` §4.1,
   // asked for on 28 Dec): the row's title says the title and how it began whole on
