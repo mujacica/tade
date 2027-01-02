@@ -1,4 +1,5 @@
 import type { TadeEvent } from './events.ts'
+import { linesTyped } from './lines-index.ts'
 import type { Conflict, Task, TaskState } from './model.ts'
 
 // The conflict forecast: which pieces of live work would collide, said before
@@ -188,8 +189,9 @@ const KINDS = ['branches', 'base', 'hunks'] as const
 /** What the last `conflict_forecast` line said about each collision, by key. */
 function toldOf(project: string, events: readonly TadeEvent[]): Map<string, Conflict | null> {
   const told = new Map<string, Conflict | null>()
-  for (const event of events) {
-    if (event.type !== 'conflict_forecast' || event.detail.project !== project) continue
+  // Asked at every pass of the queue, of the whole journal: its own lines alone.
+  for (const event of linesTyped(events, 'conflict_forecast')) {
+    if (event.detail.project !== project) continue
     const detail = event.detail
     // Another machine's branch, from when machines linked: nothing forecasts
     // one now, so it is neither told again nor said to have gone.

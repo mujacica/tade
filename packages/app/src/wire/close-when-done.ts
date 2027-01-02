@@ -174,9 +174,12 @@ export class CloseWhenDone {
   ): Promise<{ task: string; project: string }[]> {
     const closed: { task: string; project: string }[] = []
     const client = this.wire.opts.client
-    for (const [task, facts] of owed) {
-      const lane = client.lane(laneOf(task))
-      if (lane?.alive !== true && lane?.lost !== true) continue
+    // By the lanes there are, not by every task there ever was: thousands, every two seconds.
+    for (const lane of client.lanes()) {
+      if (!lane.alive && !lane.lost) continue
+      const { task } = lane
+      const facts = owed.get(task)
+      if (facts === undefined || lane.id !== laneOf(task)) continue
       // Finished and owed its own close: that one waits for its report to be told.
       if (facts.done && this.on(task)) continue
       if (!this.due(`close:${task}`) || !this.idle(task, facts)) continue

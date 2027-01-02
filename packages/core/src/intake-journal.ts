@@ -7,6 +7,7 @@ import {
   type IntakeSource,
 } from './intake.ts'
 import { newerRevision, revisionUncomparable } from './intake-revisions.ts'
+import { foldOf } from './lines-index.ts'
 import { taskOrigin } from './model.ts'
 
 // What the journal says about what has been handed to this machine, and the
@@ -182,11 +183,22 @@ const INTAKE_READ: ReadonlySet<string> = new Set(INTAKE_EVENTS)
  * look finds it again.
  */
 export function intakeFrom(events: readonly TadeEvent[]): Map<string, IntakeItem> {
+  return foldIntake(intakeLines(events))
+}
+
+/** The lines it reads, kept with the journal's array: asked at every pass of the queue, of all of it. */
+const intakeLines = foldOf(
+  (): TadeEvent[] => [],
+  (lines, event) => {
+    if (INTAKE_READ.has(event.type)) lines.push(event)
+  },
+)
+
+function foldIntake(events: readonly TadeEvent[]): Map<string, IntakeItem> {
   const items = new Map<string, IntakeItem>()
   const text = (value: unknown): string => (typeof value === 'string' ? value : '')
   for (const event of events) {
     const type = event.type
-    if (!INTAKE_READ.has(type)) continue
     const item = text(event.detail.item)
     if (!item) continue
     const at = Date.parse(event.ts)
