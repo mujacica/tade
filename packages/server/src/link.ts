@@ -353,6 +353,7 @@ export class ServerBackend implements LinkBackend {
       origin: this.opts.glances !== undefined,
       // And when each was made, off the same glance.
       createdAt: this.opts.glances !== undefined,
+      waitingParts: this.opts.glances !== undefined,
       // And what each started one had waited on, off the same glance.
       taskWaits: this.opts.glances !== undefined,
       // Its agents' lanes as cleaned rows to any device (`shells.ts`), drawn here off their nodes' bytes.

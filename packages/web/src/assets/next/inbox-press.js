@@ -62,8 +62,7 @@ export function rowPress(ctx, row, type) {
   }
   if (one.kind === 'ask') {
     if (!mayAnswer || ctx.askQuestion === undefined) return { word: 'Look', does: open }
-    const says = row.waiting?.says?.words ?? row.what
-    return { word: one.word, does: () => ctx.askQuestion(row, one.question, says) }
+    return { word: one.word, does: () => ctx.askQuestion(row, one.question) }
   }
   if (one.kind === 'answer') {
     return {

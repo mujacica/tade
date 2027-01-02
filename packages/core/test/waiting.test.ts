@@ -1307,3 +1307,54 @@ describe('what an option changes', () => {
     expect(watchOf('mcp.servers.linear.enabled')).toBeNull()
   })
 })
+
+describe('a question written round its document', () => {
+  const MOCK_AT =
+    '/Users/mujacic/.tade/projects/tade/documents/mock-of-the-project-side/project-side-mock.html'
+  /** As it was put on 2 Jan 2027, when Amir's Inbox drew it as thirteen lines with the path in them. */
+  const MOCK_ASKED = `The mock is ready: ${MOCK_AT}. Which direction should be built? All three show Stop, Start or Close in each agent's row, the rest under ⋯, and "Close 2 finished" on Agents, on the closed Duo too. Open it in away to try those buttons; in the app folds, tabs and menus work, but Stop, Start and Close do nothing. I have not seen it drawn in a browser or on a device, so the first look may turn up layout faults.`
+  const task_ = 'tade/mock-of-the-project-side'
+  const put = (over: Record<string, unknown> = {}) =>
+    event('question_asked', task_, {
+      ...{ id: 'bb4f1793', question: MOCK_ASKED, to: 'person', by: 'agent', recommended: 0 },
+      ...{ options: ['A: one list in three groups', 'B: four tabs'], ...over },
+    })
+  const only = (...events: TadeEvent[]) =>
+    waitingItems({
+      tasks: [],
+      asked: askedIn(events),
+      documents: documentsIn(events),
+      now: NOW,
+    })[0]
+
+  it('is the question alone, the rest beside it, and no path on any of them', () => {
+    const item = only(put({ document: { task: task_, path: MOCK_AT, title: 'Three directions' } }))
+    expect(item?.asks).toBe('Which direction should be built?')
+    expect(item?.more).toContain('The mock is ready: project-side-mock.html.')
+    expect(`${item?.says} ${item?.more}`).not.toContain('/documents/')
+    // Older apps draw `says`: the whole of it is still there.
+    expect(item?.says).toContain('layout faults')
+  })
+
+  it('is tied to the document found as it was asked, by its title', () => {
+    const item = only(put({ document: { task: task_, path: MOCK_AT, title: 'Three directions' } }))
+    expect(item?.aboutDocument).toEqual({ task: task_, path: MOCK_AT })
+    expect(item?.pageTitle).toBe('Three directions')
+  })
+
+  it('keeps its details, and why Tade passed it on, under the answers', () => {
+    const item = only(
+      put({
+        to: 'orchestrator',
+        question: 'Which should be built?',
+        details: 'All three are drawn.',
+      }),
+      event('question_asked', task_, {
+        ...{ id: 'bb4f1793', to: 'person', by: 'orchestrator', passing: 'It is a taste call.' },
+      }),
+    )
+    expect(item?.asks ?? item?.says).toBe('Which should be built?')
+    expect(item?.more).toContain('All three are drawn.')
+    expect(item?.more).toContain('It is a taste call.')
+  })
+})

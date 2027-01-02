@@ -99,6 +99,10 @@
   justify-content: space-between;
   gap: var(--s3);
 }
+.doc-answer .doc-top > h3 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .doc-fold {
   display: none;
 }
@@ -209,6 +213,13 @@ fieldset.ask + fieldset.ask {
   }
   .doc-decide:not(.is-open) .in > :not(.doc-top) {
     display: none;
+  }
+  /* The question over a file, two lines of it until it is answered. */
+  .doc-answer:not(.is-open) .doc-top > h3 {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
   }
 }
 @media (max-width: 720px) {

@@ -1,5 +1,6 @@
 export * from './accounts.ts'
 export * from './agent-work.ts'
+export * from './asked-document.ts'
 export * from './authored.ts'
 export * from './batch.ts'
 export type { BroughtBack } from './bring-back.ts'

@@ -64,16 +64,21 @@ export const LEFTOVER_ITEMS = {
 export const ASK_TOOL = {
   name: 'tade_ask',
   description:
-    'Ask something you cannot go on without — which option, whether an approach is right, what the person wants — as an item that waits until somebody answers it, instead of a question at the end of your reply that is easy to miss. Give the options and the one you would choose. The orchestrator answers it if the answer is its to give, or puts it to the person; either way the answer comes to you as a message, so stop and wait for it. For a decision about the document your task produces, use tade_document_ready.',
+    'Ask something you cannot go on without — which option, whether an approach is right, what the person wants — as an item that waits until somebody answers it, instead of a question at the end of your reply that is easy to miss. Give the options and the one you would choose. Write the question alone in question, and everything else worth knowing in details, which is drawn folded under the answers. Never write where a file is: name the document by its name, and the item opens it. The orchestrator answers it if the answer is its to give, or puts it to the person; either way the answer comes to you as a message, so stop and wait for it. For a decision about the document your task produces, use tade_document_ready.',
   parameters: {
     type: 'object',
     properties: {
-      question: { type: 'string', description: 'The question, in one or two sentences.' },
+      question: { type: 'string', description: 'The question alone, in one or two sentences.' },
+      details: {
+        type: 'string',
+        description:
+          'What they may want to know before answering, in short plain paragraphs: folded under the answers until asked for. Leave out when the question and its document say it.',
+      },
       options: {
         type: 'array',
         items: { type: 'string' },
         description:
-          'The answers to choose from, a few words each. Leave out for an open question.',
+          'The answers to choose from, a few words each; what each means goes in details. Leave out for an open question.',
       },
       recommended: {
         type: 'integer',

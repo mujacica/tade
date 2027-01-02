@@ -576,8 +576,8 @@ function confirmOf(from, words, does, opts) {
   return sheet
 }
 
-/** Text that folds when it is long, with a press that shows all of it. */
-export function foldable(klass, most = 420) {
+/** Text that folds when it is long, with a press that shows all of it, said as `words` closed and open. */
+export function foldable(klass, most = 420, words = ['Show all', 'Show less']) {
   const node = el('div', { class: 'fold' })
   const body = el('p', { class: `fold-text ${klass}` })
   const more = el('button', { class: 'more', attrs: { type: 'button', 'aria-expanded': 'false' } })
@@ -587,7 +587,7 @@ export function foldable(klass, most = 420) {
   const draw = () => {
     body.classList.toggle('is-folded', long && !open)
     more.hidden = !long
-    textIn(more, open ? 'Show less' : 'Show all')
+    textIn(more, open ? words[1] : words[0])
     more.setAttribute('aria-expanded', open ? 'true' : 'false')
   }
   more.addEventListener('click', () => {
@@ -598,9 +598,24 @@ export function foldable(klass, most = 420) {
     node,
     body,
     /** Say it. The same words again change nothing, so an open fold stays open. */
-    say(words, put = textIn) {
-      put(body, words)
-      long = words.length > most
+    say(said, put = textIn) {
+      put(body, said)
+      long = said.length > most
+      draw()
+    },
+    /** All of it, with no press: what is never folded here. */
+    whole() {
+      long = false
+      draw()
+    },
+    /** As a press on it does. */
+    turn() {
+      open = !open
+      draw()
+    },
+    /** Folded again: what is in it is another one's. */
+    shut() {
+      open = false
       draw()
     },
   }

@@ -441,6 +441,8 @@ export interface AppState {
    * answer box, until escape; `later`, the Later choices up, one by number.
    */
   inboxMode: 'keys' | 'box' | 'later'
+  /** The item whose folded words the card has unfolded, by key (`moreRows`), or null. */
+  inboxMore: string | null
   /**
    * How each linked server is seen here, by its name: its tabs closed, and
    * agents hidden from the list by a row's `×` (`ThereView`, `shownThere`). A
@@ -686,6 +688,7 @@ export function initialState(): AppState {
     ticked: [],
     inboxWords: {},
     inboxMode: 'keys',
+    inboxMore: null,
     there: {},
     queueViews: {},
     hushed: [],

@@ -15,6 +15,7 @@
 // `folds.js`'s, and so is every answer about what state work is in.
 
 import { byText } from '../store.js'
+import { kindWord } from './docs.js'
 import { docIdOf, inFilter } from './place.js'
 import { isPage, laneAsked } from './words.js'
 
@@ -148,8 +149,9 @@ export function foldedRows(rows, inbox, keyOf) {
     // A document somebody asked a question about is one item: the question
     // is its title, and the document is what it is about (`askedOf`).
     if (row.kind === 'doc' && one?.group === 'asks') {
-      const asked = titleOf(one.says?.words ?? '')
-      if (asked !== '') return { ...folded, name: asked, what: row.doc?.name ?? row.what }
+      const asked = titleOf(questionIn(one))
+      const on = row.doc === undefined ? row.what : docSaid(folded, row.doc).name
+      if (asked !== '') return { ...folded, name: asked, what: on }
     }
     // Proposed work is decided where it waits, Start or Leave, as the window's Inbox decides it.
     return folded
@@ -188,20 +190,29 @@ export function foldedRows(rows, inbox, keyOf) {
       key: keyOf(one.key),
       id,
       project: one.project,
-      name: titleOf(one.says?.words ?? '') || agent || 'Tade asks',
+      name: titleOf(questionIn(one)) || agent || 'Tade asks',
       // Which orchestrator asked, where there are several: the answer goes to it.
       from: one.from,
       group: 'need',
       task: null,
       queued: null,
       at: one.since,
-      what: agent || (one.from ? `${one.from} asks` : ''),
+      // With the document it is about, by its title, where there is one.
+      what: [
+        agent || (one.from ? `${one.from} asks` : ''),
+        one.about ? docSaid({ waiting: one }, one.about).name : '',
+      ]
+        .filter(Boolean)
+        .join(' · '),
       folded: one.group,
       waiting: one,
     })
   }
   return out
 }
+
+/** The question alone, as the machine divided its words (`Waiting.asks`), else all of them. */
+export const questionIn = (waiting) => (waiting?.asks ?? waiting?.says)?.words ?? ''
 
 /** What a row's title says of what it asks: one line, its whitespace folded. */
 export const titleOf = (words) => (words ?? '').replace(/\s+/g, ' ').trim()
@@ -656,8 +667,10 @@ export function kindOf(row) {
   return { glyph: '?', tone: 'need', said: `${row.from ? `${row.from} ` : ''}asks you` }
 }
 
-/** The agent an item came from, by name: a document's is the task that wrote it. */
+/** The agent an item came from, by name: a document's is the task that wrote it, and a question's who put it. */
 export function agentOf(row) {
+  if (row.kind === 'asked')
+    return row.id ? row.id.slice(row.id.indexOf('/') + 1) : row.from || 'Tade'
   if (row.kind === 'doc' && row.doc) return row.doc.task.slice(row.doc.task.indexOf('/') + 1)
   return row.name
 }
@@ -665,38 +678,52 @@ export function agentOf(row) {
 /** What an item asks, whole: the machine's words for it where there are some, else its row's line. */
 export function askedOf(row) {
   // A question about it says what is asked; else what its agent asked, or its summary.
-  const question = row.waiting?.asked ? (row.waiting.says?.words ?? '') : ''
+  const question = row.waiting?.asked ? questionIn(row.waiting) : ''
   if (row.kind === 'doc' && question !== '') return question
   if (row.kind === 'doc' && row.doc) {
     // The brief carries the completion summary when there is one; do not
     // draw the same words twice as the question and as Tade's read.
     // A page is opened, never summed up.
-    if (isPage(row.doc.name)) return row.doc.asked?.words ?? 'Open it and decide'
-    if (row.waiting?.brief?.words) return row.doc.asked?.words ?? 'Read and decide'
-    return row.doc.asked?.words ?? row.doc.summary?.words ?? ''
+    const own = row.waiting?.asks?.words ?? row.doc.asked?.words
+    if (saysItself(row)) return own ?? row.doc.summary?.words ?? ''
+    return isPage(row.doc.name) ? 'Open it and decide' : 'Read and decide'
   }
   // Another machine's: the command it wants to run, as that place let it out.
   const there = row.there?.agent
   if (there?.approval?.command) return there.approval.command
-  const said = row.waiting?.says?.words ?? ''
+  const said = questionIn(row.waiting)
   return said !== '' ? said : (row.what ?? '')
 }
+
+/** Whether a document's card asks in its own words: its agent's question, or its summary where no brief has it. */
+const saysItself = (row) =>
+  Boolean(row.doc.asked?.words) || (!isPage(row.doc.name) && !row.waiting?.brief?.words)
+
+/** Everything written with what an item asks, or '': after its answers, folded where it is long. */
+export function moreOf(row) {
+  if (row.kind === 'doc' && row.doc && !row.waiting?.asked && !saysItself(row)) return ''
+  return row.waiting?.more?.words ?? ''
+}
+
+/** Past this, what was written with a question is folded behind More: `@tade/core`'s `MORE_FOLDS`. */
+export const MORE_FOLDS = 200
 
 /** Tade's short read of a document, a reader's comments, or '': the fold sends no other. */
 export function briefOf(row) {
   return row.waiting?.brief?.words ?? ''
 }
 
-/** Whether what an item is, or is about, is an HTML page. */
-const pageOf = (row) => isPage((row.kind === 'doc' ? row.doc : row.waiting?.about)?.name)
+/** The document an item is, or is about: `{ task, name }`, or null. */
+export const aboutOf = (row) => (row.kind === 'doc' ? row.doc : row.waiting?.about) ?? null
 
-/** What an item's document is called, and the press on it: a page by its own title, opened and not read. */
+/** Whether what an item is, or is about, is an HTML page. */
+const pageOf = (row) => isPage(aboutOf(row)?.name)
+
+/** What an item's document is called, by its own title, and what it is: its kind, and its file where the title is not it. */
 export function docSaid(row, about) {
-  if (!isPage(about.name)) return { name: about.name, press: 'read it' }
-  return {
-    name: row.waiting?.pageTitle?.words || about.title?.words || about.name,
-    press: 'open it',
-  }
+  const file = about.name.split('/').at(-1)
+  const name = row.waiting?.pageTitle?.words || about.title?.words || file
+  return { name, kind: [kindWord(file), name === file ? '' : file].filter(Boolean).join(' · ') }
 }
 
 /** What the empty Inbox says: nothing waits, as of when the machine last said so. */

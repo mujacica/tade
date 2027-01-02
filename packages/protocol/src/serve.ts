@@ -80,6 +80,7 @@ import {
   NO_TURNS,
   NO_USAGE_HERE,
   NO_VIEWS,
+  NO_WAITING_PARTS,
   NO_WORK_HERE,
   NODE_DROPPED,
   ONLY_PHONES,
@@ -513,6 +514,8 @@ export interface BackendCapabilities {
   origin?: boolean
   /** Whether it puts when each task was made on a glance (`GlanceTask.createdAt`). */
   createdAt?: boolean
+  /** Whether it says a waiting row's question apart from the rest (`GlanceWaiting.asks`). */
+  waitingParts?: boolean
   /** Whether it puts what each started task had waited on on a glance (`GlanceTask.waitsOn`). */
   taskWaits?: boolean
   /** Whether its orchestrators' lines say the thread they were asked in (`Message.inThread`). */
@@ -1838,6 +1841,7 @@ export class LinkServer {
           finishSaid: frame.caps.finishSaid === true,
           origin: frame.caps.origin === true,
           createdAt: frame.caps.createdAt === true,
+          waitingParts: frame.caps.waitingParts === true,
           taskWaits: frame.caps.taskWaits === true,
           gateLooks: frame.caps.gateLooks === true,
           inThread: frame.caps.inThread === true,
@@ -1983,6 +1987,7 @@ class Peer {
   private readsFinishSaid = false
   private readsOrigin = false
   private readsCreatedAt = false
+  private readsWaitingParts = false
   private readsTaskWaits = false
   /** Older clients read a row's gate words on a strict `glanced` frame, and a `gate looks` read, as malformed (`gateLooks`). */
   private readsGateLooks = false
@@ -2183,6 +2188,7 @@ class Peer {
       finishSaid?: boolean
       origin?: boolean
       createdAt?: boolean
+      waitingParts?: boolean
       taskWaits?: boolean
       gateLooks?: boolean
       inThread?: boolean
@@ -2247,6 +2253,7 @@ class Peer {
     this.readsFinishSaid = offers.finishSaid === true
     this.readsOrigin = offers.origin === true
     this.readsCreatedAt = offers.createdAt === true
+    this.readsWaitingParts = offers.waitingParts === true
     this.readsTaskWaits = offers.taskWaits === true
     this.readsGateLooks = offers.gateLooks === true
     this.readsInThread = offers.inThread === true
@@ -2307,6 +2314,7 @@ class Peer {
         finishSaid: this.saysOnGlance('finishSaid'),
         origin: this.saysOnGlance('origin'),
         createdAt: this.saysOnGlance('createdAt'),
+        waitingParts: this.saysOnGlance('waitingParts'),
         taskWaits: this.saysOnGlance('taskWaits'),
         inThread: this.saysInThread,
         earlier: this.saysEarlier,
@@ -2492,6 +2500,9 @@ class Peer {
         ...(this.saysOnGlance('createdAt')
           ? {}
           : { createdAt: caps.why.createdAt ?? NO_CREATED_AT }),
+        ...(this.saysOnGlance('waitingParts')
+          ? {}
+          : { waitingParts: caps.why.waitingParts ?? NO_WAITING_PARTS }),
         ...(this.saysOnGlance('taskWaits')
           ? {}
           : { taskWaits: caps.why.taskWaits ?? NO_TASK_WAITS }),
@@ -2778,6 +2789,7 @@ class Peer {
       | 'finishSaid'
       | 'origin'
       | 'createdAt'
+      | 'waitingParts'
       | 'taskWaits'
       | 'inbox',
   ): boolean {
@@ -3576,6 +3588,7 @@ class Peer {
           finishSaid: this.readsFinishSaid && this.saysOnGlance('finishSaid'),
           origin: this.readsOrigin && this.saysOnGlance('origin'),
           createdAt: this.readsCreatedAt && this.saysOnGlance('createdAt'),
+          waitingParts: this.readsWaitingParts && this.saysOnGlance('waitingParts'),
           taskWaits: this.readsTaskWaits && this.saysOnGlance('taskWaits'),
           gateLooks: this.readsGateLooks && this.readsPage('gateLooks'),
           inbox: this.readsInbox && this.saysOnGlance('inbox'),

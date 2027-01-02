@@ -55,6 +55,20 @@ describe('tade_ask, from an agent', () => {
     expect(item).toMatchObject({ kind: 'asked', owner: 'orchestrator', group: 'tade' })
   })
 
+  it('keeps the details apart, and the document its words name', async () => {
+    const { lines, log } = memoryLog()
+    await answerAgentTool({ home: '/nowhere', log }, {
+      ...{ run: 'r1', task: 'app/plan', tool: ASK },
+      input: { question: 'Fold or split?', details: ' Both are drawn. ' },
+    } as never)
+    expect(lines[0]?.detail).toMatchObject({
+      question: 'Fold or split?',
+      details: 'Both are drawn.',
+    })
+    // Nothing is there by any name it gave, so it is tied to nothing.
+    expect(lines[0]?.detail).not.toHaveProperty('document')
+  })
+
   it('drops a recommendation it cannot point at', async () => {
     const { lines, log } = memoryLog()
     await askedByAgent(

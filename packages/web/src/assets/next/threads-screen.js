@@ -1267,12 +1267,16 @@ export function threadsScreen(ctx, shell) {
     also.setAttribute('href', pathOf(row === null ? HOME : { ...HOME, item: card.waiting }))
     // What it is about opens rendered, its answers with it, and Back is its card in the Inbox.
     const about = row?.kind === 'doc' ? row.doc : (row?.waiting?.about ?? null)
-    const reads = el('a', { text: about === null ? '' : `¶ ${docSaid(row, about).name}` })
-    if (about !== null)
+    const on = about === null ? null : docSaid(row, about)
+    const reads = el('a', { class: 'th-card-doc' })
+    if (on !== null) {
+      into(reads, icon('file'), el('b', { text: on.name }), el('span', { text: on.kind }))
+      reads.setAttribute('aria-label', `Open ${on.name}, ${on.kind}`)
       reads.setAttribute(
         'href',
         pathOf({ ...HOME, item: itemIdOf(row), task: docIdOf(about.task, about.name) }),
       )
+    }
     const said_ = [also.textContent, reads.textContent, ...answers.map((one) => one.word)].join(
       '\n',
     )
@@ -1288,7 +1292,7 @@ export function threadsScreen(ctx, shell) {
       })
       return press_
     })
-    node.replaceChildren(...presses, ...(about === null ? [] : [reads]), also)
+    node.replaceChildren(...(about === null ? [] : [reads]), ...presses, also)
   }
 
   /**

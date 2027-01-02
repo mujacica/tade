@@ -1,4 +1,11 @@
-import { markOf, printable, WAITING_GROUP_WORDS, type Waiting } from '@tade/core/pure'
+import {
+  markOf,
+  namedDocuments,
+  printable,
+  REMINDER_KEY,
+  type Waiting,
+  type WaitingKind,
+} from '@tade/core/pure'
 import { type FoundNow, findingLoud } from '@tade/web/noticed'
 import type { Machine } from '../machines.ts'
 import { type AgentPane, shownName } from '../model.ts'
@@ -71,6 +78,34 @@ export function notifySequence(title: string, body: string): string {
   return `\x1b]777;notify;${carried(title, TITLE_ROOM)};${carried(body, BODY_ROOM)}\x07`
 }
 
+/**
+ * The status a notification leads with, in square brackets, by what waits: the
+ * same words the phone's, the browser's and the Mac app's lead with (`noticed.ts`).
+ */
+const STATUS: Readonly<Record<WaitingKind | 'reminder', string>> = {
+  asked: 'Question',
+  approval: 'Approve',
+  document: 'Decide',
+  held: 'Held',
+  blocked: 'Stopped',
+  stuck: 'Failed',
+  red: 'Failed',
+  proposal: 'Proposal',
+  request: 'Request',
+  guest: 'Comments',
+  reminder: 'Reminder',
+}
+
+/** The line: its status, then its words, a document in them by its name and never where it is. */
+const led = (kind: keyof typeof STATUS, words: string): string =>
+  `[${STATUS[kind]}] ${namedDocuments(words)}`
+
+/** What an agent's reason says it waits with, where that is all there is to go by. */
+function kindOfReason(reason: string): WaitingKind {
+  if (/^(wants approval|asking to run)/.test(reason)) return 'approval'
+  return /\bquestion\b/.test(reason) ? 'asked' : 'blocked'
+}
+
 /** What one agent wanting you is said as. */
 export interface Notice {
   /** Which agent, unique across machines: its task here, or its machine and its id there. */
@@ -79,13 +114,13 @@ export interface Notice {
   body: string
 }
 
-/** Why it wants you, in the words the sidebar would use. */
+/** Why it wants you: the status, then the words the sidebar would use. */
 function whyOf(pane: AgentPane): string {
-  if (pane.approval) {
-    return `approve: ${pane.approval.notSent ? pane.approval.tool : pane.approval.summary}`
-  }
-  if (pane.queued?.state.kind === 'held') return `held: ${pane.queued.state.because}`
-  return pane.reason ?? 'waiting for you'
+  if (pane.approval)
+    return led('approval', pane.approval.notSent ? pane.approval.tool : pane.approval.summary)
+  if (pane.queued?.state.kind === 'held') return led('held', pane.queued.state.because)
+  const reason = pane.reason ?? 'waiting for you'
+  return led(kindOfReason(reason), reason)
 }
 
 /** Every agent that wants you now, as a notice would say it (`markOf`'s `needs-you`). */
@@ -94,8 +129,8 @@ export function wanting(panes: readonly AgentPane[]): Notice[] {
     .filter((pane) => markOf(pane) === 'needs-you')
     .map((pane) => ({
       task: pane.task,
-      title: `Tade · ${shownName(pane)} wants you`,
-      body: `${whyOf(pane)} — ${pane.project}`,
+      title: `${shownName(pane)} · ${pane.project}`,
+      body: whyOf(pane),
     }))
 }
 
@@ -107,8 +142,8 @@ export function wanting(panes: readonly AgentPane[]): Notice[] {
 export function foundNotices(found: readonly FoundNow[]): Notice[] {
   return found.filter(findingLoud).map((one) => ({
     task: one.key,
-    title: one.proposed ? 'Tade · an automation proposes work' : 'Tade · an automation found',
-    body: `${one.title} — ${one.project}`,
+    title: `An automation · ${one.project}`,
+    body: led('proposal', one.title),
   }))
 }
 
@@ -129,8 +164,8 @@ export function wantingThere(remotes: readonly Machine[]): Map<string, Notice[]>
           notices.push({
             // A space is never in a task name, so this is never one of this machine's.
             task: `${machine.name} ${agent.id}`,
-            title: `Tade · ${shownName(agent)} on ${machine.name} wants you`,
-            body: `${agent.reason || 'waiting for you'} — ${project.title ?? project.name}`,
+            title: `${shownName(agent)} · ${project.title ?? project.name} on ${machine.name}`,
+            body: led(kindOfReason(agent.reason), agent.reason || 'waiting for you'),
           })
     there.set(machine.name, notices)
   }
@@ -227,10 +262,15 @@ export function inboxRing(
   if (!at.notifies || at.macPosts === true) return ['\x07']
   return ring
     .filter((one) => !SAID_BY_NOTICES.has(one.kind))
-    .map((one) =>
-      notifySequence(
-        `Tade · ${WAITING_GROUP_WORDS[one.group].toLowerCase()}`,
-        one.project ? `${one.says} — ${one.project}` : one.says,
-      ),
-    )
+    .map((one) => {
+      // Who and where, then the status and the question alone, as its card leads with it.
+      const who = one.task === null ? 'Tade' : one.task.slice(one.task.indexOf('/') + 1)
+      return notifySequence(
+        one.project ? `${who} · ${one.project}` : who,
+        led(
+          one.key.startsWith(REMINDER_KEY) ? 'reminder' : one.asked === null ? one.kind : 'asked',
+          one.asks ?? one.says,
+        ),
+      )
+    })
 }

@@ -220,8 +220,10 @@ export const INBOX_KEYS = {
   later: 'l',
   /** Hand it to Tade: the line to the orchestrator, with it attached. */
   hand: 't',
-  /** Open its agent, or its document where it is about one. */
+  /** Open the document it is about, else its agent. */
   open: 'o',
+  /** What was written with it, unfolded or folded again. */
+  more: 'm',
   /** Tick it, to answer or hand several together. */
   tick: 'x',
   /** Answer in your own words: the box takes the keyboard. */

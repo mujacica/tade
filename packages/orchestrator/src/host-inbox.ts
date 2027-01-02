@@ -20,7 +20,7 @@ import {
 } from '@tade/core'
 import { modelQuestion } from '@tade/core/model-suggestions'
 import { surfaceQuestion } from '@tade/core/surface-questions'
-import { theirLine, type Workbench } from '@tade/workbench'
+import { askedDocument, theirLine, type Workbench } from '@tade/workbench'
 import { setsAsked } from './host-sets.ts'
 
 // The `ToolHost` methods behind `tade_ask`, `tade_answer`, `tade_ask_withdraw`
@@ -88,7 +88,7 @@ function askedSays(one: Asked, now: number): string {
     one.options.length > 0
       ? ` Options: ${one.options.map((option, at) => `${at}. ${option}${one.recommended === at ? ' (recommended)' : ''}`).join('; ')}.`
       : ''
-  return `- [${one.id}] ${who} asked ${one.to === 'person' ? 'the person' : 'you'}, ${age(one.at, now)} ago: ${one.question}${options}`
+  return `- [${one.id}] ${who} asked ${one.to === 'person' ? 'the person' : 'you'}, ${age(one.at, now)} ago: ${one.question}${one.details ? ` Details: ${one.details}` : ''}${options}`
 }
 
 /** The options a tool call gave, trimmed, at most twenty. */
@@ -139,9 +139,14 @@ const SUMMARISE = ' Give them the executive summary as well as the question now.
 
 export function inboxMethods(
   tade: Pick<Workbench, 'events' | 'log' | 'steerAgent'> &
-    Partial<Pick<Workbench, 'config' | 'schedules'>>,
+    Partial<Pick<Workbench, 'config' | 'schedules' | 'home'>>,
   now: () => number = Date.now,
 ): Record<string, Handler> {
+  /** The document a question's words name, where it is there (`askedDocument`): its item opens it. */
+  const named = async (task: string | null, words: string) => {
+    const document = tade.home === undefined ? null : await askedDocument(tade.home, task, words)
+    return document === null ? {} : { document }
+  }
   const questions = async (): Promise<Asked[]> => askedIn(await tade.events({ types: [...LINES] }))
   /** What waits that a question could be about, folded as the window folds it. */
   const waiting = async (): Promise<Waiting[]> => {
@@ -224,6 +229,7 @@ export function inboxMethods(
             id: one.id,
             to: 'person',
             by: 'orchestrator',
+            ...(one.document ? {} : await named(one.task, `${one.question}\n${one.details ?? ''}`)),
             ...executiveSummary(p, document),
             ...(question ? { passing: question } : {}),
           },
@@ -236,10 +242,11 @@ export function inboxMethods(
       const recommended = recommendedOf(p, options).recommended ?? null
       // Each option's exact changes, resolved now so the card draws what a press applies.
       const sets = setsAsked(p.sets, options, tade)
-      const named = typeof p.about === 'string' ? p.about.trim() : ''
+      const details = typeof p.details === 'string' ? p.details.trim().slice(0, 4_000) : ''
+      const about = typeof p.about === 'string' ? p.about.trim() : ''
       // Resolved against what waits, or refused with what it could have named:
       // a guess that matches nothing makes a second item of one decision.
-      const target = named ? resolveAbout(await waiting(), named) : null
+      const target = about ? resolveAbout(await waiting(), about) : null
       if (target?.asked && modelQuestion(target.asked)) {
         throw new Error('That comparison is already in the person’s Inbox, for them to decide.')
       }
@@ -258,12 +265,13 @@ export function inboxMethods(
         detail: {
           id,
           question,
+          ...(details ? { details } : {}),
           ...(options.length > 0 ? { options } : {}),
           ...(recommended === null ? {} : { recommended }),
           ...(sets === null ? {} : { sets }),
           to: 'person',
           by: 'orchestrator',
-          ...(target ? { about: target.key } : {}),
+          ...(target ? { about: target.key } : await named(null, `${question}\n${details}`)),
           ...executiveSummary(p, document),
         },
       })

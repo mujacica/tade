@@ -1,3 +1,4 @@
+import { type AskWords, askWords, namedDocuments } from './ask-words.ts'
 import { decisionBrief, isPage, pageTitle } from './decision-brief.ts'
 import type { TadeEvent } from './events.ts'
 import { type SetChange, setsOf } from './inbox-sets.ts'
@@ -5,7 +6,7 @@ import { type LeftoverList, openLeftovers } from './leftovers.ts'
 import { foldOf } from './lines-index.ts'
 import type { AgentMark } from './mark.ts'
 import { overrunQuestion } from './overrun.ts'
-import { type Document, waitingDocuments } from './produces.ts'
+import { type Document, namesDocument, waitingDocuments } from './produces.ts'
 import type { ProposalStanding } from './proposals.ts'
 import { GUEST_ANSWERS, GUEST_KEY, type GuestComment, guestSays, type Share } from './shares.ts'
 import type { Reminder } from './todos.ts'
@@ -111,6 +112,13 @@ export interface Waiting {
   since: number | null
   /** One plain line: what it asks. An agent's or a harness's words, as material. */
   says: string
+  /**
+   * The question alone, and everything written round it (`askWords`): what a surface draws, the
+   * one large and the other after the answers. Each document is named and never by its path. Absent
+   * where `says` is the question as it stands.
+   */
+  asks?: string
+  more?: string
   /** The answers it offers by name, where it has some (a question's options). */
   options: string[]
   /** Which option the asker recommends, as an index into `options`, or null. */
@@ -160,7 +168,7 @@ export interface Waiting {
    * about, what proposed work follows, or what its own agent handed over. Absent where none is known.
    */
   aboutDocument?: { task: string; path: string }
-  /** What the HTML page it is, or is about, calls itself: what its card names it by. Absent where unknown. */
+  /** What the document it is, or is about, calls itself: what its card names it by. Absent where unknown. */
   pageTitle?: string
 }
 
@@ -197,6 +205,13 @@ export interface WaitingRequest {
 export interface Asked {
   id: string
   question: string
+  /** What was written apart from the question, to fold: a paragraph, or ''. */
+  details?: string
+  /**
+   * The document it is about, which was there when it was asked (`askedDocument`): what its words
+   * name, where no line had handed it over yet.
+   */
+  document?: AskedDocument
   options: string[]
   recommended: number | null
   /**
@@ -225,6 +240,27 @@ export interface Asked {
    * reason and when. Closed like an answered one, and never an answer.
    */
   withdrawn?: { why: string; at: number } | null
+}
+
+/** A document a question was tied to as it was asked. */
+export interface AskedDocument {
+  task: string
+  path: string
+  title?: string
+}
+
+/** What a `question_asked` line says it is about, or nothing. */
+function askedDocumentIn(said: unknown): { document?: AskedDocument } {
+  if (typeof said !== 'object' || said === null) return {}
+  const { task, path, title } = said as Record<string, unknown>
+  if (!text(task) || !text(path)) return {}
+  return {
+    document: {
+      task: text(task),
+      path: text(path),
+      ...(text(title) ? { title: text(title) } : {}),
+    },
+  }
 }
 
 /** Whether a question still waits: neither answered nor withdrawn. */
@@ -318,6 +354,7 @@ function askedStep(all: Map<string, Asked>, event: TadeEvent): void {
       about: text(event.detail.about) || was.about,
       ...(executive ? { executive: { words: executive, at } } : {}),
       question: (again && text(event.detail.question)) || was.question,
+      ...askedDocumentIn(event.detail.document),
     })
     return
   }
@@ -329,6 +366,8 @@ function askedStep(all: Map<string, Asked>, event: TadeEvent): void {
   all.set(id, {
     id,
     question: text(event.detail.question),
+    ...(text(event.detail.details) ? { details: text(event.detail.details) } : {}),
+    ...askedDocumentIn(event.detail.document),
     options,
     // Only the orchestrator's own: an agent's question carries no change, however passed on.
     sets: by === 'orchestrator' ? setsOf(event.detail, options.length) : null,
@@ -786,6 +825,7 @@ export function waitingItems(input: {
       task: null,
       since: request.at,
       says: request.because ? `${request.title}: ${request.because}` : request.title,
+      ...(request.because ? { asks: request.title, more: request.because } : {}),
       options: [],
       recommended: null,
     })
@@ -849,11 +889,18 @@ export function waitingItems(input: {
   const about = new Map<string, Asked>()
   for (const asked of input.asked ?? []) {
     if (!askedOpen(asked)) continue
+    const on = asked.document
+    // The very one it was tied to as it was asked, where no other question is on it.
+    const tied =
+      on === undefined
+        ? undefined
+        : items.find((one) => one.key === `doc:${on.task}:${on.path}` && !about.has(one.key))
     const target = asked.about
       ? aboutIn(items, asked.about)
-      : asked.by === 'agent' && asked.task
-        ? items.findLast((one) => one.kind === 'document' && one.task === asked.task)
-        : undefined
+      : (tied ??
+        (asked.by === 'agent' && asked.task
+          ? items.findLast((one) => one.kind === 'document' && one.task === asked.task)
+          : undefined))
     if (target) {
       about.set(target.key, asked)
       // A document waits on the person whoever the question was put to: the
@@ -888,7 +935,7 @@ export function waitingItems(input: {
       project: asked.task ? projectOf(asked.task) : '',
       task: asked.task,
       since: asked.at || null,
-      says: asked.question,
+      says: wholeOf(asked),
       options: [...asked.options],
       recommended: asked.recommended,
       ...(asked.with === undefined ? {} : { with: asked.with }),
@@ -947,7 +994,7 @@ export function waitingItems(input: {
       const owner: WaitingOwner = withTade ? 'orchestrator' : (owners.get(item.key) ?? 'person')
       const said = asked
         ? {
-            says: asked.question || item.says,
+            says: asked.question ? wholeOf(asked) : item.says,
             options: asked.options.length > 0 ? [...asked.options] : item.options,
             recommended: asked.options.length > 0 ? asked.recommended : item.recommended,
             ...(asked.options.length > 0 && asked.sets ? { sets: asked.sets } : {}),
@@ -990,23 +1037,25 @@ export function waitingItems(input: {
                 },
                 whole.options,
               )
-      const on = documentAbout(
-        item,
-        input.documents ?? [],
-        (input.asked ?? []).find((one) => one.id === askedId)?.about ?? null,
-      )
+      const question = (input.asked ?? []).find((one) => one.id === askedId)
+      const on = documentAbout(item, input.documents ?? [], question?.about ?? null, question)
       const shown =
         document ??
         (input.documents ?? []).findLast((one) => one.task === on?.task && one.path === on?.path)
-      const page =
-        shown !== undefined && isPage(shown.path)
-          ? (shown.documentTitle ??
-            pageTitle(input.documentText?.get(`doc:${shown.task}:${shown.path}`) ?? ''))
-          : null
+      const at = shown ?? on
+      const title =
+        shown?.documentTitle ??
+        (on !== null && question?.document?.path === on.path
+          ? question.document.title
+          : undefined) ??
+        (at && isPage(at.path)
+          ? pageTitle(input.documentText?.get(`doc:${at.task}:${at.path}`) ?? '')
+          : null)
       return {
         ...whole,
         ...(on === null ? {} : { aboutDocument: on }),
-        ...(page ? { pageTitle: page } : {}),
+        ...(title ? { pageTitle: title } : {}),
+        ...drawnWords(whole, question, [document?.path, on?.path]),
         brief,
         owner: holder,
         group: questioned && holder === 'person' ? 'asks' : groupOf(item.kind, holder),
@@ -1050,6 +1099,42 @@ export function aboutIn<T extends Pick<Waiting, 'key' | 'kind' | 'task'>>(
       one.task === task &&
       (path === undefined || one.key === `doc:${task}:${path}`),
   )
+}
+
+/** A question with what was written apart from it, as one text: what an older surface draws. */
+const wholeOf = (asked: Asked): string =>
+  [asked.question, asked.details ?? ''].filter((one) => one !== '').join('\n\n')
+
+/** The kinds whose words are an agent's own, with the question somewhere in them. */
+const WRITTEN: ReadonlySet<WaitingKind> = new Set(['asked', 'document', 'blocked', 'stuck', 'held'])
+
+/** An item's words as they are drawn: `says` with no path in it, and `asks` and `more` where it is more than a question. */
+function drawnWords(
+  item: Pick<Waiting, 'key' | 'kind' | 'says' | 'asks' | 'more'>,
+  asked: Asked | undefined,
+  paths: readonly (string | undefined)[],
+): Partial<AskWords & Pick<Waiting, 'says'>> {
+  // What the person wrote to themselves stands as they wrote it.
+  if (!WRITTEN.has(item.kind) || item.key.startsWith(REMINDER_KEY)) return {}
+  const named = (words: string) =>
+    namedDocuments(
+      words,
+      paths.filter((one): one is string => one !== undefined),
+    )
+  const words = asked?.question
+    ? askWords(
+        named(asked.question),
+        // With why Tade put its agent's question to them, in Tade's words.
+        [asked.details ?? '', asked.by === 'agent' ? (asked.why ?? '') : '']
+          .filter((one) => one !== '')
+          .map(named)
+          .join('\n\n'),
+      )
+    : askWords(named(item.says))
+  // An older surface draws `says`: whole, and with no path in it either.
+  const says = named(item.says)
+  if (words.more === '') return words.asks === says ? { says } : { says, asks: words.asks }
+  return { says, ...words }
 }
 
 /** What an `about` may name: the kinds a question can be put about. */
@@ -1103,28 +1188,43 @@ const WITH_FILES: ReadonlySet<WaitingKind> = new Set(['asked', 'proposal', 'bloc
 
 /**
  * The document an item that is not one is about: the one its question names (`about`), else the
- * newest its own task handed over, else the one that task follows. What is linked, never a
- * guess from its words.
+ * one it was tied to as it was asked or its words name by where it is, else the newest its own task
+ * handed over, else the one that task follows. What is linked or named, never a guess.
  */
 export function documentAbout(
   item: Pick<Waiting, 'kind' | 'task'>,
   documents: readonly Document[],
   about: string | null,
+  /** The question on it, where there is one: what it was tied to, and its words. */
+  asked?: Pick<Asked, 'question' | 'details' | 'document'>,
 ): { task: string; path: string } | null {
   if (!WITH_FILES.has(item.kind)) return null
   const there = documents.filter((one) => one.state === 'written')
+  const words = asked ? `${asked.question}\n${asked.details ?? ''}` : ''
   const named = /^(?:doc|document):([^:]+)(?::(.+))?$/.exec(about?.trim() ?? '')
   const found =
     (named &&
       there.findLast(
         (one) => one.task === named[1] && (named[2] === undefined || one.path === named[2]),
       )) ??
+    // Unless Tade knows that one is no longer there.
+    (asked?.document && !documents.some((one) => isGone(one, asked.document))
+      ? asked.document
+      : undefined) ??
+    (words.trim() === ''
+      ? undefined
+      : there.findLast(
+          (one) => (item.task === null || one.task === item.task) && namesDocument(words, one.path),
+        )) ??
     (item.task === null
       ? undefined
       : (there.findLast((one) => one.task === item.task) ??
         there.findLast((one) => one.followed.includes(item.task ?? ''))))
   return found ? { task: found.task, path: found.path } : null
 }
+
+const isGone = (one: Document, on: AskedDocument | undefined): boolean =>
+  one.task === on?.task && one.path === on.path && one.state !== 'written'
 
 /** What counts as waiting on the person: every item that is theirs. */
 export const waitsOnPerson = (item: Waiting): boolean => item.owner === 'person'

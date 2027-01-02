@@ -2,6 +2,7 @@ import { type EventInput, isThreadAgent, perCompany } from '@tade/core'
 import { OFF_MAIN } from '@tade/harnesses-core/agent-tools'
 import { offMainSaid } from '@tade/status'
 import { ASK, askedByAgent } from './asked.ts'
+import { askedDocument } from './asked-document.ts'
 import type { BoxedAgents } from './boxed.ts'
 import { readExecutiveSummary } from './document-summary.ts'
 import { handedOver, type VersionsKept } from './document-versions.ts'
@@ -99,7 +100,10 @@ export async function answerAgentTool(
   // Where its harness cannot tell Tade the person typed to it (`person-answered.ts`).
   if (call.tool === PERSON_ANSWERED) return answeredByAgent(deps.log, call)
   // A question it cannot go on without, put to the orchestrator first (`asked.ts`).
-  if (call.tool === ASK) return askedByAgent(deps.log, call)
+  if (call.tool === ASK)
+    return askedByAgent(deps.log, call, undefined, (task, words) =>
+      askedDocument(deps.home, task, words),
+    )
   // Its answer to somebody who asked it something in a thread (`thread-asks.ts`).
   if (call.tool === THREAD_REPLY) {
     if (!deps.asks)

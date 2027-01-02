@@ -97,8 +97,8 @@ describe('what it says', () => {
     expect(wanting([asking()])).toEqual([
       {
         task: 'tade/stripe-v15',
-        title: 'Tade · stripe-v15 wants you',
-        body: 'approve: npm i stripe@15 — checkout',
+        title: 'stripe-v15 · checkout',
+        body: '[Approve] npm i stripe@15',
       },
     ])
   })
@@ -107,8 +107,8 @@ describe('what it says', () => {
     const [one] = wanting([
       pane({ approval: { tool: 'bash', summary: 'bash', notSent: true }, title: 'Stripe v15' }),
     ])
-    expect(one?.title).toBe('Tade · Stripe v15 wants you')
-    expect(one?.body).toBe('approve: bash — checkout')
+    expect(one?.title).toBe('Stripe v15 · checkout')
+    expect(one?.body).toBe('[Approve] bash')
   })
 
   it('says why queued work is held, and a question as status says it', () => {
@@ -123,8 +123,8 @@ describe('what it says', () => {
     })
     const asked = pane({ task: 'tade/q', state: 'blocked', reason: 'asked a question' })
     expect(wanting([held, asked]).map((one) => one.body)).toEqual([
-      'held: what it waits on failed — checkout',
-      'asked a question — checkout',
+      '[Held] what it waits on failed',
+      '[Question] asked a question',
     ])
   })
 
@@ -140,9 +140,7 @@ describe('once per agent per wait', () => {
     const { notices, written } = watching(at)
     notices.look([pane()])
     notices.look([asking()])
-    expect(said(written)).toEqual([
-      ['Tade · stripe-v15 wants you', 'approve: npm i stripe@15 — checkout'],
-    ])
+    expect(said(written)).toEqual([['stripe-v15 · checkout', '[Approve] npm i stripe@15']])
   })
 
   it('says it once however long the agent goes on waiting', () => {
@@ -159,8 +157,8 @@ describe('once per agent per wait', () => {
     notices.look([pane()])
     notices.look([asking({ approval: { tool: 'bash', summary: 'pnpm test' } })])
     expect(said(written).map(([, body]) => body)).toEqual([
-      'approve: npm i stripe@15 — checkout',
-      'approve: pnpm test — checkout',
+      '[Approve] npm i stripe@15',
+      '[Approve] pnpm test',
     ])
   })
 
@@ -174,10 +172,7 @@ describe('once per agent per wait', () => {
       other({ waiting: true, reason: 'asked a question' }),
       pane({ task: 'tade/third', name: 'third', state: 'blocked', reason: 'needs input' }),
     ])
-    expect(said(written).map(([title]) => title)).toEqual([
-      'Tade · docs wants you',
-      'Tade · third wants you',
-    ])
+    expect(said(written).map(([title]) => title)).toEqual(['docs · checkout', 'third · checkout'])
   })
 
   it('says nothing for what was already waiting when the window opened', () => {
@@ -222,17 +217,39 @@ describe('the Mac app paired here', () => {
     expect(written).toEqual([])
     notices.look([pane()])
     notices.look([asking()])
-    expect(said(written)).toEqual([
-      ['Tade · stripe-v15 wants you', 'approve: npm i stripe@15 — checkout'],
-    ])
+    expect(said(written)).toEqual([['stripe-v15 · checkout', '[Approve] npm i stripe@15']])
   })
 
   it('leaves the Inbox ring its bell, and no notice', () => {
-    const one = { kind: 'asked', group: 'asks', says: 'Which route?', project: 'app' } as never
+    const one = {
+      key: 'asked:q1',
+      kind: 'asked',
+      says: 'Which route?',
+      project: 'app',
+      task: null,
+      asked: 'q1',
+    } as never
     expect(inboxRing([one], { away: true, notifies: true, macPosts: true })).toEqual(['\x07'])
     expect(inboxRing([one], { away: true, notifies: true, macPosts: false })[0]).toContain(
       '777;notify',
     )
+  })
+
+  it('rings with the question alone, and a document by its name and never where it is', () => {
+    const at = '/Users/me/.tade/projects/app/documents/mock/mock.html'
+    const one = {
+      key: 'asked:q1',
+      kind: 'asked',
+      says: `Ready: ${at}. Which?`,
+      project: 'app',
+      task: 'app/mock',
+      asked: 'q1',
+    }
+    const rung = (over: object) =>
+      inboxRing([{ ...one, ...over } as never], { away: true, notifies: true, macPosts: false })[0]
+    expect(rung({ asks: 'Which?' })).toContain('notify;mock · app;[Question] Which?\x07')
+    expect(rung({ asks: 'Which?' })).not.toContain('Ready')
+    expect(rung({})).toContain('[Question] Ready: mock.html. Which?')
   })
 })
 
@@ -268,7 +285,7 @@ describe('every linked machine', () => {
     const { notices, written } = watching({ away: true, wanted: true })
     notices.look([pane()], [vps([agent('door', 'working')])])
     notices.look([pane()], [vps([agent('door', 'needs-you', 'asked a question')])])
-    expect(said(written)).toEqual([['Tade · door on vps wants you', 'asked a question — tade']])
+    expect(said(written)).toEqual([['door · tade on vps', '[Question] asked a question']])
   })
 
   it('says it once, and never mistakes it for an agent here', () => {
@@ -279,10 +296,7 @@ describe('every linked machine', () => {
     for (let look = 0; look < 5; look += 1)
       notices.look([here], [vps([agent('door', 'needs-you')])])
     notices.look([asking({ task: 'door', name: 'door' })], [vps([agent('door', 'needs-you')])])
-    expect(said(written).map(([title]) => title)).toEqual([
-      'Tade · door on vps wants you',
-      'Tade · door wants you',
-    ])
+    expect(said(written).map(([title]) => title)).toEqual(['door · tade on vps', 'door · checkout'])
   })
 
   it('says nothing for what was waiting there when the link first said anything', () => {
@@ -380,8 +394,8 @@ describe('what an automation found (THREADS.md §3.8)', () => {
     notices.look([], [], [loud, proposes])
     notices.look([], [], [loud, proposes])
     expect(said(written)).toEqual([
-      ['Tade · an automation found', 'TypeError, in checkout — checkout'],
-      ['Tade · an automation proposes work', 'TypeError, in checkout — checkout'],
+      ['An automation · checkout', '[Proposal] TypeError, in checkout'],
+      ['An automation · checkout', '[Proposal] TypeError, in checkout'],
     ])
   })
 

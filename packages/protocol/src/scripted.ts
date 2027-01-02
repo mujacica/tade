@@ -191,6 +191,7 @@ export class ScriptedBackend implements LinkBackend {
     finishSaid: true,
     origin: true,
     createdAt: true,
+    waitingParts: true,
     taskWaits: true,
     inThread: true,
     earlier: true,

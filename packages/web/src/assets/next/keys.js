@@ -133,6 +133,7 @@ function cardKey(card, key, event) {
     k: () => card.step(-1),
     arrowup: () => card.step(-1),
     l: () => card.later(),
+    m: () => card.more(),
     t: () => card.hand(),
     o: () => card.open(),
     u: () => card.undo(),

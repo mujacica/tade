@@ -584,6 +584,8 @@ export class App {
       comment: (panel, choice) => this.comments.submit(panel, choice),
       linkTo: (task, name) => this.heart.links.here({ kind: 'document', task, name }),
       share: (task, document) => this.heart.links.share({ task, document, changes: false }),
+      askedOn: (path) => this.heart.decisions.askedOn(path),
+      answerOn: (asked, n) => this.heart.decisions.answerOn(asked, n),
     })
     this.comments = new Comments(this.wire, {
       shown: () => this.files.shown(),

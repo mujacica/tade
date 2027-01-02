@@ -643,6 +643,42 @@ describe('the document a waiting row is about, on a glance', () => {
   })
 })
 
+describe('what an Inbox row asks apart from its other words, on a glance', () => {
+  const row = {
+    key: 'asked:q1',
+    rev: '4',
+    kind: 'asked' as const,
+    sort: 'item' as const,
+    group: 'asks' as const,
+    owner: 'person' as const,
+    project: 'demo',
+    task: 'demo/plan',
+    doc: null,
+    since: null,
+    says: 'Which of the two?',
+    options: ['A', 'B'],
+    recommended: 0,
+    asked: 'q1',
+    answers: ['A', 'B'],
+    brief: null,
+    seen: false,
+    handed: null,
+    back: false,
+    later: null,
+    returned: false,
+  }
+  const parts = { asks: 'Which one?', more: 'Three are drawn.', title: 'The mock' }
+  const said: Glance = { ...glance(1, 0), waiting: [{ ...row, ...parts }], waitingMore: 0 }
+  const reads = { asks: true, documents: true, vitals: true, inbox: true }
+
+  it('goes only to a device whose hello says waitingParts, and the row is as it was to any other', () => {
+    expect(glanceFor(said, reads).waiting).toEqual([row])
+    const newer = glanceFor(said, { ...reads, waitingParts: true })
+    expect(newer.waiting?.[0]).toMatchObject(parts)
+    expect(GlanceSchema.parse(newer)).toEqual(newer)
+  })
+})
+
 describe('what a gate is doing with a task, on a glance', () => {
   const gate = ['done-gate · taking pictures', 'taking pictures']
   const whole: Glance = { ...glance(0, 0), tasks: [{ ...task(0), gate }, task(1)] }

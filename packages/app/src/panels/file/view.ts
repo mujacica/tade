@@ -10,6 +10,7 @@ import type { Hit } from '../../hits.ts'
 import { marksAlong } from '../../scrollbar.ts'
 import type { Skin } from '../../skin.ts'
 import { blank, box, type Drawn, fit as fitRow, Row } from '../../ui.ts'
+import { shortened, wrapWords } from '../../view/text.ts'
 import {
   bytes,
   cellOf,
@@ -20,6 +21,7 @@ import {
   type Match,
   TAB,
 } from '../../viewer.ts'
+import { widthOf } from '../../width.ts'
 import { tildeOf } from '../cells.ts'
 import { COMMENTED, commentBar, commentWhere, sendSays } from '../comment.ts'
 import type { PanelContext } from '../context.ts'
@@ -31,6 +33,7 @@ import {
   type FilePanel,
   fileMatches,
   fileSelection,
+  type PanelAsked,
   SHARE_KEY,
   sentTo,
   showsDiff,
@@ -69,6 +72,7 @@ export function fileBodySize(
   lines: number,
   bar = false,
   inline = false,
+  asked: PanelAsked | null = null,
 ): { rows: number; columns: number; gutter: number } {
   const size = fileViewSize(width, height)
   // A column in front of the numbers for what git says about the line, where
@@ -76,10 +80,44 @@ export function fileBodySize(
   // it is what the golden screens read.
   const gutter = Math.max(3, String(Math.max(1, lines)).length) + 4 + (inline ? 1 : 0)
   return {
-    rows: Math.max(1, size.height - 6 - (bar ? 1 : 0)),
+    rows: Math.max(
+      1,
+      size.height - 6 - (bar ? 1 : 0) - (asked ? askedRows(asked, size.width - 2).tall : 0),
+    ),
     columns: Math.max(1, size.width - 2 - BAR - gutter),
     gutter,
   }
+}
+
+/** The most of its rows the answers over a document may take: past it they are on the card, a press away. */
+const ANSWER_ROWS = 4
+
+/**
+ * What an Inbox card asks, over the document it opened: the question, then the
+ * answers as many to a row as fit, and how tall both are with the line under
+ * them. One layout for drawing it and for how much of the file is in view.
+ */
+function askedRows(
+  asked: PanelAsked,
+  inner: number,
+): { question: string[]; answers: { n: number; words: string }[][]; tall: number } {
+  const question = wrapWords(shortened(printable(asked.question), 400), Math.max(10, inner - 4))
+  const answers: { n: number; words: string }[][] = []
+  let used = 0
+  asked.answers.forEach((answer, n) => {
+    const said = `${printable(answer)}${asked.recommended === n ? ' ★' : ''}`
+    const words = shortened(said, Math.max(4, inner - 8))
+    const wide = widthOf(words) + 8
+    const row = answers.at(-1)
+    if (row !== undefined && used + wide <= inner) row.push({ n, words })
+    else {
+      answers.push([{ n, words }])
+      used = 1
+    }
+    used += wide
+  })
+  const shown = answers.length > ANSWER_ROWS ? [] : answers
+  return { question, answers: shown, tall: question.length + Math.max(1, shown.length) + 1 }
 }
 
 export function fileView(panel: FilePanel, ctx: PanelContext): Drawn {
@@ -177,6 +215,32 @@ export function fileView(panel: FilePanel, ctx: PanelContext): Drawn {
     { text: skin.chrome('─'.repeat(inner)), hits: [] },
   ]
 
+  // What its card asks, kept in view while it is read: answered here, or back on the card.
+  if (panel.asked) {
+    const asks = askedRows(panel.asked, inner)
+    for (const line of asks.question)
+      rows.push(new Row(inner, skin, ctx.pointer).space(2).text(line, skin.you).build())
+    if (asks.answers.length === 0)
+      rows.push(
+        new Row(inner, skin, ctx.pointer)
+          .space(2)
+          .button('Answer on its card', control('close'), 'primary')
+          .build(),
+      )
+    for (const some of asks.answers) {
+      const row = new Row(inner, skin, ctx.pointer).space(1)
+      for (const { n, words } of some)
+        row
+          .space()
+          .text(`${n + 1}`, skin.signal, control(`answer:${n}`))
+          .space()
+          .button(words, control(`answer:${n}`), panel.asked.recommended === n ? 'primary' : 'rest')
+      rows.push(row.build())
+    }
+    rows.push({ text: skin.chrome('─'.repeat(inner)), hits: [] })
+  }
+  const above = rows.length
+
   // The one bar the panel opens: finding in the file, or going to a line. It
   // takes a line of the body rather than a line of the window, so the panel
   // keeps the height it had and nothing under the pointer moves.
@@ -191,6 +255,7 @@ export function fileView(panel: FilePanel, ctx: PanelContext): Drawn {
     total,
     panel.asking !== null,
     inline !== null,
+    panel.asked ?? null,
   )
   const body = geometry.rows
   if (!viewing) {
@@ -308,7 +373,7 @@ export function fileView(panel: FilePanel, ctx: PanelContext): Drawn {
       })
     })
   }
-  while (rows.length < 2 + body + (panel.asking ? 1 : 0))
+  while (rows.length < above + body + (panel.asking ? 1 : 0))
     rows.push({
       text: ' '.repeat(inner),
       hits: [{ row: 0, from: 0, to: inner - 1, target: { kind: 'scroll', area: 'panel' } }],

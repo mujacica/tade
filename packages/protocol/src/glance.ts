@@ -618,6 +618,8 @@ export const GLANCE_WAITING_MOST = 200
 
 /** The most of what an item asks, or of Tade's brief of it, one glance carries. */
 export const GLANCE_WAITING_WORDS = 1_200
+/** How much of what was written with a question it carries. */
+export const GLANCE_WAITING_MORE = 4_000
 
 /** `@tade/core`'s `WAITING_KINDS`, which this package cannot import: held equal by the CLI's test. */
 export const GLANCE_WAITING_KINDS = [
@@ -708,6 +710,15 @@ export const GlanceWaiting = z.strictObject({
   since: When.nullable(),
   /** What it asks, in one plain line: an agent's or a harness's words, as material. */
   says: z.string().max(GLANCE_WAITING_WORDS),
+  /**
+   * The question alone, and everything written with it, out of `says`: a card draws the one large
+   * and folds the other (`more`) under its answers, each document named and never by its path. Only
+   * to a hello that says `waitingParts`; absent where `says` is the question as it stands.
+   */
+  asks: z.string().max(GLANCE_WAITING_WORDS).optional(),
+  more: z.string().max(GLANCE_WAITING_MORE).optional(),
+  /** What the document it is, or is about, calls itself (by `waitingParts`): a card names it by it. */
+  title: z.string().max(300).optional(),
   /** The answers it offers by name, where it has some (a question's options). */
   options: z.array(z.string().max(300)).max(20),
   recommended: z.int().nonnegative().nullable(),
@@ -1143,6 +1154,8 @@ export interface GlanceReads {
   inbox?: boolean
   /** The document a waiting row that is not one is about (`GlanceWaiting.about`, by `handedOver`). */
   about?: boolean
+  /** Its question and the rest of its words apart, and its document's title (`GlanceWaiting.asks`). */
+  waitingParts?: boolean
 }
 
 /**
@@ -1229,6 +1242,17 @@ export function glanceFor(glance: Glance, reads: GlanceReads): Glance {
       ...(reads.queuedPages === true && page !== undefined ? { page } : {}),
     }
   }
+  const waits = (one: GlanceWaiting): GlanceWaiting => {
+    const { about, asks, more, title, ...kept } = one
+    const parts = reads.waitingParts === true
+    return {
+      ...kept,
+      ...(reads.about === true && about !== undefined ? { about } : {}),
+      ...(parts && asks !== undefined ? { asks } : {}),
+      ...(parts && more !== undefined ? { more } : {}),
+      ...(parts && title !== undefined ? { title } : {}),
+    }
+  }
   const document = (one: GlanceDocument): GlanceDocument => {
     const { says: said, ...kept } = one
     return says && said !== undefined ? { ...kept, says: said } : kept
@@ -1253,7 +1277,7 @@ export function glanceFor(glance: Glance, reads: GlanceReads): Glance {
     ...(reads.models === true && models !== undefined ? { models } : {}),
     ...(reads.inbox === true && waiting !== undefined
       ? {
-          waiting: reads.about === true ? waiting : waiting.map(({ about: _about, ...one }) => one),
+          waiting: waiting.map(waits),
           waitingMore: waitingMore ?? 0,
         }
       : {}),
@@ -1423,6 +1447,11 @@ export function fitGlance(glance: Glance, most: number): Glance {
       ...(out.elsewhere === undefined ? {} : { elsewhere: out.elsewhere.map(unsaid) }),
       ...(out.documents === undefined ? {} : { documents: out.documents.map(unsaid) }),
     }
+  }
+  // What was written with each waiting question, then its question apart: `says` still has both.
+  for (const field of ['more', 'asks', 'title'] as const) {
+    if (size(out) <= most || !(out.waiting ?? []).some((one) => one[field] !== undefined)) continue
+    out = { ...out, waiting: (out.waiting ?? []).map(({ [field]: _off, ...one }) => one) }
   }
   // The Inbox's briefs, then its rows from the end — Later and With Tade go first — and counted:
   // each item is said again by the task, question or document it is about, which older devices read.

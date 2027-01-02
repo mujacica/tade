@@ -1,5 +1,5 @@
 import type { QueueState } from '@tade/core'
-import { IDLE_REASON, type Waiting } from '@tade/core/pure'
+import { askWords, IDLE_REASON, namedDocuments, type Waiting } from '@tade/core/pure'
 import { type AskedThere, type ScheduleThere, schedulesOf } from './machine-there.ts'
 import {
   elsewhereOf,
@@ -135,7 +135,7 @@ function askedItemThere(machine: string, one: AskedThere): Waiting {
     project: one.project,
     task: one.task === null ? null : there(machine, one.task),
     since: one.since,
-    says: one.question,
+    ...wordsThere(one.question),
     options: [...one.options],
     recommended: one.recommended,
     asked: `there:${machine}:${one.id}`,
@@ -143,6 +143,13 @@ function askedItemThere(machine: string, one: AskedThere): Waiting {
     ...(one.sets === undefined ? {} : { setsThere: one.sets }),
     seen: true,
   }
+}
+
+/** What it asks, divided as this machine's own are: the question alone, a file by its name, then the rest. */
+function wordsThere(question: string): Pick<Waiting, 'says' | 'asks' | 'more'> {
+  const says = namedDocuments(question)
+  const { asks, more } = askWords(says)
+  return more === '' ? { says } : { says, asks, more }
 }
 
 /** The machine and the id there of a question another machine put (`askedItemThere`'s `asked`), or null. */

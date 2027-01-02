@@ -253,6 +253,10 @@ export const NO_FINISH_SAID =
 export const NO_ORIGIN =
   'that Tade is older than this device and does not say who started a task: update it'
 
+/** Why a waiting row's words are not apart: the server's welcome does not say `waitingParts`. */
+export const NO_WAITING_PARTS =
+  'that Tade is older than this device and says a question and the words round it as one: update it'
+
 /** Why a glance does not say when a task was made: the server's welcome does not say `createdAt`. */
 export const NO_CREATED_AT =
   'that Tade is older than this device and does not say when a task was made: update it'
@@ -1586,6 +1590,8 @@ export class LinkClient {
           origin: true,
           // And when each was made (`GlanceTask.createdAt`).
           createdAt: true,
+          // And each waiting row's question apart from the rest (`GlanceWaiting.asks`).
+          waitingParts: true,
           // And what each had waited on before it started (`GlanceTask.waitsOn`).
           taskWaits: true,
           // And what each row says while a gate holds it (`GlanceTask.gate`), and, where this is

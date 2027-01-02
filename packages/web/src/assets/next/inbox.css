@@ -133,7 +133,8 @@
 }
 .icard-asked {
   font-size: var(--fs4);
-  line-height: 1.5;
+  font-weight: 600;
+  line-height: 1.4;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -144,7 +145,8 @@
   border-radius: 8px;
 }
 
-/* Tade's short read of a document, distinct from the agent's question. */
+/* What was written with it and Tade's short read of a document: after the answers, never the question. */
+.icard-more,
 .icard-brief {
   padding-left: var(--s3);
   border-left: 2px solid var(--line2);
@@ -154,8 +156,11 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.icard-brief:empty {
-  display: none;
+.icard .fold > .more,
+.question-body .fold > .more {
+  min-height: 44px;
+  min-width: 44px;
+  text-align: left;
 }
 
 /* The answers: numbered, a row apart, the recommended one filled in amber. */
@@ -246,14 +251,51 @@
   font-weight: 600;
 }
 
-/* The document a question is about: a link under what it asks. */
+/* The document it is about, over what it asks: the whole of it one press. */
 .icard-doc {
-  display: inline-block;
-  color: var(--st-work);
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  min-height: 52px;
+  padding: var(--s2) var(--s3);
+  border: 1px solid var(--line2);
+  border-radius: var(--r);
+  background: var(--raised);
+  color: var(--ink);
+  text-decoration: none;
+}
+.icard-doc:hover {
+  background: var(--sel);
+}
+.icard-doc > .ic {
+  flex: none;
+  color: var(--dim);
+}
+.icard-doc > .ic-chevron {
+  margin-left: calc(-1 * var(--s2));
+  transform: rotate(-90deg);
+}
+.icard-doc-said {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.icard-doc-name {
+  display: -webkit-box;
+  overflow: hidden;
   font-weight: 600;
-  text-decoration: underline;
-  text-underline-offset: 3px;
   overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.icard-doc-kind {
+  color: var(--dim);
+  font-size: var(--fs2);
+  overflow-wrap: anywhere;
+}
+.icard-doc-go {
+  flex: none;
+  font-weight: 600;
 }
 
 /* What it comes with: each a small preview, a name and what it is (`inbox-files.js`). */
@@ -356,9 +398,6 @@
   .icard-star {
     flex-basis: 100%;
     padding-left: calc(1ch + var(--s3));
-  }
-  .icard-asked {
-    font-size: var(--fs3);
   }
 }
 @media (pointer: coarse) {

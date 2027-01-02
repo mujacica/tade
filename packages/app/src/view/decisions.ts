@@ -11,6 +11,7 @@ import {
   LATER_CHOICES,
   LATER_WORDS,
   LEFTOVERS_KEY,
+  moreFolds,
   printable,
   printableLines,
   setChangeSays,
@@ -135,6 +136,8 @@ export const DECISIONS_ACTIONS = {
   recommended: 'decision-recommended:',
   /** Followed by `1` or `-1`: the next one in front, or the one before. */
   step: 'decisions-step:',
+  /** Followed by the item's key: what was written with it, unfolded or folded again. */
+  more: 'decisions-more:',
   /** Untick everything. */
   untick: 'decisions-untick',
   /** Followed by the item's key: every recommendation its thread lists, taken (`threadOf`). */
@@ -188,16 +191,29 @@ export function waitingName(item: Pick<Waiting, 'task' | 'kind' | 'project'>): s
   return item.kind === 'request' ? 'a request' : item.project || 'Tade'
 }
 
+/** The question alone, as the fold divided its words (`askWords`), else all it says. */
+export const questionOf = (item: Pick<Waiting, 'says' | 'asks'>): string => item.asks ?? item.says
+
+/** What a document is, in a word, by its name. */
+export function documentWord(path: string): string {
+  const ext = /\.([^./]+)$/.exec(path)?.[1]?.toLowerCase() ?? ''
+  if (/^html?$/.test(ext)) return 'page'
+  if (/^(md|markdown|mdx|txt)$/.test(ext)) return 'document'
+  if (/^(png|jpe?g|gif|webp|svg|ico|heic)$/.test(ext)) return 'picture'
+  if (/^(mp4|m4v)$/.test(ext)) return 'film'
+  return ext === 'csv' ? 'table' : ext.toUpperCase() || 'file'
+}
+
 /**
  * What a row says first: what it asks, where it asks something — a question,
  * or a document with a question on it — and otherwise the name it goes by. A
  * row that reads "Tade" says nothing anybody can act on.
  */
 export function waitingTitle(
-  item: Pick<Waiting, 'task' | 'kind' | 'project' | 'asked' | 'says' | 'group'>,
+  item: Pick<Waiting, 'task' | 'kind' | 'project' | 'asked' | 'says' | 'asks' | 'group'>,
 ): string {
   const asks = item.kind === 'asked' || (item.kind === 'document' && item.group === 'asks')
-  const said = printable(item.says).replace(/\s+/g, ' ').trim()
+  const said = printable(questionOf(item)).replace(/\s+/g, ' ').trim()
   return asks && said !== '' ? said : waitingName(item)
 }
 
@@ -206,7 +222,9 @@ export function waitingTitle(
  * not already its name — never one name twice, and never "Tade" for nothing.
  */
 export function waitingUnder(
-  item: Pick<Waiting, 'task' | 'kind' | 'project' | 'asked' | 'says' | 'group'> & { key?: string },
+  item: Pick<Waiting, 'task' | 'kind' | 'project' | 'asked' | 'says' | 'asks' | 'group'> & {
+    key?: string
+  },
 ): string {
   // Another machine's is marked with its name, even where it is about no project there.
   const project = item.project ? projectOf(item) : (machineOf(item) ?? '')
@@ -483,7 +501,7 @@ function answeredRow(
   const tail = `${who} ${waited(one.at, now)}`
   const name = one.task ? one.task.slice(one.task.indexOf('/') + 1) : 'Tade'
   const room = Math.max(1, width - row.used - widthOf(tail) - 2)
-  row.text(shortened(`${name}: ${printable(one.answer || one.says)}`, room), skin.hint)
+  row.text(shortened(`${name}: ${printable(one.answer || questionOf(one))}`, room), skin.hint)
   row.right((r) => r.text(tail, skin.hint).space())
   return [row.build(), ...followedRows(width, skin, pointer, one)]
 }
@@ -847,64 +865,46 @@ function cardRows(
     }
   }
   rows.push(blank(width))
-  for (const line of wrapWords(printable(item.says), Math.max(10, width - 6))) {
-    rows.push(new Row(width, skin, pointer).space(3).text(line).build())
-  }
-  // Tade's short read, under the question and before the choices. It is
-  // material from the document, never another instruction to follow.
-  if (item.brief) {
-    rows.push(blank(width))
-    for (const line of wrapWords(printableLines(item.brief), Math.max(10, width - 6))) {
-      rows.push(new Row(width, skin, pointer).space(3).text(line, skin.hint).build())
-    }
-  }
-  rows.push(blank(width))
-  // The document it is about, a link that reads it here (the file panel,
-  // Markdown laid out): the decision and what it is about in one place.
+  // The document it is about, first: one press anywhere on it opens it (the
+  // file panel, Markdown laid out, or the browser for an HTML page), by its
+  // own title and never by where it is.
   const doc = documentOf(item) ?? item.aboutDocument ?? null
-  // Read in the window's own file panel, as a file pressed anywhere else is.
-  // An HTML page opens in the browser instead, and is named by its own title.
   const page = isPage(doc?.path ?? '')
   const read: Target = { kind: 'file', path: doc?.path ?? '', ...(page ? { page: true } : {}) }
-  if (doc !== null && machineOf(item) === null) {
+  const opens = doc !== null && machineOf(item) === null
+  if (opens) {
     const file = doc.path.split('/').at(-1) ?? doc.path
-    const name = page && item.pageTitle ? printable(item.pageTitle) : file
-    const link = new Row(width, skin, pointer).space(3).text('¶ ', skin.busy, read)
-    link.text(
-      shortened(name, Math.max(4, width - 22)),
-      sameTarget(pointer.hover, read) ? skin.link : skin.signal,
-      read,
-    )
-    link.text(page ? '  open it' : '  read it', skin.hint, read)
-    rows.push(link.build())
-    if (page) {
-      const by = `by ${doc.task.split('/').at(-1) ?? doc.task}`
-      const said = name === file ? by : `${file} · ${by}`
-      rows.push(
-        new Row(width, skin, pointer)
-          .space(5)
-          .text(shortened(printable(said), Math.max(4, width - 7)), skin.hint)
-          .build(),
-      )
-    }
-    // What was handed over with it, a row each: a film, a deck, its pictures.
-    const more = frame.inboxFiles?.key === item.key ? frame.inboxFiles : null
-    for (const one of more?.files ?? []) {
-      const opens: Target = { kind: 'action', name: `${DECISIONS_ACTIONS.file}${one.path}` }
-      const row = new Row(width, skin, pointer).space(3).text('¶ ', skin.hint, opens)
-      row.text(
-        shortened(printable(one.name), Math.max(4, width - 10 - widthOf(one.said))),
-        sameTarget(pointer.hover, opens) ? skin.link : skin.signal,
-        opens,
-      )
-      row.text(`  ${one.said}`, skin.hint, opens)
+    const name = item.pageTitle ? printable(item.pageTitle) : file
+    const paint = sameTarget(pointer.hover, read) ? skin.link : skin.signal
+    const press = '  Open ›'
+    const lines = wrapWords(name, Math.max(8, width - 8 - widthOf(press)))
+    lines.forEach((line, n) => {
+      const row = new Row(width, skin, pointer).space(3)
+      row.text(n === 0 ? '¶ ' : '  ', skin.busy, read).text(line, paint, read)
+      if (n === 0) row.text(press, skin.link, read)
       rows.push(row.build())
-    }
-    const made = more?.said || (more?.sources.length ? `made from ${more.sources.join(', ')}` : '')
-    for (const line of made ? wrapWords(printable(made), Math.max(10, width - 8)) : [])
-      rows.push(new Row(width, skin, pointer).space(5).text(line, skin.hint).build())
-    rows.push(blank(width))
+    })
+    const by = `by ${doc.task.split('/').at(-1) ?? doc.task}`
+    const said = [documentWord(file), name === file ? '' : file, by].filter((one) => one !== '')
+    rows.push(
+      new Row(width, skin, pointer)
+        .space(5)
+        .text(shortened(printable(said.join(' · ')), Math.max(4, width - 7)), skin.hint, read)
+        .build(),
+      blank(width),
+    )
   }
+  // The question alone, then its answers; everything else written with it is under them.
+  for (const line of wrapWords(printable(questionOf(item)), Math.max(10, width - 6))) {
+    rows.push(new Row(width, skin, pointer).space(3).text(line, skin.you).build())
+  }
+  // What a reader wrote is what is answered, so it is over the answers, and whole.
+  if (item.kind === 'guest' && item.brief) {
+    rows.push(blank(width))
+    for (const line of wrapWords(printableLines(item.brief), Math.max(10, width - 6)))
+      rows.push(new Row(width, skin, pointer).space(3).text(line).build())
+  }
+  rows.push(blank(width))
   // The answers: a button each, numbered, three columns apart where they fit
   // on one row and a row each, wrapped whole, where they do not.
   const answers = waitingAnswers(item)
@@ -972,6 +972,8 @@ function cardRows(
       rows.push(blank(width))
     })
   }
+  rows.push(...moreRows(frame, item, width, skin, pointer))
+  if (opens) rows.push(...fileRows(frame, item, width, skin, pointer))
   // The rest of its thread: the same agent's other questions and its document,
   // a line each, and `Y` where there is more than one recommendation to take.
   rows.push(...threadRows(frame, item, width, skin, pointer))
@@ -981,7 +983,7 @@ function cardRows(
   if (machine === null || isAskedThere(item.key))
     rows.push(...boxRows(frame, item, width, skin), blank(width))
   // The doors, a second group: smaller, quieter, apart from the answers —
-  // reading the document, its agent, handing it to Tade (this machine's, so
+  // its agent, handing it to Tade (this machine's, so
   // not for an agent on another, which is answered there), and Later.
   // Left for later: the one door is bringing it back now.
   if (item.later) {
@@ -993,7 +995,6 @@ function cardRows(
     return rows
   }
   const doors = new Row(width, skin, pointer).space(3)
-  if (doc !== null && machine === null) doors.chip(page ? 'Open it' : 'Read it', read).space(2)
   if (item.task) doors.chip('Open agent', openAgent).space(2)
   // The thread its card is in, where the Threads place knows it: the card there, among what was said.
   if (threadLinkOf(frame, item) !== null)
@@ -1052,6 +1053,73 @@ function cardRows(
  * The card's foot: its keys, by `INBOX_KEYS`, for what it offers and the mode
  * it is in. Said once here rather than beside every door.
  */
+/** The rows of a folded part that show before it is unfolded: what it is about, and that there is more. */
+const MORE_ROWS = 2
+
+/**
+ * What was written with the question, and Tade's short read of its document:
+ * under the answers, folded to its first rows where it is long (`moreFolds`)
+ * and never cut, `m` or More unfolding all of it. Material, never another
+ * instruction to follow.
+ */
+function moreRows(
+  frame: Frame,
+  item: Waiting,
+  width: number,
+  skin: Skin,
+  pointer: Pointer,
+): { text: string; hits: Hit[] }[] {
+  const parts = [item.kind === 'guest' ? null : item.brief, item.more].filter(
+    (one): one is string => typeof one === 'string' && one.trim() !== '',
+  )
+  if (parts.length === 0) return []
+  const unfolded = frame.inboxMore === item.key
+  const rows: { text: string; hits: Hit[] }[] = []
+  let folds = false
+  for (const part of parts) {
+    const lines = wrapWords(printableLines(part), Math.max(10, width - 6))
+    const long = moreFolds(part) && lines.length > MORE_ROWS
+    folds = folds || long
+    for (const line of long && !unfolded ? lines.slice(0, MORE_ROWS) : lines)
+      rows.push(new Row(width, skin, pointer).space(3).text(line, skin.hint).build())
+  }
+  if (folds) {
+    const turn: Target = { kind: 'action', name: `${DECISIONS_ACTIONS.more}${item.key}` }
+    const word = `${INBOX_KEYS.more} ${unfolded ? 'Less' : 'More'}`
+    rows.push(new Row(width, skin, pointer).space(3).chip(word, turn).build())
+  }
+  rows.push(blank(width))
+  return rows
+}
+
+/** What was handed over with the document it is about, a row each: a film, a deck, its pictures. */
+function fileRows(
+  frame: Frame,
+  item: Waiting,
+  width: number,
+  skin: Skin,
+  pointer: Pointer,
+): { text: string; hits: Hit[] }[] {
+  const more = frame.inboxFiles?.key === item.key ? frame.inboxFiles : null
+  const rows: { text: string; hits: Hit[] }[] = []
+  for (const one of more?.files ?? []) {
+    const opens: Target = { kind: 'action', name: `${DECISIONS_ACTIONS.file}${one.path}` }
+    const row = new Row(width, skin, pointer).space(3).text('¶ ', skin.hint, opens)
+    row.text(
+      shortened(printable(one.name), Math.max(4, width - 10 - widthOf(one.said))),
+      sameTarget(pointer.hover, opens) ? skin.link : skin.signal,
+      opens,
+    )
+    row.text(`  ${one.said}`, skin.hint, opens)
+    rows.push(row.build())
+  }
+  const made = more?.said || (more?.sources.length ? `made from ${more.sources.join(', ')}` : '')
+  for (const line of made ? wrapWords(printable(made), Math.max(10, width - 8)) : [])
+    rows.push(new Row(width, skin, pointer).space(5).text(line, skin.hint).build())
+  if (rows.length > 0) rows.push(blank(width))
+  return rows
+}
+
 /** The thread's other items under the answers, with what `Y` would take. Nothing for a thread of one. */
 function threadRows(
   frame: Frame,
@@ -1120,7 +1188,9 @@ export function footKeys(
   if (takes > 1) parts.push(`${k.thread} all ${takes}`)
   parts.push(`${k.next}/${k.previous} next`)
   if (!there) parts.push(`${k.later} later`, `${k.hand} hand to Tade`)
-  if (item.task) parts.push(`${k.open} open`)
+  if (moreFolds(item.more ?? '') || (item.kind !== 'guest' && moreFolds(item.brief ?? '')))
+    parts.push(`${k.more} more`)
+  if (item.task || item.aboutDocument) parts.push(`${k.open} open`)
   if (!there) parts.push(`${k.link} link`)
   parts.push(`${k.tick} tick`)
   if (!there && wordsFor(item.key) === 'answer') parts.push('type to answer')
@@ -1233,10 +1303,17 @@ function nextRows(
     const from = new Row(width, skin, pointer)
       .space(4)
       .text(shortened(waitingUnder(one) || 'Tade', Math.max(1, width - 6)), skin.where, go)
-    const says = new Row(width, skin, pointer)
-      .space(4)
-      .text(shortened(printable(one.says), Math.max(1, width - 6)), skin.hint, go)
-    rows.push(top.build(), from.build(), says.build(), blank(width))
+    rows.push(top.build(), from.build())
+    // What it says, where its title is not that already.
+    const said = printable(questionOf(one)).replace(/\s+/g, ' ').trim()
+    if (said !== '' && said !== waitingTitle(one))
+      rows.push(
+        new Row(width, skin, pointer)
+          .space(4)
+          .text(shortened(said, Math.max(1, width - 6)), skin.hint, go)
+          .build(),
+      )
+    rows.push(blank(width))
   }
   return rows
 }
@@ -1284,9 +1361,9 @@ function tickedRows(
       .text(`${at + 1}`, skin.signal)
       .space(2)
     row.text(waitingGlyph(item), skin.waiting).space()
-    const name = waitingTitle(item)
-    row.text(shortened(name, 24), skin.you).space(2)
-    row.text(shortened(printable(item.says), Math.max(1, width - row.used - 2)), skin.hint)
+    // Whose it is, then what it asks.
+    row.text(shortened(cameFrom(item).agent, 24), skin.you).space(2)
+    row.text(shortened(printable(questionOf(item)), Math.max(1, width - row.used - 2)), skin.hint)
     rows.push(row.build())
   })
   rows.push(blank(width))

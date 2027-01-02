@@ -165,6 +165,6 @@ describe('what an arrival rings', () => {
       notifies: true,
     })
     expect(rung).toHaveLength(1)
-    expect(rung[0]).toContain('\x1b]777;notify;Tade · needs you;which one? — checkout')
+    expect(rung[0]).toContain('\x1b]777;notify;x · checkout;[Question] which one?')
   })
 })

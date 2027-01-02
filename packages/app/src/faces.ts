@@ -58,6 +58,7 @@ export const FACE_OWN = [
   'ticked',
   'inboxWords',
   'inboxMode',
+  'inboxMore',
   'there',
   'queueViews',
   'showingPlan',

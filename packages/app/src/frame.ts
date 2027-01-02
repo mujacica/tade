@@ -679,6 +679,8 @@ export interface Frame {
    */
   /** How the card takes the keys (`AppState.inboxMode`): its foot and Later's choices read it. */
   inboxMode?: 'keys' | 'box' | 'later'
+  /** The card whose folded words are unfolded (`AppState.inboxMore`), by its item's key. */
+  inboxMore?: string | null
   /**
    * The Inbox's last answer (`Decisions.holding`): while `sending`, held and
    * not yet written, `u` takes it back; once sent, what was done, and `u`

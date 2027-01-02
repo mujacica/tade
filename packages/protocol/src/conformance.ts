@@ -4009,6 +4009,32 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       expect(first).toBeLessThanOrEqual(next)
     })
 
+    it("says a waiting row's question apart only to a device whose hello reads it, and why where it cannot", async () => {
+      const token = await sessionOf(server, await linkDevice(server, 'phone'))
+      await server.starting?.()
+      const waitingOn = async (raw: Raw, id: string) => {
+        raw.send({ t: 'glance', id })
+        const at = await raw.heard(
+          (frame) => (frame.t === 'glanced' || frame.t === 'refused') && frame.id === id,
+          'an answer to a glance',
+        )
+        const answer = raw.frames[at]
+        return answer?.t === 'glanced' ? (answer.glance.waiting ?? []) : []
+      }
+      const older = await socket(token, { streams: true, inbox: true })
+      for (const one of await waitingOn(older.raw, 'g1')) {
+        expect(one).not.toHaveProperty('asks')
+        expect(one).not.toHaveProperty('more')
+        expect(one).not.toHaveProperty('title')
+      }
+      expect(older.raw.closed).toBeNull()
+      const newer = await socket(token, { streams: true, inbox: true, waitingParts: true })
+      await waitingOn(newer.raw, 'g2')
+      expect(newer.raw.closed).toBeNull()
+      if (newer.welcome.caps.waitingParts !== true)
+        expect(newer.welcome.why.waitingParts).toBeTruthy()
+    })
+
     it('says what a started task had waited on only to a device whose hello reads it, and why where it cannot', async () => {
       const token = await sessionOf(server, await linkDevice(server, 'phone'))
       await server.starting?.()

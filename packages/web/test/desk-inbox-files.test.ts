@@ -29,7 +29,7 @@ async function drawn(body: object, status = 200) {
   const ask = vi.fn(async (_method: string, _path: string) => ({ status, body }))
   const node = new StillDocument().createElement('div')
   const files = inboxFilesOf({ ask }, node, null)
-  files.update({ task: 'app/plan', name: 'plan.md', row: null }, 'asked:q1')
+  files.update({ task: 'app/plan', name: 'plan.md' }, 'asked:q1')
   await new Promise((done) => setImmediate(done))
   const links = () =>
     [...node.querySelectorAll('.if-tiles a')].map((one) => one.getAttribute('href'))
@@ -40,10 +40,8 @@ it('lists the files as tiles that come back to the card, and the sources to save
   const film = doc('tour.mp4', { seconds: 68, poster: 'tour.jpg' })
   const at = await drawn({ files: [doc('plan.md'), film], sources: [doc('source.zip')], why: null })
   expect(at.ask.mock.calls[0]?.[1]).toBe('/api/document/files?task=app%2Fplan&name=plan.md')
-  expect(at.links()).toEqual([
-    '/?t=doc:app/plan:plan.md&i=asked:q1',
-    '/?t=doc:app/plan:tour.mp4&i=asked:q1',
-  ])
+  // The one it is about is the line over the card's words: never a second time here.
+  expect(at.links()).toEqual(['/?t=doc:app/plan:tour.mp4&i=asked:q1'])
   expect(fileSaid(film)).toBe('Film · 1:08')
   const save = at.node.querySelector('.if-apart a')
   expect(save?.getAttribute('href')).toBe('/api/document/file?task=app%2Fplan&name=source.zip')
@@ -60,10 +58,12 @@ it('shows the first of many, and all of them by a press', async () => {
   expect(at.links()).toHaveLength(30)
 })
 
-it('still opens the document itself where the listing did not come', async () => {
+it('says so where the listing did not come, and draws nothing where nothing came with it', async () => {
   const at = await drawn({ files: [], sources: [], why: 'unread' })
-  expect(at.links()).toEqual(['/?t=doc:app/plan:plan.md&i=asked:q1'])
+  expect(at.links()).toEqual([])
   expect(at.node.textContent).toContain('could not be listed')
+  const alone = await drawn({ files: [doc('plan.md')], sources: [], why: null })
+  expect(alone.node.hidden).toBe(true)
 })
 
 it('keeps a notification’s item in the address until the machine has said what waits', () => {

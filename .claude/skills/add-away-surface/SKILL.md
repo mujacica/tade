@@ -1087,6 +1087,11 @@ apart, so a server with the old limit still links. Its tests run on a clock the 
 `places` is. The page lays it over its rows (`foldedRows`, `answeredRows` in `inbox.js`): a row
 takes the fold's group or none, a `tade_ask` question is a row of its own, and "With Tade" is drawn
 and never counted. An older Tade sends none, and the page groups its own rows as it always did.
+**An item leads with what it is decided by**: its document as one tile by title, the question alone,
+its answers, then everything else behind More. `askWords` (`core/src/ask-words.ts`) divides the words
+at the fold (`asks`, `more`; `says` stays whole for an older app) and never rewrites one, and
+`askedDocument` ties a question to the document its words name. A path is never drawn. On `tade/1` the
+parts go to a hello that says `waitingParts`.
 **What waits is answered on its row** (`rowPressOf`'s `choices`, the Ledger restyle): a `tade_ask`
 question by its options through the `question` verb (`verbs.ts`, the option read again by its
 number, `was` `questionRev`, the device in the trace) or in a sheet (`question-sheet.js`) where they

@@ -1,5 +1,5 @@
 import type { AgentMark } from '@tade/core'
-import type { Waiting } from '@tade/core/pure'
+import { namedDocuments, type Waiting } from '@tade/core/pure'
 import { taskRev } from './acting.ts'
 import type { ApnsKey } from './apns-out.ts'
 import { doingSaid } from './assets/next/words.js'
@@ -227,7 +227,11 @@ export function liveItemsOf(
       from: one.task === null ? one.project || 'Tade' : nameOf(one.task),
       machine,
       // An approval's words are what it runs: `allow` is the button's, not the line's.
-      says: one.kind === 'approval' ? one.says.replace(/^allow /, '') : one.says,
+      // A question is the question alone, as its card leads with it, and a document by its title.
+      says:
+        one.kind === 'approval'
+          ? one.says.replace(/^allow /, '')
+          : namedDocuments(one.asks ?? one.says),
       task: one.task,
       rev: one.task === null ? null : (revs.get(one.task) ?? null),
       options: [...one.options],

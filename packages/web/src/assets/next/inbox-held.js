@@ -8,6 +8,7 @@
 import { attentionAfter, countShown, notify } from '../attention.js'
 import { crossed } from './folds.js'
 import {
+  agentOf,
   answeredRows,
   cardIn,
   cardQueue,
@@ -16,6 +17,7 @@ import {
   itemIdOf,
   needCount,
   nextOf,
+  questionIn,
   seenIn,
   thereRows,
 } from './inbox.js'
@@ -29,6 +31,12 @@ import { placesIn } from './rail.js'
  * machine still says it waits: past it, it is back, because the answer did not take.
  */
 const ANSWERED_HOLDS_MS = 30_000
+
+/** What a notification says of an item: who asks and the question alone, else what its row is called. */
+const toldOf = (row) =>
+  row.waiting?.asked && questionIn(row.waiting) !== ''
+    ? `${agentOf(row)}: ${questionIn(row.waiting)}`
+    : row.name
 
 /**
  * The Inbox's held state over `ctx`. `place()` is the address as it is now,
@@ -77,7 +85,7 @@ export function inboxHeldOf(ctx, { place, go, replace, keyOf, monogramOf }) {
    * (`later.js`'s reason), so a phone that never needs it never pays for it.
    */
   let questions = null
-  ctx.askQuestion = async (_row, question, says) => {
+  ctx.askQuestion = async (row, question) => {
     if (questions === null) {
       let made = null
       try {
@@ -93,7 +101,7 @@ export function inboxHeldOf(ctx, { place, go, replace, keyOf, monogramOf }) {
         document.body.append(questions.node)
       }
     }
-    questions.open(question, says)
+    questions.open(question, row)
   }
 
   /** The badge's count as last shown, the attention fold, and what waited at the last paint. */
@@ -157,7 +165,7 @@ export function inboxHeldOf(ctx, { place, go, replace, keyOf, monogramOf }) {
         noticed,
         need.map((row) => ({
           key: row.key,
-          title: row.name,
+          title: toldOf(row),
           ...(row.waiting ? { rev: row.waiting.rev, seen: row.waiting.seen } : {}),
         })),
         Date.now(),

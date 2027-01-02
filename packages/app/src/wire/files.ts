@@ -33,6 +33,7 @@ import {
   type FilePanel,
   filePanel,
   firstChange,
+  type PanelAsked,
   savedFile,
   showsDiff,
 } from '../panels/file/state.ts'
@@ -102,6 +103,9 @@ export interface FilesDeps {
   comment(panel: FilePanel | DiffPanel, choice: string): Promise<void>
   /** The link to a document at the away view or a linked server, or null where none would answer. */
   linkTo?(task: string, document: string): string | null
+  /** What the Inbox card in front asks about the document at a path, and its answer pressed over it. */
+  askedOn?(path: string): PanelAsked | null
+  answerOn?(asked: PanelAsked, n: number): Promise<void> | undefined
   /** Share a task's document: a link made and copied in one press (`Links.share`). */
   share?(task: string, document: string): Promise<void>
 }
@@ -242,6 +246,10 @@ export class Files implements Subject {
             ...(!panel.edit && panel.line ? { line: panel.line } : {}),
           })
           return
+        }
+        if (choice?.startsWith('answer:') && panel.asked) {
+          this.wire.put({ ...this.wire.state, panel: null })
+          return this.deps.answerOn?.(panel.asked, Number(choice.slice('answer:'.length)))
         }
         if (choice === 'save') return this.saveFile(panel)
         if (choice === 'copy-selection') {
@@ -420,10 +428,9 @@ export class Files implements Subject {
       void this.openInItsApp(path, line, inline)
       return
     }
-    this.wire.put({
-      ...this.wire.state,
-      panel: filePanel(path, line, this.viewed.markdown(), inline),
-    })
+    const asked = this.deps.askedOn?.(path) ?? null
+    const panel = filePanel(path, line, this.viewed.markdown(), inline)
+    this.wire.put({ ...this.wire.state, panel: asked === null ? panel : { ...panel, asked } })
     this.wire.draw()
   }
 
@@ -942,6 +949,7 @@ export class Files implements Subject {
       this.lines(),
       panel.asking !== null,
       showsDiff(panel) && this.viewed.rows(panel.edit) !== null,
+      panel.asked ?? null,
     )
   }
 }

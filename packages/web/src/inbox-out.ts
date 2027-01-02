@@ -48,6 +48,9 @@ export const WaitingRowSchema = z.strictObject({
   /** When it began waiting (ms), or null where nothing said. */
   since: z.number().nullable(),
   says: SaidSchema.nullable(),
+  /** The question alone, and everything written with it (`Waiting.asks`, `more`): absent where `says` is it. */
+  asks: SaidSchema.nullable().optional(),
+  more: SaidSchema.nullable().optional(),
   options: z.array(z.string()).max(20),
   recommended: z.int().nonnegative().nullable(),
   /** The open question about it (`tade_ask`'s id), or null. */
@@ -94,7 +97,7 @@ export const WaitingRowSchema = z.strictObject({
     .optional(),
   /** Tade's short read of a document and what its answers do. */
   brief: SaidSchema.nullable().optional(),
-  /** What the HTML page it is, or is about, calls itself: what its card names it by. */
+  /** What the document it is, or is about, calls itself: what its card names it by. */
   pageTitle: SaidSchema.nullable().optional(),
   seen: z.boolean(),
   /** Handed to Tade and not settled: when, and the person's words (`Waiting.handed`). */
@@ -262,6 +265,8 @@ export function inboxOut(inbox: InboxIn, budget: Pick<Budget, 'text'>): InboxOut
       ...(one.about === undefined ? {} : { about: one.about }),
       since: one.since,
       says: textOf(one.says, budget.text),
+      ...(one.asks === undefined ? {} : { asks: textOf(one.asks, budget.text) }),
+      ...(one.more ? { more: textOf(one.more, budget.text) } : {}),
       options: one.options.slice(0, 20).map((option) => textOf(option, 120)?.words ?? ''),
       recommended: one.recommended,
       asked: one.asked,

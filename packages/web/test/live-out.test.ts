@@ -138,6 +138,15 @@ describe('what the summary says with details on (`LIVE_DETAILS`)', () => {
     'laptop',
   )
 
+  it('says the question alone, and a document by its name and never where it is', () => {
+    const at = '/Users/me/.tade/projects/pay/documents/mock/mock.html'
+    const one = waiting({ key: 'asked:q2', kind: 'asked', says: `Ready: ${at}. Which?` })
+    const says = (over: object) =>
+      liveItemsOf([Object.assign({}, one, over)], tasks, 'laptop')[0]?.says
+    expect(says({ asks: 'Which?' })).toBe('Which?')
+    expect(says({})).toBe('Ready: mock.html. Which?')
+  })
+
   it('reads the person’s own items in the Inbox’s order, with the task’s revision and the machine', () => {
     expect(items.map((one) => one.key)).toEqual(['approval:shop/refunds:a1', 'asked:q1'])
     expect(items[0]).toMatchObject({

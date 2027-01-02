@@ -297,10 +297,12 @@ describe('the main pane', () => {
     expect(text).toContain('The cache is stale.')
     expect(text).toContain('Recommend B: rebuild nightly.')
     expect(text).toContain('Decide between A and B.')
-    expect(text.indexOf('Executive summary')).toBeLessThan(text.indexOf('plan.md'))
+    // The document first, then what to press, then what Tade read in it.
+    expect(text.indexOf('plan.md')).toBeLessThan(text.indexOf('Accept'))
+    expect(text.indexOf('Reject')).toBeLessThan(text.indexOf('Executive summary'))
     expect(text).toContain('Accept')
     expect(text).toContain('Reject')
-    expect(text).toContain('Read it')
+    expect(text).toContain('¶ plan.md  Open ›')
     const picks = drawn.hits.filter(
       (hit) => hit.target.kind === 'action' && hit.target.name.startsWith(DECISIONS_ACTIONS.pick),
     )
@@ -321,7 +323,9 @@ describe('the main pane', () => {
     }
     const drawn = renderDecision(frame, item, 90, 30, COLOUR, NO_POINTER)
     const text = drawn.rows.map(plain)
-    const at = text.findIndex((row) => row.includes('¶ options.md  read it'))
+    expect(text.some((row) => row.includes('¶ options.md  Open ›'))).toBe(true)
+    const at = text.findIndex((row) => row.includes('¶ tour.mp4')) - 1
+    expect(at).toBeGreaterThan(text.findIndex((row) => row.includes('B · a page of its own')))
     expect(text[at + 1]).toContain('¶ tour.mp4  film')
     expect(text[at + 2]).toContain('made from source.zip')
     expect(
@@ -342,14 +346,17 @@ describe('the main pane', () => {
     }
     const drawn = renderDecision(frameOf([doc]), doc, 90, 30, COLOUR, NO_POINTER)
     const text = drawn.rows.map(plain)
-    const at = text.findIndex((row) => row.includes('¶ options.md  read it'))
-    expect(at).toBeGreaterThan(text.findIndex((row) => row.includes('Which direction')))
+    const at = text.findIndex((row) => row.includes('¶ options.md  Open ›'))
+    // Over the question: in view before a word is read, and never where it is.
+    expect(at).toBeGreaterThanOrEqual(0)
+    expect(at).toBeLessThan(text.findIndex((row) => row.includes('Which direction')))
+    expect(text.join('\n')).not.toContain('/documents/')
     const link = drawn.hits.find((hit) => hit.row === at && hit.target.kind === 'file')
     expect(link?.target).toEqual({
       kind: 'file',
       path: '/h/.tade/projects/unsampled/documents/cheaper/options.md',
     })
-    const doors = text.findIndex((row) => /Read it {4}Open agent {4}Hand to Tade/.test(row))
+    const doors = text.findIndex((row) => /Open agent {4}Hand to Tade/.test(row))
     expect(doors).toBeGreaterThanOrEqual(0)
     const targets = drawn.hits.filter((hit) => hit.row === doors).map((hit) => hit.target)
     expect(targets).toContainEqual({
@@ -374,16 +381,32 @@ describe('the main pane', () => {
     }
     const drawn = renderDecision(frameOf([doc]), doc, 90, 30, COLOUR, NO_POINTER)
     const text = drawn.rows.map(plain)
-    const at = text.findIndex((row) => row.includes('¶ Three ways to draw it  open it'))
+    const at = text.findIndex((row) => row.includes('¶ Three ways to draw it  Open ›'))
     expect(at).toBeGreaterThanOrEqual(0)
-    expect(text[at + 1]).toContain('mock.html · by cheaper')
-    expect(text.join('\n')).toContain('Open it')
+    expect(text[at + 1]).toContain('page · mock.html · by cheaper')
     expect(text.join('\n')).not.toMatch(/read it|summary/i)
     expect(drawn.hits.find((hit) => hit.row === at && hit.target.kind === 'file')?.target).toEqual({
       kind: 'file',
       path,
       page: true,
     })
+  })
+
+  it('leads with the question alone, and folds the rest under the answers until m', () => {
+    const rest = `The mock is ready: project-side-mock.html. ${'It shows each agent with its buttons. '.repeat(8)}The end.`
+    const item: Waiting = { ...asked, says: `${rest} Which one?`, asks: 'Which one?', more: rest }
+    const frame = frameOf([item])
+    const text = renderDecision(frame, item, 90, 40, COLOUR, NO_POINTER).rows.map(plain)
+    const at = (said: string) => text.findIndex((row) => row.includes(said))
+    expect(at('Which one?')).toBeLessThan(at('A · a tile on the rail'))
+    expect(at('The mock is ready')).toBeGreaterThan(at('B · a page of its own'))
+    expect(at('m More')).toBeGreaterThan(at('The mock is ready'))
+    expect(at('The end.')).toBe(-1)
+    const open = { ...frame, inboxMore: item.key }
+    const all = renderDecision(open, item, 90, 40, COLOUR, NO_POINTER).rows.map(plain).join('\n')
+    expect(all).toContain('The end.')
+    expect(all).toContain('m Less')
+    expect(waitingTitle(item)).toBe('Which one?')
   })
 
   it('draws a box for their own words under the answers, one row while nothing is typed', () => {

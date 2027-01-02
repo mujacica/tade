@@ -383,15 +383,15 @@ describe('document answers on the card', () => {
       },
     })
 
-  it('names an HTML page by its title, to open, and a document by its file, to read', () => {
+  it('names a document by its own title, with its kind and its file, and by its file without one', () => {
     const page = { ...documentRow(), waiting: { pageTitle: { words: 'The mock', more: false } } }
     expect(docSaid(page as never, { name: 'mock.html' } as never)).toEqual({
       name: 'The mock',
-      press: 'open it',
+      kind: 'Page · mock.html',
     })
     expect(docSaid(documentRow(), { name: 'plan.md' } as never)).toEqual({
       name: 'plan.md',
-      press: 'read it',
+      kind: 'Document',
     })
   })
 
@@ -657,7 +657,10 @@ describe('the card’s own words', () => {
     Reflect.set(globalThis, 'matchMedia', was.match)
   })
 
-  async function cardWith(about: { task: string; name: string } | null = null) {
+  async function cardWith(
+    about: { task: string; name: string } | null = null,
+    over: Record<string, unknown> = {},
+  ) {
     const { inboxCardOf } = await import('../src/assets/next/inbox-card.js')
     const posted: Record<string, unknown>[] = []
     const ctx = {
@@ -684,6 +687,7 @@ describe('the card’s own words', () => {
         recommended: 1,
         says: { words: 'Which?' },
         ...(about === null ? {} : { about }),
+        ...over,
       },
     })
     const card = inboxCardOf(ctx, { step: () => {}, answered: () => {} })
@@ -724,6 +728,29 @@ describe('the card’s own words', () => {
     })
     // An agent's own conversation is nobody's card.
     expect(placeOf('?t=app/plan&i=asked:q1').item).toBeNull()
+  })
+
+  it('draws the document, the question alone, its answers, then the rest folded behind More', async () => {
+    const rest = `The mock is ready: mock.html. ${'Each agent has its buttons. '.repeat(10)}`.trim()
+    const at = await cardWith(
+      { task: 'app/plan', name: 'mock.html' },
+      {
+        says: { words: `${rest} Which one should be built?` },
+        asks: { words: 'Which one should be built?' },
+        more: { words: rest },
+        pageTitle: { words: 'Three directions' },
+      },
+    )
+    expect(at.node.querySelector('.icard-asked')?.textContent).toBe('Which one should be built?')
+    const drawn = at.node.textContent
+    const order = ['Three directions', 'Which one should', 'A tile', 'The mock is ready']
+    const places = order.map((said) => drawn.indexOf(said))
+    expect(places).toEqual([...places].sort((a, b) => a - b))
+    expect(places).not.toContain(-1)
+    expect(at.node.querySelector('.icard-more')?.matches('.is-folded')).toBe(true)
+    at.card.more()
+    expect(at.node.querySelector('.icard-more')?.matches('.is-folded')).toBe(false)
+    expect(at.card.answering()?.asked).toBe('Which one should be built?')
   })
 
   it('is answered over an opened file by the same words and the same presses', async () => {
@@ -832,9 +859,10 @@ describe('the card’s own words', () => {
     expect(node.querySelector('.icard-brief')?.textContent).toContain(
       'Executive summary\nThe cache is stale.\nRecommend B: rebuild nightly.\nDecide between A and B.',
     )
-    expect(node.textContent.indexOf('Executive summary')).toBeLessThan(
-      node.textContent.indexOf('Accept'),
-    )
+    // The document, what to press, then what Tade read in it.
+    const at = (said: string) => node.textContent.indexOf(said)
+    expect(at('plan.md')).toBeLessThan(at('Accept'))
+    expect(at('Reject')).toBeLessThan(at('Executive summary'))
     expect(node.textContent).toContain('Accept')
     expect(node.textContent).toContain('Reject')
     expect(node.querySelector('.icard-own textarea')).not.toBeNull()

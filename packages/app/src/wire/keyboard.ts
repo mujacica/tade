@@ -578,6 +578,7 @@ export class Keyboard implements Subject {
       later: DECISIONS_ACTIONS.later,
       hand: DECISIONS_ACTIONS.hand,
       open: `${DECISIONS_ACTIONS.open}${card}`,
+      more: `${DECISIONS_ACTIONS.more}${card}`,
       tick: `${DECISIONS_ACTIONS.tick}${card}`,
       thread: `${DECISIONS_ACTIONS.thread}${card}`,
       undo: DECISIONS_ACTIONS.undo,
@@ -749,10 +750,11 @@ export class Keyboard implements Subject {
    * gives it, for the item in front: what `view/decisions.ts` lays into the
    * card. The caret only where it has the keyboard.
    */
-  private inboxBox(terminal: number): Pick<Frame, 'inboxBox' | 'inboxMode'> {
+  private inboxBox(terminal: number): Pick<Frame, 'inboxBox' | 'inboxMode' | 'inboxMore'> {
     const state = this.wire.state
     const key = state.side === 'decisions' && state.ticked.length <= 1 ? state.decision : null
-    if (key === null || key.startsWith('there:')) return {}
+    if (key === null) return {}
+    if (key.startsWith('there:')) return { inboxMore: state.inboxMore }
     const layout = resolveLayout(this.wire.layout(), {
       width: terminal,
       height: this.deps.size().rows,
@@ -770,6 +772,7 @@ export class Keyboard implements Subject {
     const lines = focused ? body : body.map(withoutCaret)
     return {
       inboxMode: state.inboxMode,
+      inboxMore: state.inboxMore,
       inboxBox: {
         key,
         lines: empty ? [] : lines,

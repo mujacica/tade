@@ -6,6 +6,9 @@ import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { button } from './make.js'
 import { STEER_MOST } from './words.js'
 
+/** Past this what is asked is not its heading: it is read under it. */
+const HEADS = 200
+
 /** `card.answering()` is what the card in front offers now, or null. */
 export function docAnswerOf(card) {
   const node = el('section', {
@@ -70,12 +73,14 @@ export function docAnswerOf(card) {
     const other = of !== now.id
     of = now.id
     if (other) open = false
-    textIn(asks, now.said)
+    // The question itself is the heading, in view with the file even while the answers are put away.
+    const heads = now.asked !== '' && now.asked.length <= HEADS
+    textIn(asks, heads ? now.asked : now.said)
     textIn(fold.querySelector('.btn-words'), open ? 'Hide' : 'Answer')
     fold.setAttribute('aria-expanded', String(open))
     classOn(node, 'is-open', open)
-    textIn(asked, now.asked)
-    asked.hidden = now.asked === ''
+    textIn(asked, heads ? '' : now.asked)
+    asked.hidden = asked.textContent === ''
     why.hidden = !view.off
     keyed(
       line,

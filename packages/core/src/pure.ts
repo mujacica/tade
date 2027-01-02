@@ -13,6 +13,7 @@
 export * from './account-models.ts'
 export * from './account-providers.ts'
 export * from './addresses.ts'
+export * from './ask-words.ts'
 export * from './borrows.ts'
 export * from './budget.ts'
 export * from './calibration.ts'

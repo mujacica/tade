@@ -198,6 +198,8 @@ export const LAPTOP_CAPABILITIES: BackendCapabilities = {
   origin: true,
   // And when each was made, which the page's team panel orders its agents by.
   createdAt: true,
+  // And each waiting row's question apart from the words round it, which its card draws large.
+  waitingParts: true,
   // And what each started one had waited on, which the page's plan draws its chain from.
   taskWaits: true,
   // And a conversation opened on its newest lines, and what came before them a page at a time.

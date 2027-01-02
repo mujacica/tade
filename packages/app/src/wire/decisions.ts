@@ -2,11 +2,14 @@ import { randomUUID } from 'node:crypto'
 import {
   type Addressed,
   type Answered,
+  type Asked,
+  type AskedDocument,
   alwaysAllowChange,
   answeredFrom,
   answeredSince,
   approvesDocument,
   askedIn,
+  askedOpen,
   CAPPED_KEY,
   type CappedWatch,
   cappedWatches,
@@ -89,13 +92,14 @@ import {
   type WebSharing,
 } from '@tade/web'
 import { waitingPlaces } from '@tade/web/threads-out'
-import { changeTodo, confirmTodo, triageDocument } from '@tade/workbench'
+import { askedDocument, changeTodo, confirmTodo, triageDocument } from '@tade/workbench'
 import { laneReasonOut } from '../away.ts'
 import { handedLine, handedSays, proposalsStanding, waitingTasksOf } from '../decisions.ts'
 import type { Frame } from '../frame.ts'
 import type { Machines } from '../machines.ts'
 import { type AppState, leaveLine } from '../model.ts'
 import type { NoticeFacts } from '../notices.ts'
+import type { PanelAsked } from '../panels/file/state.ts'
 import { orchestratorTabOf, showTalk } from '../talk-tab.ts'
 import { askedThere, isAskedThere, isThere, itemThere, waitingItemsThere } from '../there.ts'
 import {
@@ -429,6 +433,35 @@ export class Decisions implements Subject {
     return waiting
   }
 
+  /** What each open question's words were found to name, by its id (`askedDocument`): null for nothing. */
+  private readonly named = new Map<string, AskedDocument | null>()
+
+  /**
+   * The open questions, each tied to the document its words name. One asked since is tied in its
+   * own line; an older one only wrote where it is, so that is looked for once, off the frame.
+   */
+  private tied(asked: Asked[]): Asked[] {
+    return asked.map((one) => {
+      if (one.document || one.about || !askedOpen(one)) return one
+      const found = this.named.get(one.id)
+      if (found) return { ...one, document: found }
+      const words = `${one.question}\n${one.details ?? ''}`
+      if (found === undefined && /[\\/]documents[\\/]/.test(words)) {
+        this.named.set(one.id, null)
+        void askedDocument(this.wire.opts.home, one.task, words)
+          .then((document) => {
+            if (document === null) return
+            this.named.set(one.id, document)
+            this.forget()
+            this.wire.draw()
+          })
+          // Nothing is lost: the item is drawn without it.
+          .catch(() => {})
+      }
+      return one
+    })
+  }
+
   /** `waitingItems` over the decision records, with the tasks it is handed. */
   private fold(
     tasks: readonly WaitingTask[],
@@ -443,7 +476,7 @@ export class Decisions implements Subject {
         ...(documentText ? { documentText } : {}),
         proposals: this.proposals(rows, events),
         leftovers: this.leftovers(events),
-        asked: askedIn(events),
+        asked: this.tied(askedIn(events)),
         seen: inboxSeenIn(events),
         handed: inboxHandedIn(events),
         later: inboxLaterIn(events),
@@ -787,11 +820,15 @@ export class Decisions implements Subject {
             ? docs.findLast((each) => `doc:${each.task}:${each.path}` === one.key)
             : undefined
         const { aboutDocument: on, ...rest } = one
-        const about = on && docs.findLast((each) => each.task === on.task && each.path === on.path)
+        // One nobody handed over yet is named where it is in its task's folder.
+        const about =
+          on && (docs.findLast((each) => each.task === on.task && each.path === on.path) ?? on)
         return {
           ...rest,
           ...this.askedBy(one),
           says: clean(one.says),
+          ...(one.asks === undefined ? {} : { asks: clean(one.asks) }),
+          ...(one.more === undefined ? {} : { more: clean(one.more) }),
           options: one.options.map(clean),
           ...(one.brief ? { brief: clean(one.brief) } : {}),
           ...(one.pageTitle ? { pageTitle: clean(one.pageTitle) } : {}),
@@ -1005,6 +1042,41 @@ export class Decisions implements Subject {
     return all.length === 1 ? (all[0] ?? TADE) : null
   }
 
+  /**
+   * What is asked of the document at `path`, for the file panel to draw over it (`askedRows`):
+   * the card in front, or in a thread the question drawn there, where it is about that one. Null
+   * for any other file.
+   */
+  askedOn(path: string): PanelAsked | null {
+    const { side, decision } = this.wire.state
+    const about = (one: Waiting) => (documentOf(one) ?? one.aboutDocument)?.path === path
+    const item =
+      side === 'threads'
+        ? this.listed().find((one) => one.asked !== null && about(one))
+        : side === 'decisions' && decision !== null
+          ? this.item(decision)
+          : undefined
+    if (item === undefined || item.owner === 'later' || !about(item)) return null
+    const changes = item.sets?.some((one) => one.length > 0) || item.setsThere !== undefined
+    return {
+      key: item.key,
+      rev: item.rev,
+      question: waitingTitle(item),
+      // What an option changes in the settings is said on its card: there it is pressed.
+      answers: changes ? [] : waitingAnswers(item),
+      recommended: item.recommended,
+    }
+  }
+
+  /** An answer pressed over its document: the card's own press, and only on what was drawn. */
+  answerOn(asked: PanelAsked, n: number): Promise<void> | undefined {
+    const now = this.item(asked.key)
+    if (now?.rev === asked.rev) return this.pick(`${n} ${asked.key}`)
+    notify(this.wire, 'What it asks has changed: read its card again.')
+    this.wire.draw()
+    return undefined
+  }
+
   private item(key: string): Waiting | undefined {
     const shown = this.listed().find((one) => one.key === key)
     if (shown !== undefined) return shown
@@ -1199,18 +1271,21 @@ export class Decisions implements Subject {
       [DECISIONS_ACTIONS.open]: (key) => {
         const item = this.item(key)
         // A document's card opens the document: its agent is the doors' Open agent.
-        const doc = item ? documentOf(item) : null
+        const doc = item ? (documentOf(item) ?? item.aboutDocument ?? null) : null
         if (doc !== null && this.reads !== null && !isThere(doc.task)) {
           const held = documentsHeld(this.events()).findLast(
             (one) => one.task === doc.task && one.path === doc.path,
           )
-          if (held?.state === 'written') {
+          // One its question names that nobody handed over was there when it was asked (`askedDocument`).
+          if (held === undefined ? item?.aboutDocument : held.state === 'written') {
             this.reads(doc.path)
             return
           }
         }
         openAgent(key)
       },
+      [DECISIONS_ACTIONS.more]: (key) =>
+        put({ inboxMore: this.wire.state.inboxMore === key ? null : key }),
       [DECISIONS_ACTIONS.file]: (path) => this.reads?.(path),
       [DECISIONS_ACTIONS.hand]: () => this.hand(),
       // Later: its choices up on the card, picked by number; pressed again, put away.

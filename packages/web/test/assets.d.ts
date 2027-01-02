@@ -1768,7 +1768,11 @@ declare module '*/assets/next/inbox.js' {
   export function docSaid(
     row: Row,
     about: { name: string; title?: { words: string } | null },
-  ): { name: string; press: string }
+  ): { name: string; kind: string }
+  export function aboutOf(row: Row): { task: string; name: string } | null
+  export function moreOf(row: Row): string
+  export const MORE_FOLDS: number
+  export function questionIn(waiting: unknown): string
   export function seenIn(seen: Seen, rows: readonly Row[], now: number): Seen
   export function inboxOf(
     rows: readonly Row[],
@@ -3364,6 +3368,7 @@ declare module '*/assets/next/inbox-card.js' {
     later(): void
     hand(): void
     open(): void
+    more(): void
     step(by: number): void
     away(): boolean
     type(): void

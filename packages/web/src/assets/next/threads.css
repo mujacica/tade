@@ -1251,6 +1251,20 @@ a.th-group-hd.on {
   font-size: var(--fs1);
   text-decoration: none;
 }
+/* The document it is about, before its answers. */
+.th-card .th-card-doc {
+  flex-wrap: wrap;
+  gap: 0 var(--s2);
+  color: var(--ink);
+  font-size: var(--fs2);
+}
+.th-card-doc > b {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.th-card-doc > span {
+  color: var(--dim);
+}
 /* Back to the newest message, over the box at its right while the reader is further up: an arrow,
    and how many came since. */
 .th-newer {

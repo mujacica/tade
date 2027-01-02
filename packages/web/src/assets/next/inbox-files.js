@@ -1,12 +1,12 @@
-// What an Inbox item comes with: the document it is about and everything its
-// task handed over, each a small preview and a name (`doc-tile.js`), opened by
+// What an Inbox item comes with beside the document it is about, which is the line over its words
+// (`inbox-card.js`): everything its task handed over, each a small preview and a name (`doc-tile.js`), opened by
 // a press in its own viewer. What they were made from is apart and last. Listed
 // by the machine out of the task's own documents folder (`document files`), so
 // nobody has to have written a link. Read with the first card that has one.
 
 import { el, into, textIn } from '../dom.js'
 import { tilesOf } from './doc-tile.js'
-import { docPath, drawnAs, extOf, sizeSaid } from './docs.js'
+import { docPath, drawnAs, kindWord, sizeSaid } from './docs.js'
 import { button } from './make.js'
 import { docIdOf, HOME, pathOf } from './place.js'
 
@@ -19,16 +19,13 @@ const SHOWN = 7
 export const lengthSaid = (seconds) =>
   `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
 
-const WORDS = { page: 'Page', markdown: 'Document', picture: 'Picture', pdf: 'PDF', table: 'Table' }
-
 /** What one is, under its name: its kind, and how long or how much it is. */
 export function fileSaid(doc) {
   if (doc.state !== 'written') return 'The file is gone'
   if (doc.set) return `${doc.set.pictures} pictures`
   const as = drawnAs(doc.name)
   if (as === 'film') return doc.seconds === undefined ? 'Film' : `Film · ${lengthSaid(doc.seconds)}`
-  const kind = WORDS[as] ?? (extOf(doc.name).toUpperCase() || 'File')
-  return [kind, sizeSaid(doc.bytes || null)].filter(Boolean).join(' · ')
+  return [kindWord(doc.name), sizeSaid(doc.bytes || null)].filter(Boolean).join(' · ')
 }
 
 /** The address of one opened from a card: Back is that card, and it can be answered there. */
@@ -59,17 +56,14 @@ export function inboxFilesOf(ctx, node, scroll) {
   let item = ''
   let whole = false
 
-  /** The one it is about, as far as the row alone says, where the listing did not come. */
-  const alone = (row) => ({
-    files: [row ?? { ...of, state: 'written', bytes: 0, at: '', title: null }],
-    sources: [],
-  })
+  /** Nothing beside it, where the listing did not come. */
+  const alone = () => ({ files: [], sources: [] })
 
   async function look() {
     const key = docIdOf(of.task, of.name)
     const was = held.get(key)
     if (was !== undefined && (was.asking || Date.now() - was.at < LOOK_MS)) return
-    const next = { ...(was ?? alone(of.row)), at: Date.now(), asking: true, why: '' }
+    const next = { ...(was ?? alone()), at: Date.now(), asking: true, why: '' }
     held.set(key, next)
     const answer = await ctx.ask('GET', docPath('files', { task: of.task, name: of.name }))
     const got = answer.status === 200 ? answer.body : null
@@ -82,7 +76,9 @@ export function inboxFilesOf(ctx, node, scroll) {
   }
 
   function draw() {
-    const { files, sources, why } = held.get(docIdOf(of.task, of.name))
+    const { files: all_, sources, why } = held.get(docIdOf(of.task, of.name))
+    const files = all_.filter((one) => one.task !== of.task || one.name !== of.name)
+    node.hidden = files.length === 0 && sources.length === 0 && !why
     const shown = whole || files.length <= SHOWN + 1 ? files : files.slice(0, SHOWN)
     const nodes = shown.map((doc) => {
       const id = docIdOf(doc.task, doc.name)
@@ -133,7 +129,7 @@ export function inboxFilesOf(ctx, node, scroll) {
   }
 
   return {
-    /** `{ task, name, row }` it is about, for the card of `id`. */
+    /** `{ task, name }` it is about, for the card of `id`. */
     update(next, id) {
       const other = of === null || id !== item || next.task !== of.task || next.name !== of.name
       of = next

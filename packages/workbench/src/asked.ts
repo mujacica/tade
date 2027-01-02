@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import {
+  type AskedDocument,
   type EventFilter,
   type EventInput,
   isChatTask,
@@ -31,6 +32,8 @@ const OPTIONS_MOST = 12
 const OPTION_LONGEST = 200
 /** How long a question may be: a paragraph, never a document. */
 const QUESTION_LONGEST = 2_000
+/** What is written apart from it, folded under the answers: a few paragraphs, never a document. */
+const DETAILS_LONGEST = 4_000
 
 /** One agent's call, as the supervisor hands it on. */
 export interface AskCall {
@@ -47,6 +50,8 @@ export async function askedByAgent(
   },
   call: AskCall,
   id: () => string = () => randomUUID().slice(0, 8),
+  /** The document its words name, looked for as it is asked (`askedDocument`). */
+  documentOf: (task: string, words: string) => Promise<AskedDocument | null> = async () => null,
 ): Promise<string> {
   if (isChatTask(call.task) && !(await isRunningHelper(log, call.task))) {
     throw new Error('this is a conversation with the person: ask them here, in your reply')
@@ -56,6 +61,10 @@ export async function askedByAgent(
       ? call.input.question.trim().slice(0, QUESTION_LONGEST)
       : ''
   if (!question) throw new Error('say the question: one with no words cannot be answered')
+  const details =
+    typeof call.input.details === 'string'
+      ? call.input.details.trim().slice(0, DETAILS_LONGEST)
+      : ''
   const options = Array.isArray(call.input.options)
     ? call.input.options
         .map((one) => String(one).trim().slice(0, OPTION_LONGEST))
@@ -67,6 +76,7 @@ export async function askedByAgent(
     typeof pick === 'number' && Number.isInteger(pick) && pick >= 0 && pick < options.length
       ? pick
       : null
+  const document = await documentOf(call.task, `${question}\n${details}`)
   const asked = id()
   await log.append({
     type: 'question_asked',
@@ -76,6 +86,8 @@ export async function askedByAgent(
     detail: {
       id: asked,
       question,
+      ...(details ? { details } : {}),
+      ...(document === null ? {} : { document }),
       ...(options.length > 0 ? { options } : {}),
       ...(recommended === null ? {} : { recommended }),
       to: 'orchestrator',

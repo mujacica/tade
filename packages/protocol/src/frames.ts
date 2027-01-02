@@ -776,6 +776,12 @@ export const CAPABILITIES = [
    */
   'createdAt',
   /**
+   * A waiting row's question and the rest of its words apart, and its document's title
+   * (`GlanceWaiting.asks`, `more`, `title`), so a card draws the question alone. Said by a server's
+   * welcome, read by a device whose hello says it; an older device gets `says` as before.
+   */
+  'waitingParts',
+  /**
    * What each started task had waited on and why (`GlanceTask.waitsOn`), so a chain keeps its links
    * as its tasks start, as the window's plan does. Said by a server's welcome, read by a device
    * whose hello says it; an older device gets no `waitsOn` on any task, and the queue's rows as ever.

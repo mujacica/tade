@@ -4,6 +4,7 @@ import {
   type ChannelOwner,
   channelOf,
   DEFAULT_PLACE,
+  isPage,
   type PlaceView,
   printable,
   TADE,
@@ -884,7 +885,28 @@ function cardRows(
   const inner = Math.max(20, width - indent - 4)
   const line = () => new Row(width, skin, pointer).space(indent).text('▌ ', skin.waiting)
   const out: { text: string; hits: Hit[] }[] = []
-  wrapWords(printable(card.says), inner - 2).forEach((text, i) => {
+  // The document it is about first, one press to open it, by its title and never by where it is.
+  const doc = card.aboutDocument
+  if (doc && !card.key.startsWith('there:')) {
+    const file = doc.path.split('/').at(-1) ?? doc.path
+    const opens: Target = {
+      kind: 'file',
+      path: doc.path,
+      ...(isPage(doc.path) ? { page: true } : {}),
+    }
+    out.push(
+      line()
+        .text('¶ ', skin.busy, opens)
+        .text(
+          shortened(printable(card.pageTitle || file), Math.max(4, inner - 12)),
+          skin.link,
+          opens,
+        )
+        .text('  Open ›', skin.link, opens)
+        .build(),
+    )
+  }
+  wrapWords(printable(card.asks ?? card.says), inner - 2).forEach((text, i) => {
     out.push(
       line()
         .text(i === 0 ? '? ' : '  ', skin.waiting)

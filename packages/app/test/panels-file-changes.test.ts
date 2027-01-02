@@ -334,3 +334,29 @@ describe('the keys, where the panel says its keys', () => {
     expect(foot(changed({ inline: false }))).not.toContain('n/p')
   })
 })
+
+describe('a document opened from the Inbox card that asks about it', () => {
+  const asked = {
+    ...{ key: 'asked:q1', rev: 'r1', question: 'Which direction should be built?' },
+    ...{ answers: ['One list', 'Four tabs'], recommended: 0 },
+  }
+
+  it('keeps the question and its answers over the words, and the file no taller for it', () => {
+    const plain = (panel: FilePanel) => draw(panel).map((row) => stripTerminalSequences(row))
+    const rows = plain(changed({ asked }))
+    const at = rows.findIndex((row) => row.includes('Which direction should be built?'))
+    expect(at).toBeGreaterThan(0)
+    expect(rows[at + 1]).toContain('One list ★')
+    expect(rows[at + 1]).toContain('Four tabs')
+    expect(rows).toHaveLength(plain(changed()).length)
+    const room = (over: typeof asked | null) =>
+      fileBodySize(120, 34, ROWS.length, false, true, over).rows
+    expect(room(asked)).toBe(room(null) - 3)
+  })
+
+  it('answers by the number, and leaves it alone with no such answer', () => {
+    const inputs = {} as PanelInputs
+    expect(panelKey(changed({ asked }), '2', '2', inputs)).toMatchObject({ choice: 'answer:1' })
+    expect(panelKey(changed({ asked }), '7', '7', inputs)).not.toHaveProperty('choice')
+  })
+})

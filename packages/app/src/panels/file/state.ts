@@ -41,8 +41,21 @@ import { changesIn, drawnRow, type InlineRow, lineAtRow } from './inline.ts'
  * leaving the window for. `ctrl+s` saves it, and the button for the real
  * editor stays where it was.
  */
+/** What an Inbox card asks about the document open over it, answered here as on the card. */
+export interface PanelAsked {
+  key: string
+  /** The revision drawn: an answer to any other is refused. */
+  rev: string
+  question: string
+  /** Its answers, or none where they are only pressed on the card. */
+  answers: readonly string[]
+  recommended: number | null
+}
+
 export interface FilePanel {
   kind: 'file'
+  /** Opened from an Inbox card about it: its question and answers stay over the words. */
+  asked?: PanelAsked
   /** Absolute. */
   path: string
   /** The line you went to, marked and kept in view. */
@@ -180,6 +193,8 @@ export function fileKey(
   const body = Math.max(1, inputs.body ?? 20)
   if (panel.asking) return askKey(panel, panel.asking, key, data, inputs)
   if (panel.edit) return typingKey(panel, panel.edit, key, data, body, inputs)
+  if (/^[1-9]$/.test(key ?? '') && panel.asked?.answers[Number(key) - 1] !== undefined)
+    return { panel, submit: true, choice: `answer:${Number(key) - 1}` }
   // Reading moves the view the wheel's way, through the window's one move:
   // stopped at its last line, it was a screen past the last one drawn.
   switch (key) {
@@ -657,6 +672,8 @@ export function fileClick(panel: FilePanel, control: string, inputs: PanelInputs
   }
   // Leaving the file, either way, loses what was typed into it: both ask first.
   const losing = panel.edit?.dirty === true && !panel.warned
+  if (control.startsWith('answer:'))
+    return losing ? stay(warn(panel)) : { panel, submit: true, choice: control }
   switch (control) {
     case 'close':
       return losing ? stay(warn(panel)) : close

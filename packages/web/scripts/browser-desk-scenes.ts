@@ -260,13 +260,13 @@ const SCENES: Scene[] = [
   {
     name: 'inbox-files',
     shows:
-      'one Inbox item opened: a document, plan.md, that asks a question, and the two files handed over with it, measured.csv and questions.md',
+      'one Inbox item opened: its document, plan.md, as a tile over the question, the answers, and the two files handed over with it, measured.csv and questions.md',
     loads: [`${NEXT}/inbox-files.js`, `${NEXT}/inbox-card.js`, `${NEXT}/doc-tile.js`],
     open: async (page, origin) => {
       await page.goto(`${origin}/?i=doc:${PLAN}:plan.md`)
       await page.waitForSelector('.icard-files .if-tiles a', { state: 'visible', timeout: 8_000 })
     },
-    has: `[...document.querySelectorAll('.icard-files .if-tiles a')].filter((one) => one.checkVisibility()).length === 3`,
+    has: `[...document.querySelectorAll('.icard-files .if-tiles a')].filter((one) => one.checkVisibility()).length === 2 && [...document.querySelectorAll('.icard-doc')].some((one) => one.checkVisibility())`,
   },
   {
     name: 'job-opened',

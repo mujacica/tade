@@ -471,7 +471,9 @@ export const EventType = z.enum([
    * some, `by` (`orchestrator` or `agent`, the agent of the task it is on) and
    * `to` — `orchestrator`, which answers what it can, or `person`. Written
    * again under the same `id` when the orchestrator passes one on to the
-   * person, with `passing` in its words — never `why`, which telemetry keeps
+   * person, with `details` what it wrote apart from the question, `document`
+   * (`{ task, path, title }`) the one its words named and which was there as it
+   * was asked (`askedDocument`), and `passing` in its words — never `why`, which telemetry keeps
    * (`KEPT`); `about`
    * names the Inbox item it is about (`Waiting.key`), so a proposal it cannot
    * decide becomes the person's with the question on it. An open one is an

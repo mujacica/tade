@@ -1,9 +1,11 @@
 // The Inbox's card: one item in front, at a width somebody can read, answered
 // in turn — the design chosen for the window's Inbox (`view/decisions.ts`) and
 // drawn the same way here. Where it came from first (`project › agent`, its
-// kind and how long it has waited, `n of m` with ‹ ›), what it asks whole,
-// the document it is about as a link where it is about one, its answers
-// numbered and a row apart with the recommended one in amber, and the doors
+// kind and how long it has waited, `n of m` with ‹ ›), then the document it is
+// about, opened by one press, then the question alone in the larger type, its
+// answers numbered and a row apart with the recommended one in amber, then
+// everything else written with it, folded behind More where it is long
+// (`moreOf`; `@tade/core`'s `askWords` divides them), and the doors
 // (Open, Hand to Tade, Later) a quieter group under them — Hand to Tade sends
 // the item as the person's own line at once, without touching the composer.
 // After an answer the next item is in front at once, with a line saying what
@@ -14,8 +16,10 @@
 // same standing a row's press does (`inbox-press.js`).
 
 import { classOn, el, into, keyed, textIn } from '../dom.js'
+import { icon } from '../icons.js'
 import { draftToTade, handing, handTo } from './hand.js'
 import {
+  aboutOf,
   agentOf,
   askedOf,
   briefOf,
@@ -23,11 +27,13 @@ import {
   itemIdOf,
   kindOf,
   LATER_CHOICES,
+  MORE_FOLDS,
+  moreOf,
   threadIn,
   upNextOf,
 } from './inbox.js'
 import { cardActsOf, handDraft, laterOf } from './inbox-press.js'
-import { button, linkButton, topHeading } from './make.js'
+import { button, foldable, linkButton, topHeading } from './make.js'
 import { sheetRead } from './pane-later.js'
 import { docIdOf, HOME, pathOf, placeOf } from './place.js'
 import { agoSaid, STEER_MOST } from './words.js'
@@ -86,12 +92,8 @@ export function inboxCardOf(ctx, opts) {
   const from = el('p', { class: 'icard-from' })
   const project = el('span', { class: 'icard-pj' })
   const agent = el('b', { class: 'icard-agent' })
-  into(
-    from,
-    project,
-    el('span', { class: 'icard-sep', text: '›', attrs: { 'aria-hidden': 'true' } }),
-    agent,
-  )
+  const sep = el('span', { class: 'icard-sep', text: '›', attrs: { 'aria-hidden': 'true' } })
+  into(from, project, sep, agent)
   const machine = el('span', { class: 'icard-machine' })
   into(top, from, machine)
   const kind = el('p', { class: 'icard-kind' })
@@ -100,7 +102,8 @@ export function inboxCardOf(ctx, opts) {
   const waited = el('span', { class: 'icard-waited' })
   into(kind, glyph, kindWords, waited)
   const asked = el('p', { class: 'icard-asked' })
-  const brief = el('p', { class: 'icard-brief' })
+  const brief = foldable('icard-brief', MORE_FOLDS, ['More', 'Less'])
+  const more = foldable('icard-more', MORE_FOLDS, ['More', 'Less'])
   const answers = el('ol', { class: 'icard-answers', attrs: { 'aria-label': 'Answers' } })
   // The same box as every other composer: the arrow inside it, and Enter sends at a keyboard.
   const own = el('div', { class: 'composer icard-own' })
@@ -134,11 +137,14 @@ export function inboxCardOf(ctx, opts) {
   whens.hidden = true
   // What the keys are, once, at the foot (`keys.js`): drawn only where there is a keyboard.
   const foot = el('p', { class: 'icard-keys' })
-  // The document it is about, a link that reads it, under what it asks.
+  // The document it is about, over what it asks: its title and what it is, opened by a press anywhere on it.
   const doc = el('a', { class: 'icard-doc' })
-  // It and what was handed over with it, drawn once their part is read (`inbox-files.js`); until
-  // then, and where it does not come, the link alone.
-  const files = el('section', { class: 'icard-files', attrs: { 'aria-label': 'Files' } })
+  const docName = el('b', { class: 'icard-doc-name' })
+  const docKind = el('span', { class: 'icard-doc-kind' })
+  into(doc, icon('file'), into(el('span', { class: 'icard-doc-said' }), docName, docKind))
+  into(doc, el('span', { class: 'icard-doc-go', text: 'Open' }), icon('chevron'))
+  // What was handed over with it, drawn once their part is read (`inbox-files.js`).
+  const files = el('section', { class: 'icard-files', attrs: { 'aria-label': 'Files with it' } })
   files.hidden = true
   let drawn = null
   let fetching = false
@@ -152,7 +158,8 @@ export function inboxCardOf(ctx, opts) {
   const threadList = el('ul', { class: 'icard-thread-rows' })
   const takeAll = button('', { kind: 'icard-take-all', does: () => takeThread() })
   into(thread, threadHead, threadList, takeAll)
-  into(card, top, kind, asked, brief, doc, files, answers, thread, own, came, doors, whens, foot)
+  into(card, top, kind, doc, asked, answers, own, came, brief.node, more.node, files, thread)
+  into(card, doors, whens, foot)
 
   const nextPart = el('section', { class: 'up-next', attrs: { 'aria-label': 'Up next' } })
   const nextHead = el('h3', { class: 'up-next-h' })
@@ -439,6 +446,9 @@ export function inboxCardOf(ctx, opts) {
     if (row === null) return
     textIn(project, row.project || row.from || 'Tade')
     textIn(agent, agentOf(row))
+    // One Tade itself put, about no project: its name once.
+    agent.hidden = agent.textContent === project.textContent
+    sep.hidden = agent.hidden
     // Another machine's item says which; this machine's says its name.
     const on = row.machine ?? view.machine
     textIn(machine, on)
@@ -455,8 +465,16 @@ export function inboxCardOf(ctx, opts) {
     asked.hidden = words === ''
     classOn(asked, 'is-command', Boolean(row.task?.approval))
     const read = briefOf(row)
-    textIn(brief, read)
-    brief.hidden = read === ''
+    brief.say(read)
+    brief.node.hidden = read === ''
+    // What a reader wrote is what is answered: over the answers, and whole.
+    if (row.kind === 'guest') {
+      if (asked.nextSibling !== brief.node) asked.after(brief.node)
+      brief.whole()
+    } else if (came.nextSibling !== brief.node) came.after(brief.node)
+    const rest = moreOf(row)
+    more.say(rest)
+    more.node.hidden = rest === ''
     const acts = view.acts
     keyed(
       answers,
@@ -539,17 +557,19 @@ export function inboxCardOf(ctx, opts) {
     hand.hidden = !handing() || away
     foot.hidden = globalThis.matchMedia?.('(pointer: fine)').matches !== true
     textIn(foot, keysSaid(acts, row, leaves, choosing, threadTakes().length))
-    // The document it is, or is about: with its files where they are drawn, else this link.
-    const about = row.kind === 'doc' ? row.doc : (row.waiting?.about ?? null)
-    files.hidden = about === null || drawn === null
-    doc.hidden = about === null || drawn !== null
+    // The document it is, or is about, and what came with it, which says itself whether there is any.
+    const about = aboutOf(row)
+    if (about === null || drawn === null) files.hidden = true
+    doc.hidden = about === null
     if (about !== null) {
       const id = itemIdOf(row)
       const is = docSaid(row, about)
-      textIn(doc, `¶ ${is.name} · ${is.press}`)
+      textIn(docName, is.name)
+      textIn(docKind, is.kind)
+      doc.setAttribute('aria-label', `Open ${is.name}, ${is.kind}`)
       const href = pathOf({ ...HOME, item: id, task: docIdOf(about.task, about.name) })
       if (doc.getAttribute('href') !== href) doc.setAttribute('href', href)
-      const of = { task: about.task, name: about.name, row: row.kind === 'doc' ? about : null }
+      const of = { task: about.task, name: about.name }
       if (drawn !== null) drawn.update(of, id)
       else void filesIn()
     }
@@ -626,6 +646,8 @@ export function inboxCardOf(ctx, opts) {
       view = { ...next, acts: next.row === null ? null : cardActsOf(ctx, next.row) }
       if (other) {
         choosing = false
+        brief.shut()
+        more.shut()
         say('', true)
         box.value = next.row === null ? '' : (typed.get(itemIdOf(next.row)) ?? '')
         fit()
@@ -672,11 +694,16 @@ export function inboxCardOf(ctx, opts) {
       laterUp(false)
       return true
     },
+    /** `m`: what was written with it, unfolded or folded again. */
+    more() {
+      for (const one of [brief, more]) if (!one.node.hidden) one.turn()
+    },
     /** `t`: the line to Tade with this one on it. */
     hand: () => handOver(),
-    /** `o`: the agent or the document it is about. */
+    /** `o`: the document it is about, else its agent. */
     open() {
-      const href = view?.acts?.open ?? null
+      const on = view?.row ? aboutOf(view.row) : null
+      const href = on === null ? (view?.acts?.open ?? null) : doc.getAttribute('href')
       if (href !== null) ctx.go(placeOfHref(href), 'push')
     },
     step,
@@ -735,7 +762,8 @@ export function keysSaid(acts, row, leaves, choosing, takes = 0) {
   parts.push('j/k next')
   if (leaves) parts.push('l later')
   if (handing()) parts.push('t hand to Tade')
-  if (acts.open !== null) parts.push('o open')
+  if (briefOf(row).length > MORE_FOLDS || moreOf(row).length > MORE_FOLDS) parts.push('m more')
+  if (acts.open !== null || aboutOf(row) !== null) parts.push('o open')
   if (acts.words !== null) parts.push('r answer in words')
   parts.push('u undo')
   return parts.join(' · ')

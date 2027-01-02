@@ -257,11 +257,14 @@ export function documentsIn(events: readonly TadeEvent[]): Document[] {
    */
   const questions = new Map<
     string,
-    { task: string; words: string; answer: Triage | null; told: boolean }
+    { task: string; words: string; path: string; answer: Triage | null; told: boolean }
   >()
+  /** Tied to it as it was asked, or its words name it. */
+  const isOn = (one: { words: string; path: string }, path: string): boolean =>
+    one.path === path || namesDocument(one.words, path)
   const forget = (task: string, path: string): void => {
     for (const [id, one] of questions)
-      if (one.task === task && names(one.words, path)) questions.delete(id)
+      if (one.task === task && isOn(one, path)) questions.delete(id)
   }
   for (const event of events) {
     const task = event.task
@@ -271,7 +274,13 @@ export function documentsIn(events: readonly TadeEvent[]): Document[] {
       // Passed on to the person is the same question again, in the orchestrator's words.
       const id = said(event.detail.id)
       if (id && event.detail.by === 'agent' && !questions.has(id))
-        questions.set(id, { task, words: said(event.detail.question), answer: null, told: false })
+        questions.set(id, {
+          task,
+          words: `${said(event.detail.question)}\n${said(event.detail.details)}`,
+          path: said((event.detail.document as { path?: unknown } | undefined)?.path),
+          answer: null,
+          told: false,
+        })
       continue
     }
     if (event.type === 'question_answered') {
@@ -289,7 +298,7 @@ export function documentsIn(events: readonly TadeEvent[]): Document[] {
         approved: approvesDocument(words),
       }
       for (const doc of mine) {
-        if (!doc.triaged && names(one.words, doc.path)) doc.triaged = one.answer
+        if (!doc.triaged && isOn(one, doc.path)) doc.triaged = one.answer
       }
       continue
     }
@@ -497,7 +506,7 @@ export function documentsIn(events: readonly TadeEvent[]): Document[] {
     const meanwhile = saidAt && before && when(before.at) >= when(saidAt) ? before : null
     // Its own question about it, answered by the person before it finished: one answer is enough.
     const asked = [...questions.values()].findLast(
-      (one) => one.task === task && one.answer !== null && names(one.words, path),
+      (one) => one.task === task && one.answer !== null && isOn(one, path),
     )
     const answer = asked?.answer ?? null
     if (answer) forget(task, path)
@@ -523,7 +532,7 @@ export function documentsIn(events: readonly TadeEvent[]): Document[] {
  * Whether an agent's words name this document by where it is: its whole path, or the end of it
  * from Tade's documents folder, as `~/…` leaves it. A file's name alone is not enough.
  */
-function names(words: string, path: string): boolean {
+export function namesDocument(words: string, path: string): boolean {
   const folder = Math.max(path.lastIndexOf('/documents/'), path.lastIndexOf('\\documents\\'))
   const end = folder < 0 ? path : path.slice(folder)
   for (let at = words.indexOf(end); at >= 0; at = words.indexOf(end, at + 1)) {

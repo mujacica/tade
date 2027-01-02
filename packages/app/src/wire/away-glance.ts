@@ -34,6 +34,7 @@ import {
   GLANCE_SAYS_WORDS,
   GLANCE_TALK_PROJECTS_MOST,
   GLANCE_TALKS_MOST,
+  GLANCE_WAITING_MORE,
   GLANCE_WAITING_MOST,
   GLANCE_WAITING_WORDS,
   GLANCE_WAITS_MOST,
@@ -541,6 +542,10 @@ export function waitingOf(
         : { about: { task: one.about.task, name: one.about.name } }),
       since: one.since === null ? null : iso(one.since),
       says: cut(one.says?.words ?? '', GLANCE_WAITING_WORDS),
+      // Its words divided, and its document's title, for a place that says `waitingParts`.
+      ...(one.asks ? { asks: cut(one.asks.words, GLANCE_WAITING_WORDS) } : {}),
+      ...(one.more ? { more: cut(one.more.words, GLANCE_WAITING_MORE) } : {}),
+      ...(one.pageTitle ? { title: cut(one.pageTitle.words, 300) } : {}),
       options: one.options.slice(0, 20).map((option) => cut(option, 300)),
       recommended:
         one.recommended !== null && one.recommended < Math.min(one.options.length, 20)

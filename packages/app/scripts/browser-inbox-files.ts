@@ -72,6 +72,11 @@ The search box finds **nothing** today that was written this week. This says why
 
 ${Array.from({ length: 8 }, (_, n) => `## ${n + 1}. A part of it\n\nEvery page is read once when the site is built, and its words go into one file.\n`).join('\n')}`
 
+const MOCK = 'atlas-docs/mock-of-the-side'
+/** As an agent really put it: the question in the middle of everything else, the document by where it is. */
+const mockAsked = (at: string) =>
+  `The mock is ready: ${at}. Which direction should be built? All three show Stop, Start or Close in each agent's row, the rest under ⋯, and "Close 2 finished" on Agents, on the closed Duo too. Open it in away to try those buttons; in the app folds, tabs and menus work, but Stop, Start and Close do nothing. I have not seen it drawn in a browser or on a device, so the first look may turn up layout faults.`
+
 const SVG = (words: string) =>
   `<!doctype html><title>${words}</title><style>body{font:20px system-ui;margin:48px;background:#fff;color:#222}i{display:block;height:28px;margin:10px 0;background:#4a7}</style><h1>${words}</h1><i style="width:80%"></i><i style="width:55%"></i><i style="width:30%"></i>`
 
@@ -125,6 +130,23 @@ async function written(home: string): Promise<void> {
       ...{ by: 'orchestrator', about: `proposal:${PUBLISH}` },
     },
     11,
+  )
+
+  const mock = await put(MOCK, 'side-mock.html', SVG('Three directions for the side'))
+  say(
+    'question_asked',
+    MOCK,
+    {
+      ...{ id: 'q-mock', question: mockAsked(mock), to: 'person', by: 'agent', recommended: 0 },
+      options: [
+        'A: one list in three groups; a closed section still says what is in it',
+        'B: four tabs (Work, To-do, Results, Project); the buttons have words',
+        'C: agents as a list, every other section a tile that opens as a page',
+        "A, with B's buttons that have words",
+      ],
+      document: { task: MOCK, path: mock, title: 'Three directions for the side' },
+    },
+    4,
   )
 
   const report = await put(REPORT, 'report.md', `# The week that is missing\n\n${MARKDOWN}`)
@@ -243,6 +265,7 @@ async function serve(home: string) {
 
 /** Each card, and what is opened off it, by what its tile is called. */
 const CARDS = [
+  { look: 'named-in-words', item: 'asked:q-mock', opens: [['page', 'side-mock.html']] },
   { look: 'alone', item: `doc:${PLAN}:plan.md`, opens: [['document', 'plan.md']] },
   {
     look: 'film-and-deck',
@@ -291,7 +314,7 @@ async function looked(
   const card = async (item: string) => {
     // The address a notification and Copy link hand out, as the page spells it.
     await page.goto(`${origin}/i/${encodeURIComponent(item)}`)
-    await page.waitForSelector('.icard-files .if-tiles a', { state: 'visible', timeout: 8_000 })
+    await page.waitForSelector('.icard-doc', { state: 'visible', timeout: 8_000 })
     await page.waitForTimeout(1_200)
   }
   for (const { look, item, opens } of CARDS) {
@@ -304,7 +327,7 @@ async function looked(
       await spoken(page, where)
       // The rest of it, where the card is longer than the screen.
       const more = (await page.evaluate(
-        `{ const one = ${seen('.icard-files')}; const low = one.getBoundingClientRect().bottom > innerHeight - 80; if (low) one.scrollIntoView({ block: 'start' }); low }`,
+        `{ const one = ${seen('.icard-files')}; const low = one !== undefined && one.getBoundingClientRect().bottom > innerHeight - 80; if (low) one.scrollIntoView({ block: 'start' }); low }`,
       )) as boolean
       if (more) {
         await page.waitForTimeout(900)
@@ -319,7 +342,7 @@ async function looked(
         await page.evaluate(`${seen('.if-all')}?.click()`)
         await page.waitForTimeout(200)
         const went = await page.evaluate(
-          `{ const one = [...document.querySelectorAll('.if-tiles a')].find((one) => one.checkVisibility() && decodeURIComponent(one.href).includes(${JSON.stringify(`:${name}`)})); one?.click(); one !== undefined }`,
+          `{ const one = [...document.querySelectorAll('.icard-doc, .if-tiles a')].find((one) => one.checkVisibility() && decodeURIComponent(one.href).includes(${JSON.stringify(`:${name}`)})); one?.click(); one !== undefined }`,
         )
         note('listed', named, went === true, 'its tile is on the card')
         if (went !== true) continue
