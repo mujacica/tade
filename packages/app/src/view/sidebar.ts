@@ -82,6 +82,7 @@ export function renderSidebar(
   const changes = frame.changes ?? null
   const notes = frame.notes ?? []
   const files = frame.files ?? null
+  const filesUnread = frame.filesUnread ?? null
   const room = frame.roomHeld ?? { changes: 1, files: 1 }
   const spend = frame.spend?.byTask ?? {}
   const where = frame.where ?? null
@@ -223,12 +224,29 @@ export function renderSidebar(
               id: 'files',
               label: 'FILES',
               count: null,
-              rows: (row) =>
-                files === null
-                  ? notLookedYet(row, width, skin, room.files)
-                  : files.length === 0
+              rows: (row) => {
+                const unread =
+                  filesUnread === null
+                    ? []
+                    : [
+                        row()
+                          .space(3)
+                          .text(
+                            shortened(printable(filesUnread), Math.max(1, width - 5)),
+                            skin.hint,
+                          )
+                          .build(),
+                      ]
+                if (files === null) {
+                  return filesUnread === null ? notLookedYet(row, width, skin, room.files) : unread
+                }
+                return [
+                  ...unread,
+                  ...(files.length === 0
                     ? [row().space(3).text('—', skin.hint).build()]
-                    : files.map((entry) => fileRow(row(), entry, skin, frame.fileMarks ?? {})),
+                    : files.map((entry) => fileRow(row(), entry, skin, frame.fileMarks ?? {}))),
+                ]
+              },
             },
             {
               id: 'notes',

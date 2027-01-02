@@ -55,7 +55,14 @@ export class Here {
 /** What of `Live` the side reads of a checkout: answers already held, never a look. */
 export type HereLive = Pick<
   Live,
-  'worktreeOf' | 'factsOf' | 'baseOf' | 'files' | 'marksAt' | 'branchAt' | 'changesAt'
+  | 'worktreeOf'
+  | 'factsOf'
+  | 'baseOf'
+  | 'files'
+  | 'filesUnread'
+  | 'marksAt'
+  | 'branchAt'
+  | 'changesAt'
 >
 
 /**
@@ -67,14 +74,18 @@ export type HereLive = Pick<
  * another machine's, asking what this one would draw (`web-side.ts`).
  *
  * `files` and `changes` are `null` until they have been looked at: no `Live`
- * yet is not looked at either, and never an empty checkout.
+ * yet is not looked at either, and never an empty checkout. `files` is also
+ * null where the checkout could not be read, with the reason beside it.
  */
 export function hereOf(
   state: Pick<AppState, 'panes' | 'focused' | 'project' | 'expanded'>,
   live: HereLive | null,
   repo: string | null,
   open: { files: boolean },
-): Pick<Frame, 'files' | 'fileMarks' | 'where' | 'changes' | 'base'> {
+): Pick<
+  Frame,
+  'files' | 'filesUnread' | 'checkoutUnread' | 'fileMarks' | 'where' | 'changes' | 'base'
+> {
   const focused = state.panes.find((pane) => pane.task === state.focused)
   const worktree = focused ? (live?.worktreeOf(focused.task) ?? null) : null
   const facts = focused ? live?.factsOf(focused.task) : null
@@ -83,12 +94,18 @@ export function hereOf(
   const base = live?.baseOf(state.focused) ?? null
   const tree = open.files ? (worktree ?? repo) : null
   const files = live ? live.files(tree, state.expanded) : null
+  const filesUnread = live ? live.filesUnread(tree, state.expanded) : null
+  // `unread` over tade/1 is checkout-wide. An opened folder's reason stays in
+  // the window's `filesUnread`, not sent as though the whole checkout failed.
+  const checkoutUnread = live ? live.filesUnread(tree, []) : null
   // The same "here" the tree and the marks are read at, rather than the
   // focused task: a change in this checkout is a change whoever made it, and
   // with no agent in front of you there is still a checkout to ask about.
   const changes = live ? live.changesAt(worktree ?? repo, base) : null
   return {
     files,
+    filesUnread,
+    checkoutUnread,
     fileMarks: live?.marksAt(tree) ?? {},
     where: repo
       ? {

@@ -1,4 +1,4 @@
-import { mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ConfigSchema, type LaneId, looksFile, type Task, type Workspace } from '@tade/core'
 import {
@@ -385,6 +385,27 @@ describe('the last look at a task, read without starting one', () => {
     }
   })
 
+  const fileLive = async (
+    root: string,
+    now: () => number = Date.now,
+    tadeHome?: string,
+  ): Promise<Live> => {
+    const home = tmp('tade-live-files-')
+    writeFileSync(join(home, 'config.yaml'), `projects:\n  app:\n    root: ${root}\n`)
+    const client = await Workbench.open({ home })
+    const live = await Live.start({
+      client,
+      config: ConfigSchema.parse({ projects: { app: { root } } }),
+      home,
+      tadeHome: tadeHome ?? home,
+      pollMs: 600_000,
+      now,
+    })
+    opened.push({ live, client })
+    await live.refresh()
+    return live
+  }
+
   it('answers what the last look said, and never goes looking itself', async () => {
     // Search composes what is happening for every task on every keystroke, so
     // the checks have to be readable without a look — a look is git, and one
@@ -626,6 +647,105 @@ describe('the last look at a task, read without starting one', () => {
     await live.lookAgain()
     expect(gitLoad().started).toBe(looked)
   }, 30_000)
+
+  it('says why a missing checkout could not be read, with its list null', async () => {
+    const missing = join(tmp('tade-live-missing-'), 'gone')
+    const live = await fileLive(missing)
+
+    expect(live.files(missing, [])).toBeNull()
+    await live.lookAgain()
+
+    expect(live.files(missing, [])).toBeNull()
+    expect(live.filesUnread(missing, [])).toContain('this checkout could not be read')
+    expect(live.filesUnread(missing, [])).toContain('ENOENT')
+  })
+
+  it('says why an opened folder could not be read, by name', async () => {
+    const repo = mkrepo()
+    const live = await fileLive(repo.root)
+    const locked = join(repo.root, 'locked')
+    mkdirSync(locked)
+    writeFileSync(join(locked, 'secret.ts'), 'export {}\n')
+    chmodSync(locked, 0o000)
+    try {
+      expect(live.files(repo.root, ['locked'])).toBeNull()
+      await live.lookAgain()
+      // Only a tree walk with the root's answer can ask for the opened child.
+      live.files(repo.root, ['locked'])
+      await live.lookAgain()
+
+      const paths = live.files(repo.root, ['locked'])?.map((one) => one.path)
+      expect(paths).toContain('locked')
+      const unread = live.filesUnread(repo.root, ['locked'])
+      expect(live.filesUnread(repo.root, [])).toBeNull()
+      if (unread === null) {
+        // Root reads through a locked folder, so the lock held nowhere here.
+        expect(paths).toContain('locked/secret.ts')
+      } else {
+        expect(paths).not.toContain('locked/secret.ts')
+        expect(unread).toContain('locked could not be read')
+        expect(unread).toContain('EACCES')
+      }
+    } finally {
+      chmodSync(locked, 0o755)
+    }
+  })
+
+  it('clears the reason and lists the folder once it can be read again', async () => {
+    const repo = mkrepo()
+    let clock = Date.now()
+    const live = await fileLive(repo.root, () => clock)
+    const locked = join(repo.root, 'locked')
+    mkdirSync(locked)
+    writeFileSync(join(locked, 'secret.ts'), 'export {}\n')
+    chmodSync(locked, 0o000)
+    try {
+      live.files(repo.root, ['locked'])
+      await live.lookAgain()
+      live.files(repo.root, ['locked'])
+      await live.lookAgain()
+      const unread = live.filesUnread(repo.root, ['locked'])
+      // Root reads through mode 000; where the lock held, this is the reason.
+      if (unread !== null) expect(unread).toContain('EACCES')
+
+      chmodSync(locked, 0o755)
+      clock += 2_000
+      live.files(repo.root, ['locked'])
+      await live.lookAgain()
+
+      expect(live.filesUnread(repo.root, ['locked'])).toBeNull()
+      expect(live.files(repo.root, ['locked'])?.map((one) => one.path)).toContain(
+        'locked/secret.ts',
+      )
+    } finally {
+      chmodSync(locked, 0o755)
+    }
+  })
+
+  it('answers an empty list, with no reason, for a folder that is truly empty', async () => {
+    const empty = tmp('tade-live-empty-')
+    const live = await fileLive(empty)
+
+    live.files(empty, [])
+    await live.lookAgain()
+
+    expect(live.files(empty, [])).toEqual([])
+    expect(live.filesUnread(empty, [])).toBeNull()
+  })
+
+  it('keeps a worktree removed while it is looked at quiet', async () => {
+    const repo = mkrepo()
+    const worktree = repo.addTask('refunds', { project: 'app' })
+    const live = await fileLive(repo.root, Date.now, repo.home)
+    expect(live.worktreeOf('app/refunds')).toBe(worktree)
+    rmSync(worktree, { recursive: true, force: true })
+
+    live.files(worktree, [])
+    await live.lookAgain()
+
+    expect(live.files(worktree, [])).toBeNull()
+    expect(live.filesUnread(worktree, [])).toBeNull()
+  })
 
   it('counts a first look that found nothing changed as news, because `…` was drawn before it', async () => {
     // An idle window draws only on news, so a clean checkout's first answer

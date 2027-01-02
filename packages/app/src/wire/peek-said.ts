@@ -30,7 +30,10 @@ import { noProject } from './standing-said.ts'
 // `BOX_LOOK_MS` for the same folders, however many windows look at it.
 
 /** What this Tade's own side draws of a project's checkout (`hereOf`). */
-export type HereDrawn = Pick<Frame, 'files' | 'fileMarks' | 'where' | 'changes' | 'base'>
+export type HereDrawn = Pick<
+  Frame,
+  'files' | 'filesUnread' | 'checkoutUnread' | 'fileMarks' | 'where' | 'changes' | 'base'
+>
 
 /** What answering a peek reads, out of the server's own Tade. */
 export interface PeekDoors {
@@ -152,7 +155,7 @@ export async function peekOf(
     filesMore: 0,
     marks: marksOf(here?.fileMarks ?? {}),
     ...notes,
-    unread: null,
+    unread: here?.checkoutUnread ? cut(here.checkoutUnread, 300) : null,
   }
 }
 

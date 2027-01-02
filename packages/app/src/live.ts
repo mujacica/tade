@@ -1,4 +1,4 @@
-import { readdirSync } from 'node:fs'
+import { existsSync, readdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import {
   afterGates,
@@ -22,6 +22,7 @@ import {
   gatesFrom,
   heldFinished,
   historyFrom,
+  isInside,
   type KeyReading,
   type KeySpend,
   keySpendFrom,
@@ -279,7 +280,10 @@ export class Live {
   /** Where each task lives on disk, which is what parking one needs. */
   private readonly worktrees = new Map<string, string>()
   /** The last listing of each folder, so the sidebar is not a disk read. */
-  private readonly listings = new Map<string, { at: number; entries: Listed[] }>()
+  private readonly listings = new Map<
+    string,
+    { at: number; entries: Listed[]; readable: boolean; unread: string | null }
+  >()
   /** What git says about the files of each folder the tree is showing, as last looked. */
   private readonly marks = new Map<string, { at: number; marks: Record<string, string> }>()
   /** The branch each project's checkout was last seen on, and whether a look is under way. */
@@ -987,12 +991,34 @@ export class Live {
    * themselves. Each folder is read at most once per `LISTING_MS`, and never
    * from here: the window draws up to thirty times a second, and the disk is
    * read on its next look (`lookAgain`), like everything else these answer.
-   * `null` until the folder itself has been read: not looked is not empty.
+   * `null` until the folder itself has been read, and where it could not be:
+   * not looked and unread are not empty.
    */
   files(root: string | null, expanded: readonly string[]): FileEntry[] | null {
     if (!root) return []
     const tree = treeOf(expanded, (folder) => this.listing(join(root, folder)))
-    return this.listings.has(join(root, '')) ? tree : null
+    return this.listings.get(join(root, ''))?.readable ? tree : null
+  }
+
+  /**
+   * Why the checkout or one of the folders opened under it could not be read,
+   * from the last look. An opened folder's reason names its path. Nothing is
+   * looked up here: `files` has already asked for what is due.
+   */
+  filesUnread(root: string | null, expanded: readonly string[]): string | null {
+    if (!root) return null
+    const rootSeen = this.listings.get(join(root, ''))
+    if (!rootSeen) return null
+    if (!rootSeen.readable) {
+      return rootSeen.unread === null ? null : `this checkout could not be read: ${rootSeen.unread}`
+    }
+    const unread = expanded.flatMap((folder) => {
+      const seen = this.listings.get(join(root, folder))
+      return seen && !seen.readable && seen.unread !== null
+        ? [`${folder} could not be read: ${seen.unread}`]
+        : []
+    })
+    return unread.length === 0 ? null : unread.join('; ')
   }
 
   private listing(dir: string): Listed[] {
@@ -1005,22 +1031,47 @@ export class Live {
 
   /** Read a folder, and say so where it is not what it was. */
   private list(dir: string): void {
-    const was = this.listings.get(dir)?.entries
+    const was = this.listings.get(dir)
     let entries: Listed[] = []
+    let readable = true
+    let unread: string | null = null
     try {
       entries = readdirSync(dir, { withFileTypes: true }).map((entry) => ({
         name: entry.name,
         folder: entry.isDirectory(),
       }))
-    } catch {
+    } catch (err) {
+      readable = false
       // A worktree removed under us is not worth a warning: the next status
-      // pass stops listing its agent at all.
+      // pass stops listing its agent at all. Its list stays not read; the
+      // removal status already says why, so no reason is drawn or sent here.
+      if ((err as NodeJS.ErrnoException | null)?.code !== 'ENOENT' || !this.goneWorktree(dir)) {
+        unread = err instanceof Error ? err.message : String(err)
+      }
     }
-    this.listings.set(dir, { at: this.now(), entries })
+    this.listings.set(dir, { at: this.now(), entries, readable, unread })
     const same =
-      was?.length === entries.length &&
-      was.every((one, at) => one.name === entries[at]?.name && one.folder === entries[at]?.folder)
+      was !== undefined &&
+      was.readable === readable &&
+      was.unread === unread &&
+      was.entries.length === entries.length &&
+      was.entries.every(
+        (one, at) => one.name === entries[at]?.name && one.folder === entries[at]?.folder,
+      )
     if (!same) this.told()
+  }
+
+  /** Whether this look failed because a task's whole worktree has been removed. */
+  private goneWorktree(dir: string): boolean {
+    const at = resolve(dir)
+    for (const [task, root] of this.worktrees) {
+      if (this.facts.get(task)?.workspace !== 'worktree') continue
+      const seen = resolve(root)
+      if (!isInside(at, seen)) continue
+      // A folder deleted inside a worktree that is still there is still unread.
+      if (!existsSync(seen)) return true
+    }
+    return false
   }
 
   /**

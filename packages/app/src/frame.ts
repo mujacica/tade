@@ -403,9 +403,13 @@ export interface Frame {
   held?: ReadonlyMap<'pane' | 'terminal', HeldLines>
   /**
    * The files of the focused agent's worktree, or of the project when there is
-   * none: `null` until the folder has been read, which is drawn as `…`.
+   * none: `null` until the folder has been read, and where it could not be.
    */
   files?: readonly FileEntry[] | null
+  /** Why the checkout or an opened folder could not be read; null where all was read. */
+  filesUnread?: string | null
+  /** Why the checkout itself could not be read, without an opened folder's reason. */
+  checkoutUnread?: string | null
   /** What git says about those files, by path: `M`, `A`, `D`, `R`, `U`, `!`. */
   fileMarks?: Readonly<Record<string, string>>
   /**

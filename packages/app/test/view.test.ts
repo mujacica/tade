@@ -231,6 +231,43 @@ describe('the AGENTS heading', () => {
   })
 })
 
+describe('the FILES heading', () => {
+  const shown = (
+    files:
+      | readonly { path: string; name: string; depth: number; folder: boolean; open: boolean }[]
+      | null,
+    unread: string | null,
+  ): string => {
+    const rows = draw(state({ sizes: { sidebarWidth: 60 } }), {
+      ...frame({ height: 60 }),
+      files,
+      filesUnread: unread,
+    }).rows.map(plain)
+    const from = rows.findIndex((row) => row.includes('FILES'))
+    const to = rows.findIndex((row, at) => at > from && row.includes('NOTES'))
+    return rows.slice(from, to < 0 ? from + 5 : to).join('\n')
+  }
+
+  it('says why the checkout could not be read instead of drawing an empty or unread list', () => {
+    const section = shown(null, 'this checkout could not be read: ENOENT')
+    expect(section).toContain('this checkout could not be read: ENOENT')
+    expect(section).not.toContain('…')
+    expect(section).not.toContain('—')
+  })
+
+  it('says which opened folder could not be read, and says nothing when all was read', () => {
+    const files = [
+      { path: 'locked', name: 'locked', depth: 0, folder: true, open: true },
+      { path: 'README.md', name: 'README.md', depth: 0, folder: false, open: false },
+    ]
+    expect(shown(files, 'locked could not be read: EACCES')).toContain(
+      'locked could not be read: EACCES',
+    )
+    expect(shown([], null)).toContain('—')
+    expect(shown([], null)).not.toContain('could not be read')
+  })
+})
+
 describe('what is clickable', () => {
   it('puts a hit on every tab, task, file and button', () => {
     // Tall enough for FILES: agents are two-line tabs, and the sidebar scrolls.

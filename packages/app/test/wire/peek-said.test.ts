@@ -107,6 +107,56 @@ describe('a peek on a server', () => {
     )
   })
 
+  it('says why the project’s own checkout could not be read in the existing unread field', async () => {
+    const reading = doors()
+    const here = reading.here
+    reading.here = (ask) => {
+      const drawn = here(ask)
+      return (
+        drawn && {
+          ...drawn,
+          files: null,
+          checkoutUnread: 'this checkout could not be read: ENOENT: no such file or directory',
+        }
+      )
+    }
+
+    const peeked = await peekOf(reading, { project: 'shop', task: null, open: [] })
+
+    expect(PeekNow.safeParse(peeked).success).toBe(true)
+    expect(peeked).toMatchObject({
+      task: null,
+      files: null,
+      unread: 'this checkout could not be read: ENOENT: no such file or directory',
+    })
+  })
+
+  it('leaves an opened folder out of checkout-wide unread, without adding a field to its row', async () => {
+    const reading = doors()
+    const here = reading.here
+    const filesUnread = 'locked could not be read: EACCES: permission denied'
+    const files: HereDrawn['files'] = [
+      { path: 'locked', name: 'locked', depth: 0, folder: true, open: true },
+    ]
+    reading.here = (ask) => {
+      const drawn = here(ask)
+      return drawn && { ...drawn, files, filesUnread, checkoutUnread: null }
+    }
+    const ask = { project: 'shop', task: null, open: ['locked'] } satisfies PeekAsk
+
+    const peeked = await peekOf(reading, ask)
+    expect(PeekNow.safeParse(peeked).success).toBe(true)
+    if (typeof peeked === 'string') throw new Error(peeked)
+    expect(peeked.unread).toBeNull()
+    expect(peeked.files?.[0]).toEqual({
+      path: 'locked',
+      name: 'locked',
+      depth: 0,
+      folder: true,
+      open: true,
+    })
+  })
+
   it('says why an agent’s checkout is not read where no node holds its box, its lists not read rather than empty', async () => {
     const reading = doors()
     const peeked = await peekOf(reading, { project: 'shop', task: 'shop/refund', open: [] })
