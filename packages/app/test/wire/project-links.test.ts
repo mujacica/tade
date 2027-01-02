@@ -133,6 +133,14 @@ describe('a project’s links on the window’s Settings › Projects', () => {
     const levels = it_.links.menus()['project-link']?.items(it_.menu().subject as never) ?? []
     expect(levels.filter((one) => one.off).length).toBe(0)
     await it_.choose('low')
+    // Then when it takes work, the one it has now marked.
+    const whens = it_.links.menus()['project-link']?.items(it_.menu().subject as never) ?? []
+    expect(whens.map((one) => [one.id, one.note])).toEqual([
+      ['always', 'now'],
+      ['full', undefined],
+      ['asked', undefined],
+    ])
+    await it_.choose('asked')
     expect(it_.pressed).toEqual([
       {
         do: 'says-relink',
@@ -142,6 +150,7 @@ describe('a project’s links on the window’s Settings › Projects', () => {
         model: 'claude-sonnet-5',
         thinking: 'low',
         was: 'claude-opus-5-6',
+        when: 'asked',
       },
     ])
     const asked = it_.wire.state.panel as ConfirmPanel
@@ -158,6 +167,7 @@ describe('a project’s links on the window’s Settings › Projects', () => {
       model: 'claude-sonnet-5',
       thinking: 'low',
       was: 'claude-opus-5-6',
+      when: 'asked',
       seen: 'the machine’s words',
     })
     expect(it_.wire.state.panel?.kind).toBe('settings')
@@ -178,7 +188,10 @@ describe('a project’s links on the window’s Settings › Projects', () => {
     await it_.choose('-')
     await it_.choose('-')
     await it_.choose('large')
-    expect(it_.pressed).toEqual([{ do: 'says', project: 'shop', account: 'spare', for: ['large'] }])
+    await it_.choose('full')
+    expect(it_.pressed).toEqual([
+      { do: 'says', project: 'shop', account: 'spare', for: ['large'], when: 'full' },
+    ])
     const asked = it_.wire.state.panel as ConfirmPanel
     await it_.links.submits().confirm?.(asked, undefined)
     expect(it_.pressed.at(-1)).toEqual({
@@ -186,6 +199,7 @@ describe('a project’s links on the window’s Settings › Projects', () => {
       project: 'shop',
       account: 'spare',
       for: ['large'],
+      when: 'full',
       seen: 'the machine’s words',
     })
   })

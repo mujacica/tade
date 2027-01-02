@@ -74,6 +74,21 @@ const folderAsk = (value = '', empty = true) =>
     empty,
   })
 
+/** An account on a server of the person's own: `core/src/endpoint.ts`'s `ENDPOINT`. */
+const CUSTOM = 'endpoint'
+
+const endpointAsk = (value = '') =>
+  ask('endpoint', 'Its address, up to what comes before /chat/completions', 'line', { value })
+const headersAsk = () =>
+  ask('headers', 'Headers sent with every request, one a line, as Name: value', 'text', {
+    empty: true,
+  })
+const modelAsk = (value = '') =>
+  ask('model', 'The model it runs where nothing names one; empty for its only one', 'line', {
+    value,
+    empty: true,
+  })
+
 /** Why a key account carries no project yet: `account-cards.ts`'s `KEY_CANNOT_CARRY`. */
 const KEY_CANNOT_CARRY =
   'Can’t carry project work yet: an agent on a key runs on your own sign-in today.'
@@ -123,18 +138,46 @@ function tadePart(answer, call) {
   const now = tade.offers.find((one) => one.account === tade.account)
   const others = tade.offers.filter((one) => one.account !== tade.account)
   const may = others.filter((one) => one.off === '')
+  const next = tade.next ?? []
   return part('tade', 'Tade runs as', {
     said: 'Only accounts allowed to see every project: Tade’s conversation has every project in it. Changing it asks first.',
     rows: [
       row('tade-now', now?.words ?? 'your own sign-in', {
         said: 'now',
-        facts: others
-          .filter((one) => one.off !== '')
-          .map((one) => fact(one.words, one.off, 'quiet')),
+        facts: [
+          ...(others.length === 0
+            ? []
+            : [
+                fact(
+                  'When its plan is full',
+                  next.length === 0 ? 'it stays there' : `it goes on as ${next.join(', then ')}`,
+                ),
+              ]),
+          ...others.filter((one) => one.off !== '').map((one) => fact(one.words, one.off, 'quiet')),
+        ],
         presses:
           may.length === 0
             ? []
             : [
+                call(
+                  'When its plan is full',
+                  { do: 'tade-next' },
+                  {
+                    asks: [
+                      ask('account', 'Go on as', 'pick', {
+                        value: '',
+                        options: [
+                          { value: '', words: 'Stay there', note: 'It waits for room.' },
+                          ...may.map((one) => ({
+                            value: one.account ?? 'default',
+                            words: one.words,
+                            note: 'And back once there is room.',
+                          })),
+                        ],
+                      }),
+                    ],
+                  },
+                ),
                 call(
                   'Move Tade',
                   { do: 'tade' },
@@ -177,7 +220,9 @@ function addPress(harness, providers, off, call) {
             note:
               one.id === 'anthropic'
                 ? 'A plan you sign in to, with your CLAUDE.md, skills and plugins in its folder; or an API key.'
-                : `An API key. ${KEY_CANNOT_CARRY}`,
+                : one.id === CUSTOM
+                  ? 'Any OpenAI-compatible server: its address, and the headers and key it wants.'
+                  : `An API key. ${KEY_CANNOT_CARRY}`,
           })),
         }),
         // Only the kinds the provider chosen above has (`when`).
@@ -189,6 +234,12 @@ function addPress(harness, providers, off, call) {
               words: 'A plan',
               note: '',
               when: { ask: 'provider', is: providersPaying(providers, 'subscription') },
+            },
+            {
+              value: CUSTOM,
+              words: 'Its own key or headers',
+              note: '',
+              when: { ask: 'provider', is: providersPaying(providers, CUSTOM) },
             },
             // A key account's agents run on the own sign-in, so with it off a Claude key is not
             // offered: it would carry nothing. Another provider's says it carries nothing yet.
@@ -213,6 +264,12 @@ function addPress(harness, providers, off, call) {
         ask('name', 'Its name'),
         // A folder, and what it says about CLAUDE.md, only for a Claude plan.
         { ...folderAsk(), when: { ask: 'kind', is: ['subscription'] } },
+        ...[
+          endpointAsk(),
+          ask('key', 'Its API key, if it wants one', 'secret', { empty: true }),
+          headersAsk(),
+          modelAsk(),
+        ].map((one) => ({ ...one, when: { ask: 'provider', is: [CUSTOM] } })),
       ],
     },
   )
@@ -224,17 +281,20 @@ const accountName = (one) => one.name ?? one.ownName ?? 'Claude Code on this mac
 /** One account's card: what it can tell, its main act, and the rest in its menu. */
 function accountPart(one, call, coloured) {
   const key = one.kind === 'api-key'
+  const custom = one.kind === CUSTOM
   const name = accountName(one)
   const state =
     one.problem !== null
       ? 'Not working'
-      : key
-        ? one.signedIn
-          ? 'Has a key'
-          : 'No key yet'
-        : one.signedIn
-          ? 'Signed in'
-          : 'Signed out'
+      : custom
+        ? 'Ready'
+        : key
+          ? one.signedIn
+            ? 'Has a key'
+            : 'No key yet'
+          : one.signedIn
+            ? 'Signed in'
+            : 'Signed out'
   const marks = [
     `${one.provider}${key ? ' · API key' : one.plan ? ` · ${one.plan}` : ''}`,
     state,
@@ -252,7 +312,15 @@ function accountPart(one, call, coloured) {
           { asks: [ask('key', `${one.provider} key`, 'secret')], main: true },
         ),
       ]
-    : []
+    : custom
+      ? [
+          call(
+            'Change',
+            { do: 'endpoint', account: one.name },
+            { asks: [endpointAsk(one.endpoint ?? ''), modelAsk()], main: true },
+          ),
+        ]
+      : []
   return part(`account:${one.harness}:${one.name ?? ''}`, name, {
     mark: coloured.get(name),
     marks,
@@ -261,7 +329,11 @@ function accountPart(one, call, coloured) {
     rows: [
       row(`facts:${one.name ?? ''}`, '', {
         facts: [
-          ...(one.who === null ? [] : [fact('As', one.who)]),
+          ...(custom
+            ? [fact('At', one.endpoint ?? '')]
+            : one.who === null
+              ? []
+              : [fact('As', one.who)]),
           ...(one.folder ? [fact('Folder', one.folder)] : []),
           ...(one.problem === null ? [] : [fact('Problem', one.problem, 'bad')]),
           ...(!key && !one.signedIn && one.canSignIn && one.name !== null
@@ -276,11 +348,17 @@ function accountPart(one, call, coloured) {
                     : 'nothing counted yet',
                 ),
               ]
-            : one.windows.length === 0
-              ? [fact('Used', 'not reported yet', 'quiet')]
-              : one.windows.map((each) =>
-                  fact(each.label, `${Math.round(each.used)}% used`, each.used >= 90 ? 'bad' : ''),
-                )),
+            : custom
+              ? []
+              : one.windows.length === 0
+                ? [fact('Used', 'not reported yet', 'quiet')]
+                : one.windows.map((each) =>
+                    fact(
+                      each.label,
+                      `${Math.round(each.used)}% used`,
+                      each.used >= 90 ? 'bad' : '',
+                    ),
+                  )),
           fact('Projects', one.carries),
           ...(one.agents > 0 ? [fact('Agents now', String(one.agents))] : []),
           ...(one.models ? [fact('Models', one.models)] : []),
@@ -294,8 +372,29 @@ function accountPart(one, call, coloured) {
 
 /** What is done to an account less often: rename, change folder, sign out, remove. */
 function menuOf(one, call) {
-  const key = one.kind === 'api-key'
+  const key = one.kind !== 'subscription'
   return [
+    ...(one.kind === CUSTOM
+      ? [
+          call(
+            'Set its key',
+            { do: 'key', account: one.name },
+            { asks: [ask('key', 'Its API key; empty takes it away', 'secret', { empty: true })] },
+          ),
+          call(
+            'Set its headers',
+            { do: 'headers', account: one.name },
+            {
+              asks: [
+                {
+                  ...headersAsk(),
+                  label: 'Headers, one a line, as Name: value, in place of the ones it has',
+                },
+              ],
+            },
+          ),
+        ]
+      : []),
     ...(one.name === null
       ? [
           call(

@@ -494,6 +494,7 @@ describe('the list a setting drops', () => {
       // No harness row: there is one, and nobody chooses it.
       // Moving work off a plan running low, drawn before there is a second account.
       'workers.swap.enabled',
+      'workers.swap.to',
       'workers.routes.default.fallback',
       'workers.sizes.small.provider',
       'workers.sizes.small.account',

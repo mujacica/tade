@@ -13,18 +13,18 @@
     │  Away & notifications      ▕│ Links                                                                         ▕│    
     │    away off · reach loopb… ▕│   northwind         claude-opus-5-6 · thinking high …     Change     Remove   ▕│    
     │                            ▕│   your own sign-in  any model · every kind of work        Change     Remove   ▕│    
-    │▌ Projects              ▲ 1 ▕│ Add an account                                                                ▕│    
-    │▌   2 open                  ▕│   spare                                                                 Add   ▕│    
-────│▌                           ▕│   acme              Acme’s: never carries another company’s                   ▕│    
-    │  Project groups            ▕│                                                                               ▕│╮   
-   ▦│    none yet                ▕│ Brief                          none                              ↻ on restart ▕││   
-   ≡│                            ▕│                                                                               ▕││   
-   ○│  This machine              ▕│ Where agents work                                                             ▕│╯   
-    │    laptop · may sleep      ▕│     ◉ as all projects do (checkout)                                           ▕│    
-━   │                            ▕│     ○ checkout                                                                ▕│   ━
-    │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│     ○ worktree                                                                ▕│    
-    │  Tade itself               ▕│                                                                               ▕│   ▕
-    │    telemetry · extensions… ▕│ What agents push               never                                ▾         ▕│   ▕
+    │▌ Projects              ▲ 1 ▕│                     when the plans before it are full                         ▕│    
+    │▌   2 open                  ▕│ Add an account                                                                ▕│    
+────│▌                           ▕│   spare                                                                 Add   ▕│    
+    │  Project groups            ▕│   acme              Acme’s: never carries another company’s                   ▕│╮   
+   ▦│    none yet                ▕│                                                                               ▕││   
+   ≡│                            ▕│ Brief                          none                              ↻ on restart ▕││   
+   ○│  This machine              ▕│                                                                               ▕│╯   
+    │    laptop · may sleep      ▕│ Where agents work                                                             ▕│    
+━   │                            ▕│     ◉ as all projects do (checkout)                                           ▕│   ━
+    │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│     ○ checkout                                                                ▕│    
+    │  Tade itself               ▕│     ○ worktree                                                                ▕│   ▕
+    │    telemetry · extensions… ▕│                                                                               ▕│   ▕
     │                            ▕│ ● not default · enter edit · ? meaning · / search · c changed                  │   ▕
     │                            ▕│                                                   Open config.yaml     Done    │   ▕
  ❯ w╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   ▕

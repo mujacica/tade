@@ -1,4 +1,11 @@
-import { ALLOWABLE, accountRequestsSpool, OTHER_FOLDERS, ProjectLink } from '@tade/core'
+import {
+  ACCOUNT_KINDS,
+  ALLOWABLE,
+  accountRequestsSpool,
+  LINK_WHEN,
+  OTHER_FOLDERS,
+  ProjectLink,
+} from '@tade/core'
 import { z } from 'zod'
 import { awaitSpooled, spoolRequest, type Taken, takeSpooled, type Waiting } from './spool.ts'
 import type { Workbench } from './workbench.ts'
@@ -27,10 +34,34 @@ export const AccountRequest = z.discriminatedUnion('do', [
     do: z.literal('add'),
     harness: z.string().min(1),
     name: z.string().min(1),
-    kind: z.enum(['subscription', 'api-key']),
+    kind: z.enum(ACCOUNT_KINDS),
     share: z.boolean(),
     folder: z.string().min(1).optional(),
     provider: z.string().min(1).optional(),
+    endpoint: z.string().min(1).optional(),
+    headers: z.record(z.string(), z.string()).optional(),
+    key: z.string().min(1).optional(),
+    model: z.string().min(1).optional(),
+    models: z.array(z.string().min(1)).min(1).optional(),
+  }),
+  /** What of a custom endpoint is said again; null takes one away. */
+  z.strictObject({
+    do: z.literal('endpoint'),
+    name: z.string().min(1),
+    endpoint: z.string().min(1).optional(),
+    headers: z.record(z.string(), z.string()).nullable().optional(),
+    key: z.string().min(1).nullable().optional(),
+    model: z.string().min(1).nullable().optional(),
+    models: z.array(z.string().min(1)).min(1).nullable().optional(),
+  }),
+  /** Which account the orchestrator runs as, and the ones it goes on as while its plan is full. */
+  z.strictObject({
+    do: z.literal('orchestrator'),
+    account: z.string().min(1).optional(),
+    /** Null for none: it stays on its own. */
+    whenFull: z.array(z.string().min(1)).min(1).nullable().optional(),
+    /** A company's own, by its group; Tade's where left out. */
+    company: z.string().min(1).optional(),
   }),
   /** A folder the person has, or null for the one Tade makes. */
   z.strictObject({
@@ -86,6 +117,13 @@ export const AccountRequest = z.discriminatedUnion('do', [
         was: ProjectLink.shape.model,
         model: ProjectLink.shape.model,
         thinking: ProjectLink.shape.thinking,
+        when: ProjectLink.shape.when,
+      }),
+      z.strictObject({
+        do: z.literal('when'),
+        project: z.string().min(1),
+        row: z.int().min(1),
+        when: z.enum(LINK_WHEN),
       }),
       z.strictObject({
         do: z.literal('unlink'),
@@ -139,6 +177,8 @@ export type AccountAnswer = { ok: true; named: string | null } | { ok: false; er
 export type AccountActs = Pick<
   Workbench,
   | 'addAccount'
+  | 'setEndpoint'
+  | 'orchestratorRunsAs'
   | 'removeAccount'
   | 'renameAccount'
   | 'useAccount'
@@ -162,16 +202,15 @@ export async function accountDone(
   request: AccountRequest,
 ): Promise<string | null> {
   switch (request.do) {
-    case 'add':
-      await tade.addAccount({
-        name: request.name,
-        harness: request.harness,
-        kind: request.kind,
-        share: request.share,
-        ...(request.folder ? { folder: request.folder } : {}),
-        ...(request.provider ? { provider: request.provider } : {}),
-      })
+    case 'add': {
+      const { do: _do, ...said } = request
+      await tade.addAccount(said)
       return request.name.trim().toLowerCase()
+    }
+    case 'endpoint':
+      return tade.setEndpoint(request.name, request)
+    case 'orchestrator':
+      return tade.orchestratorRunsAs(request)
     case 'remove':
       await tade.removeAccount(request.name, undefined, request.agentsTo)
       return request.name

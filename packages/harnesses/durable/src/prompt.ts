@@ -289,6 +289,8 @@ export interface PromptParts {
   guide: { file: string; text: string } | null
   /** What the person's own Claude Code remembers about this project (`FolderTold.memory`). */
   memory?: { file: string; text: string }
+  /** The project's own variables, by name (`projectEnvTold`). */
+  variables?: string
   skills: readonly Skill[]
 }
 
@@ -360,6 +362,7 @@ export function promptExtension(parts: PromptParts) {
         parts.guide ? `From ${parts.guide.file}:\n\n${parts.guide.text}` : undefined,
       ),
       section('project_memory', () => memoryText(parts.memory)),
+      section('project_variables', () => parts.variables),
       section('skills', () => skillsText(parts.skills)),
     ],
   })

@@ -33,8 +33,8 @@ import {
   type Config,
   type Culprit,
   checksFor,
+  commandsEnv,
   culpritOf,
-  envGiven,
   type Narrowing,
   nextToTry,
   projectDir,
@@ -890,7 +890,7 @@ export async function narrowRed(opts: {
       const ran = await runProgram('sh', ['-c', opts.command], {
         cwd: tree.dir,
         env: {
-          ...envGiven(opts.config, opts.project, process.env).env,
+          ...commandsEnv(opts.config, opts.project, process.env).env,
           [SLOT_ENV]: slot.path,
         },
         timeoutMs: NARROW_MS,

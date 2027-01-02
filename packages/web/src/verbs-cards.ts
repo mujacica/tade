@@ -111,6 +111,9 @@ const ACCOUNT_SAID: Record<AccountsCall['do'], string> = {
   'move-own': 'moved the own sign-in to a folder',
   own: 'turned the own sign-in on or off',
   tade: 'chose who Tade runs as',
+  'tade-next': 'chose where Tade goes on when its plan is full',
+  endpoint: 'changed where a custom endpoint is',
+  headers: 'set a custom endpoint’s headers',
   remove: 'removed an account',
   rename: 'renamed an account',
   name: 'named the own sign-in',
@@ -123,7 +126,7 @@ const PROJECT_SAID: Record<ProjectsCall['do'], string> = {
   link: 'linked an account to a project',
   unlink: 'unlinked an account from a project',
   'says-relink': 'asked what changing a link would do',
-  relink: 'changed a link’s model or thinking',
+  relink: 'changed what a link says',
   'says-group': 'asked what a group’s change would do',
   group: 'changed a group',
 }
@@ -144,7 +147,7 @@ export const ACCOUNTS: Verb = cardVerb({
 export const PROJECTS: Verb = cardVerb({
   name: 'projects',
   about:
-    'link an account to a project, change a link’s model or thinking, unlink it, or change a group, once what it does was read',
+    'link an account to a project, change a link’s model, thinking or when it takes work, unlink it, or change a group, once what it does was read',
   body: ProjectsBody,
   said: (press) => PROJECT_SAID[press.do],
   run:

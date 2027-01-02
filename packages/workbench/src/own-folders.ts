@@ -113,6 +113,8 @@ export async function setFolder(
   if (folder !== null) {
     if (account.kind === 'api-key')
       throw new Error(`${name} is paid for with an API key, which has no folder of its own`)
+    if (account.kind === 'endpoint')
+      throw new Error(`${name} is a custom endpoint, which has no folder of its own`)
     const refused = folderRefused(config, home, name, folder)
     if (refused) throw new Error(refused)
   }

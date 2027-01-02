@@ -18,7 +18,7 @@ export class AccountSwaps {
   private looking: Promise<void> | null = null
   /** Why the last pass failed, once said; null while it works. */
   private trouble: string | null = null
-  /** After each pass: the orchestrator moved where the swaps now say, between its turns (`followSwap`). */
+  /** After each pass: an orchestrator whose plan is full, or has room again, moved between its turns (`followSwap`). */
   private readonly passed: () => void
 
   constructor(wire: Wiring, passed: () => void = () => {}) {
@@ -26,9 +26,9 @@ export class AccountSwaps {
     this.passed = passed
   }
 
-  /** The beat: a pass, where one is due, the setting is on and none is under way. Returns at once. */
+  /** The beat: a pass, where one is due, something may move and none is under way. Returns at once. */
   beat(now: number): void {
-    if (!this.wire.opts.config.workers.swap?.enabled) return
+    if (!this.wire.opts.config.workers.swap?.enabled && !this.orchestratorMoves()) return
     if (this.looking || now - this.lookedAt < SWAPS_EVERY_MS) return
     this.lookedAt = now
     // Inside the promise, so nothing it does can throw into the beat.
@@ -42,6 +42,15 @@ export class AccountSwaps {
       .finally(() => {
         this.looking = null
       })
+  }
+
+  /** Whether an orchestrator was told where to go on while its plan is full (`when_full`). */
+  private orchestratorMoves(): boolean {
+    const { orchestrator, groups } = this.wire.opts.config
+    return (
+      orchestrator?.when_full !== undefined ||
+      Object.values(groups ?? {}).some((one) => one.orchestrator?.when_full !== undefined)
+    )
   }
 
   /** The pass under way, if any, finished. */

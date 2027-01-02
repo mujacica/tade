@@ -113,7 +113,9 @@ export class LinkCheck {
     const now = this.now()
     let mark = this.who.get(account)
     const other = () => linked.find(({ who }) => who !== mark?.mark)
-    if (!mark || now - mark.at > WHO_MS || other()) {
+    // An endpoint is where its config says it is, which costs nothing to ask each time.
+    const free = account !== null && config.accounts[account]?.kind === 'endpoint'
+    if (!mark || free || now - mark.at > WHO_MS || other()) {
       this.who.delete(account)
       const is = await ask()
       if (is.mark === null)

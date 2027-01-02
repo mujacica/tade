@@ -6,6 +6,8 @@ import { type Conversation, defineDoc, type Harness } from '@earendil-works/pi-d
 import {
   type Carrier,
   type Config,
+  commandsEnv,
+  ENDPOINT,
   type EnvGiven,
   envGiven,
   type FoldersOf,
@@ -19,10 +21,13 @@ import {
   modelRefused,
   notSentSays,
   otherFolders,
+  type ProjectEnv,
   type Sender,
   sendRefused,
 } from '@tade/core'
+import { identityOf } from '@tade/harnesses-core'
 import { signedInAs } from './claude-sign-in.ts'
+import { endpointStatus } from './endpoint.ts'
 import type { Held } from './folder-block.ts'
 import type { DurableLaunch } from './launch.ts'
 import { CLAUDE_CODE } from './models.ts'
@@ -76,7 +81,7 @@ export async function heldBy(
 }
 
 export interface AccountGateOptions {
-  launch: Pick<DurableLaunch, 'store' | 'account'>
+  launch: Pick<DurableLaunch, 'store' | 'account'> & Partial<Pick<DurableLaunch, 'endpoint'>>
   /** What its conversation is about, and whose agent it is. */
   sender: Sender
   /** Which orchestrator it is, where it is one: what it holds is what that may hear of. */
@@ -84,6 +89,11 @@ export interface AccountGateOptions {
   /** The environment Claude Code is started under for it: which folder it sends from. */
   env: Readonly<Record<string, string | undefined>>
   now?: () => number
+}
+
+/** Tade's home, by where a store is: `<home>/runs/durable/<store>`, and `<home>/orchestrator/durable/<store>`. */
+export function homeOfStore(store: string): string {
+  return dirname(dirname(dirname(store)))
 }
 
 export class AccountGate {
@@ -97,8 +107,7 @@ export class AccountGate {
   constructor(opts: AccountGateOptions) {
     this.opts = opts
     this.sender = opts.sender
-    // `<home>/runs/durable/<store>`, and `<home>/orchestrator/durable/<store>`.
-    this.home = dirname(dirname(dirname(opts.launch.store)))
+    this.home = homeOfStore(opts.launch.store)
     this.check = new LinkCheck({
       home: this.home,
       ...(opts.now ? { now: opts.now } : {}),
@@ -133,13 +142,19 @@ export class AccountGate {
    * What its commands run under, out of `env` (`core/src/given.ts`): all of it
    * but for an agent of a project with links. Read at every command, so what
    * the person allows is there at the next one.
+   *
+   * With `cwd`, where it works, the project's own variables go over it (`project-env.ts`), and
+   * `own` says which: they are the project's, so links hold none of them back.
    */
-  given(env: Readonly<Record<string, string>>): EnvGiven {
+  given(env: Readonly<Record<string, string>>, cwd?: string): EnvGiven & { own?: ProjectEnv } {
     const { agentOf } = this.sender
     if (agentOf === undefined) return { env: { ...env }, held: [], whole: true }
-    const config = this.check.config()
+    const now = this.check.config()
     // One that does not load now is taken as it last did.
-    return envGiven(typeof config === 'string' ? this.check.lastRead() : config, agentOf, env)
+    const config = typeof now === 'string' ? this.check.lastRead() : now
+    return cwd === undefined
+      ? envGiven(config, agentOf, env)
+      : commandsEnv(config, agentOf, env, cwd)
   }
 
   /**
@@ -218,14 +233,21 @@ export class AccountGate {
       }
     }
     return carrier === null || typeof carrier === 'string'
-      ? this.check.somebodyElse(config, holds, carrier, () =>
-          signedInAs({ ...process.env, ...this.opts.env }),
-        )
+      ? this.check.somebodyElse(config, holds, carrier, async () => {
+          if (provider !== ENDPOINT || carrier === null)
+            return signedInAs({ ...process.env, ...this.opts.env })
+          const status = endpointStatus(this.home, carrier)
+          return { mark: identityOf('durable', status), problem: status.problem }
+        })
       : null
   }
 
   /** Who receives it (`LinkCheck.accountIn`). Undefined where it is none known. */
   private carrier(config: Config, provider: string): Carrier | undefined {
+    if (provider === ENDPOINT) {
+      const { account } = this.opts.launch
+      return account && config.accounts[account]?.kind === 'endpoint' ? account : undefined
+    }
     if (provider !== CLAUDE_CODE) return { provider }
     const dir = this.opts.env.PI_CLAUDE_CODE_CONFIG_DIR || this.opts.env.CLAUDE_CONFIG_DIR
     return this.check.accountIn(config, dir, this.opts.launch.account)

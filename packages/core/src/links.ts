@@ -133,7 +133,8 @@ export function linkedTo(config: Linking, project: string): (string | null)[] {
   const names = (config.projects[project]?.links ?? []).flatMap(
     ({ account }): (string | null)[] => {
       if (isOwn(config, account)) return [null]
-      return config.accounts[account]?.kind === 'subscription' ? [account] : []
+      const kind = config.accounts[account]?.kind
+      return kind === 'subscription' || kind === 'endpoint' ? [account] : []
     },
   )
   return [...new Set(names)].filter((name) => mayLink(config, project, name))
@@ -199,7 +200,7 @@ function linkIt(config: Linking, project: string, account: Carrier): string {
   if (company !== null && owner === null)
     return `this one is not ${groupTitle(config, company)}'s: give it to them first, with \`tade companies add ${company} ${typeof account === 'string' ? account : 'default'}\``
   return account !== null && typeof account === 'object'
-    ? 'only Claude accounts can be linked so far'
+    ? 'only Claude accounts and custom endpoints can be linked so far'
     : `link this one with \`tade links add ${project} ${typed(account)}\``
 }
 
@@ -231,8 +232,8 @@ function projectRefused(config: Linking, project: string, account: Carrier): str
   const company = companyOf(config, project)
   if (account !== null && typeof account === 'object' && account.service)
     return company !== null && linkedTo(config, project).length === 0
-      ? `${project} is ${groupTitle(config, company)}'s, and nothing of it may go to ${name}: only a company's own accounts carry its projects, and only Claude accounts can be one's so far.`
-      : `${project} is linked to ${offered(config, project)}, and nothing of it may go to ${name}: only Claude accounts can be linked so far.`
+      ? `${project} is ${groupTitle(config, company)}'s, and nothing of it may go to ${name}: only a company's own accounts carry its projects, and this is none of them.`
+      : `${project} is linked to ${offered(config, project)}, and nothing of it may go to ${name}: only Claude accounts and custom endpoints can be linked so far.`
   if (company !== null && linkedTo(config, project).length === 0) {
     const own = accountsOfCompany(config, company).map((one) => accountSaid(config, one))
     return `${project} is ${groupTitle(config, company)}'s and links no account yet, so nothing of it runs. Link one of ${groupTitle(config, company)}'s (${list(own) || 'none yet: `tade companies add`'}) with \`tade links add ${project} <account>\`.`
@@ -319,7 +320,7 @@ export function outsideRefused(config: Linking, holds: Holds, account: Carrier):
   if (holds.every)
     return seesEveryProject(config, account)
       ? null
-      : `This may have any project in it, and ${accountSaid(config, account)} ${account !== null && typeof account === 'object' ? 'cannot be marked as allowed to see every project: only Claude accounts can so far' : 'is not marked as allowed to see every project'}.`
+      : `This may have any project in it, and ${accountSaid(config, account)} ${account !== null && typeof account === 'object' ? 'cannot be marked as allowed to see every project: only an account can' : 'is not marked as allowed to see every project'}.`
   if (holds.projects.length === 0)
     return 'Which project this is about was not said, and some projects here go only to accounts linked to them.'
   const not = holds.projects.find((project) => !mayBeSent(config, project, account))

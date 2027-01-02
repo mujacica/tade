@@ -141,6 +141,7 @@ export class ProjectsHere implements WebProjects {
         ...(call.was ? { was: call.was } : {}),
         ...(call.model ? { model: call.model } : {}),
         ...(call.thinking ? { thinking: call.thinking } : {}),
+        ...(call.when ? { when: call.when } : {}),
       }
       if (call.do === 'says-relink') {
         const means = await client.linkingSays(change)
@@ -170,6 +171,7 @@ export class ProjectsHere implements WebProjects {
       ...(call.model ? { model: call.model } : {}),
       ...(call.for && call.for.length > 0 ? { for: call.for } : {}),
       ...(call.thinking ? { thinking: call.thinking } : {}),
+      ...(call.when ? { when: call.when } : {}),
     }
     if (call.do === 'says') {
       // The workbench's own words, then what it changes for every other project (`mayRunOn`).

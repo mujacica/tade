@@ -45,6 +45,7 @@ import type {
   MeantRequest,
   ProjectRef,
   RowSummary,
+  RunsAs,
   StatusItem,
   TadeExtension,
   ToolAnswer,
@@ -1270,6 +1271,20 @@ export class ExtensionHost {
     return [...new Set(names.filter((one) => one !== null))].sort()
   }
 
+  /** Those of them a linked project's agents already read, and are allowed only to change things through. */
+  connectionsRead(): string[] {
+    const named = new Set(
+      this.ready().flatMap((entry) => [
+        connectionOf(entry),
+        ...(entry.extension.tools ?? []).map((tool) => connectionOf(entry, tool)),
+      ]),
+    )
+    return this.ready()
+      .filter((entry) => safely(() => entry.extension.readsUnallowed?.(entry.ctx) ?? false, false))
+      .flatMap((entry) => safely(() => [...(entry.extension.connections?.(entry.ctx) ?? [])], []))
+      .filter((name) => !named.has(name))
+  }
+
   /** `list`, without the connections a project's agents are not given. */
   listFor(project: string): LoadedExtension[] {
     return this.entries.filter((entry) => this.givenTo(project, entry)).map((entry) => entry.loaded)
@@ -1709,6 +1724,7 @@ export class ExtensionHost {
   orchestratorPrompt(
     /** The projects it hears of, where that is not all, and whether a line may be told to it. */
     only?: { projects: readonly string[]; tells: (line: string) => boolean },
+    as?: RunsAs,
   ): string {
     const lines: string[] = []
     for (const entry of this.entries) {
@@ -1727,6 +1743,7 @@ export class ExtensionHost {
                     projects: entry.ctx.projects.filter((one) => only.projects.includes(one.name)),
                   }
                 : entry.ctx,
+              as,
             ) ?? '',
         )
         lines.push(
@@ -1748,7 +1765,10 @@ export class ExtensionHost {
   }
 
   /** What an agent working in a project is told about the extensions it can use there. */
-  agentPrompt(asked: ProjectRef, agent: { boxed: boolean } = { boxed: false }): string {
+  agentPrompt(
+    asked: ProjectRef,
+    agent: { boxed: boolean; as?: RunsAs } = { boxed: false },
+  ): string {
     const project = plainIn(this.opts, asked.name) ? { ...asked, noAttribution: true } : asked
     const lines = this.ready()
       .filter((entry) => this.givenTo(project.name, entry))

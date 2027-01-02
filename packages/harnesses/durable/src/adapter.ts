@@ -9,6 +9,8 @@ import { fileURLToPath } from 'node:url'
 import {
   type AccountModels,
   DEFAULT_THINKING,
+  ENDPOINT,
+  endpointAccount,
   inJob,
   lastingNode,
   modelOf,
@@ -82,6 +84,7 @@ import { AccountList } from './account-list.ts'
 import { type Catalog, catalogFor } from './catalog.ts'
 import { type ClaudeNamed, claudeNamed, placeClaude } from './claude-named.ts'
 import { ClaudeSignIn } from './claude-sign-in.ts'
+import { askEndpoint, endpointStatus, placeEndpoint } from './endpoint.ts'
 import { profileName } from './folder-block.ts'
 import { hostPaths, type LaneToHost } from './host-wire.ts'
 import { endOnHost, gaveUpSaid, heldOnHost, reachHost } from './lane-view.ts'
@@ -483,11 +486,28 @@ export class DurableAdapter implements WorkerAdapter {
    * refused and the agent fell back to Claude Code with nothing said.
    */
   async models(): Promise<HarnessModel[]> {
-    this.catalog().start()
+    if (!this.ownModelsOnly) this.catalog().start()
     return this.offeredModels()
   }
 
+  /** Whether its account is a custom endpoint, which has its own models and reaches no other's. */
+  get ownModelsOnly(): boolean {
+    return this.opts.account?.kind === 'endpoint'
+  }
+
+  /** Where that account is, for what reads its config: never for any other. */
+  private endpointAt(): { home: string; name: string } {
+    const { home, name } = this.opts.account ?? {}
+    if (!home || !name) throw new Error('this account does not say which home its endpoint is in')
+    return { home, name }
+  }
+
   private async offeredModels(): Promise<HarnessModel[]> {
+    if (this.ownModelsOnly)
+      return (this.kept?.now().models ?? []).map(({ route: _route, ...one }) => ({
+        ...one,
+        subscription: false,
+      }))
     const { getBuiltinModels } = await import('@earendil-works/pi-ai/providers/all')
     const list = this.kept?.now()
     const claude: HarnessModel[] = list
@@ -553,6 +573,7 @@ export class DurableAdapter implements WorkerAdapter {
   }
 
   async resolveModel(said: string): Promise<ModelFound> {
+    if (this.ownModelsOnly && this.kept) return this.placeOwn(this.kept, said)
     const named = await this.claudeSaid(said)
     if (named && this.kept) {
       this.catalog().start()
@@ -611,8 +632,9 @@ export class DurableAdapter implements WorkerAdapter {
       who = identityOf(DURABLE, status)
       const { askAnthropic, askClaude } = await import('./claude-models.ts')
       const account = this.opts.account
-      const models =
-        account?.kind === 'api-key'
+      const models = this.ownModelsOnly
+        ? await askEndpoint(endpointAccount(this.endpointAt().home, this.endpointAt().name))
+        : account?.kind === 'api-key'
           ? await askAnthropic(account.key)
           : await askClaude(this.claude.accountEnv())
       const at = Date.now()
@@ -658,6 +680,13 @@ export class DurableAdapter implements WorkerAdapter {
     return keys.anthropic === undefined ? named : null
   }
 
+  /** A name on a custom endpoint's own list, null for what it runs by itself. */
+  private async placeOwn(kept: AccountList, said: string | null): Promise<ModelFound> {
+    const found = placeEndpoint(await this.listFor(kept), said, Date.now())
+    if (found.ok || !found.gone) return found
+    return placeEndpoint(await this.listFor(kept, true), said, Date.now())
+  }
+
   private async place(kept: AccountList, named: ClaudeNamed): Promise<ModelFound> {
     const found = placeClaude(await this.listFor(kept), named, Date.now())
     if (found.ok || !found.gone) return found
@@ -668,6 +697,15 @@ export class DurableAdapter implements WorkerAdapter {
     const { kept } = this
     if (!kept) return { ok: true, model }
     const said = spelled(model)
+    if (this.ownModelsOnly) {
+      if (model && said === null)
+        return {
+          ok: false,
+          reason: `${kept.now().account} has no family of models: name one it has`,
+        }
+      const found = await this.placeOwn(kept, said)
+      return found.ok ? { ok: true, model: { provider: found.provider, id: found.id } } : found
+    }
     if (said === null) {
       // A family, or nobody's choice: read first, so what it runs is one the account has (`onAccount`).
       if (wanted(model, undefined).model?.provider === CLAUDE_CODE) await this.listFor(kept)
@@ -685,6 +723,15 @@ export class DurableAdapter implements WorkerAdapter {
   /** A launch's model and thinking, a family's or an alias's as this account has it, off what is kept. */
   private chosen(model: WorkerModel | undefined, thinking: ThinkingLevel | undefined) {
     const said = spelled(model)
+    if (this.ownModelsOnly) {
+      const own = placeEndpoint(
+        this.kept?.now() ?? neverRead(this.opts.account?.name ?? null),
+        said,
+        Date.now(),
+      )
+      const on = own.ok ? { provider: own.provider, modelId: own.id } : null
+      return { model: on, family: null, thinking: thinking ?? this.defaultThinking(on) }
+    }
     const named = said !== null && this.kept ? claudeNamed(said, this.kept.now()) : null
     const found =
       named && named.provider !== 'anthropic' && this.kept
@@ -744,6 +791,7 @@ export class DurableAdapter implements WorkerAdapter {
 
   /** A configured model, unlike a name from a tool, can reach a start without resolveModel. */
   private async catalogBeforeStart(model: ModelRef | null): Promise<void> {
+    if (this.ownModelsOnly) return
     const catalog = this.catalog()
     if (model && model.provider !== CLAUDE_CODE) {
       const id = `${model.provider}/${model.modelId}`
@@ -762,6 +810,13 @@ export class DurableAdapter implements WorkerAdapter {
   startCredential(model: WorkerModel, cwd: string): Promise<StartCredential> {
     const ref = wanted(model, undefined).model
     if (!ref) throw new Error('the launch model does not name a provider')
+    if (this.ownModelsOnly) {
+      // That it is there and says where it is: whether its key is good is its first answer's to say.
+      const { problem } = endpointStatus(this.endpointAt().home, this.endpointAt().name)
+      return Promise.resolve(
+        problem ? { kind: 'blocked', because: problem } : { kind: 'ready', unknownQuota: true },
+      )
+    }
     const env = this.opts.env ?? process.env
     const account = this.opts.account
     const dir = account?.kind === 'subscription' ? account.dir : env.CLAUDE_CONFIG_DIR
@@ -787,6 +842,8 @@ export class DurableAdapter implements WorkerAdapter {
    * signed in elsewhere. What Claude Code would not say is not a sign-out, and stops nothing.
    */
   async accountTrouble(model: WorkerModel | undefined): Promise<string | null> {
+    if (this.ownModelsOnly)
+      return endpointStatus(this.endpointAt().home, this.endpointAt().name).problem
     if (!this.opts.account?.theirs) return null
     const missing = this.claude.missing()
     if (missing) return missing
@@ -796,23 +853,45 @@ export class DurableAdapter implements WorkerAdapter {
     return status.signedIn || !status.answered ? null : status.problem
   }
 
+  /** Throws where a custom endpoint was asked to run what it does not have: it runs nothing else in its place. */
+  private mustRun(asked: WorkerModel | undefined, model: ModelRef | null): void {
+    if (!this.ownModelsOnly || model || !asked) return
+    const found = placeEndpoint(
+      this.kept?.now() ?? neverRead(this.opts.account?.name ?? null),
+      spelled(asked),
+      Date.now(),
+    )
+    if (!found.ok) throw new Error(found.reason)
+  }
+
   /** Claude is its account's; every other provider is signed in on the machine by itself. */
   carriedElsewhere(model: WorkerModel | undefined): { provider: string } | null {
+    if (this.ownModelsOnly) {
+      const list = this.kept?.now()
+      if (!model || model.provider === ENDPOINT) return null
+      if (list && spelled(model) && placeEndpoint(list, spelled(model), Date.now()).ok) return null
+      return { provider: wanted(model, undefined).model?.provider ?? CLAUDE_CODE }
+    }
     const provider = wanted(model, undefined).model?.provider ?? CLAUDE_CODE
     return provider === CLAUDE_CODE ? null : { provider }
   }
 
   /** Who the Claude Code account it runs as is signed in as: Claude Code's own answer. */
   account(): Promise<AccountStatus> {
+    if (this.ownModelsOnly)
+      return Promise.resolve(endpointStatus(this.endpointAt().home, this.endpointAt().name))
     return this.claude.status()
   }
 
   /** Claude Code's own sign-in, for the account its agents run as. */
   signIn(here?: SignInHere): SignIn | null {
+    // Nothing to sign in to: its key and headers are the person's to write.
+    if (this.ownModelsOnly) return null
     return this.claude.signIn(here)
   }
 
   signOut(): Promise<void> {
+    if (this.ownModelsOnly) return Promise.resolve()
     return this.claude.signOut()
   }
 
@@ -822,6 +901,7 @@ export class DurableAdapter implements WorkerAdapter {
    * than nothing until an agent answers again.
    */
   limits(): PlanLimits | null {
+    if (this.ownModelsOnly) return null
     if (!this.limitsRead) {
       this.limitsRead = true
       try {
@@ -842,6 +922,7 @@ export class DurableAdapter implements WorkerAdapter {
   }
 
   prepareAccount(share: boolean): Promise<void> {
+    if (this.ownModelsOnly) return Promise.resolve()
     return this.claude.prepareAccount(share)
   }
 
@@ -915,6 +996,7 @@ export class DurableAdapter implements WorkerAdapter {
     const untold = this.untold(spec.task)
     const kept = spec.model === undefined ? untold : null
     const fresh = this.chosen(spec.model, spec.thinking)
+    this.mustRun(spec.model, fresh.model)
     const chosen = kept ? { ...kept, thinking: spec.thinking ?? kept.thinking } : fresh
     const said: DurableLaunch = {
       store: storePath(this.opts.runDir, spec.task),
@@ -942,6 +1024,7 @@ export class DurableAdapter implements WorkerAdapter {
       looks: spec.looks ?? null,
       plain: spec.extras?.plain === true,
       withoutOwnTools: false,
+      endpoint: this.ownModelsOnly,
     }
     mkdirSync(join(this.opts.runDir, DURABLE), { recursive: true, mode: 0o700 })
     writeFileSync(this.launchFile(spec.run), `${JSON.stringify(said, null, 2)}\n`, { mode: 0o600 })
@@ -1021,6 +1104,7 @@ export class DurableAdapter implements WorkerAdapter {
     // Nothing chosen: its account asked once what it has, so what it runs by itself is one of them.
     if (spelled(spec.model) === null) await this.settleModel(spec.model)
     const chosen = this.chosen(spec.model, spec.thinking)
+    this.mustRun(spec.model ?? { id: 'default' }, chosen.model)
     await this.catalogBeforeStart(chosen.family ? null : chosen.model)
     if (this.runs.has(spec.run)) throw new Error(`run already started: ${spec.run}`)
     const said: DurableLaunch = {
@@ -1045,6 +1129,7 @@ export class DurableAdapter implements WorkerAdapter {
       looks: null,
       plain: spec.extras?.plain === true,
       withoutOwnTools: spec.ownTools === false,
+      endpoint: this.ownModelsOnly,
       ...(spec.orchestrator ? { orchestrator: spec.orchestrator } : {}),
     }
     mkdirSync(join(this.opts.runDir, DURABLE), { recursive: true, mode: 0o700 })

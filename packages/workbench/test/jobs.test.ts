@@ -713,6 +713,25 @@ describe('a job of a task’s own', () => {
     expect(jobs.lastOf(job.id)).toBe('done')
   })
 
+  it('runs with its project’s own variables, and the orchestrator’s with none', async () => {
+    const root = tmp('tade-jobs-app-')
+    mkdirSync(join(root, '.claude'))
+    writeFileSync(join(root, '.claude', 'settings.local.json'), '{"env":{"FILM_KEY":"made-up"}}')
+    const says = '[ -n "$FILM_KEY" ] && echo it has one || echo it has none'
+    const { home, jobs, mine, told } = await film(says, `projects:\n  app: { root: ${root} }\n`)
+    await until(() => jobs.ofTask(TASK) === undefined, 'end')
+    expect(mine[0]).toContain('it has one')
+    await jobs.start({
+      kind: 'command',
+      what: 'Its own',
+      command: says,
+      cwd: home,
+      by: 'orchestrator',
+    })
+    await until(() => jobs.running().length === 0, 'end')
+    expect(told[0]).toContain('it has none')
+  })
+
   it('is one at a time, outside how many the orchestrator may have', async () => {
     const { home, jobs, ask, job } = await film(
       'exec sleep 30',

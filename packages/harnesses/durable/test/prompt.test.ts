@@ -9,6 +9,7 @@ import {
   MEMORY_LINES,
   memoryFile,
   memoryText,
+  promptExtension,
   promptParts,
   skillOf,
   skillsIn,
@@ -242,5 +243,16 @@ describe('what is remembered about the project', () => {
     const lines = folderTold(dir, trouble, cwd).memory?.text.split('\n') ?? []
     expect(lines).toHaveLength(MEMORY_LINES + 1)
     expect(lines.at(-1)).toBe('(7 more lines are in the file)')
+  })
+})
+
+describe('the project’s own variables', () => {
+  it('are told by name after what is remembered, and not at all where there are none', () => {
+    const keys = (variables?: string) =>
+      promptExtension({ cwd: '/', guide: null, skills: [], ...(variables ? { variables } : {}) })
+        .sections?.map((one) => one.render({} as never, {} as never))
+        .filter((said) => said !== undefined)
+    expect(keys('Set for every command here: A.')).toContain('Set for every command here: A.')
+    expect(keys()?.join()).not.toContain('Set for every command')
   })
 })

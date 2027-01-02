@@ -221,7 +221,7 @@ describe('moving by itself', () => {
     await until(() => w.sent().length > 0)
     channel.send({ type: 'model', provider: codex.provider, id: codex.modelId })
     await until(() => problems(heard).some((one) => one.includes('could not move to')))
-    expect(problems(heard).join('\n')).toContain('only Claude accounts can be linked')
+    expect(problems(heard).join('\n')).toContain('custom endpoints can be linked')
   }, 120_000)
 
   it('never happens for a missing sign-in while links are in use', async () => {

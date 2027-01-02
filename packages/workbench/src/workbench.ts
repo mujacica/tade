@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { readRunsWithoutTails, type Shell } from '@tade/checks-core'
 import {
+  type AccountKind,
   type AccountModels,
   AccountName,
   type AccountSwap,
@@ -15,6 +16,8 @@ import {
   accountModelsDir,
   accountModelsFile,
   accountSaid,
+  accountUnsaid,
+  accountWritten,
   afterGates,
   answersFor,
   atOnceIn,
@@ -27,6 +30,7 @@ import {
   ConfigSchema,
   cappedSays,
   capThread,
+  carriedOn,
   carriesTrailer,
   choicesFor,
   companyOf,
@@ -35,13 +39,17 @@ import {
   conversationsKeptOf,
   cutShortTold,
   type DoneRule,
+  ENDPOINT,
   type EventFilter,
   type EventInput,
   endingTold,
+  endpointAt,
   expandHome,
   extensionsRoot,
+  FIRST_CHOSEN,
   fallbackIn,
   finishedFrom,
+  firstChoices,
   foldersHeldOn,
   folderTrouble,
   forOrchestrator,
@@ -55,7 +63,6 @@ import {
   harnessNow,
   hasLinks,
   hereProblem,
-  holdsOf,
   type IntakeCandidate,
   isAccountOf,
   isCapped,
@@ -70,10 +77,12 @@ import {
   linkedTo,
   linkRows,
   linksInUse,
+  listsWithout,
   loadConfig,
   looksFile,
   machineLabel,
   madeInReflog,
+  mayMoveTo,
   modelDetail,
   modelLastRunOn,
   modelLinked,
@@ -85,9 +94,11 @@ import {
   needsOf,
   needsProblem,
   needsUnmetHere,
+  nextRefused,
   noAttributionFor,
   noRoomSays,
   noSpend,
+  notClaudePlan,
   notesFor,
   notesGiven,
   OWN_SIGN_IN,
@@ -95,8 +106,14 @@ import {
   type Owners,
   onOwnSignIn,
   orchestratorAccount,
+  orchestratorAt,
+  orchestratorName,
+  orchestratorNext,
   orchestratorOfThread,
+  orchestratorOn,
   orchestratorSettings,
+  orchestratorsOf,
+  orchestratorUnsaid,
   otherFolders,
   ownAnswers,
   ownerCompany,
@@ -115,6 +132,7 @@ import {
   type PlanChoice,
   type PlanSaid,
   type PlanSource,
+  type PlanStanding,
   PROVIDERS,
   placesFrom,
   planKey,
@@ -569,11 +587,15 @@ export interface WorkbenchExtensions {
     harness: string
     /** Its agent works in a box, so a tool that reads or writes its files here refuses it. */
     boxed?: boolean
+    /** The account it starts as, null for the own sign-in, and what that is where it is no Claude plan. */
+    as?: { account: string | null; notClaude?: string }
   }): WorkerExtras | undefined
   /** Whether what is written to a task may be about any project (`freelyTold`), once a workbench holds the tasks. */
   useWork?(freely: (task: string) => Promise<boolean>): void
   /** The connections there are here, by the name a linked project allows one by (`given.ts`). */
   connections?(): readonly string[]
+  /** Those of them its agents read already, and are allowed only to change things through. */
+  connectionsRead?(): readonly string[]
   /** Run a tool an agent called. Throws with the reason it could not. */
   call(call: ExtensionCall & { project: string }): Promise<string>
   /**
@@ -1786,7 +1808,8 @@ export class Workbench {
           part,
           exact,
           estimated,
-          adapter?.capabilities.spend.usd ?? 'estimate',
+          // What a custom endpoint charges is nobody's here to say.
+          adapter?.ownModelsOnly ? 'none' : (adapter?.capabilities.spend.usd ?? 'estimate'),
         )) {
           const { priced, ...counts } = line
           await this.log.append({
@@ -2219,23 +2242,29 @@ export class Workbench {
     // A swap is a sign-in's, so a harness that runs on another's (`signsInAs`)
     // goes where that one's work went: a durable agent with Claude Code's.
     const to = swappedHere(this.swaps, this.signInExists, signsInAs(harness), account ?? null)
-    // Never onto one that may not carry it: it stays where it was meant to run (`links.ts`).
-    if (to !== (account ?? null) && sendRefused(this.config, sender, to)) return account
+    // Never onto one that may not carry it, or that nobody named for it: it stays where it was
+    // meant to run (`links.ts`, `account-use.ts`).
+    if (
+      to !== (account ?? null) &&
+      (sendRefused(this.config, sender, to) || !mayMoveTo(this.config, sender, to))
+    )
+      return account
     return to ?? undefined
   }
 
   /**
-   * The sign-in the orchestrator runs as: `orchestrator.account` (null for its
-   * harness's own), laid over with a swap as a new agent's is — so a plan
-   * running low moves the orchestrator too, and the window starts it again
-   * there between turns. **A company's runs on the one account chosen for it**
-   * and is never moved off it.
+   * The sign-in an orchestrator runs as, null for the harness's own: the one
+   * chosen for it, and while that one's plan is full the next it was told to go
+   * on as (`orchestratorOn`) — the window starts it again there between turns,
+   * and back once there is room. `workers.swap` is the agents' and never moves one.
    */
   orchestratorSignIn(id: string = TADE): string | null {
-    const settings = orchestratorSettings(this.config, id)
-    if (id !== TADE) return settings.account ?? null
-    const account = orchestratorAccount(this.config) ?? undefined
-    return this.swappedFor(settings.harness, account, holdsOf(this.config, TADE)) ?? null
+    let plans: readonly PlanStanding[] | null = null
+    return orchestratorOn(this.config, id, (account) => {
+      plans ??= planStandings(this.planUsage(), Date.now())
+      const plan = plans.find((one) => one.account === account && one.pays === 'plan')
+      return (plan?.windows ?? []).some((one) => one.used >= this.config.workers.swap.at)
+    })
   }
 
   /** Whether a sign-in is still one a harness runs as: its own, or an account it signs in as (`isAccountOf`). */
@@ -2316,16 +2345,6 @@ export class Workbench {
         ...(project ? { sender: { projects: [project], agentOf: project } as Sender } : {}),
       })),
     )
-    // And the orchestrator's own sign-in, which runs low like any: a plan only
-    // it uses is a plan in use (`orchestratorSignIn` follows the swap).
-    const thinks = signsInAs(this.config.orchestrator.harness)
-    if (harnesses.includes(thinks)) {
-      newAgents.push({
-        harness: thinks,
-        account: orchestratorAccount(this.config),
-        sender: holdsOf(this.config, TADE),
-      })
-    }
     const running: RunningAgent[] = []
     for (const handle of this.workers.list()) {
       const lane = this.registry.get(`${handle.task}/agent` as LaneId)
@@ -2356,6 +2375,7 @@ export class Workbench {
         from === undefined
           ? sendRefused(this.config, sender, account)
           : moveRefused(this.config, sender, from, account),
+      mayMove: (sender, account) => mayMoveTo(this.config, sender, account),
       signedIn: async (harness, name) => {
         // With a deadline: a harness that does not answer is not one to send work to.
         let late: ReturnType<typeof setTimeout> | undefined
@@ -2897,12 +2917,12 @@ export class Workbench {
     const file = await readTaskFile(this.home, task)
     if (!file?.start || file.parked) return null
     const req = { task: task as TaskId, cwd }
-    const { harness, account, adapter, link } = await this.launchSignIn({
+    const { harness, account, adapter, link, unsaid } = await this.launchSignIn({
       ...req,
       ...(file.start.model ? { model: file.start.model } : {}),
     })
     if (!adapter.startCredential) return null
-    const unusable = this.accountUnusable(task, account)
+    const unusable = unsaid ?? this.accountUnusable(task, account)
     if (unusable) {
       const choice = { harness, account: account ?? null }
       return { choice, selected: { id: '' }, check: { kind: 'blocked', because: unusable } }
@@ -3778,8 +3798,10 @@ export class Workbench {
     const link = await this.linkFor(req, harness)
     if (link) {
       const account = link.row.account ?? undefined
-      return { harness, meant: account, account, adapter: this.adapterFor(harness, account), link }
+      const adapter = this.adapterFor(harness, account)
+      return { harness, meant: account, account, adapter, link, unsaid: null }
     }
+    const unsaid = req.account ? null : await this.accountNotSaid(req.task, harness, req.cwd)
     const named = req.account ? signInChosen(this.config, harness, req.account) : null
     const meant = req.account
       ? (named ?? undefined)
@@ -3788,7 +3810,23 @@ export class Workbench {
     // A swap takes a conversation only where its project links the model it is on.
     if (account !== meant && (await this.modelNotLinked(req.task, harness, account)))
       account = meant
-    return { harness, meant, account, adapter: this.adapterFor(harness, account), link }
+    return { harness, meant, account, adapter: this.adapterFor(harness, account), link, unsaid }
+  }
+
+  /**
+   * Why a task's agent has no account anybody named for it, or null: its own file names one, or it
+   * ran before and goes back where it ran, or the config says one (`accountUnsaid`).
+   */
+  private async accountNotSaid(task: string, harness: string, cwd: string): Promise<string | null> {
+    const why = accountUnsaid(
+      this.config,
+      task.split('/')[0] ?? null,
+      await this.sizeAccountOf(task),
+    )
+    if (why === null || (await this.taskAccount(task)) !== null) return null
+    if (this.registry.get(`${task}/agent` as LaneId)?.harness === harness) return null
+    if ((await this.keptOn(task, cwd, harness, undefined)) !== null) return null
+    return `${task} was not started: ${why}`
   }
 
   /** Why the model a task's conversation is on may not go on as an account its project links; null where it may. */
@@ -3985,10 +4023,11 @@ export class Workbench {
       // Two agents in one worktree is two agents editing the same files.
       throw new Error(`${req.task} already has an agent running: steer it or stop it first`)
     }
-    const { harness, meant, account, adapter, link } = await this.launchSignIn(req)
-    const unusable = this.accountUnusable(req.task, account)
+    const { harness, meant, account, adapter, link, unsaid } = await this.launchSignIn(req)
+    const unusable = unsaid ?? this.accountUnusable(req.task, account)
     if (unusable) throw new Error(unusable)
     const resuming = await this.bringConversation(req, harness, account)
+    const notClaude = notClaudePlan(this.config, account ?? null)
     const extras = withTade(
       req.extras ??
         this.extensions?.extras({
@@ -3996,6 +4035,7 @@ export class Workbench {
           task: req.task,
           cwd: req.cwd,
           harness,
+          as: { account: account ?? null, ...(notClaude ? { notClaude } : {}) },
         }),
       await this.agentPrompt(req.task, req.cwd, adapter.capabilities),
       this.plainFor(req.task),
@@ -5364,15 +5404,21 @@ export class Workbench {
   async addAccount(req: {
     name: string
     harness: string
-    kind?: 'subscription' | 'api-key'
+    kind?: AccountKind
     share?: boolean
+    /** For a custom endpoint: where it is, what is sent there, and what it runs. */
+    endpoint?: string
+    headers?: Readonly<Record<string, string>>
+    key?: string
+    model?: string
+    models?: readonly string[]
     /** A folder of the person's it is, rather than one Tade makes: left as it is. */
     folder?: string
     /** Whose it is (`account-cards.ts`'s `PROVIDERS`); Claude's where left out. */
     provider?: string
     /** Who asked, and their words, as the `config_changed` line says it: the orchestrator, on a line of theirs. */
     by?: { by: string; said: string }
-  }): Promise<void> {
+  }): Promise<string | null> {
     const name = req.name.trim().toLowerCase()
     const parsed = AccountName.safeParse(name)
     if (!parsed.success) {
@@ -5388,14 +5434,16 @@ export class Workbench {
         `${name} is what ${req.harness}'s own sign-in is called: give this one another name, or have an account take that one over in a folder you have, with \`tade accounts move-own <folder>\``,
       )
     }
-    const kind = req.kind ?? 'subscription'
+    const kind = req.kind ?? (req.endpoint === undefined ? 'subscription' : ENDPOINT)
+    if (kind !== ENDPOINT && (req.endpoint ?? req.headers ?? req.model ?? req.models))
+      throw new Error('only a custom endpoint has an address, headers or models of its own')
     const provider = req.provider?.trim().toLowerCase() || undefined
     const offered = provider === undefined ? null : PROVIDERS.find((one) => one.id === provider)
     if (provider !== undefined && !offered)
       throw new Error(
         `${provider} is not a provider an account can be of: ${PROVIDERS.map((one) => one.id).join(', ')}`,
       )
-    if (offered && !offered.pays.includes(kind))
+    if (offered && (kind === ENDPOINT || !offered.pays.includes(kind)))
       throw new Error(
         `a ${offered.title} account is paid for with ${offered.pays.map((one) => (one === 'api-key' ? 'an API key' : 'a plan')).join(' or ')}`,
       )
@@ -5405,21 +5453,32 @@ export class Workbench {
     if (folder && whose)
       throw new Error('only a Claude plan has a folder: a key account keeps nothing on disk')
     // Its settings are its folder's own: nothing is shared into one of the person's.
-    const share = folder ? false : (req.share ?? true)
+    const share = folder || kind === ENDPOINT ? false : (req.share ?? true)
+    const headers = Object.entries(req.headers ?? {})
     if (folder) {
       const refused = folderRefused(this.config, this.home, name, folder)
       if (refused) throw new Error(refused)
     }
-    await this.writeConfig(
-      `accounts.${name}`,
-      {
-        harness: req.harness,
-        kind,
-        share,
-        ...(whose ? { provider: whose } : {}),
-        ...(folder ? { folder } : {}),
-      },
-      false,
+    const before = this.config
+    await this.writeConfigs(
+      [
+        {
+          key: `accounts.${name}`,
+          value: {
+            harness: req.harness,
+            kind,
+            share,
+            ...(whose ? { provider: whose } : {}),
+            ...(folder ? { folder } : {}),
+            ...(req.endpoint === undefined ? {} : { endpoint: endpointAt(req.endpoint) }),
+            ...(headers.length > 0 ? { headers: Object.fromEntries(headers) } : {}),
+            ...(kind === ENDPOINT && req.key?.trim() ? { key: req.key.trim() } : {}),
+            ...(req.model?.trim() ? { model: req.model.trim() } : {}),
+            ...(req.models && req.models.length > 0 ? { models: [...req.models] } : {}),
+          },
+        },
+        ...firstChoices(before, kind),
+      ],
       req.by,
     )
     await this.adapterFor(req.harness, name).prepareAccount(share)
@@ -5428,6 +5487,7 @@ export class Workbench {
       detail: { account: name, harness: req.harness, kind, added: true, by: req.by?.by ?? 'you' },
     })
     this.askLater(req.harness, name)
+    return firstChoices(before, kind).length > 0 ? FIRST_CHOSEN : null
   }
 
   /**
@@ -5497,6 +5557,8 @@ export class Workbench {
       if (entry?.account === name)
         await this.writeConfig(`workers.sizes.${size}.account`, undefined)
     }
+    for (const { key, value } of listsWithout(this.config, name))
+      await this.writeConfig(key, value === undefined ? undefined : [...value])
     await this.writeConfig(`accounts.${name}`, undefined, false, by)
     delete this.adapters[adapterKey(account.harness, name)]
     this.accountDirs.delete(adapterKey(account.harness, name))
@@ -5506,6 +5568,110 @@ export class Workbench {
       type: 'state_change',
       detail: { account: name, harness: account.harness, removed: true, by: by?.by ?? 'you' },
     })
+  }
+
+  /**
+   * Change what is said of a custom endpoint: where it is, its headers, its key and its models,
+   * each left as it is where `said` leaves it out and taken away where it is null. What it did, in
+   * words, and never a value of any.
+   */
+  async setEndpoint(
+    name: string,
+    said: {
+      endpoint?: string | undefined
+      headers?: Readonly<Record<string, string>> | null | undefined
+      key?: string | null | undefined
+      model?: string | null | undefined
+      models?: readonly string[] | null | undefined
+    },
+    asked?: Asked,
+  ): Promise<string> {
+    const was = this.config.accounts[name]
+    if (was?.kind !== ENDPOINT) throw new Error(`${name} is not a custom endpoint`)
+    const writes: KeptWrite[] = []
+    const { endpoint, headers, key, model, models } = said
+    const at = (one: string) => `accounts.${name}.${one}`
+    if (endpoint !== undefined) writes.push({ key: at('endpoint'), value: endpointAt(endpoint) })
+    if (headers !== undefined)
+      writes.push({
+        key: at('headers'),
+        value: headers && Object.keys(headers).length > 0 ? { ...headers } : undefined,
+        secret: true,
+      })
+    if (key !== undefined)
+      writes.push({ key: accountKey(name), value: key?.trim() || undefined, secret: true })
+    if (model !== undefined) writes.push({ key: at('model'), value: model?.trim() || undefined })
+    if (models !== undefined)
+      writes.push({
+        key: at('models'),
+        value: models && models.length > 0 ? [...models] : undefined,
+      })
+    if (writes.length === 0) throw new Error(`say what of ${name} to change`)
+    await this.writeConfigs(writes, asked)
+    // Another address, or other ones it lets in, may have other models.
+    await rm(accountModelsFile(this.home, name), { force: true })
+    this.askLater(was.harness, name)
+    const links = linkedProjects(this.config, name)
+    const moved = endpoint !== undefined && endpointAt(endpoint) !== endpointAt(was.endpoint ?? '')
+    return [
+      `${name} is ${endpointAt(this.config.accounts[name]?.endpoint ?? '')}, and what runs as it is sent there from its next request.`,
+      ...(moved && links.length > 0
+        ? [
+            `${links.join(', ')} ${links.length === 1 ? 'was' : 'were'} linked to where it was before, and ${links.length === 1 ? 'runs' : 'run'} on it again once that is confirmed: \`tade links add ${links[0]} ${name}\`.`,
+          ]
+        : []),
+    ].join(' ')
+  }
+
+  /**
+   * Which account an orchestrator runs as, and the ones it goes on as while that one's plan is
+   * full (`orchestratorOn`); null for none. Refused where one may not hear what it hears.
+   */
+  async orchestratorRunsAs(said: {
+    account?: string | undefined
+    whenFull?: readonly string[] | null | undefined
+    /** A company's, by its group. Its own account is a link change (`runs-on`), asked first. */
+    company?: string | undefined
+  }): Promise<string> {
+    const id = said.company ?? TADE
+    if (id !== TADE && !orchestratorsOf(this.config).includes(id))
+      throw new Error(`${id} has no orchestrator of its own here`)
+    if (id !== TADE && said.account !== undefined)
+      throw new Error(
+        `choose ${id}'s account with \`tade companies orchestrator ${id} ${said.account}\``,
+      )
+    const named = (name: string) => {
+      const account = signInChosen(this.config, 'durable', name.trim())
+      if (account !== null && !this.config.accounts[account])
+        throw new Error(`no account called ${name}`)
+      const why = nextRefused(this.config, id, account)
+      if (why)
+        throw new Error(
+          `${orchestratorName(this.config, id)} cannot run as ${accountSaid(this.config, account)}: ${why}`,
+        )
+      return account ?? OWN_SIGN_IN
+    }
+    const writes: KeptWrite[] = []
+    if (said.account !== undefined)
+      writes.push({ key: 'orchestrator.account', value: named(said.account) })
+    if (said.whenFull !== undefined)
+      writes.push({
+        key: orchestratorAt(id, 'when_full'),
+        value: said.whenFull && said.whenFull.length > 0 ? said.whenFull.map(named) : undefined,
+      })
+    if (writes.length === 0)
+      throw new Error('say the account, or the ones for when its plan is full')
+    await this.writeConfigs(writes)
+    const now = orchestratorUnsaid(this.config, id)
+    const next = orchestratorNext(this.config, id).map((one) => accountSaid(this.config, one))
+    const own = orchestratorSettings(this.config, id).account ?? null
+    return [
+      now ??
+        `${orchestratorName(this.config, id)} runs as ${accountSaid(this.config, signInChosen(this.config, 'durable', own))}.`,
+      next.length > 0
+        ? `While that plan is full it goes on as ${next.join(', then ')}.`
+        : 'It stays there when that plan is full.',
+    ].join(' ')
   }
 
   /** Give an account a folder the person has, or with null the one Tade makes (`setFolder`). */
@@ -5611,6 +5777,7 @@ export class Workbench {
       config,
       env: process.env,
       connections: this.extensions?.connections?.() ?? null,
+      read: this.extensions?.connectionsRead?.() ?? [],
       notes: this.memory.all(),
     }
   }
@@ -5650,10 +5817,11 @@ export class Workbench {
       model: async (lane) => (await this.lastModelOf(lane.task, lane.harness ?? 'durable'))?.id,
       lacks: async (account, said, thinking) => {
         const adapter = this.adapterFor('durable', account)
-        const found = await adapter.settleModel?.(rowModel(said))
+        const as = rowModel(said, carriedOn(this.config, account))
+        const found = await adapter.settleModel?.(as)
         // Never read is not the same as not there: it is asked again as work starts.
         if (found?.ok === false) return found.gone ? found.reason : null
-        const model = found?.model ?? rowModel(said)
+        const model = found?.model ?? as
         const elsewhere = adapter.carriedElsewhere?.(model)
         if (elsewhere)
           return `${said} runs on ${accountSaid(this.config, elsewhere)}, which cannot be linked yet`
@@ -5685,6 +5853,7 @@ export class Workbench {
       },
       held: (after, project) => heldBack(this.toGive(after), project),
       missing: (what, name) => missingHere(this.toGive(), what, name),
+      reads: (name) => this.toGive().read?.includes(name) === true,
       signedIn: (account) => this.adapterFor('durable', account).account(),
       write: (writes, asked) => this.writeConfigs(writes, asked),
       note: async (detail) => {
@@ -5757,7 +5926,10 @@ export class Workbench {
         `${name ?? 'your own sign-in'} is ${groupTitle(this.config, owner)}'s, and only ${groupTitle(this.config, owner)}'s projects and those linked to it run on it`,
       )
     if (project === undefined) {
-      await this.writeConfig(`workers.accounts.${harness}`, name ?? undefined)
+      await this.writeConfig(
+        `workers.accounts.${harness}`,
+        name === undefined ? undefined : accountWritten(this.config, name),
+      )
     } else {
       if (!this.config.projects[project]) throw new Error(`no project called ${project}`)
       if (name !== undefined && hasLinks(this.config, project)) {
@@ -5929,13 +6101,13 @@ export class Workbench {
    * the account away takes it with it: it is one of the account's own fields.
    */
   async saveAccountKey(name: string, key: string): Promise<string> {
-    if (this.config.accounts[name]?.kind !== 'api-key') {
-      throw new Error(`${name} is not an account paid for with an API key`)
+    if (!['api-key', ENDPOINT].includes(this.config.accounts[name]?.kind ?? '')) {
+      throw new Error(`${name} is not an account that has an API key`)
     }
     await this.writeConfig(accountKey(name), key.trim() === '' ? undefined : key.trim(), true)
     // Another key may have other models.
     await rm(accountModelsFile(this.home, name), { force: true })
-    this.askLater(this.config.accounts[name].harness, name)
+    this.askLater(this.config.accounts[name]?.harness ?? 'durable', name)
     return 'config.yaml'
   }
 

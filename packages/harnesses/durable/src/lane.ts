@@ -20,7 +20,7 @@ import { type SessionUsage, WORKER_ENV, type WorkerCommand } from '@tade/harness
 import { ownProcessor, pictureProcessor } from '@tade/harnesses-core/fit'
 import { closeClaudeProcesses } from '../vendor/pi-claude-code/claude-cli.ts'
 import { claudeAccount, codexAccount, signInOf } from './account.ts'
-import { AccountGate, gated, stayedSays } from './account-gate.ts'
+import { AccountGate, gated, homeOfStore, stayedSays } from './account-gate.ts'
 import { AccountList } from './account-list.ts'
 import { boxedPromptParts } from './boxed.ts'
 import { reread } from './catalog.ts'
@@ -37,6 +37,7 @@ import {
   withBanner,
   withStatus,
 } from './draw.ts'
+import { endpointModels } from './endpoint-models.ts'
 import { blockFor } from './folder-block.ts'
 import { Decision, gateExtension } from './gate.ts'
 import { healingExtension, statusFaults, toolNames } from './heal.ts'
@@ -512,7 +513,8 @@ const { block } = blockFor({
 })
 
 /** The providers the Harness reaches, read at every request: swapped when an agent leaves Claude Code. */
-let models: Models = claudeOnly()
+const endpoint = endpointModels(launch, homeOfStore(launch.store))
+let models: Models = endpoint?.models ?? claudeOnly()
 let everything: Promise<Models> | null = null
 
 /** Claude through the Claude Code sign-in, and nothing else: all a Claude agent needs. */
@@ -528,6 +530,7 @@ function claudeOnly(): Models {
  * on a loaded machine, which a Claude agent should not wait for.
  */
 function allModels(): Promise<Models> {
+  if (endpoint) return Promise.resolve(endpoint.models)
   if (!everything) {
     everything = (async () => {
       const { ModelRuntime } = await import('@earendil-works/pi-coding-agent')
@@ -549,6 +552,7 @@ function allModels(): Promise<Models> {
 
 /** Have the providers a model needs before the Harness asks for it. */
 async function reach(model: ModelRef): Promise<void> {
+  if (endpoint) return endpoint.reach(model)
   if (model.provider === CLAUDE_CODE) return
   models = await allModels()
   // A model pi's catalog gained since this lane read it (`catalog.ts`), read off disk again.

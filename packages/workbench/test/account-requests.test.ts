@@ -38,6 +38,15 @@ function acts(refuse?: string) {
     addAccount: async (req) => {
       asked.push(['add', req])
       if (refuse === req.name) throw new Error(`there is already an account called ${req.name}`)
+      return null
+    },
+    setEndpoint: async (name, said) => {
+      asked.push(['endpoint', name, said])
+      return 'changed'
+    },
+    orchestratorRunsAs: async (said) => {
+      asked.push(['orchestrator', said])
+      return 'moved'
     },
     removeAccount: async (name) => {
       asked.push(['remove', name])

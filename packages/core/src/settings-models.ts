@@ -1,3 +1,4 @@
+import { accountUnsaid } from './account-use.ts'
 import {
   type Config,
   OWN_SIGN_IN,
@@ -13,6 +14,7 @@ import { orchestratorSettings } from './orchestrators.ts'
 import { accountsOffered, ownSignInOn } from './own-sign-in.ts'
 import {
   accountFor,
+  isOwnSignIn,
   orchestratorAccount,
   ownSignInName,
   signsInAs,
@@ -98,7 +100,7 @@ function ownRow(on: boolean): Setting {
 /** The folder each added account is, for one the person keeps: written by `setAccountFolder`. */
 function folderRows(config: Config, harness: string): Setting[] {
   return Object.entries(config.accounts).flatMap(([name, account]): Setting[] => {
-    if (account.harness !== harness || account.kind === 'api-key') return []
+    if (account.harness !== harness || account.kind !== 'subscription') return []
     return [
       {
         path: `accounts.${name}.folder`,
@@ -141,14 +143,18 @@ function accountRows(config: Config): Setting[] {
         path: `workers.accounts.${harness.id}`,
         title: 'Agent account',
         means:
-          'which of your sign-ins new agents run as, unless a project says otherwise; an agent already working stays on its own',
-        value: config.workers.accounts[harness.id as keyof Config['workers']['accounts']] ?? '',
-        fallback: own,
+          'which of your sign-ins new agents run as, unless a project says otherwise; with more than one and none chosen here, a project that does not say starts nothing; an agent already working stays on its own',
+        value: asChosen(
+          config,
+          harness.id,
+          config.workers.accounts[harness.id as keyof Config['workers']['accounts']],
+        ),
+        fallback: accountUnsaid(config, null) === null ? own : NO_ACCOUNT,
         type: {
           kind: 'choice',
-          options: [...(on ? [''] : []), ...names],
+          options: [...(on ? [OWN_SIGN_IN] : []), ...names],
           list: true,
-          about: accountsAbout(names, on ? { '': own } : {}),
+          about: accountsAbout(names, on ? { [OWN_SIGN_IN]: own } : {}),
         },
         live: true,
         keywords: ['sign-in', 'subscription'],
@@ -156,6 +162,11 @@ function accountRows(config: Config): Setting[] {
       },
     ]
   })
+}
+
+/** An account as its row's options have it: the own sign-in as `default`, whatever it is called. */
+export function asChosen(config: Config, harness: string, said: string | undefined): string {
+  return said !== undefined && isOwnSignIn(config, harness, said) ? OWN_SIGN_IN : (said ?? '')
 }
 
 /**
@@ -185,11 +196,23 @@ function swapRows(config: Config): Setting[] {
       path: 'workers.swap.enabled',
       saidAs: ['swap accounts when a plan runs low', 'swap accounts', 'account swapping'],
       title: 'Swap accounts when a plan runs low',
-      means: `on: once a plan window of the account agents run as is ${swap.at}% used, new agents run as another signed-in account of the same harness that has room, and running ones move there as each finishes its turn, their conversations carried; off: work stays on the account you chose`,
+      means: `on: once a plan window of the account agents run as is ${swap.at}% used, new agents run as the first of the accounts named under it that has room, and running ones move there as each finishes its turn, their conversations carried; off: work stays on the account you chose`,
       short: 'move work to another of your accounts as a plan runs out',
       value: String(swap.enabled),
       fallback: 'false',
       type: { kind: 'flag' },
+      live: true,
+      keywords,
+    },
+    {
+      path: 'workers.swap.to',
+      saidAs: ['swap accounts to', 'accounts to swap to'],
+      title: 'Swap accounts to',
+      means:
+        'the accounts work may be moved to, by name, `default` for your own sign-in; none named, nothing moves. A project with links says for itself which of them take over, and the orchestrator has its own',
+      value: swap.to.join(' '),
+      fallback: 'none: nothing moves',
+      type: { kind: 'text', placeholder: 'work default', list: true },
       live: true,
       keywords,
     },

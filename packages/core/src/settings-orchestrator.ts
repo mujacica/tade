@@ -1,4 +1,6 @@
 import { tadeOffers } from './account-cards.ts'
+import { orchestratorUnsaid } from './account-use.ts'
+import { OWN_SIGN_IN } from './borrows.ts'
 import { accountsOfCompany, companiesOf } from './companies.ts'
 import { type Config, THINKING_LEVELS, type ThinkingLevel } from './config.ts'
 import { groupTitle } from './groups.ts'
@@ -10,7 +12,7 @@ import { PERSONALITIES, PERSONALITY_ABOUT } from './personality.ts'
 import { orchestratorAccount, ownSignInName } from './project.ts'
 import { catalogModelLevels } from './routes.ts'
 import type { Setting, SettingGroup } from './settings.ts'
-import { accountsAbout, modelType, NO_ACCOUNT, ownSignInSaid } from './settings-models.ts'
+import { accountsAbout, asChosen, modelType, NO_ACCOUNT, ownSignInSaid } from './settings-models.ts'
 import { DEFAULT_THINKING } from './thinking.ts'
 
 // The one you talk to: what it runs in, on and at, and when Tade makes its
@@ -294,16 +296,28 @@ function accountRow(config: Config): Setting[] {
       title: 'Account',
       means:
         'which of your sign-ins you talk through; it starts again on it at once, its conversation with it',
-      value: orchestratorAccount(config) ?? '',
-      fallback: own,
+      value: asChosen(config, harness.id, config.orchestrator.account),
+      fallback: orchestratorUnsaid(config) === null ? own : NO_ACCOUNT,
       type: {
         kind: 'choice',
-        options: [...(on ? [''] : []), ...names],
+        options: [...(on ? [OWN_SIGN_IN] : []), ...names],
         list: true,
-        about: accountsAbout(names, on ? { '': own } : {}),
+        about: accountsAbout(names, on ? { [OWN_SIGN_IN]: own } : {}),
       },
       live: true,
       keywords: ['sign-in', 'subscription', 'plan', 'quota'],
+    },
+    {
+      path: 'orchestrator.when_full',
+      title: 'Accounts when its plan is full',
+      means:
+        'the accounts it goes on as, in order, while its own has used up its plan, and back once there is room, its conversation with it; none named, it stays where it is',
+      value: (config.orchestrator.when_full ?? []).join(' '),
+      fallback: 'none: it stays on its own',
+      type: { kind: 'text', placeholder: 'work default', list: true },
+      live: true,
+      keywords: ['swap', 'limit', 'run out', 'quota', 'plan'],
+      saidAs: ['orchestrator accounts when full', 'accounts when its plan is full'],
     },
   ]
 }

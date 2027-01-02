@@ -21,6 +21,8 @@ export interface LinkShown {
   thinking: string
   /** The kinds of work it is for, in words: `every kind of work`, `heavy work`. */
   work: string
+  /** When it takes work, in words (`whenSaid`). */
+  takes: string
   /** Why its account is none this project may use now, or empty. */
   off: string
 }
@@ -76,6 +78,13 @@ export function linksLines(shown: LinksShown, ctx: PanelContext, width: number):
       return r.space()
     })
     out.push(line.build())
+    // Its own line, whole: that one waits to be told when is what somebody is here to see.
+    if (one.takes !== 'always')
+      out.push(
+        row(NAME + 5)
+          .text(cap(one.takes, width - NAME - 6), skin.hint)
+          .build(),
+      )
     if (one.off !== '')
       out.push(
         row(5)

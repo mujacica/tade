@@ -37,7 +37,7 @@ let used: Record<string, number>
 
 const LINKS = `
       - { account: bluefin-team, model: claude-opus-5-6, for: [large], thinking: high }
-      - { account: bluefin-pro, model: opus, for: [large] }
+      - { account: bluefin-pro, model: opus, for: [large], when: always }
       - { account: bluefin-team, model: claude-sonnet-5-5, for: [medium] }`
 
 async function open(links = LINKS, more = '') {
@@ -158,9 +158,9 @@ describe('the link a start takes', () => {
   it('passes over an account signed out, signed in as another, or without the model', async () => {
     await open(`
       - { account: bluefin-team, model: claude-opus-5-5 }
-      - { account: bluefin-pro, model: opus, who: somebody-else }
-      - { account: spare, model: sonnet }
-      - { account: bluefin-pro, model: sonnet }`)
+      - { account: bluefin-pro, model: opus, who: somebody-else, when: always }
+      - { account: spare, model: sonnet, when: always }
+      - { account: bluefin-pro, model: sonnet, when: always }`)
     // The third is signed out, and the fourth is the one account's other link.
     const { on, passed } = await start('small')
     expect(on).toEqual(['bluefin-pro', 'claude-sonnet-5-5'])

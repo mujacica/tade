@@ -9,6 +9,7 @@ export {
   loadExtensions,
   oneExtensionsFolder,
   orchestratorExtensions,
+  runsAs,
   type WrittenTool,
   workbenchExtensions,
   writeToolList,

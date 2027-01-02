@@ -42,7 +42,7 @@ export interface Balancing {
   rule: SwapRule
   now: number
   standings: readonly PlanStanding[]
-  /** The sign-ins new agents and the orchestrator run as, by the person's settings: before any swap. */
+  /** The sign-ins new agents run as, by the person's settings: before any swap. */
   newAgents: readonly (PlanChoice & { sender?: Sender })[]
   running: readonly RunningAgent[]
   /** The swaps in force and each moved agent's home, as of every line written so far. */
@@ -57,6 +57,8 @@ export interface Balancing {
    * `from`, a conversation that goes along from there.
    */
   refused(sender: Sender, account: string | null, from?: string | null): string | null
+  /** Whether work of `sender` may go to a sign-in by itself: only one the person named for it (`mayMoveTo`). */
+  mayMove(sender: Sender | undefined, account: string | null): boolean
   /** Whether a sign-in that has said nothing about its plan is signed in at all. */
   signedIn(harness: string, account: string | null): Promise<boolean>
   ownName(harness: string, account: string | null): string | null
@@ -87,7 +89,9 @@ export async function balanceAccounts(b: Balancing): Promise<void> {
   const senders = [...b.newAgents, ...b.running]
   const inUse = senders.map((one) => {
     const to = here(one.harness, one.account)
-    const stays = to !== one.account && one.sender && b.refused(one.sender, to)
+    const stays =
+      to !== one.account &&
+      (!b.mayMove(one.sender, to) || (one.sender && b.refused(one.sender, to) !== null))
     return { harness: one.harness, account: stays ? one.account : to, sender: one.sender }
   })
   for (const due of swapsDue(b.standings, b.current().swaps, inUse, b.rule, b.now)) {
@@ -96,7 +100,10 @@ export async function balanceAccounts(b: Balancing): Promise<void> {
       const moving = inUse.filter((one) => one.harness === due.harness && one.account === due.from)
       const to = await firstSignedIn(
         due.candidates.filter((one) =>
-          moving.some(({ sender }) => !sender || !b.refused(sender, one.account)),
+          moving.some(
+            ({ sender }) =>
+              b.mayMove(sender, one.account) && (!sender || !b.refused(sender, one.account)),
+          ),
         ),
         b,
       )
@@ -133,7 +140,9 @@ export async function balanceAccounts(b: Balancing): Promise<void> {
     const home = kept && kept.on === agent.account ? kept.home : agent.account
     const swapped = here(agent.harness, home)
     const { sender } = agent
-    const want = b.refused(sender, swapped, agent.account) ? home : swapped
+    // Home is where it was put, so going back is not being moved.
+    const may = swapped === home || b.mayMove(sender, swapped)
+    const want = !may || b.refused(sender, swapped, agent.account) ? home : swapped
     // Its home may be a sign-in turned off since: it stays where it runs.
     if (
       want === agent.account ||

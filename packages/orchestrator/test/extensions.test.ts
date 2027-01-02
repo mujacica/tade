@@ -272,11 +272,14 @@ describe('an agent an extension starts', () => {
   team: { harness: durable }
   theirs: { harness: durable, folder: ${theirs} }
   lost: { harness: durable, folder: ${home}/gone }
+  paid: { harness: durable, kind: api-key, key: made-up }
 orchestrator: { account: team }
 projects:
   shop: { root: ${home}, accounts: { durable: theirs } }
   plain: { root: ${theirs} }
   broken: { root: ${home}/x, accounts: { durable: lost } }
+  keyed: { root: ${home}/k, accounts: { durable: paid } }
+  joined: { root: ${home}/j, accounts: { durable: team }, links: [{ account: team }] }
 ${more}`,
       )
     write()
@@ -288,6 +291,9 @@ ${more}`,
     expect(await signIn?.({ project: 'shop', task: 'shop/a' })).toMatchObject({ account: 'theirs' })
     expect(await signIn?.({ project: 'plain' })).toEqual({ account: null, folder: null })
     await expect(signIn?.({ project: 'broken' })).rejects.toThrow('gone')
+    // One that is no Claude plan says so, and one a project links says that.
+    expect(await signIn?.({ project: 'keyed' })).toMatchObject({ notClaude: 'an API key' })
+    expect(await signIn?.({ project: 'joined' })).toMatchObject({ account: 'team', linked: true })
     await tade.close()
     write('workers: { own_sign_in: false }\n')
     tade = await Workbench.open({ home })
@@ -331,8 +337,8 @@ ${more}`,
       ['impeccable', 'needs setup'],
       // Nothing it makes a film with is in a new home either, and nothing waits on it.
       ['video', 'needs setup'],
-      // Off too: it reaches whatever their claude.ai account does.
-      ['connectors', 'off'],
+      // Read by agents as the account they run on; here there is no Claude Code to ask through.
+      ['connectors', 'needs setup'],
       ['jev', 'needs setup'],
       ['models', 'ready'],
       // No `gh` and no token in this environment: it says what to do and

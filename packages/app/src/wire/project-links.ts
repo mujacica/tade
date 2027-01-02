@@ -1,4 +1,12 @@
-import { type LinkRowShown, linksByWork, perCompany, THINKING_LEVELS } from '@tade/core'
+import {
+  LINK_WHEN,
+  type LinkRowShown,
+  type LinkWhen,
+  linksByWork,
+  perCompany,
+  THINKING_LEVELS,
+  whenSaid,
+} from '@tade/core'
 import type { GroupChange, LinkModel, ProjectsCall } from '@tade/web'
 import type { MenuItem, MenuPanel, MenuSubject } from '../panels/menu/state.ts'
 import { menuPanel } from '../panels/menu/state.ts'
@@ -44,6 +52,13 @@ function workSaid(sizes: readonly string[]): string {
   return `${words.join(' and ')} work`
 }
 
+/** When a link takes work, as its menu offers it (`whenSaid`). */
+const WHEN_LABEL: Readonly<Record<LinkWhen, string>> = {
+  always: 'Always, in its place in the list',
+  full: 'When the plans before it are full',
+  asked: 'Only when asked for',
+}
+
 const EVERY_MODEL = '-'
 const DEFAULT_LEVEL = '-'
 
@@ -78,6 +93,7 @@ export class ProjectLinks {
           model: one.model,
           thinking: one.thinking,
           work: workSaid(sizes),
+          takes: one.takes,
           off: one.off,
         }))
         .sort((a, b) => a.row - b.row),
@@ -209,7 +225,13 @@ export class ProjectLinks {
         })),
       ]
     }
-    return WORK.map((one) => ({ id: one.id, label: one.label }))
+    if (subject.step === 'work') return WORK.map((one) => ({ id: one.id, label: one.label }))
+    const takes = link?.takes
+    return LINK_WHEN.map((when) => ({
+      id: when,
+      label: WHEN_LABEL[when],
+      ...(takes === whenSaid(when) ? { note: 'now' } : {}),
+    }))
   }
 
   private async choose(subject: LinkSubject, item: string): Promise<void> {
@@ -224,10 +246,20 @@ export class ProjectLinks {
       this.ask({ ...subject, step: 'work', chosen })
       return
     }
+    if (subject.step === 'work') {
+      const work = WORK.find((one) => one.id === item)?.for ?? []
+      this.ask({ ...subject, step: 'when', chosen: { ...chosen, for: work } })
+      return
+    }
+    if (subject.step === 'thinking') {
+      this.ask({ ...subject, step: 'when', chosen })
+      return
+    }
+    const when = LINK_WHEN.find((one) => one === item)
     const opt = (key: 'model' | 'thinking', value: string | undefined) =>
       value ? { [key]: value } : {}
     if (subject.row === 0) {
-      const work = WORK.find((one) => one.id === item)?.for ?? []
+      const work = chosen.for ?? []
       await this.says({
         do: 'says',
         project: subject.project,
@@ -235,6 +267,7 @@ export class ProjectLinks {
         ...opt('model', chosen.model),
         ...opt('thinking', chosen.thinking),
         ...(work.length > 0 ? { for: work } : {}),
+        ...(when ? { when } : {}),
       })
       return
     }
@@ -247,6 +280,7 @@ export class ProjectLinks {
       ...opt('model', chosen.model),
       ...opt('thinking', chosen.thinking),
       ...(link?.model ? { was: link.model } : {}),
+      ...(when ? { when } : {}),
     })
   }
 
@@ -344,7 +378,6 @@ export class ProjectLinks {
 
 function titleOf(subject: LinkSubject): string {
   const what = subject.row === 0 ? `Add ${subject.account}` : `${subject.account}`
-  const step =
-    subject.step === 'model' ? 'model' : subject.step === 'thinking' ? 'thinking' : 'work'
+  const step = subject.step === 'when' ? 'takes work' : subject.step
   return `${what} · ${step}`
 }

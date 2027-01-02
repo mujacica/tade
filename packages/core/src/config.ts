@@ -12,6 +12,7 @@ import {
   CONVERSATIONS_KEPT_SAID,
   conversationsKept,
 } from './conversations-kept.ts'
+import { ACCOUNT_KINDS, endpointRefused, headerRefused } from './endpoint.ts'
 import { GIVE_WAY_DEFAULT, GIVE_WAY_MAX } from './give-way.ts'
 import { expandHome } from './home.ts'
 import { INBOX_ATTENTION } from './inbox-attention.ts'
@@ -138,8 +139,11 @@ const GroupName = z.string().regex(/^[a-z0-9][a-z0-9-]*$/)
  */
 export const Account = z.strictObject({
   harness: Harness,
-  /** Signed in to a plan, in the harness's own sign-in; or paid for with an API key Tade keeps. */
-  kind: z.enum(['subscription', 'api-key']).default('subscription'),
+  /**
+   * Signed in to a plan, in the harness's own sign-in; paid for with an API key Tade keeps; or an
+   * OpenAI-compatible server of your own choosing (`endpoint.ts`), which its agents run on.
+   */
+  kind: z.enum(ACCOUNT_KINDS).default('subscription'),
   /**
    * Whose it is, as the harness names the provider: `anthropic`, `deepseek`,
    * `openrouter`. Left out, it is Claude's, which every account was before
@@ -156,9 +160,33 @@ export const Account = z.strictObject({
    * For an `api-key` account: the key itself. The harness is given a command
    * that prints it rather than the key, so it is never in a launch line or in
    * anybody else's settings file — but it is here, in plain sight, where you
-   * can check it against the one the console shows you.
+   * can check it against the one the console shows you. An `endpoint` has one
+   * where its server wants one, sent as `Authorization: Bearer`.
    */
   key: z.string().optional(),
+  /** For an `endpoint` account: where it is, up to what comes before `/chat/completions`. */
+  endpoint: z
+    .string()
+    .trim()
+    .superRefine((said, ctx) => {
+      const why = endpointRefused(said)
+      if (why) ctx.addIssue({ code: 'custom', message: why })
+    })
+    .optional(),
+  /** And what is sent with every request to it, by name: credentials, as `key` is. */
+  headers: z
+    .record(z.string(), z.string())
+    .superRefine((headers, ctx) => {
+      for (const [name, value] of Object.entries(headers)) {
+        const why = headerRefused(name, value)
+        if (why) ctx.addIssue({ code: 'custom', path: [name], message: why })
+      }
+    })
+    .optional(),
+  /** What an `endpoint` runs where nothing names a model; where it has one alone, that one. */
+  model: z.string().trim().min(1).optional(),
+  /** What an `endpoint` has, for a server that does not list its models. */
+  models: z.array(z.string().trim().min(1)).min(1).optional(),
   /**
    * The folder this account is, where the person already keeps one
    * (`~/.claude-work`): its sign-in, its CLAUDE.md, its skills and its plugins.
@@ -185,6 +213,30 @@ export const Account = z.strictObject({
   who: z.string().min(1).optional(),
 })
 export type Account = z.infer<typeof Account>
+
+/** What an account says that one of its kind cannot, or leaves out: the key and why, each. */
+function endpointIssues(name: string, account: Account): [string, string][] {
+  const theirs = ['endpoint', 'headers', 'model', 'models'] as const
+  if (account.kind !== 'endpoint')
+    return theirs.flatMap((key): [string, string][] =>
+      account[key] === undefined
+        ? []
+        : [[key, `only an account of \`kind: endpoint\` has one, and "${name}" is not`]],
+    )
+  return [
+    ...(account.endpoint === undefined
+      ? [
+          ['endpoint', `"${name}" is a custom endpoint and does not say where it is`] as [
+            string,
+            string,
+          ],
+        ]
+      : []),
+    ...(account.provider !== undefined
+      ? [['provider', 'a custom endpoint is its own provider: leave this out'] as [string, string]]
+      : []),
+  ]
+}
 
 export { OWN_SIGN_IN }
 
@@ -238,6 +290,13 @@ export const ThreadsConfigSchema = z
   })
   .prefault({})
 
+/**
+ * When a link takes work (`link-rows.ts`): whenever it can run it, only while every link before
+ * it for that work has used up its plan, or only when somebody names it.
+ */
+export const LINK_WHEN = ['always', 'full', 'asked'] as const
+export type LinkWhen = (typeof LINK_WHEN)[number]
+
 /** One account and model a project's work may go to (`link-rows.ts`), and who it was signed in as when linked. */
 export const ProjectLink = z.strictObject({
   account: ProjectAccount,
@@ -250,6 +309,11 @@ export const ProjectLink = z.strictObject({
     .optional(),
   /** The sizes of work it is for; all of them where left out. */
   for: z.array(TaskSize).min(1).optional(),
+  /**
+   * When it takes work. Left out, the first link for a size of work always does, and a later
+   * one never does by itself: a start says so rather than going there (`linkWhen`).
+   */
+  when: z.enum(LINK_WHEN).optional(),
   /** How hard it thinks; its route's, else `DEFAULT_THINKING`, where left out. */
   thinking: z.enum(THINKING_LEVELS).optional(),
   /** A mark of who was signed in (`identityOf`): somebody else there now is not who was linked. */
@@ -543,6 +607,8 @@ export const GroupConfigSchema = ProjectConfigSchema.omit({
       model: z.string().min(1).optional(),
       provider: z.string().min(1).optional(),
       thinking: z.enum(THINKING_LEVELS).optional(),
+      /** As `orchestrator.when_full`, among this company's accounts. */
+      when_full: z.array(ProjectAccount).min(1).optional(),
     })
     .optional(),
   checks: ProjectChecksConfigSchema.omit({ run_here: true }).optional(),
@@ -725,10 +791,17 @@ export const ConfigSchema = z
         thinking: z.enum(THINKING_LEVELS).optional(),
         /**
          * Which of its harness's accounts it runs as, so a plan that has run out
-         * is not the one you talk through. Absent, the harness's own sign-in.
-         * Read through `orchestratorAccount`.
+         * is not the one you talk through: `default` is the harness's own sign-in,
+         * which is also what leaving it out means while there is no other
+         * (`accountUnsaid`). Read through `orchestratorAccount`.
          */
-        account: AccountName.optional(),
+        account: ProjectAccount.optional(),
+        /**
+         * The accounts it goes on as, in order, while its own has used up its
+         * plan, and back once there is room again (`orchestratorOn`). Left out,
+         * it stays where it is.
+         */
+        when_full: z.array(ProjectAccount).min(1).optional(),
         /**
          * One orchestrator for each company rather than one for every project
          * (`orchestrators.ts`). Unset is one. Only the person changes it.
@@ -792,10 +865,12 @@ export const ConfigSchema = z
          */
         sources: z.partialRecord(TaskSource, RouteName).default({}),
         /**
-         * Which account new agents of each harness run as. Absent, the
-         * harness's own sign-in — what you would get running it yourself.
+         * Which account new agents of each harness run as, in every project that
+         * does not say: `default` is the harness's own sign-in, which is also what
+         * leaving it out means while there is no other account. Once there is,
+         * leaving it out is no answer and nothing starts on a guess (`accountUnsaid`).
          */
-        accounts: z.partialRecord(Harness, AccountName).default({}),
+        accounts: z.partialRecord(Harness, ProjectAccount).default({}),
         /**
          * What each harness's own sign-in is called, where you have given it a
          * name: `claude-code: work`. A label and nothing more — it signs in
@@ -826,7 +901,8 @@ export const ConfigSchema = z
          * conversations carried. Off by default (2026-12-29: "make sure auto
          * swap is off per default"): which sign-in agents run as is whose money
          * and whose permissions, so the person turns it on; an explicit `true`
-         * still works. Only ever among accounts they added and signed in.
+         * still works. Only ever to the accounts they named in `to`. A project with
+         * links says for itself (`when`), and so does the orchestrator (`when_full`).
          */
         swap: z
           .strictObject({
@@ -835,6 +911,8 @@ export const ConfigSchema = z
             at: z.number().int().min(50).max(100).default(90),
             /** Whether work comes back once the window that moved it resets. */
             back: z.boolean().default(true),
+            /** The accounts it may move work to. None named, it moves nothing. */
+            to: z.array(ProjectAccount).default([]),
           })
           .prefault({}),
       })
@@ -1409,17 +1487,21 @@ export const ConfigSchema = z
     // is as it is set and before an agent starts (`folderTaken`).
     const folders = new Map<string, string>()
     for (const [name, account] of Object.entries(config.accounts)) {
+      for (const [key, message] of endpointIssues(name, account))
+        ctx.addIssue({ code: 'custom', path: ['accounts', name, key], message })
       if (account.folder === undefined) continue
       const at = resolve(expandHome(account.folder))
       const other = folders.get(at)
-      if (other !== undefined || account.kind === 'api-key')
+      if (other !== undefined || account.kind !== 'subscription')
         ctx.addIssue({
           code: 'custom',
           path: ['accounts', name, 'folder'],
           message:
             other !== undefined
               ? `"${other}" already has the folder ${account.folder}: one folder is one account`
-              : `"${name}" is paid for with an API key, which has no folder of its own`,
+              : account.kind === 'endpoint'
+                ? `"${name}" is a custom endpoint, which has no folder of its own`
+                : `"${name}" is paid for with an API key, which has no folder of its own`,
         })
       folders.set(at, name)
     }
@@ -1431,6 +1513,16 @@ export const ConfigSchema = z
       const message = accountIssue(config.orchestrator.harness, config.orchestrator.account)
       if (message) ctx.addIssue({ code: 'custom', path: ['orchestrator', 'account'], message })
     }
+    const listed = (path: (string | number)[], names: readonly string[] | undefined) => {
+      for (const [at, name] of (names ?? []).entries()) {
+        const message = accountIssue('durable', name)
+        if (message) ctx.addIssue({ code: 'custom', path: [...path, at], message })
+      }
+    }
+    listed(['orchestrator', 'when_full'], config.orchestrator.when_full)
+    listed(['workers', 'swap', 'to'], config.workers.swap.to)
+    for (const [name, { orchestrator }] of Object.entries(config.groups))
+      listed(['groups', name, 'orchestrator', 'when_full'], orchestrator?.when_full)
     for (const [role, route] of Object.entries(config.workers.roles)) {
       if (route && !routes.includes(route)) {
         ctx.addIssue({

@@ -18,7 +18,14 @@ import {
 import { NodeExecutionEnv } from '@earendil-works/pi-durable/env/node'
 import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite/node'
 import { createEditTool, createReadTool, createWriteTool } from '@earendil-works/pi-durable/tools'
-import { runProgram, senderOfTask, withMainPush } from '@tade/core'
+import {
+  PROJECT_ENV_FILE,
+  type ProjectEnv,
+  projectEnvTold,
+  runProgram,
+  senderOfTask,
+  withMainPush,
+} from '@tade/core'
 import {
   type SessionUsage,
   WORKER_ENV,
@@ -27,7 +34,7 @@ import {
 } from '@tade/harnesses-core'
 import { ownProcessor, pictureProcessor } from '@tade/harnesses-core/fit'
 import { claudeAccount, codexAccount, signInOf } from './account.ts'
-import { AccountGate, gated, stayedSays } from './account-gate.ts'
+import { AccountGate, gated, homeOfStore, stayedSays } from './account-gate.ts'
 import { AccountList } from './account-list.ts'
 import { answerWaiting, askTool } from './ask.ts'
 import { BoxEnvServer } from './box-env.ts'
@@ -45,6 +52,7 @@ import { reread } from './catalog.ts'
 import { claudeProvider } from './claude-models.ts'
 import { CommitsMade } from './commits-made.ts'
 import { compactionFor } from './compaction.ts'
+import { endpointModels } from './endpoint-models.ts'
 import { blockFor, type FolderBlock } from './folder-block.ts'
 import { Decision, gateExtension } from './gate.ts'
 import { healingExtension, statusFaults, toolNames } from './heal.ts'
@@ -173,6 +181,8 @@ export class Agent {
   /** Calls made while the window could not be reached, waiting for the link to come back. */
   private readonly reconnecting = new Set<(back: boolean) => void>()
   private models: Models
+  /** Where its account is a custom endpoint, the one thing it reaches. */
+  private readonly endpoint: ReturnType<typeof endpointModels>
   private everything: Promise<Models> | null = null
   private calls = 0
   private starting: Promise<void> | null = null
@@ -186,6 +196,8 @@ export class Agent {
    */
   private readonly boxed: Boxed | null
   private boxEnv: BoxEnvServer | null = null
+  /** What has been said of its project's own variables (`ownSaid`). */
+  private readonly ownTold = new Set<string>()
   /** What its commands commit, written down as its task's; null where a trailer says it. */
   private commits: CommitsMade | null = null
   /** What Claude Code is told for it: fixed, so the gate reads the folder requests leave from. */
@@ -228,7 +240,8 @@ export class Agent {
           },
         })
       : null
-    this.models = this.boxed ? lentModels(this.boxed) : this.claudeOnly()
+    this.endpoint = this.boxed ? null : endpointModels(this.launch, homeOfStore(this.launch.store))
+    this.models = this.boxed ? lentModels(this.boxed) : (this.endpoint?.models ?? this.claudeOnly())
     this.watcher = new Watcher({
       now: Date.now,
       windowOf: (provider, model) => this.models.getModel(provider, model)?.contextWindow ?? null,
@@ -287,7 +300,22 @@ export class Agent {
 
   /** What its commands run under: the lane's environment, or what a linked project's agents get of it. */
   private commandEnv(): Record<string, string> {
-    return this.gate?.given(this.env).env ?? this.env
+    const given = this.gate?.given(this.env, this.opts.cwd)
+    if (given?.own) this.ownSaid(given.own)
+    return given?.env ?? this.env
+  }
+
+  /** What was wrong with the project's own variables, said once however many commands read them. */
+  private ownSaid({ ignored, problems }: ProjectEnv): void {
+    const not =
+      ignored.length > 0
+        ? [`${PROJECT_ENV_FILE} sets ${ignored.join(', ')}, which Tade does not give its agents`]
+        : []
+    for (const text of [...problems, ...not]) {
+      if (this.ownTold.has(text)) continue
+      this.ownTold.add(text)
+      this.show({ kind: 'note', text })
+    }
   }
 
   /**
@@ -295,8 +323,9 @@ export class Agent {
    * host's: where not all of it is given, the rest is taken out.
    */
   private shellEnv(): NodeJS.ProcessEnv {
-    const given = this.gate?.given(this.env)
-    if (!given || given.whole) return this.env
+    const given = this.gate?.given(this.env, this.opts.cwd)
+    if (!given) return this.env
+    if (given.whole) return given.env
     const without = Object.fromEntries(Object.keys(process.env).map((name) => [name, undefined]))
     return { ...without, ...given.env }
   }
@@ -851,6 +880,7 @@ export class Agent {
 
   /** Every provider pi knows, signed in pi's own way (`auth.json`), Claude Code's beside them. */
   private allModels(): Promise<Models> {
+    if (this.endpoint) return Promise.resolve(this.endpoint.models)
     this.everything ??= (async () => {
       const { ModelRuntime } = await import('@earendil-works/pi-coding-agent')
       const runtime = await ModelRuntime.create({
@@ -873,6 +903,7 @@ export class Agent {
 
   /** Have the providers a model needs before the Harness asks for it. A boxed agent has its one. */
   private async reach(model: ModelRef): Promise<void> {
+    if (this.endpoint) return this.endpoint.reach(model)
     if (this.boxed || model.provider === CLAUDE_CODE) return
     this.models = await this.allModels()
     // A model pi's catalog gained since this host read it (`catalog.ts`), read off disk again.
@@ -1008,7 +1039,16 @@ export class Agent {
       const parts = files
         ? await boxedPromptParts(files, cwd, this.launch.skills, context)
         : promptParts(cwd, this.launch.skills, told)
-      registry.install(promptExtension(files ? withFolder(parts, told) : parts))
+      // By name alone, as they are at its start: a command reads the file again.
+      const own = this.gate?.given({}, cwd).own
+      if (own) this.ownSaid(own)
+      const variables = own && projectEnvTold(own)
+      registry.install(
+        promptExtension({
+          ...(files ? withFolder(parts, told) : parts),
+          ...(variables ? { variables } : {}),
+        }),
+      )
     }
     this.stopStatus = statusFaults((said) => this.say(said))
     const specs = tadeSpecs(listed(this.env[WORKER_ENV.tools]), this.env[WORKER_ENV.task] ?? '')

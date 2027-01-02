@@ -146,10 +146,11 @@ the agents spent — never graded by the agent that did it, and never remembered
 </p>
 
 - **Models and accounts.** Claude on your Claude Code plan, GPT on a ChatGPT login, anything else on
-  a key — and more than one account, chosen per project, each in a folder of its own you may already have.
+  a key, or any OpenAI-compatible server with its own address, headers and key. Have as many accounts
+  as you like: you say which one each project and orchestrator uses, and when it moves to another.
 - **Extensions and MCP servers.** Checks, Dependencies, Jev, Reviews, Sentry and Resources ship with
   Tade; an MCP server you turn on hands its tools to every agent, gated by Tade.
-- **Claude.ai**, off until you turn it on (`tade extensions enable connectors`). Jira,
+- **Claude.ai**, on unless you turn it off (`tade extensions disable connectors`). Jira,
   Slack, Drive and whatever else you connected at claude.ai, read by agents and the orchestrator as
   the account they run on, with no conversation spent on it. Agents write only if you say so.
 - **Done-gate**, on unless you turn it off (`tade extensions disable done-gate`). When an agent says

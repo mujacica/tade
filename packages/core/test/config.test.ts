@@ -396,11 +396,20 @@ projects:
     // Off unless somebody turns it on: which sign-in agents run as is whose
     // money and whose permissions (2026-12-29).
     const none = parseConfig('')
-    expect(none.ok && none.config.workers.swap).toEqual({ enabled: false, at: 90, back: true })
+    expect(none.ok && none.config.workers.swap).toEqual({
+      enabled: false,
+      at: 90,
+      back: true,
+      to: [],
+    })
     const on = parseConfig('workers:\n  swap:\n    enabled: true\n')
     expect(on.ok && on.config.workers.swap.enabled).toBe(true)
     const told = parseConfig('workers:\n  swap:\n    enabled: false\n    at: 80\n    back: false\n')
-    expect(told.ok && told.config.workers.swap).toEqual({ enabled: false, at: 80, back: false })
+    expect(told.ok && told.config.workers.swap).toMatchObject({
+      enabled: false,
+      at: 80,
+      back: false,
+    })
     const over = parseConfig('workers:\n  swap:\n    at: 120\n')
     expect(over.ok).toBe(false)
     if (over.ok) return

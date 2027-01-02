@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url'
 import {
+  type AccountKind,
   type AccountModels,
   BackgroundWork,
   HARNESS_FAULTS,
@@ -490,8 +491,8 @@ export const WorkerSignal = z.discriminatedUnion('type', [
     tokens: z.number().default(0),
     /** US dollars, as the harness computed them. */
     usd: z.number().default(0),
-    /** Whether the provider reported this total or the harness estimated it from its catalog. */
-    priced: z.enum(['exact', 'estimate']).optional(),
+    /** Whether the provider reported this total, the harness estimated it from its catalog, or nobody here could. */
+    priced: z.enum(['exact', 'estimate', 'none']).optional(),
     /**
      * A plan paid for this turn, whatever the account it ran as is paid by:
      * for a harness that routes, where one sign-in reaches a ChatGPT plan and
@@ -959,10 +960,15 @@ export interface HarnessAccount {
    * skills, its plugins' — is told.
    */
   theirs?: true
-  /** Signed in to a plan through the harness's own sign-in, or paid for with an API key. */
-  kind: 'subscription' | 'api-key'
+  /**
+   * Signed in to a plan through the harness's own sign-in, paid for with an API key, or an
+   * OpenAI-compatible server of the person's own (`core/src/endpoint.ts`).
+   */
+  kind: AccountKind
   /** For an API key: a shell command that prints it. Never the key itself. */
   key?: string
+  /** For an endpoint: the home whose config says where it is and what is sent there, read at each request. */
+  home?: string
 }
 
 /** Who a harness is signed in as, as it says. Never throws: what went wrong is `problem`. */
@@ -1082,6 +1088,11 @@ export interface WorkerAdapter {
   readonly capabilities: WorkerCapabilities
   /** Resolve a model (including the harness default and aliases) without checking auth. */
   launchModel?(model: WorkerModel | undefined): WorkerModel | undefined
+  /**
+   * Its account has models of its own and reaches no other provider's, so a model chosen for the
+   * machine's work (a route's, a size's) is none of its: it runs what the account says it does.
+   */
+  readonly ownModelsOnly?: boolean
   /** Check just the selected launch credential, without running a turn. */
   startCredential?(model: WorkerModel, cwd: string): Promise<StartCredential>
   /**

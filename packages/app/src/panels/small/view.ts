@@ -437,12 +437,14 @@ export function prompt(panel: PromptPanel, ctx: PanelContext): Drawn {
   return box(printable(panel.title), rows, width, skin, { corner: 'esc' })
 }
 
-/** What each prompt about an account's folder says above its field. */
+/** What each prompt about where an account is says above its field. */
 const FOLDER_SAID: Partial<Record<PromptPanel['purpose'], string>> = {
   'account-folder':
     'A Claude Code folder you already have, like ~/.claude-work; empty for the one Tade makes. Tade changes nothing of yours in it, and the folder it had stays, signed in.',
   'account-in-folder':
     'Its name, then a Claude Code folder you already have: work ~/.claude-work. Tade changes nothing of yours in it.',
+  'account-endpoint':
+    'Its name, then where an OpenAI-compatible server is, up to what comes before /chat/completions: local http://localhost:11434/v1. Its key is set beside it after; headers, from Away or with `tade accounts endpoint`.',
   'account-move-own':
     'A signed-in Claude Code folder. Everything that runs as your own sign-in runs as this account instead; ~/.claude is left as it is. With no name yet, say one first: work ~/.claude-work.',
 }

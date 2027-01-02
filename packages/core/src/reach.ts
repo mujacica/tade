@@ -206,7 +206,7 @@ const ROOT_BECAUSE = 'moving a project’s root moves where every agent in it wo
  * called `key` may be a key on the keyboard.
  */
 const CREDENTIAL_AT: readonly RegExp[] = [
-  /^accounts\.[a-z0-9-]+\.key$/,
+  /^accounts\.[a-z0-9-]+\.(?:key|headers(?:\..+)?)$/,
   /^extensions\.[a-z0-9-]+\.(?:[a-z0-9_]*_)?(?:key|token|secret|password)$/,
   /^surfaces\.web\.(?:push|apns)_key$/,
   /^backup\.password$/,
@@ -233,6 +233,11 @@ export function credentialAt(path: string): boolean {
  * wins, so a longer path sits above the subtree it lives in.
  */
 const NEVER: readonly (readonly [string | RegExp, string])[] = [
+  // Everything a project on it sends goes there, so a page read all day does not get to move it.
+  [
+    /^accounts\.[^.]+\.endpoint$/,
+    'an account’s endpoint is where everything that runs as it is sent, and it is yours to say, with `tade accounts endpoint`',
+  ],
   // Who may see every project, and which accounts a project's code goes to
   // (`links.ts`): what keeps one company's work from another's model.
   [

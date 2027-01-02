@@ -271,7 +271,8 @@ Tade counted.
   their words naming it too (`ASKED`, since 2026-12-17), and signing in is the harness's own. **No rule moves work to a less full plan but the one the person asked for**
   (`planTooTight` holds, never switches): `workers.swap` (`core/src/swap.ts`, decided 2026-12-16,
   off by default since 2026-12-29) is their standing answer once turned on — at `at`% of a window, new agents of that sign-in run
-  as another signed-in one of the harness on a plan with room (known room first, then one that
+  as one they named in `workers.swap.to` (none named, nothing moves; a linked project's own links say
+  it instead, by `when`; an orchestrator's `when_full` is its own) on a plan with room (known room first, then one that
   has said nothing, never one paid per token; the own sign-in is a plan by what it said it is,
   `signInKindOf` in `paysFor`, never by the harness's money declaration alone), running agents move between turns through
   `setAgentAccount` with their conversations, and `back` brings both home after the reset. A swap

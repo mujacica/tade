@@ -52,8 +52,8 @@ export type MenuSubject =
       /** The link changed, from 1, or 0 for a new one on `account`. */
       row: number
       account: string
-      step: 'model' | 'thinking' | 'work'
-      chosen: { model?: string; thinking?: string }
+      step: 'model' | 'thinking' | 'work' | 'when'
+      chosen: { model?: string; thinking?: string; for?: ('small' | 'medium' | 'large')[] }
     }
   /** Pictures dropped or pasted on the window, waiting to be given to someone. */
   | { kind: 'images'; paths: string[] }

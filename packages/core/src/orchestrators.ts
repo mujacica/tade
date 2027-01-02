@@ -345,7 +345,14 @@ export function orchestratorsRefused(before: Orchestrated, after: Orchestrated):
 /** How an orchestrator is run: what the person chose for it, the own one's settings for the rest. */
 export function orchestratorSettings(config: Orchestrated, id: string): Config['orchestrator'] {
   if (id === TADE) return config.orchestrator
-  const { account: _a, model: _m, provider: _p, thinking: _t, ...shared } = config.orchestrator
+  const {
+    account: _a,
+    model: _m,
+    provider: _p,
+    thinking: _t,
+    when_full: _w,
+    ...shared
+  } = config.orchestrator
   const { account, ...chosen } = config.groups[id]?.orchestrator ?? {}
   return {
     ...shared,

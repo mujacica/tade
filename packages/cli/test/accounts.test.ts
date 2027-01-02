@@ -218,7 +218,9 @@ describe('tade accounts', () => {
     for (const one of ['work', 'mine']) mkdirSync(join(home, `.claude-${one}`))
 
     const added = await tade('accounts', 'add', 'work', '--folder', '~/.claude-work')
-    expect(added.stdout).toBe('added work, signed in already in ~/.claude-work')
+    // The first account: what ran on the own sign-in is written down as running there.
+    expect(added.stdout).toContain('stay on your own sign-in')
+    expect(added.stdout).toContain('added work, signed in already in ~/.claude-work')
     expect(config().accounts.work.folder).toBe('~/.claude-work')
     const refused = await tade('accounts', 'own', 'off')
     expect(refused.code).toBe(1)

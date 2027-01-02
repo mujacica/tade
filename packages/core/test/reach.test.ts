@@ -942,7 +942,7 @@ describe('whether the person themselves named it', () => {
     }).find((one) => one.path === 'orchestrator.account')
     if (!row) throw new Error('no orchestrator account row')
     // Only its own harness's accounts, beside its own sign-in.
-    expect(row.type).toMatchObject({ kind: 'choice', options: ['', 'work'] })
+    expect(row.type).toMatchObject({ kind: 'choice', options: ['default', 'work'] })
     const names = (line: string) => namedBy(row, [line]) !== null
     // An agent's account, or the machine's: never this one.
     expect(names('move refunds to the work account')).toBe(false)

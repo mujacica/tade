@@ -239,6 +239,22 @@ export class Machine implements Subject {
         await this.wire.opts.client.addAccount({ name, harness: panel.target, folder })
         await this.told(`${name} is added, in ${folder}.`)
       },
+      // Its name and address; its key is its own press after, and headers Away's or `tade accounts endpoint`.
+      'account-endpoint': async (panel, text) => {
+        if (!panel.target) return
+        const [name = '', endpoint = '', ...rest] = text.trim().split(/\s+/)
+        if (endpoint === '' || rest.length > 0)
+          throw new Error('say its name and then its address: local http://localhost:11434/v1')
+        await this.wire.opts.client.addAccount({
+          name,
+          harness: panel.target,
+          kind: 'endpoint',
+          endpoint,
+        })
+        await this.told(
+          `${name.toLowerCase()} is added. Set its key beside it if it wants one; nothing runs on it until you link it to a project or choose it.`,
+        )
+      },
       'account-move-own': async (_panel, text) => {
         const client = this.wire.opts.client
         const thinks = client.orchestratorSignIn() === null
@@ -544,6 +560,16 @@ export class Machine implements Subject {
                 'NAME',
               ),
               target: `${harness}\u0000${verb === 'add' ? 'subscription' : 'api-key'}`,
+            },
+          })
+          this.wire.draw()
+          return
+        case 'add-endpoint':
+          this.wire.put({
+            ...this.wire.state,
+            panel: {
+              ...promptPanel('account-endpoint', 'Add a custom endpoint', 'NAME AND ADDRESS'),
+              target: harness,
             },
           })
           this.wire.draw()

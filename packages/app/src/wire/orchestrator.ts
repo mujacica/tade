@@ -544,7 +544,7 @@ export class Orchestrator implements Subject {
     }
     const go = () => {
       const config = this.wire.opts.config
-      // Where a swap sent it, if one did (`orchestratorSignIn`): what it starts as.
+      // Where its full plan sent it, if it did (`orchestratorSignIn`): what it starts as.
       const as =
         this.wire.opts.client.orchestratorSignIn(this.id) ??
         ownSignInName(config, this.settings().harness) ??
@@ -569,10 +569,10 @@ export class Orchestrator implements Subject {
   }
 
   /**
-   * After a pass of `workers.swap`: where the sign-in it runs as is not the
-   * one it should (a plan that ran low moved that sign-in's work, or the swap
-   * ended), started again there once its turn is over, its conversation
-   * carried — as an agent is moved. One move at a time: a pass every few
+   * Where the sign-in it runs as is not the one it should (its plan is full and
+   * it was told where to go on, `when_full`, or there is room again), started
+   * again there once its turn is over, its conversation carried — as an agent
+   * is moved. One move at a time: a pass every few
    * seconds during a long turn would otherwise queue a restart each.
    */
   followSwap(): void {

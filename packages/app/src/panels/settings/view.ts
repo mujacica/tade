@@ -347,9 +347,11 @@ export function settings(panel: SettingsPanel, ctx: PanelContext): PanelDrawing 
       for (const one of mine) {
         const status = one.status.signedIn
           ? [
-              one.kind === 'api-key'
-                ? `● ${providerTitle(one.whose ?? 'anthropic')} · API key`
-                : `● ${one.status.who ?? 'signed in'}${one.status.plan ? ` · ${one.status.plan}` : ''}`,
+              one.kind === 'endpoint'
+                ? `● custom endpoint · ${one.endpoint ?? ''}`
+                : one.kind === 'api-key'
+                  ? `● ${providerTitle(one.whose ?? 'anthropic')} · API key`
+                  : `● ${one.status.who ?? 'signed in'}${one.status.plan ? ` · ${one.status.plan}` : ''}`,
               one.limits?.windows[0] ? windowUsed(one.limits.windows[0]) : null,
               one.agents > 0 ? `${one.agents} agent${one.agents === 1 ? '' : 's'}` : null,
             ]

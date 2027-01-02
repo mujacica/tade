@@ -230,6 +230,7 @@ export interface AccountWrite {
   value:
     | string
     | boolean
+    | readonly string[]
     | readonly Readonly<Record<string, unknown>>[]
     | Readonly<Record<string, unknown>>
     | undefined
@@ -264,6 +265,19 @@ export function ownMovedTo(config: Config, name: string, folder: string): Accoun
     writes.push({ key: `workers.accounts.${HARNESS}`, value: name })
   if (config.orchestrator.harness === HARNESS && orchestratorAccount(config) === null)
     writes.push({ key: 'orchestrator.account', value: name })
+  const asNamed = (names: readonly string[]) =>
+    names.map((one) => (isOwnSignIn(config, HARNESS, one) ? name : one))
+  const listed = [
+    ['orchestrator.when_full', config.orchestrator.when_full],
+    ['workers.swap.to', config.workers.swap.to],
+    ...Object.entries(config.groups).map(
+      ([group, { orchestrator }]) =>
+        [`groups.${group}.orchestrator.when_full`, orchestrator?.when_full] as const,
+    ),
+  ] as const
+  for (const [key, names] of listed)
+    if (names?.some((one) => isOwnSignIn(config, HARNESS, one)))
+      writes.push({ key, value: asNamed(names) })
   const wasOwn = (said: string | undefined) =>
     said !== undefined && isOwnSignIn(config, HARNESS, said)
   for (const [group, { orchestrator }] of Object.entries(config.groups))
@@ -294,6 +308,28 @@ export function ownMovedTo(config: Config, name: string, folder: string): Accoun
   return writes
 }
 
+/** What takes an account out of every list of accounts that names it, one write each. */
+export function listsWithout(
+  config: Config,
+  name: string,
+): { key: string; value: readonly string[] | undefined }[] {
+  const lists: [string, readonly string[] | undefined][] = [
+    ['orchestrator.when_full', config.orchestrator.when_full],
+    ['workers.swap.to', config.workers.swap.to],
+    ...Object.entries(config.groups).map(
+      ([group, { orchestrator }]): [string, readonly string[] | undefined] => [
+        `groups.${group}.orchestrator.when_full`,
+        orchestrator?.when_full,
+      ],
+    ),
+  ]
+  return lists.flatMap(([key, names]) => {
+    if (!names?.includes(name)) return []
+    const left = names.filter((one) => one !== name)
+    return [{ key, value: left.length > 0 ? left : undefined }]
+  })
+}
+
 /** The config without an account and without anything naming it, as removing it leaves it. */
 export function withoutAccount(config: Config, name: string): Config {
   const after = structuredClone(config)
@@ -306,11 +342,19 @@ export function withoutAccount(config: Config, name: string): Config {
     if (one.accounts?.[HARNESS] === name) delete one.accounts[HARNESS]
   for (const entry of Object.values(after.workers.sizes))
     if (entry?.account === name) delete entry.account
+  for (const { key, value } of listsWithout(config, name)) {
+    const of = key.startsWith('groups.')
+      ? after.groups[key.split('.')[1] ?? '']?.orchestrator
+      : after.orchestrator
+    if (key === 'workers.swap.to') after.workers.swap.to = [...(value ?? [])]
+    else if (of && value) of.when_full = [...value]
+    else if (of) delete of.when_full
+  }
   return after
 }
 
-/** What extensions are told of the accounts there are: never a key. */
-export type AccountsTold = Readonly<Record<string, Omit<Account, 'key'>>>
+/** What extensions are told of the accounts there are: never a key, nor what is sent beside one. */
+export type AccountsTold = Readonly<Record<string, Omit<Account, 'key' | 'headers'>>>
 
 /** What an extension may read of how work is routed (`ExtensionContext.routing`). */
 export type Routing = Pick<Config, 'workers' | 'orchestrator' | 'projects' | 'groups'> & {
@@ -320,7 +364,10 @@ export type Routing = Pick<Config, 'workers' | 'orchestrator' | 'projects' | 'gr
 /** The routing extensions are handed, out of the whole config. */
 export function routingOf(config: Config): Routing {
   const accounts = Object.fromEntries(
-    Object.entries(config.accounts).map(([name, { key: _, ...account }]) => [name, account]),
+    Object.entries(config.accounts).map(([name, { key: _key, headers: _headers, ...account }]) => [
+      name,
+      account,
+    ]),
   )
   const { workers, orchestrator, projects, groups } = config
   return { workers, orchestrator, projects, groups, accounts }

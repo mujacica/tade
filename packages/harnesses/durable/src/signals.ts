@@ -1,4 +1,4 @@
-import { type HarnessFault, NOT_SENT } from '@tade/core'
+import { ENDPOINT, type HarnessFault, NOT_SENT } from '@tade/core'
 import { type PlanLimits, type SessionUsage, withoutSkill } from '@tade/harnesses-core'
 import { ASK_TOOL } from '@tade/harnesses-core/agent-tools'
 import { limitsOf } from './limits.ts'
@@ -560,7 +560,13 @@ export class Watcher {
         ...(plan
           ? {}
           : {
-              priced: cost?.totalFromProvider === true ? ('exact' as const) : ('estimate' as const),
+              // What a custom endpoint charges is known only where it says so itself.
+              priced:
+                cost?.totalFromProvider === true
+                  ? ('exact' as const)
+                  : provider === ENDPOINT
+                    ? ('none' as const)
+                    : ('estimate' as const),
             }),
       })
       const held = input + cacheRead + cacheWrite + output

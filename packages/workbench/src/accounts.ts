@@ -1,4 +1,5 @@
 import {
+  type AccountKind,
   type AccountModels,
   type AccountsTold,
   accountDir,
@@ -53,9 +54,11 @@ export interface AccountView {
    * and chosen by, never a folder.
    */
   ownName: string | null
-  kind: 'subscription' | 'api-key'
+  kind: AccountKind
   /** Whose account it is, as the harness names the provider (`providerOf`): `anthropic` where it says none. */
   whose: string
+  /** Where a custom endpoint is, as the config says it; null for every other account. */
+  endpoint: string | null
   /** Whether the person marked it as allowed to see every project. */
   everyProject: boolean
   /** The company it is, by its title; null where it is none's. */
@@ -334,7 +337,7 @@ function paysFor(
   said: PlanSaid | null,
   kind: SignInKind | null,
 ): 'plan' | 'per-token' {
-  if (name) return config.accounts[name]?.kind === 'api-key' ? 'per-token' : 'plan'
+  if (name) return config.accounts[name]?.kind === 'subscription' ? 'plan' : 'per-token'
   if (kind === 'api-key') return 'per-token'
   if (kind === 'subscription') return 'plan'
   if (said && said.windows.length > 0) return 'plan'
@@ -415,6 +418,7 @@ export function harnessAccount(
     ...(account.folder ? { theirs: true as const } : {}),
     kind: account.kind,
     ...(account.kind === 'api-key' ? { key: secretCommand(home, accountKey(name)) } : {}),
+    ...(account.kind === 'endpoint' ? { home } : {}),
   }
 }
 
@@ -470,6 +474,7 @@ export async function listAccounts(
       ownName: name === null ? ownSignInLabel(config, harness) : null,
       kind: name ? (config.accounts[name]?.kind ?? 'subscription') : 'subscription',
       whose: providerOf(name ? (config.accounts[name] ?? {}) : {}),
+      endpoint: (name ? config.accounts[name]?.endpoint : undefined) ?? null,
       everyProject: seesEveryProject(config, name),
       company: companyTitle(config, name),
       carries: carriesSaid(config, name),

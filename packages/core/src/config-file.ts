@@ -10,6 +10,7 @@ import {
   YAMLParseError,
 } from 'yaml'
 import type { z } from 'zod'
+import { accountUseWarnings } from './account-use.ts'
 import { awayProblems } from './away.ts'
 import { companyWarnings } from './companies.ts'
 import { type Config, ConfigSchema } from './config.ts'
@@ -135,6 +136,8 @@ export function parseConfig(text: string, path = '<inline>', read: ReadFor = {})
   warnings.push(...linkWarnings(parsed.data), ...linkRowWarnings(parsed.data))
   warnings.push(...allowWarnings(parsed.data))
   warnings.push(...companyWarnings(parsed.data))
+  // Nothing said of who something runs as, once there is more than one it could be.
+  warnings.push(...accountUseWarnings(parsed.data))
   // Tade on an account that may not carry what it hears of, before the send that would be refused.
   const held = tadeHeld(parsed.data)
   if (held !== null) warnings.push(`orchestrator.account: ${held}`)
