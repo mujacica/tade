@@ -176,9 +176,11 @@ export interface Pushes {
   liveLines?: (followed: ReadonlySet<string>) => ReadonlyMap<string, Lines>
   /**
    * What waits on the person, as the summary Live Activity and a notification
-   * say it (`liveItemsOf`): the Inbox's own items, in its order. None where not given.
+   * say it (`liveItemsOf`): the Inbox's own items, in its order. A device is
+   * named where its own push is being made; no device is the whole beat's fold.
+   * None where not given.
    */
-  liveItems?: () => readonly LiveItem[]
+  liveItems?: (device?: string) => readonly LiveItem[]
   /** The address of an item files come with, by its key (a card, a document), or null. */
   address?: (key: string) => string | null
   /**
@@ -306,6 +308,7 @@ export class WebPush {
     this.deps = deps
     this.live = new LiveBeat({
       sender: () => (this.apnsNow() === null ? null : (this.apnsSender?.sender ?? null)),
+      badge: (device) => this.badgeFor(device),
       unlive: (row) => this.unlive(row.device, row.what, row.task),
       tell: (detail, warning) =>
         this.deps.tell(
@@ -604,8 +607,8 @@ export class WebPush {
    * task (`opens`, which is only with `push_details` on) and that task waits
    * on the person: its words and its answers, never a generic sentence.
    */
-  private withItem(notice: Notice): Notice & { item?: LiveItem } {
-    const items = this.deps.liveItems?.() ?? []
+  private withItem(notice: Notice, device: string): Notice & { item?: LiveItem } {
+    const items = this.deps.liveItems?.(device) ?? []
     // The one item the notice is about, by its key: a question nobody's task put has no address.
     if (notice.about !== undefined) {
       const item = items.find((one) => one.key === notice.about)
@@ -619,6 +622,11 @@ export class WebPush {
       .join('/')
     const item = items.find((one) => one.task === task)
     return item === undefined ? notice : { ...notice, item }
+  }
+
+  /** How many Inbox items this device may see: the number its app icon carries, nought included. */
+  private badgeFor(device: string): number {
+    return (this.deps.liveItems?.(device) ?? []).length
   }
 
   /** A browser's notice about an item files come with opens that card, never its conversation. */
@@ -682,7 +690,7 @@ export class WebPush {
     this.wakingTo.add(push.device)
     try {
       const to: DeviceTo = { service: push.service, token: push.token, sandbox: push.sandbox }
-      const answer = await this.apnsSenderNow().background(to, read)
+      const answer = await this.apnsSenderNow().background(to, this.badgeFor(push.device), read)
       if (answer.kind === 'sent') {
         this.deps.tell({
           type: 'web_pushed',
@@ -749,7 +757,10 @@ export class WebPush {
         answer = await this.senderNow().send(to, this.addressed(notice))
       } else {
         const to: DeviceTo = { service: push.service, token: push.token, sandbox: push.sandbox }
-        answer = await this.apnsSenderNow().send(to, this.withItem(notice))
+        answer = await this.apnsSenderNow().send(to, {
+          ...this.withItem(notice, push.device),
+          badge: this.badgeFor(push.device),
+        })
       }
     } catch (error) {
       // A sender that threw is a failure like any other and never a reason a

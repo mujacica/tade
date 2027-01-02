@@ -89,10 +89,14 @@ describe('what a Live Activity says', () => {
 
   it('puts nothing in a start but Tade’s name and the counts', () => {
     const payload = JSON.stringify(
-      livePayloadOf({ event: 'start', state: summaryOf([task({ mark: 'needs-you' })]) }, 0),
+      livePayloadOf(
+        { event: 'start', state: summaryOf([task({ mark: 'needs-you' })]), badge: 1 },
+        0,
+      ),
     )
     expect(payload).not.toContain('shop')
     expect(payload).not.toContain('refunds')
+    expect(JSON.parse(payload).aps.badge).toBe(1)
   })
 })
 
@@ -183,7 +187,10 @@ describe('what the summary says with details on (`LIVE_DETAILS`)', () => {
     const hidden = followedOf(working, summaryOf([]), false)
     expect(hidden?.doing).toBeUndefined()
     expect(hidden?.files).toBe(3)
-    const aps = livePayloadOf({ event: 'update', state: hidden as LiveState, loud: false }, 0)
+    const aps = livePayloadOf(
+      { event: 'update', state: hidden as LiveState, loud: false, badge: 0 },
+      0,
+    )
     expect(JSON.stringify(aps)).not.toContain('tests')
   })
 
@@ -191,7 +198,7 @@ describe('what the summary says with details on (`LIVE_DETAILS`)', () => {
     const counted = task({ files: 3, added: 212, removed: 38 })
     const hidden = followedOf(counted, summaryOf([]), false) as LiveState
     expect(hidden).toMatchObject({ added: 212, removed: 38 })
-    const aps = livePayloadOf({ event: 'update', state: hidden, loud: false }, 0)
+    const aps = livePayloadOf({ event: 'update', state: hidden, loud: false, badge: 0 }, 0)
     expect((aps.aps as { 'content-state': unknown })['content-state']).toMatchObject({
       added: 212,
       removed: 38,
@@ -200,7 +207,9 @@ describe('what the summary says with details on (`LIVE_DETAILS`)', () => {
     for (const one of [task({ files: 3 }), task({ added: 5, removed: null })]) {
       const state = followedOf(one, summaryOf([]), true) as LiveState
       expect(state.added).toBeUndefined()
-      const content = JSON.stringify(livePayloadOf({ event: 'update', state, loud: false }, 0))
+      const content = JSON.stringify(
+        livePayloadOf({ event: 'update', state, loud: false, badge: 0 }, 0),
+      )
       expect(content).not.toContain('added')
     }
     // A count that moved is a step to push.

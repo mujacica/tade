@@ -16,6 +16,7 @@ import {
   APNS_TOKEN_REFRESH_MS,
   APNS_TRIES,
   type ApnsKey,
+  type ApnsNotice,
   apnsAnswerFor,
   apnsKeyFrom,
   apnsPayloadOf,
@@ -26,7 +27,6 @@ import {
 } from '../src/apns-out.ts'
 import type { Resolved } from '../src/endpoint.ts'
 import { type LiveItem, type LivePush, livePayloadOf } from '../src/live-out.ts'
-import type { Notice } from '../src/noticed.ts'
 import { PUSH_TTL_S } from '../src/push-out.ts'
 
 // The APNs sender, driven against a fake Apple: a real HTTP/2 server on
@@ -50,11 +50,12 @@ function p8(): { pem: string; publicKey: ReturnType<typeof createPublicKey> } {
 }
 
 const TOKEN = 'ab'.repeat(32)
-const NOTICE: Notice = {
+const NOTICE: ApnsNotice = {
   title: 'Tade',
   body: 'Work wants your answer',
   tag: 'tade',
   category: 'approval',
+  badge: 2,
 }
 
 function keyOf(pem = p8().pem): ApnsKey {
@@ -271,7 +272,7 @@ describe('one request to Apple', () => {
       connect: apple.connect as never,
       now: () => now,
     })
-    const answer = await send.background({ service: 'apns', token: TOKEN, sandbox: false })
+    const answer = await send.background({ service: 'apns', token: TOKEN, sandbox: false }, 0)
     expect(answer).toEqual({ kind: 'sent', status: 200 })
     const [one] = apple.got
     expect(one?.headers).toMatchObject({
@@ -282,7 +283,7 @@ describe('one request to Apple', () => {
       'apns-expiration': String(Math.floor(now / 1000) + PUSH_TTL_S),
     })
     expect(JSON.parse(one?.body ?? '{}')).toEqual({
-      aps: { 'content-available': 1 },
+      aps: { 'content-available': 1, badge: 0 },
       tade: { answered: true },
     })
   })
@@ -439,6 +440,7 @@ describe('what a notification carries to the app', () => {
     expect(apnsPayloadOf(NOTICE)).toEqual({
       aps: {
         alert: { title: 'Tade', body: 'Work wants your answer' },
+        badge: 2,
         sound: 'default',
         'thread-id': 'tade',
         category: 'approval',
@@ -447,7 +449,7 @@ describe('what a notification carries to the app', () => {
   })
 
   it('carries the work’s address and revision only where the notice names it', () => {
-    const named: Notice = { ...NOTICE, opens: '/t/shop/refunds', rev: 'p0.a1.q0' }
+    const named: ApnsNotice = { ...NOTICE, opens: '/t/shop/refunds', rev: 'p0.a1.q0' }
     expect(apnsPayloadOf(named).tade).toEqual({ opens: '/t/shop/refunds', rev: 'p0.a1.q0' })
   })
 
@@ -584,7 +586,10 @@ describe('a Live Activity push to Apple', () => {
       connect: apple.connect as never,
       now: () => at,
     })
-    const answer = await send.live({ service: 'apns', token: TOKEN, sandbox: false }, push)
+    const answer = await send.live(
+      { service: 'apns', token: TOKEN, sandbox: false },
+      { ...push, badge: 2 },
+    )
     return { answer, got: apple.got }
   }
 
@@ -600,6 +605,7 @@ describe('a Live Activity push to Apple', () => {
     const aps = JSON.parse(got[0]?.body ?? '{}').aps
     expect(aps).toMatchObject({
       event: 'start',
+      badge: 2,
       'attributes-type': 'TadeActivity',
       attributes: { task: null, project: '', name: 'Tade' },
       alert: { title: 'Tade', body: '2 need you · 3 agents working' },
@@ -615,13 +621,14 @@ describe('a Live Activity push to Apple', () => {
     expect(loud.got[0]?.headers['apns-priority']).toBe('10')
     const step = await lived({ event: 'update', state: STATE, loud: false })
     expect(step.got[0]?.headers['apns-priority']).toBe('5')
-    expect(JSON.parse(step.got[0]?.body ?? '{}').aps.event).toBe('update')
+    expect(JSON.parse(step.got[0]?.body ?? '{}').aps).toMatchObject({ event: 'update', badge: 2 })
   })
 
   it('ends one at once, and drops a token Apple calls gone', async () => {
     const { got } = await lived({ event: 'end', state: STATE })
     const aps = JSON.parse(got[0]?.body ?? '{}').aps
     expect(aps.event).toBe('end')
+    expect(aps.badge).toBe(2)
     expect(aps['dismissal-date']).toBe(Math.floor(at / 1000))
     const apple = await fakeApple([{ status: 410, reason: 'Unregistered' }])
     const send = apnsPusher({
@@ -631,7 +638,7 @@ describe('a Live Activity push to Apple', () => {
     })
     const gone = await send.live(
       { service: 'apns', token: TOKEN, sandbox: true },
-      { event: 'update', state: STATE, loud: true },
+      { event: 'update', state: STATE, loud: true, badge: 2 },
     )
     expect(gone.kind).toBe('gone')
     expect(apple.asked[0]?.servername).toBe(APNS_SANDBOX_HOST)
@@ -646,14 +653,16 @@ describe('a Live Activity push to Apple', () => {
     })
     const to = { service: 'apns', token: TOKEN, sandbox: false } as const
     await send.send(to, NOTICE)
-    await send.live(to, { event: 'update', state: STATE, loud: false })
+    await send.live(to, { event: 'update', state: STATE, loud: false, badge: 2 })
     expect(apple.got[0]?.headers.authorization).toBe(apple.got[1]?.headers.authorization)
   })
 
   it('carries since as a Swift date, which the app decodes', () => {
     const since = Date.UTC(2026, 11, 27, 8, 0, 0)
-    const aps = livePayloadOf({ event: 'update', state: { ...STATE, since }, loud: true }, at)
-      .aps as Record<string, Record<string, unknown>>
+    const aps = livePayloadOf(
+      { event: 'update', state: { ...STATE, since }, loud: true, badge: 2 },
+      at,
+    ).aps as Record<string, Record<string, unknown>>
     // Seconds since 2001-01-01, `JSONDecoder`'s default for a `Date`.
     expect(aps['content-state']?.since).toBe(since / 1000 - 978_307_200)
   })

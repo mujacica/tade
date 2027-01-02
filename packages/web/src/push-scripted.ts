@@ -1,5 +1,5 @@
-import { type ApnsSender, apnsAnswerFor } from './apns-out.ts'
-import type { LivePush } from './live-out.ts'
+import { type ApnsNotice, type ApnsSender, apnsAnswerFor } from './apns-out.ts'
+import type { LivePushWithBadge } from './live-out.ts'
 import type { Notice } from './noticed.ts'
 import { answerFor, type DeviceTo, type PushAnswer, type Pusher, type PushTo } from './push-out.ts'
 
@@ -29,16 +29,16 @@ import { answerFor, type DeviceTo, type PushAnswer, type Pusher, type PushTo } f
 // recorded as one.
 
 /** One notification this kept, as a test reads it back. */
-export interface Pushed<To = PushTo> {
+export interface Pushed<To = PushTo, N = Notice> {
   to: To
-  notice: Notice
+  notice: N
   answer: PushAnswer
 }
 
 /** A `Pusher` that records and answers, with a queue of statuses. */
-export interface ScriptedPusher<To = PushTo> extends Pusher<To> {
+export interface ScriptedPusher<To = PushTo, N = Notice> extends Pusher<To, N> {
   /** Everything it was asked to send, oldest first. */
-  readonly sent: readonly Pushed<To>[]
+  readonly sent: readonly Pushed<To, N>[]
   /** What the next send is answered with. Mutable, so a test can add to it. */
   answers: number[]
   /** Make the next send throw, once: the failure a sender must survive. */
@@ -49,14 +49,14 @@ export interface ScriptedPusher<To = PushTo> extends Pusher<To> {
  * `read` is the service's own status table — `answerFor` for Web Push, and an
  * APNs sender's test hands `apnsAnswerFor`'s — and what runs out is `ok`.
  */
-export function scriptedPusher<To = PushTo>(
+export function scriptedPusher<To = PushTo, N = Notice>(
   answers: readonly number[] = [],
   read: (status: number) => PushAnswer = answerFor,
   ok = 201,
-): ScriptedPusher<To> {
-  const sent: Pushed<To>[] = []
+): ScriptedPusher<To, N> {
+  const sent: Pushed<To, N>[] = []
   let throwing: string | null = null
-  const it: ScriptedPusher<To> = {
+  const it: ScriptedPusher<To, N> = {
     sent,
     answers: [...answers],
     throwOnce(said) {
@@ -82,7 +82,7 @@ export function scriptedPusher<To = PushTo>(
 /** One Live Activity push the scripted APNs sender kept. */
 export interface Lived {
   to: DeviceTo
-  push: LivePush
+  push: LivePushWithBadge
   answer: PushAnswer
 }
 
@@ -90,12 +90,14 @@ export interface Lived {
 export interface BackgroundPush {
   to: DeviceTo
   answer: PushAnswer
+  /** The receiving device's Inbox count, including nought to clear the icon. */
+  badge: number
   /** The threads it says were read elsewhere. */
   read?: readonly string[]
 }
 
 /** An APNs sender that is not one: notifications, refreshes and Live Activity pushes kept. */
-export interface ScriptedApns extends ScriptedPusher<DeviceTo>, ApnsSender {
+export interface ScriptedApns extends ScriptedPusher<DeviceTo, ApnsNotice>, ApnsSender {
   /** Every Live Activity push it was asked to send, oldest first. */
   readonly lived: readonly Lived[]
   /** Every background refresh it was asked to send, oldest first. */
@@ -105,18 +107,18 @@ export interface ScriptedApns extends ScriptedPusher<DeviceTo>, ApnsSender {
 /** `scriptedPusher` over Apple's own table (`apnsAnswerFor`, `410` as `Unregistered`). */
 export function scriptedApns(answers: readonly number[] = []): ScriptedApns {
   const read = (status: number) => apnsAnswerFor(status, status === 410 ? 'Unregistered' : '')
-  const alerts = scriptedPusher<DeviceTo>(answers, read, 200)
+  const alerts = scriptedPusher<DeviceTo, ApnsNotice>(answers, read, 200)
   const lived: Lived[] = []
   const backgrounds: BackgroundPush[] = []
   return Object.assign(alerts, {
     lived,
     backgrounds,
-    background(to: DeviceTo, threads?: readonly string[]): Promise<PushAnswer> {
+    background(to: DeviceTo, badge: number, threads?: readonly string[]): Promise<PushAnswer> {
       const answer = read(alerts.answers.shift() ?? 200)
-      backgrounds.push({ to, answer, ...(threads === undefined ? {} : { read: threads }) })
+      backgrounds.push({ to, answer, badge, ...(threads === undefined ? {} : { read: threads }) })
       return Promise.resolve(answer)
     },
-    live(to: DeviceTo, push: LivePush): Promise<PushAnswer> {
+    live(to: DeviceTo, push: LivePushWithBadge): Promise<PushAnswer> {
       const answer = read(alerts.answers.shift() ?? 200)
       lived.push({ to, push, answer })
       return Promise.resolve(answer)

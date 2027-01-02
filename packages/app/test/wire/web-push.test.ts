@@ -13,6 +13,8 @@ import {
 import { ACTIVITIES_MOST } from '@tade/protocol/push-tokens'
 import {
   type ApnsKey,
+  apnsBackgroundPayloadOf,
+  apnsPayloadOf,
   appendPush,
   deskAt,
   type FoundNow,
@@ -76,6 +78,8 @@ interface Over {
   apnsAnswers?: number[]
   /** Devices with a socket open that post their own notifications. */
   posting?: readonly string[]
+  /** Narrow the Inbox for one device, as its reach does; undefined is the beat's whole projection. */
+  reachItems?: (device: string | undefined, items: readonly LiveItem[]) => readonly LiveItem[]
 }
 
 /**
@@ -137,7 +141,7 @@ async function made(over: Over = {}) {
         }
       : {}),
     liveTasks: () => liveTasks,
-    liveItems: () => liveItems,
+    liveItems: (device) => over.reachItems?.(device, liveItems) ?? liveItems,
     address: (key) => (key === 'asked:q-files' ? '/i/asked%3Aq-files' : null),
     liveLines: (followed) => {
       linesAsked.push([...followed])
@@ -1082,8 +1086,23 @@ describe('a native app told through APNs', () => {
     await it_.push.open()
     await it_.push.half().register({ service: 'apns', token: TOKEN, sandbox: true }, from)
     it_.sees([task({ rev: 'r6' })])
+    it_.itemsSee([])
     await it_.beat()
     it_.sees([task({ waiting: true, rev: 'r7' })])
+    it_.itemsSee([
+      {
+        key: 'approval:shop/refunds:a1',
+        kind: 'approval',
+        from: 'refunds',
+        machine: 'laptop',
+        says: 'git push origin main',
+        task: 'shop/refunds',
+        rev: 'r7',
+        options: [],
+        recommended: null,
+        asked: null,
+      },
+    ])
     await it_.beat(() => it_.apns.sent.length >= 1)
     return it_
   }
@@ -1120,12 +1139,17 @@ describe('a native app told through APNs', () => {
     const it_ = await toldOnce({ web: { ...APNS, push_details: false } })
     expect(it_.apns.sent).toHaveLength(1)
     expect(it_.apns.sent[0]?.to).toEqual({ service: 'apns', token: TOKEN, sandbox: true })
-    expect(it_.apns.sent[0]?.notice).toEqual({
+    const notice = it_.apns.sent[0]?.notice
+    if (notice === undefined) throw new Error('no APNs notice')
+    expect(notice).toEqual({
       title: 'Tade',
       body: 'Work wants your answer',
       tag: 'tade',
       category: 'approval',
+      badge: 1,
     })
+    expect(apnsPayloadOf(notice).aps).toMatchObject({ badge: 1, sound: 'default' })
+    expect(apnsPayloadOf(notice).tade).toBeUndefined()
     expect(it_.pusher.sent).toEqual([])
     expect(it_.apnsKeys[0]?.topic).toBe('sh.tade.mobile')
     expect(it_.told.find((one) => one.type === 'web_pushed')?.detail).toMatchObject({ status: 200 })
@@ -1333,6 +1357,7 @@ describe('a native app pushed over tade/1: its token and its Live Activities', (
     expect(it_.apns.lived[0]?.to.token).toBe(token(2))
     expect(it_.apns.lived[0]?.push).toEqual({
       event: 'start',
+      badge: 0,
       state: { mark: 'needs-you', reason: '', since: null, waiting: 1, working: 1 },
     })
     await it_.push.asked(DEVICE, { kind: 'activity', task: null, token: token(3), sandbox: false })
@@ -1357,6 +1382,7 @@ describe('a native app pushed over tade/1: its token and its Live Activities', (
     await it_.beat(() => it_.apns.lived.length >= 1)
     expect(it_.apns.lived[0]?.push).toEqual({
       event: 'update',
+      badge: 0,
       // No clause without details: only the mark and since when.
       state: { mark: 'needs-you', reason: '', since: 1_000, waiting: 1, working: 0 },
       loud: true,
@@ -1476,31 +1502,38 @@ describe('a native app pushed over tade/1: its token and its Live Activities', (
   }
 
   it('wakes the app when an Inbox item stops waiting, even with no Live Activity', async () => {
-    const it_ = await phone()
+    const it_ = await phone({ web: { ...APNS, push_details: false } })
     await it_.push.asked(DEVICE, {
       kind: 'register',
       service: 'apns',
       token: token(1),
       sandbox: false,
     })
+    const second = { ...QUESTION, key: 'asked:q2', asked: 'q2', says: 'And the Duo?' }
     it_.sees([task()])
-    it_.itemsSee([QUESTION])
+    it_.itemsSee([QUESTION, second])
     await it_.beat()
     expect(it_.apns.backgrounds).toEqual([])
-    // The answer produces no visible transition of its own. The registered
-    // device token still gets a silent refresh, without an activity token.
-    it_.itemsSee([])
+    // One answer elsewhere lowers the icon to the one still waiting, with details off.
+    it_.itemsSee([second])
     await it_.beat(() => it_.apns.backgrounds.length >= 1)
-    expect(it_.apns.backgrounds).toHaveLength(1)
-    expect(it_.apns.backgrounds[0]?.to).toEqual({
-      service: 'apns',
-      token: token(1),
-      sandbox: false,
-    })
+    const first = it_.apns.backgrounds[0]
+    if (first === undefined) throw new Error('no background push')
+    expect(first.to).toEqual({ service: 'apns', token: token(1), sandbox: false })
+    expect(first.badge).toBe(1)
+    expect(apnsBackgroundPayloadOf(first.badge).aps).toEqual({ 'content-available': 1, badge: 1 })
+    // The last answer sends nought, which iOS draws as no number and uses to clear the icon.
+    it_.itemsSee([])
+    await it_.beat(() => it_.apns.backgrounds.length >= 2)
+    const last = it_.apns.backgrounds[1]
+    if (last === undefined) throw new Error('no clearing background push')
+    expect(last.badge).toBe(0)
+    expect(apnsBackgroundPayloadOf(last.badge).aps).toEqual({ 'content-available': 1, badge: 0 })
+    expect(apnsBackgroundPayloadOf(last.badge).aps).not.toHaveProperty('sound')
     expect(it_.apns.sent).toEqual([])
     // The same empty Inbox is not a new answer on every beat.
     await it_.beat()
-    expect(it_.apns.backgrounds).toHaveLength(1)
+    expect(it_.apns.backgrounds).toHaveLength(2)
   })
 
   it('alerts the phone for the orchestrator’s own question, with its category and answers', async () => {
@@ -1516,13 +1549,173 @@ describe('a native app pushed over tade/1: its token and its Live Activities', (
     it_.itemsSee([QUESTION])
     await it_.beat(() => it_.apns.sent.length >= 1)
     expect(it_.apns.sent).toHaveLength(1)
-    const sent = it_.apns.sent[0]?.notice as { category?: string; item?: LiveItem; about?: string }
+    const sent = it_.apns.sent[0]?.notice
+    if (sent === undefined) throw new Error('no APNs notice')
     expect(sent.category).toBe('asked')
     expect(sent.about).toBe(QUESTION.key)
     expect(sent.item).toMatchObject({ options: QUESTION.options, asked: 'df8e7323' })
+    // One Inbox question, through the beat and scripted sender, to the bytes a device gets.
+    expect(apnsPayloadOf(sent).aps).toMatchObject({
+      alert: { title: 'tade asks · laptop', body: QUESTION.says },
+      badge: 1,
+      sound: 'default',
+      category: 'asked',
+    })
     // Once told, the same question waiting on is not told again.
     await it_.beat()
     expect(it_.apns.sent).toHaveLength(1)
+  })
+
+  it('carries what each device may see, with details off and no extra work named', async () => {
+    const second = { ...QUESTION, key: 'asked:q2', asked: 'q2', says: 'And the Duo?' }
+    const it_ = await phone({
+      web: { ...APNS, push_details: false },
+      devices: [
+        { id: DEVICE, revoked: null },
+        { id: OTHER, revoked: null },
+      ],
+      reachItems: (device, items) => (device === OTHER ? [...items, second] : items),
+    })
+    await it_.push.asked(DEVICE, {
+      kind: 'register',
+      service: 'apns',
+      token: token(1),
+      sandbox: false,
+    })
+    await it_.push.asked(OTHER, {
+      kind: 'register',
+      service: 'apns',
+      token: token(2),
+      sandbox: false,
+    })
+    it_.sees([task()])
+    it_.itemsSee([])
+    await it_.beat()
+    it_.itemsSee([QUESTION])
+    await it_.beat(() => it_.apns.sent.length >= 2)
+    const one = it_.apns.sent.find((sent) => sent.to.token === token(1))?.notice
+    const other = it_.apns.sent.find((sent) => sent.to.token === token(2))?.notice
+    if (one === undefined || other === undefined) throw new Error('not both devices were told')
+    expect(one.badge).toBe(1)
+    expect(other.badge).toBe(2)
+    for (const [notice, badge] of [
+      [one, 1],
+      [other, 2],
+    ] as const) {
+      const payload = apnsPayloadOf(notice)
+      expect(payload.aps).toMatchObject({ badge, sound: 'default' })
+      expect(payload.tade).toBeUndefined()
+      expect(notice).not.toHaveProperty('item')
+    }
+  })
+
+  it('sends a notification with sound for each Inbox kind that needs the person', async () => {
+    const cases: {
+      name: string
+      item: LiveItem
+      after: readonly TaskNow[]
+      category: string
+    }[] = [
+      {
+        name: 'question',
+        item: QUESTION,
+        after: [task({ rev: 'r6' })],
+        category: 'asked',
+      },
+      {
+        name: 'approval',
+        item: {
+          key: 'approval:shop/refunds:a1',
+          kind: 'approval',
+          from: 'refunds',
+          machine: 'laptop',
+          says: 'git push origin main',
+          task: 'shop/refunds',
+          rev: 'r7',
+          options: [],
+          recommended: null,
+          asked: null,
+        },
+        after: [task({ waiting: true, rev: 'r7' })],
+        category: 'approval',
+      },
+      {
+        name: 'document',
+        item: {
+          key: 'document:shop/refunds:plan',
+          kind: 'document',
+          from: 'refunds',
+          machine: 'laptop',
+          says: 'Read the plan',
+          task: 'shop/refunds',
+          rev: 'r7',
+          options: [],
+          recommended: null,
+          asked: null,
+        },
+        after: [task({ rev: 'r6' })],
+        category: 'document',
+      },
+      {
+        name: 'failed agent',
+        item: {
+          key: 'stuck:shop/refunds',
+          kind: 'stuck',
+          from: 'refunds',
+          machine: 'laptop',
+          says: 'The agent failed',
+          task: 'shop/refunds',
+          rev: 'r7',
+          options: [],
+          recommended: null,
+          asked: null,
+        },
+        after: [task({ state: 'failed', rev: 'r7' })],
+        category: 'stuck',
+      },
+      {
+        name: 'blocked agent',
+        item: {
+          key: 'blocked:shop/refunds',
+          kind: 'blocked',
+          from: 'refunds',
+          machine: 'laptop',
+          says: 'The agent is blocked',
+          task: 'shop/refunds',
+          rev: 'r7',
+          options: [],
+          recommended: null,
+          asked: null,
+        },
+        after: [task({ state: 'blocked', rev: 'r7' })],
+        category: 'blocked',
+      },
+    ]
+    for (const one of cases) {
+      const it_ = await phone()
+      await it_.push.asked(DEVICE, {
+        kind: 'register',
+        service: 'apns',
+        token: token(1),
+        sandbox: false,
+      })
+      it_.sees([task({ rev: 'r6' })])
+      it_.itemsSee([])
+      await it_.beat()
+      it_.sees(one.after)
+      it_.itemsSee([one.item])
+      await it_.beat(() => it_.apns.sent.length >= 1)
+      expect(it_.apns.sent, one.name).toHaveLength(1)
+      const sent = it_.apns.sent[0]?.notice
+      if (sent === undefined) throw new Error(`no APNs notice for ${one.name}`)
+      const payload = apnsPayloadOf(sent)
+      expect(payload.aps, one.name).toMatchObject({
+        badge: 1,
+        sound: 'default',
+        category: one.category,
+      })
+      expect(payload.aps, one.name).toHaveProperty('alert')
+    }
   })
 
   it('counts a question with no task in the summary, and ends it the beat it is answered anywhere', async () => {
@@ -1537,6 +1730,7 @@ describe('a native app pushed over tade/1: its token and its Live Activities', (
     await it_.beat(() => it_.apns.lived.length >= 1)
     expect(it_.apns.lived[0]?.push).toMatchObject({
       event: 'update',
+      badge: 2,
       loud: true,
       state: { waiting: 2, top: { key: QUESTION.key } },
     })
@@ -1545,12 +1739,13 @@ describe('a native app pushed over tade/1: its token and its Live Activities', (
     await it_.beat(() => it_.apns.lived.length >= 2)
     expect(it_.apns.lived[1]?.push).toMatchObject({
       event: 'update',
+      badge: 1,
       state: { waiting: 1, top: { key: 'asked:q2' } },
     })
     // The last one answered: the summary ends — never “needs you 0”.
     it_.itemsSee([])
     await it_.beat(() => it_.apns.lived.length >= 3)
-    expect(it_.apns.lived[2]?.push.event).toBe('end')
+    expect(it_.apns.lived[2]?.push).toMatchObject({ event: 'end', badge: 0 })
     expect(
       it_.apns.lived.some((one) => one.push.state.waiting === 0 && one.push.event !== 'end'),
     ).toBe(false)
@@ -1567,6 +1762,7 @@ describe('a native app pushed over tade/1: its token and its Live Activities', (
     await it_.beat(() => it_.apns.lived.length >= 1)
     expect(it_.apns.lived[0]?.push).toMatchObject({
       event: 'update',
+      badge: 1,
       loud: false,
       state: { waiting: 1, top: { key: QUESTION.key } },
     })

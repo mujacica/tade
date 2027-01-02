@@ -167,6 +167,9 @@ export type LivePush =
   | { event: 'update'; state: LiveState; loud: boolean }
   | { event: 'end'; state: LiveState }
 
+/** One Live Activity push with the receiving device's Inbox count for its icon. */
+export type LivePushWithBadge = LivePush & { badge: number }
+
 /** A task as a Live Activity reads one: its mark, its clause and since when. */
 export interface LiveTask {
   id: string
@@ -428,11 +431,12 @@ export function summarySaid(state: LiveState): string {
  * nothing else (`SUMMARY_ATTRIBUTES`), with its counts as the alert Apple asks
  * a push-to-start for; an end dismisses at once.
  */
-export function livePayloadOf(push: LivePush, nowMs: number): Record<string, unknown> {
+export function livePayloadOf(push: LivePushWithBadge, nowMs: number): Record<string, unknown> {
   const now = Math.floor(nowMs / 1000)
   const aps: Record<string, unknown> = {
     timestamp: now,
     event: push.event,
+    badge: push.badge,
     'content-state': contentOf(push.state),
     'stale-date': now + LIVE_STALE_S,
   }

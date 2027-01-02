@@ -120,8 +120,8 @@ export interface DeviceTo {
  * (`apnsPusher`, `To` = `DeviceTo`), and a scripted one for tests — each
  * answering the same four answers, so the window reads them all one way.
  */
-export interface Pusher<To = PushTo> {
-  send(to: To, notice: Notice): Promise<PushAnswer>
+export interface Pusher<To = PushTo, N = Notice> {
+  send(to: To, notice: N): Promise<PushAnswer>
 }
 
 /**

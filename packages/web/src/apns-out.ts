@@ -7,7 +7,7 @@ import {
 } from 'node:http2'
 import { threadKind } from '@tade/core/pure'
 import { addressAllowed, type Resolved } from './endpoint.ts'
-import { type LiveItem, type LivePush, liveHeadersFor, livePayloadOf } from './live-out.ts'
+import { type LiveItem, type LivePushWithBadge, liveHeadersFor, livePayloadOf } from './live-out.ts'
 import { NOTICE_TAG, type Notice } from './noticed.ts'
 import {
   type DeviceTo,
@@ -172,7 +172,7 @@ export function apnsAnswerFor(status: number, reason: string): PushAnswer {
  * (`LiveItem`) — its own words and its own answers, so the notification says
  * what the Inbox says and is answered as the Inbox answers it.
  */
-export type ApnsNotice = Notice & { item?: LiveItem }
+export type ApnsNotice = Notice & { badge: number; item?: LiveItem }
 
 /**
  * The bytes one notification is sent as: `aps` with the alert, and Tade's own
@@ -196,6 +196,7 @@ export function apnsPayloadOf(notice: ApnsNotice): Record<string, unknown> {
   const category = item?.kind ?? notice.category
   const aps: Record<string, unknown> = {
     alert: item === undefined ? { title: notice.title, body: notice.body } : alertOf(item),
+    badge: notice.badge,
     sound: 'default',
     // Grouped on the phone as one thread, `NOTICE_TAG`'s decision.
     'thread-id': notice.tag,
@@ -233,9 +234,12 @@ export function apnsPayloadOf(notice: ApnsNotice): Record<string, unknown> {
  * read elsewhere, for the app to take it away: an empty list names none
  * (`push_details` off) and is every reply's.
  */
-export function apnsBackgroundPayloadOf(read?: readonly string[]): Record<string, unknown> {
+export function apnsBackgroundPayloadOf(
+  badge: number,
+  read?: readonly string[],
+): Record<string, unknown> {
   return {
-    aps: { 'content-available': 1 },
+    aps: { 'content-available': 1, badge },
     tade: { answered: true, ...(read === undefined ? {} : { read }) },
   }
 }
@@ -286,10 +290,10 @@ type Attempt = { status: number; reason: string } | { failed: string } | { timed
  * because Apple refuses a key minted more often than every twenty minutes,
  * whichever kind of push it is.
  */
-export interface ApnsSender extends Pusher<DeviceTo> {
-  /** `read`: the threads whose notice may go, their replies read on another device. */
-  background(to: DeviceTo, read?: readonly string[]): Promise<PushAnswer>
-  live(to: DeviceTo, push: LivePush): Promise<PushAnswer>
+export interface ApnsSender extends Pusher<DeviceTo, ApnsNotice> {
+  /** The device's Inbox count, and the threads whose replies were read elsewhere. */
+  background(to: DeviceTo, badge: number, read?: readonly string[]): Promise<PushAnswer>
+  live(to: DeviceTo, push: LivePushWithBadge): Promise<PushAnswer>
 }
 
 /**
@@ -403,8 +407,8 @@ export function apnsPusher(opts: ApnsSending): ApnsSender {
       post(to, apnsPayloadOf(notice), (bearer, at) =>
         apnsHeadersFor(opts.key, to, notice, bearer, at),
       ),
-    background: (to, read) =>
-      post(to, apnsBackgroundPayloadOf(read), (bearer, at) =>
+    background: (to, badge, read) =>
+      post(to, apnsBackgroundPayloadOf(badge, read), (bearer, at) =>
         apnsBackgroundHeadersFor(opts.key, to, bearer, at),
       ),
     live: (to, push) =>
