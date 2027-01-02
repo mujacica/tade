@@ -394,11 +394,16 @@ export class Jobs {
       if (exit) continue
       const pid = await readPid(folder).catch((err: unknown) => this.unread(job, err))
       if (pid === null || !(await keeperAlive(folder, pid))) {
-        await this.write('job_lost', {
-          job: job.id,
-          why: 'whatever held it ended without saying how, with the machine or a Tade before this one',
-        })
-        if (job.task !== null) this.told(job, await this.endedTell(this.job(job.id), folder))
+        await this.ended(
+          job,
+          folder,
+          'job_lost',
+          {
+            job: job.id,
+            why: 'whatever held it ended without saying how, with the machine or a Tade before this one',
+          },
+          job.task !== null,
+        )
       }
     }
     this.timer = setInterval(() => void this.beat(), JOB_BEAT_MS)
@@ -633,11 +638,13 @@ export class Jobs {
     const keeper = await readPid(folder)
     if (keeper === null) return
     if (!(await keeperAlive(folder, keeper))) {
-      await this.write('job_lost', {
-        job: job.id,
-        why: 'whatever held it ended without saying how',
-      })
-      if (job.task !== null) this.told(job, await this.endedTell(this.job(job.id), folder))
+      await this.ended(
+        job,
+        folder,
+        'job_lost',
+        { job: job.id, why: 'whatever held it ended without saying how' },
+        job.task !== null,
+      )
       return
     }
     const seen = this.watched.get(job.id) ?? {
@@ -754,8 +761,7 @@ export class Jobs {
         ...groups.map((group) => -group),
       ])
     }
-    await this.write('job_stopped', { job: job.id, by, why })
-    if (tells) this.told(job, await this.endedTell(this.job(job.id), folder))
+    await this.ended(job, folder, 'job_stopped', { job: job.id, by, why }, tells)
   }
 
   /** Whoever a job is for, told. */
@@ -779,32 +785,51 @@ export class Jobs {
     if (exit.timedOut) {
       // The keeper ended the command's own group alone.
       await killAll((this.watched.get(job.id)?.groups ?? []).map((group) => -group))
-      await this.write('job_stopped', {
-        job: job.id,
-        by: 'tade',
-        why: `past its time limit of ${Math.round((job.limit ?? 0) / 60)}m`,
-      })
+      await this.ended(
+        job,
+        folder,
+        'job_stopped',
+        {
+          job: job.id,
+          by: 'tade',
+          why: `past its time limit of ${Math.round((job.limit ?? 0) / 60)}m`,
+        },
+        true,
+      )
     } else if (exit.stopped) {
       // Stopped by `end`, which writes its own line. A task's, which outlives the window that was
       // stopping it, is said here where that one closed first.
       if (job.task === null || this.stopping.has(job.id)) return
-      await this.write('job_stopped', { job: job.id, by: 'tade', why: 'it was stopped' })
+      await this.ended(
+        job,
+        folder,
+        'job_stopped',
+        { job: job.id, by: 'tade', why: 'it was stopped' },
+        true,
+      )
     } else if (exit.error) {
-      await this.write('job_stopped', {
-        job: job.id,
-        by: 'tade',
-        why: `it never started: ${exit.error}`,
-      })
+      await this.ended(
+        job,
+        folder,
+        'job_stopped',
+        { job: job.id, by: 'tade', why: `it never started: ${exit.error}` },
+        true,
+      )
     } else {
-      await this.write('job_finished', {
-        job: job.id,
-        code: exit.code,
-        signal: exit.signal,
-        took_ms: Date.now() - job.at,
-        bytes,
-      })
+      await this.ended(
+        job,
+        folder,
+        'job_finished',
+        {
+          job: job.id,
+          code: exit.code,
+          signal: exit.signal,
+          took_ms: Date.now() - job.at,
+          bytes,
+        },
+        true,
+      )
     }
-    this.told(job, await this.endedTell(this.job(job.id), folder))
   }
 
   /**
@@ -821,6 +846,10 @@ export class Jobs {
       const questions = askedIn(await this.host.log.read({ types: [...QUESTION_LINES] }))
       if (questions.some((one) => one.task === job.agent && askedOpen(one))) return
       const words = (await this.host.helperWords(job.agent)) ?? ''
+      // Its last line kept before its end is written, and the orchestrator told straight after, as
+      // a command's is (`ended`): a list that sees it finished sees what it found.
+      const clean = scrub(words, homedir())
+      this.lasts.set(job.id, lastLineOf(clean))
       await this.write('job_finished', {
         job: job.id,
         code: 0,
@@ -828,15 +857,6 @@ export class Jobs {
         took_ms: Date.now() - job.at,
         bytes: Buffer.byteLength(words),
       })
-      await this.host
-        .stopHelper(job.agent)
-        .catch((err: unknown) =>
-          this.host.warn(
-            `background helper ${job.agent} finished and could not be stopped: ${String(err)}`,
-          ),
-        )
-      const clean = scrub(words, homedir())
-      this.lasts.set(job.id, lastLineOf(clean))
       this.host.tell(
         jobEndedTell(
           this.job(job.id),
@@ -845,16 +865,42 @@ export class Jobs {
           null,
         ),
       )
+      await this.host
+        .stopHelper(job.agent)
+        .catch((err: unknown) =>
+          this.host.warn(
+            `background helper ${job.agent} finished and could not be stopped: ${String(err)}`,
+          ),
+        )
     } finally {
       this.ending.delete(job.id)
     }
   }
 
-  /** What is told of a command that ended: how, and the tail of what it printed. */
-  private async endedTell(job: Job, folder: string): Promise<string> {
+  /**
+   * Write how a command ended, and tell whoever it is for (`told`) where `tells`. Its folder is
+   * read once its end is known and before the line is written — its last line for the list of what
+   * ended, the tail of what it printed for the tell — because nothing reads it again after: a look
+   * that read `out` just before the command printed and ended kept an older last line for good.
+   * The tell follows the line with nothing awaited between them, so whoever sees it ended, on any
+   * later turn of the loop, sees it told as well.
+   */
+  private async ended(
+    job: Job,
+    folder: string,
+    type: 'job_finished' | 'job_stopped' | 'job_lost',
+    detail: Record<string, unknown>,
+    tells: boolean,
+  ): Promise<void> {
+    await this.readLast(job, folder)
     const path = join(folder, 'out')
-    const { tail, more } = await tailOf(path, JOB_TAIL_CHARS)
-    return jobEndedTell(job, scrub(tail, homedir()), more, more > 0 ? path : null)
+    const { tail, more } = tells ? await tailOf(path, JOB_TAIL_CHARS) : { tail: '', more: 0 }
+    await this.write(type, detail)
+    if (tells)
+      this.told(
+        job,
+        jobEndedTell(this.job(job.id), scrub(tail, homedir()), more, more > 0 ? path : null),
+      )
   }
 
   /** A job's folder that could not be read: said, and read as nothing there for this look. */
