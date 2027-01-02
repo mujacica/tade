@@ -323,7 +323,7 @@ serverConformance('scripted', async () => {
       server.link.notify(device, {
         happening: 'wants',
         title: 'Tade',
-        says: 'Work wants your answer',
+        says: '[Approve] An agent',
         tag: 'tade',
         category: 'approval',
       })
@@ -333,7 +333,7 @@ serverConformance('scripted', async () => {
       server.link.notify(device, {
         happening: 'wants',
         title: 'Tade',
-        says: 'Work asks you something',
+        says: '[Question] Someone',
         tag: 'tade',
         category: 'asked',
       })
@@ -346,7 +346,7 @@ serverConformance('scripted', async () => {
       server.link.notify(device, {
         happening: 'replied',
         title: 'Tade',
-        says: 'Fan noise · #general: mds_stores…',
+        says: '[Reply] Fan noise · #general: mds_stores…',
         tag: 'tade',
         category: 'replied',
         thread: 'topic:fan-noise',
@@ -392,7 +392,7 @@ serverConformance('scripted', async () => {
       server.link.notify(device, {
         happening: 'found',
         title: 'Tade',
-        says: 'Something is new from an automation',
+        says: '[Proposal] An automation',
         tag: 'tade',
         category: 'proposal',
       })

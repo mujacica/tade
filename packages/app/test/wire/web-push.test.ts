@@ -360,7 +360,7 @@ describe('one notification, sent', () => {
     const sent = it_.pusher.sent[0]
     // The page a tap opens, which makes it a Declarative Web Push message too.
     expect(sent?.to).toEqual({ endpoint: ENDPOINT, ...KEYS, opens: 'https://tade.example.com/' })
-    expect(sent?.notice.body).toBe('Work wants your answer')
+    expect(sent?.notice.body).toBe('[Approve] An agent')
     // Nothing of the work, and nothing of the work in the journal line either.
     const line = it_.told.find((one) => one.type === 'web_pushed')
     expect(line?.detail).toMatchObject({ device: DEVICE, about: 'wants', changes: 1, status: 201 })
@@ -371,8 +371,8 @@ describe('one notification, sent', () => {
     // Every paired device reads what work is called, so the setting is the
     // whole of it.
     for (const [details, body] of [
-      [false, 'Work wants your answer'],
-      [true, 'Make the refunds work wants your answer'],
+      [false, '[Approve] An agent'],
+      [true, '[Approve] Make the refunds work'],
     ] as const) {
       const it_ = await made({ web: { push_details: details }, asked: [DEVICE] })
       await it_.push.open()
@@ -488,7 +488,7 @@ describe('what an automation found (THREADS.md §3.8)', () => {
     await it_.beat(() => it_.pusher.sent.length === 1)
     await it_.beat()
     expect(it_.pusher.sent).toHaveLength(1)
-    expect(it_.pusher.sent[0]?.notice.body).toBe('Something is new from an automation')
+    expect(it_.pusher.sent[0]?.notice.body).toBe('[Proposal] An automation')
     expect(JSON.stringify(it_.pusher.sent)).not.toContain('TypeError')
   })
 
@@ -497,7 +497,7 @@ describe('what an automation found (THREADS.md §3.8)', () => {
     it_.finds([finding({ proposed: true })])
     await it_.beat(() => it_.pusher.sent.length === 1)
     const notice = it_.pusher.sent[0]?.notice
-    expect(notice?.body).toBe('TypeError in checkout is new from an automation')
+    expect(notice?.body).toBe('[Proposal] TypeError in checkout')
     // A finding is no task: nothing to open but the page.
     expect(notice?.opens).toBeUndefined()
   })
@@ -584,6 +584,7 @@ describe('a reply in a followed thread', () => {
     await it_.beat(() => it_.pusher.sent.length > 0)
     const notice = it_.pusher.sent[0]?.notice
     expect(notice?.body).toContain('mds_stores is reindexing')
+    expect(notice?.body.startsWith('[Reply] ')).toBe(true)
     expect(notice?.opens).toBe('/c/topic%3Afan')
     expect(deskAt(decodeURIComponent(notice?.opens ?? ''))).toBe('/?v=threads&at=topic:fan')
     const { threads } = threadsFrom(answered, { places: placesFrom(answered), now: T0 + 60_000 })
@@ -1141,7 +1142,7 @@ describe('a native app told through APNs', () => {
     if (notice === undefined) throw new Error('no APNs notice')
     expect(notice).toEqual({
       title: 'Tade',
-      body: 'Work wants your answer',
+      body: '[Approve] An agent',
       tag: 'tade',
       category: 'approval',
       badge: 1,
@@ -1554,7 +1555,7 @@ describe('a native app pushed over tade/1: its token and its Live Activities', (
     expect(sent.item).toMatchObject({ options: QUESTION.options, asked: 'df8e7323' })
     // One Inbox question, through the beat and scripted sender, to the bytes a device gets.
     expect(apnsPayloadOf(sent).aps).toMatchObject({
-      alert: { title: 'tade asks · laptop', body: QUESTION.says },
+      alert: { title: 'tade asks · laptop', body: `[Question] ${QUESTION.says}` },
       badge: 1,
       sound: 'default',
       category: 'asked',

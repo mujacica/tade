@@ -629,10 +629,10 @@ describe('a notification, arriving', () => {
     await worker.install()
     await worker.activate()
     const before = caches.all.get(cacheName(shell.version))?.held.size
-    await worker.push({ title: 'Tade', body: '2 want your answer', tag: 'tade' })
+    await worker.push({ title: 'Tade', body: '[Approve] 2 agents', tag: 'tade' })
     expect(worker.shown).toHaveLength(1)
     expect(worker.shown[0]?.title).toBe('Tade')
-    expect(worker.shown[0]?.opts.body).toBe('2 want your answer')
+    expect(worker.shown[0]?.opts.body).toBe('[Approve] 2 agents')
     // One tag for everything, so a phone that was off for an hour holds one
     // notification rather than a column of them.
     expect(worker.shown[0]?.opts.tag).toBe('tade')
@@ -674,7 +674,7 @@ describe('a notification, arriving', () => {
     const second = run(shell, caches)
     await second.push({ title: 42, body: { a: 1 }, tag: [] })
     expect(second.shown[0]?.title).toBe('Tade')
-    expect(second.shown[0]?.opts.body).toBe('Something wants you')
+    expect(second.shown[0]?.opts.body).toBe('[Unknown] Something happened')
   })
 
   it('focuses a page that is already open rather than opening another', async () => {
@@ -701,14 +701,14 @@ describe('a notification, arriving', () => {
     // whole message; the top three are what it reads, and the rest is not its.
     const { shell, caches } = machineServing(FIRST)
     const worker = run(shell, caches)
-    const plain = { title: 'Tade', body: '2 want your answer', tag: 'tade' }
+    const plain = { title: 'Tade', body: '[Approve] 2 agents', tag: 'tade' }
     await worker.push({
       ...plain,
       web_push: 8030,
       notification: { ...plain, navigate: 'https://tade.example.com/', silent: false },
     })
     expect(worker.shown[0]?.title).toBe('Tade')
-    expect(worker.shown[0]?.opts.body).toBe('2 want your answer')
+    expect(worker.shown[0]?.opts.body).toBe('[Approve] 2 agents')
   })
 
   it('keeps the browser from opening a page of its own over one already open', async () => {

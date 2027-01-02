@@ -957,7 +957,7 @@ describe('the heart, with no screen', () => {
       () => pusher.sent.length === 1,
       SPAWNING_MS,
     )
-    expect(pusher.sent[0]?.notice.body).toBe('Work has finished')
+    expect(pusher.sent[0]?.notice.body).toBe('[Finished] An agent')
   })
 
   it('tells the orchestrator what came due once it runs, and writes down what it said and did', async () => {

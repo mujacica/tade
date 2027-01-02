@@ -65,7 +65,7 @@ describe('a notice a device posts itself', () => {
   it('carries the thread a reply answers in, without a task address', () => {
     const reply = {
       title: 'Tade',
-      body: 'Fan noise · #general: mds_stores…',
+      body: '[Reply] Fan noise · #general: mds_stores…',
       tag: 'tade',
       category: 'replied' as const,
       thread: 'topic:fan-noise',

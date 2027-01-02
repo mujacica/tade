@@ -442,7 +442,7 @@ export function awayGroup(config: Config, keptBy: string | null = null): Setting
         title: 'Get work names in them',
         section: DEVICE_MAY,
         short: 'the name of the work on a lock screen, never more than that device may read',
-        means: `on: a notification carries the name of the piece of work it is about; off: it carries a count and no text at all. ${PUSH_SAYS_NOTHING} It can never say more than that device was granted to read.`,
+        means: `on: a notification carries the name of the piece of work it is about; off: ${PUSH_SAYS_NOTHING_SHORT}. ${PUSH_SAYS_NOTHING} It can never say more than that device was granted to read.`,
         value: String(web.push_details),
         fallback: 'true',
         type: { kind: 'flag' },

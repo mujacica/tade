@@ -244,7 +244,7 @@ export function liveItemsOf(
 }
 
 /** Words cut to a bound, paths shortened, on one line. */
-function cut(said: string, most: number): string {
+export function cut(said: string, most: number): string {
   const shown = withoutPaths(said).replace(/\s+/g, ' ').trim()
   return shown.length > most ? `${shown.slice(0, most - 1)}…` : shown
 }

@@ -54,7 +54,7 @@ function subscription(): { endpoint: string; p256dh: string; auth: string } {
   }
 }
 
-const NOTICE: Notice = { title: 'Tade', body: '2 want your answer', tag: 'tade' }
+const NOTICE: Notice = { title: 'Tade', body: '[Approve] 2 agents', tag: 'tade' }
 
 /** What one POST was made of, as the stand-in recorded it. */
 interface Made {

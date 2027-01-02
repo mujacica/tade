@@ -6,7 +6,7 @@ import {
   type Waiting,
   type WaitingKind,
 } from '@tade/core/pure'
-import { type FoundNow, findingLoud } from '@tade/web/noticed'
+import { type FoundNow, findingLoud, NOTICE_STATUS } from '@tade/web/noticed'
 import type { Machine } from '../machines.ts'
 import { type AgentPane, shownName } from '../model.ts'
 
@@ -78,27 +78,9 @@ export function notifySequence(title: string, body: string): string {
   return `\x1b]777;notify;${carried(title, TITLE_ROOM)};${carried(body, BODY_ROOM)}\x07`
 }
 
-/**
- * The status a notification leads with, in square brackets, by what waits: the
- * same words the phone's, the browser's and the Mac app's lead with (`noticed.ts`).
- */
-const STATUS: Readonly<Record<WaitingKind | 'reminder', string>> = {
-  asked: 'Question',
-  approval: 'Approve',
-  document: 'Decide',
-  held: 'Held',
-  blocked: 'Stopped',
-  stuck: 'Failed',
-  red: 'Failed',
-  proposal: 'Proposal',
-  request: 'Request',
-  guest: 'Comments',
-  reminder: 'Reminder',
-}
-
 /** The line: its status, then its words, a document in them by its name and never where it is. */
-const led = (kind: keyof typeof STATUS, words: string): string =>
-  `[${STATUS[kind]}] ${namedDocuments(words)}`
+const led = (kind: keyof typeof NOTICE_STATUS, words: string): string =>
+  `[${NOTICE_STATUS[kind]}] ${namedDocuments(words)}`
 
 /** What an agent's reason says it waits with, where that is all there is to go by. */
 function kindOfReason(reason: string): WaitingKind {

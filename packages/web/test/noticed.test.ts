@@ -9,10 +9,13 @@ import {
   HAPPENINGS,
   type ItemNow,
   keyOf,
+  NOTICE_STATUS,
   NOTICE_TAG,
   NOTICE_TITLE,
+  type NoticeCategory,
   type Noticing,
   noticeFor,
+  noticeStatus,
   oneEach,
   payloadOf,
   postedOf,
@@ -160,7 +163,7 @@ describe('what a notification is allowed to say', () => {
     }
     expect(decided.notice.title).toBe(NOTICE_TITLE)
     expect(decided.notice.tag).toBe(NOTICE_TAG)
-    expect(decided.notice.body).toBe('Work wants your answer')
+    expect(decided.notice.body).toBe('[Approve] An agent')
     // Four fields and no more: a `url` or a `data` would be a project and a
     // task in something a push service keeps and a lock screen draws. The
     // category is an Inbox kind, Tade's own word.
@@ -173,9 +176,7 @@ describe('what a notification is allowed to say', () => {
     const decided = noticeFor(changes, noticing({ details: true }))
     expect(decided.send).toBe(true)
     if (!decided.send) return
-    expect(decided.notice.body).toBe(
-      'Rotate the production signing key for acme.example wants your answer',
-    )
+    expect(decided.notice.body).toBe('[Approve] Rotate the production signing key for acme.example')
     // The *name* and not the id: a task id is a project and a slug, and the
     // project is the half nobody asked to put on a lock screen.
     expect(decided.notice.body).not.toContain('acme-private/')
@@ -236,7 +237,7 @@ describe('what a notification is allowed to say', () => {
     const changes = changesBetween(before(unnamed), [{ ...unnamed, waiting: true }])
     const decided = noticeFor(changes, noticing({ details: true }))
     expect(decided.send).toBe(true)
-    if (decided.send) expect(decided.notice.body).toBe('Work wants your answer')
+    if (decided.send) expect(decided.notice.body).toBe('[Approve] An agent')
   })
 
   it('coalesces several into one, with no name in it whatever the setting says', () => {
@@ -251,8 +252,36 @@ describe('what a notification is allowed to say', () => {
     const decided = noticeFor(changes, noticing({ details: true }))
     expect(decided.send).toBe(true)
     if (!decided.send) return
-    expect(decided.notice.body).toBe('2 want your answer, and 1 other')
+    expect(decided.notice.body).toBe('[Approve] 2 agents, and 1 other')
     expect(decided.notice.body).not.toContain('Move to Stripe')
+  })
+
+  it('leads a mixed batch with the worst status, then its count and the others', () => {
+    const changes: Change[] = [
+      ...['a/one', 'a/two', 'a/three'].map((id) => ({
+        task: id,
+        project: 'a',
+        what: 'done' as const,
+        title: id,
+      })),
+      ...['topic:one', 'topic:two'].map((id) => ({
+        task: id,
+        project: '',
+        what: 'replied' as const,
+        title: id,
+      })),
+    ]
+    const decided = noticeFor(changes, noticing({ details: true }))
+    expect(decided.send && decided.notice.body).toBe('[Finished] 3 agents, and 2 others')
+  })
+
+  it('puts finished before the name of the work', () => {
+    const typing = task({ title: 'Typing never waits in the window' })
+    const decided = noticeFor(
+      changesBetween(before(typing), [{ ...typing, finished: true }]),
+      noticing({ details: true }),
+    )
+    expect(decided.send && decided.notice.body).toBe('[Finished] Typing never waits in the window')
   })
 
   it('counts several of each kind in that kind’s own words', () => {
@@ -262,13 +291,13 @@ describe('what a notification is allowed to say', () => {
       return decided.send ? decided.notice.body : null
     }
     expect(Object.fromEntries(HAPPENINGS.map((what) => [what, several(what)]))).toEqual({
-      wants: '2 want your answer',
-      stuck: '2 have stopped and need you',
-      held: '2 are held and will not start',
-      red: '2 have gone red',
-      done: '2 have finished',
-      found: '2 things are new from automations',
-      replied: '2 threads replied',
+      wants: '[Approve] 2 agents',
+      stuck: '[Stopped] 2 agents',
+      held: '[Held] 2 queued tasks',
+      red: '[Failed] 2 agents',
+      done: '[Finished] 2 agents',
+      found: '[Proposal] 2 automations',
+      replied: '[Reply] 2 threads',
     })
   })
 
@@ -282,15 +311,15 @@ describe('what a notification is allowed to say', () => {
       noticing(),
     )
     expect(decided.send).toBe(true)
-    // `stuck` is ahead of `done` in `HAPPENINGS`, so it is the clause.
-    if (decided.send) expect(decided.notice.body).toContain('has stopped and needs you')
+    // `stuck` is ahead of `done` in `HAPPENINGS`, so its status leads.
+    if (decided.send) expect(decided.notice.body).toBe('[Stopped] An agent, and 1 other')
     expect(HAPPENINGS.indexOf('stuck')).toBeLessThan(HAPPENINGS.indexOf('done'))
   })
 
   it('says one thing in the singular and several in the plural', () => {
     const was = before(task({ id: 'a/one' }), task({ id: 'a/two' }))
     const one = noticeFor(changesBetween(was, [task({ id: 'a/one', state: 'failed' })]), noticing())
-    expect(one.send && one.notice.body).toBe('Work has gone red')
+    expect(one.send && one.notice.body).toBe('[Failed] An agent')
     const both = noticeFor(
       changesBetween(was, [
         task({ id: 'a/one', state: 'failed' }),
@@ -298,7 +327,61 @@ describe('what a notification is allowed to say', () => {
       ]),
       noticing(),
     )
-    expect(both.send && both.notice.body).toBe('2 have gone red')
+    expect(both.send && both.notice.body).toBe('[Failed] 2 agents')
+  })
+})
+
+describe('the status leads every notification kind', () => {
+  const item = (kind: NoticeCategory, key = `${kind}:item`): Change => ({
+    task: key,
+    project: '',
+    what: kind === 'red' ? 'red' : 'wants',
+    title: '',
+    item: { key, kind, task: null },
+  })
+  const cases: [string, Change, string][] = [
+    ['finished', { task: 'a/done', project: 'a', what: 'done', title: '' }, '[Finished] An agent'],
+    ['approval', item('approval'), '[Approve] An agent'],
+    ['question', item('asked'), '[Question] Someone'],
+    ['document', item('document'), '[Decide] A document'],
+    ['stopped', item('blocked'), '[Stopped] An agent'],
+    ['failed agent', item('stuck'), '[Failed] An agent'],
+    ['failed check', item('red'), '[Failed] A check'],
+    ['held', item('held'), '[Held] Queued work'],
+    ['proposal', item('proposal'), '[Proposal] A plan'],
+    ['request', item('request'), '[Request] Someone'],
+    ['comments', item('guest'), '[Comments] A share'],
+    ['reply', { task: 'topic:one', project: '', what: 'replied', title: '' }, '[Reply] A thread'],
+    ['reminder', item('held', 'reminder:todo'), '[Reminder] A to-do'],
+  ]
+
+  it('has one short status word or two for every kind, in the shared table', () => {
+    expect(NOTICE_STATUS).toEqual({
+      done: 'Finished',
+      approval: 'Approve',
+      asked: 'Question',
+      document: 'Decide',
+      blocked: 'Stopped',
+      stuck: 'Failed',
+      red: 'Failed',
+      held: 'Held',
+      proposal: 'Proposal',
+      request: 'Request',
+      guest: 'Comments',
+      replied: 'Reply',
+      reminder: 'Reminder',
+      unknown: 'Unknown',
+    })
+    expect(noticeStatus('not-a-kind')).toBe('Unknown')
+    for (const [name, change, body] of cases) {
+      const decided = noticeFor([change], noticing())
+      expect(decided.send && decided.notice.body, name).toBe(body)
+    }
+  })
+
+  it('keeps a reminder’s old category while giving it its own status', () => {
+    const decided = noticeFor([item('held', 'reminder:todo')], noticing())
+    expect(decided.send && decided.notice.category).toBe('held')
   })
 })
 
@@ -380,7 +463,7 @@ describe('everything that stops one being sent', () => {
     expect(decided.send).toBe(true)
     if (!decided.send) return
     expect(decided.keys).toEqual(['a/two\nred'])
-    expect(decided.notice.body).toBe('Work has gone red')
+    expect(decided.notice.body).toBe('[Failed] An agent')
   })
 
   it('keys a change by the task and what happened, so the same thing twice is once', () => {
@@ -427,7 +510,7 @@ describe('what an action from a notification needs', () => {
 })
 
 describe('the bytes a notification is sent as', () => {
-  const notice = { title: NOTICE_TITLE, body: 'two things want you', tag: NOTICE_TAG }
+  const notice = { title: NOTICE_TITLE, body: '[Approve] 2 agents', tag: NOTICE_TAG }
 
   it('is the three fields alone where the page to open is not known', () => {
     expect(payloadOf(notice, null)).toEqual(notice)
@@ -456,6 +539,16 @@ describe('the bytes a notification is sent as', () => {
       navigate: 'https://tade.example.com/t/tade/fix',
       silent: false,
     })
+  })
+
+  it('keeps the status at the front when a long line is cut', () => {
+    const posted = postedOf({
+      ...notice,
+      body: `[Finished] ${'x'.repeat(400)}`,
+      category: 'done',
+    })
+    expect(posted.says).toHaveLength(300)
+    expect(posted.says.startsWith('[Finished] ')).toBe(true)
   })
 
   it('opens the root of the host the device paired on, never a project', () => {
@@ -528,7 +621,7 @@ describe('a finding is quiet unless its automation is loud or it proposes work (
     const sent = noticeFor(changes, noticing)
     expect(sent).toMatchObject({
       send: true,
-      notice: { body: 'Something is new from an automation', category: 'proposal' },
+      notice: { body: '[Proposal] An automation', category: 'proposal' },
     })
     expect(noticeFor(changes, { ...noticing, localHour: 23 })).toEqual({
       send: false,
@@ -546,7 +639,7 @@ describe('which happenings a device chose (tade/1’s happenings)', () => {
 
   it('tells a device only of what it chose, and says and marks nothing else', () => {
     const sent = noticeFor([red, done], noticing({ wants: new Set(['done']) }))
-    expect(sent).toMatchObject({ send: true, notice: { body: 'Work has finished' } })
+    expect(sent).toMatchObject({ send: true, notice: { body: '[Finished] An agent' } })
     expect(sent.send && sent.keys).toEqual([keyOf(done)])
   })
 
@@ -610,7 +703,7 @@ describe('every Inbox item that waits on the person (waitingBetween)', () => {
     const generic = noticeFor([change as Change], noticing())
     expect(generic).toMatchObject({
       send: true,
-      notice: { category: 'asked', body: 'Work asks you something' },
+      notice: { category: 'asked', body: '[Question] Someone' },
     })
     expect(generic.send && Object.keys(generic.notice).sort()).toEqual([
       'body',
@@ -621,7 +714,7 @@ describe('every Inbox item that waits on the person (waitingBetween)', () => {
     const named = noticeFor([change as Change], noticing({ details: true }))
     expect(named).toMatchObject({
       send: true,
-      notice: { category: 'asked', body: 'tade asks you something', about: question.key },
+      notice: { category: 'asked', body: '[Question] tade', about: question.key },
     })
     // A question nobody's task put opens no task and names no thread.
     expect(named.send && named.notice.opens).toBeUndefined()

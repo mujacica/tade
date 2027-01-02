@@ -315,7 +315,7 @@ devices are phones and browsers, and the one way to another Tade is a Tade Serve
 - **A notification is per device, and so is what it may be about.** The
   collections are the window's own and are built once for every phone, so
   the budget is per device, so one device's silence does not spend another's.
-- **A notification carries a count and no text**, and the detail is two halves:
+- **A push notification leads with `[Status]`, then a count or generic subject, never the work's name or words unless details are on**, and the detail is two halves:
   `surfaces.web.push_details` decides it for every phone, because what may be on
   a lock screen is one answer for all of them. A `410` or `404` is the one answer that forgets a
   subscription; everything else that goes wrong is a retry paced by the next

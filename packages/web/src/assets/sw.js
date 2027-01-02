@@ -149,7 +149,8 @@ self.addEventListener('push', (event) => {
 
 /** The payload, read as three bounded strings, with Tade's own words as the floor. */
 function read(event) {
-  const fallback = { title: 'Tade', body: 'Something wants you', tag: 'tade' }
+  // A malformed payload has no kind to look up; this is noticed.ts's unknown fallback.
+  const fallback = { title: 'Tade', body: '[Unknown] Something happened', tag: 'tade' }
   if (event.data === null || event.data === undefined) return fallback
   let sent = null
   try {

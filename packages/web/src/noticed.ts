@@ -2,6 +2,7 @@ import { type AttentionSettings, inQuietHours, type TaskState } from '@tade/core
 import { addressPath } from '@tade/core/addresses'
 import {
   findingThread,
+  REMINDER_KEY,
   taskThread,
   threadKind,
   topicOfAgent,
@@ -40,7 +41,7 @@ import { loopbackHost } from './surface.ts'
 // ## What a notification says
 //
 // `PUSH_SAYS_NOTHING` is the sentence and this is where it is true. A generic
-// payload carries a count and a word Tade wrote — never a project, a task id,
+// payload leads with a status, then a count or generic subject Tade wrote — never a project, a task id,
 // a title, a branch, an approval's summary, a note, a line of a conversation
 // or a character of anybody's code. With details turned on it carries the
 // **name of the work** and, where it names one, that work's address
@@ -60,29 +61,20 @@ export const HAPPENINGS = ['wants', 'stuck', 'held', 'red', 'done', 'found', 're
 export type Happening = (typeof HAPPENINGS)[number]
 
 /**
- * What Tade says about one of them, in its own words, with no name in it.
+ * The subject Tade says about one of them, with no name in it. The status is
+ * written before this by `bodyOf`, so none of these sentences says it again.
  *
  * Singular and plural written out rather than built, because "1 pieces of
  * work" is the bug a count and a suffix always eventually produces.
  */
-const SAYS: Readonly<
-  Record<Happening, { one: string; many: (count: number) => string; who?: string }>
-> = {
-  wants: { one: 'wants your answer', many: (n) => `${n} want your answer` },
-  stuck: { one: 'has stopped and needs you', many: (n) => `${n} have stopped and need you` },
-  held: { one: 'is held and will not start', many: (n) => `${n} are held and will not start` },
-  red: { one: 'has gone red', many: (n) => `${n} have gone red` },
-  done: { one: 'has finished', many: (n) => `${n} have finished` },
-  found: {
-    who: 'Something',
-    one: 'is new from an automation',
-    many: (n) => `${n} things are new from automations`,
-  },
-  replied: {
-    who: 'A thread',
-    one: 'replied',
-    many: (n) => `${n} threads replied`,
-  },
+const SAYS: Readonly<Record<Happening, { one: string; many: (count: number) => string }>> = {
+  wants: { one: 'An agent', many: (n) => `${n} agents` },
+  stuck: { one: 'An agent', many: (n) => `${n} agents` },
+  held: { one: 'Queued work', many: (n) => `${n} queued tasks` },
+  red: { one: 'An agent', many: (n) => `${n} agents` },
+  done: { one: 'An agent', many: (n) => `${n} agents` },
+  found: { one: 'An automation', many: (n) => `${n} automations` },
+  replied: { one: 'A thread', many: (n) => `${n} threads` },
 }
 
 /**
@@ -495,7 +487,7 @@ export type Noticed =
 export interface Notice {
   /** The heading. Always Tade's own name: never a project, never a task. */
   title: string
-  /** The line under it. A count and a word Tade wrote, or a name under `push_details`. */
+  /** The line under it: a status, then a count or generic subject, or a name under `push_details`. */
   body: string
   /**
    * The tag the phone replaces by.
@@ -548,6 +540,43 @@ export const NOTICE_TITLE = 'Tade'
  */
 export type NoticeCategory = WaitingKind | 'done' | 'replied'
 
+/** The status words a notification leads with, including a due reminder and an unreadable fallback. */
+export type NoticeStatusKind = NoticeCategory | 'reminder' | 'unknown'
+
+/**
+ * The one table of status words for every notification surface. `blocked` is
+ * a stop with work undone; `stuck` and `red` are failures. A reminder keeps
+ * its `held` category for older devices, but has its own status word.
+ */
+export const NOTICE_STATUS: Readonly<Record<NoticeStatusKind, string>> = {
+  done: 'Finished',
+  approval: 'Approve',
+  asked: 'Question',
+  document: 'Decide',
+  blocked: 'Stopped',
+  stuck: 'Failed',
+  red: 'Failed',
+  held: 'Held',
+  proposal: 'Proposal',
+  request: 'Request',
+  guest: 'Comments',
+  replied: 'Reply',
+  reminder: 'Reminder',
+  unknown: 'Unknown',
+}
+
+/** The status word for an item, or for a category when no item is present. */
+export function noticeStatus(
+  kind: string,
+  key = '',
+  fallback: NoticeStatusKind = 'unknown',
+): string {
+  const named = key.startsWith(REMINDER_KEY) ? 'reminder' : kind
+  return (
+    NOTICE_STATUS[named as NoticeStatusKind] ?? NOTICE_STATUS[fallback] ?? NOTICE_STATUS.unknown
+  )
+}
+
 /**
  * Each transition as the Inbox kind it shows up as (`waitingItems`): an
  * approval waiting, a task blocked on you, held work, a task that failed, and
@@ -596,7 +625,7 @@ export function postedOf(notice: Notice): {
   return {
     happening,
     title: notice.title.slice(0, 64),
-    says: notice.body.slice(0, 300) || 'something happened',
+    says: notice.body.slice(0, 300) || `[${NOTICE_STATUS.unknown}] Something happened`,
     tag: notice.tag.slice(0, 64),
     category,
     ...(opens === null ? {} : { opens }),
@@ -700,20 +729,24 @@ export function keyOf(change: Change): string {
   return `${change.task}\n${change.what}`
 }
 
-/** What one Inbox item of a kind says, with no name in it: a question asks rather than wants. */
-const ITEM_SAYS: Readonly<Partial<Record<NoticeCategory, string>>> = {
-  asked: 'asks you something',
-  document: 'has a document for you to decide',
-  proposal: 'proposes work',
-  request: 'has a request for you',
-  guest: 'has comments for you',
-  red: 'has gone red',
+/** The generic subject for an Inbox item, with no work name and no repeated status. */
+const ITEM_SAYS: Readonly<Partial<Record<NoticeStatusKind, string>>> = {
+  approval: 'An agent',
+  asked: 'Someone',
+  document: 'A document',
+  proposal: 'A plan',
+  request: 'Someone',
+  guest: 'A share',
+  red: 'A check',
+  blocked: 'An agent',
+  stuck: 'An agent',
+  held: 'Queued work',
+  reminder: 'A to-do',
 }
 
 /**
- * The line under the heading.
- *
- * One kind of change is that kind's own sentence; several is a count and the
+ * The line under the heading: its status in square brackets, then the words.
+ * One kind of change is that kind's own subject; several is a count and the
  * worst of them, in `HAPPENINGS` order — which is the order somebody would
  * want them. **No name unless details are on**, and no name at all for more
  * than one: a notification that listed three task names would be the whole of
@@ -723,23 +756,27 @@ function bodyOf(changes: readonly Change[], details: boolean): string {
   const worst = HAPPENINGS.find((what) => changes.some((change) => change.what === what))
   // Unreachable while `Change.what` is a `Happening`, and answered rather than
   // asserted: a notification that threw would be a beat that threw.
-  if (worst === undefined) return 'something happened'
+  if (worst === undefined) return `[${NOTICE_STATUS.unknown}] Something happened`
   const mine = changes.filter((change) => change.what === worst)
   const says = SAYS[worst]
   const others = changes.length - mine.length
   const also = others === 0 ? '' : `, and ${others} other${others === 1 ? '' : 's'}`
+  const item = mine.length === 1 ? mine[0]?.item : undefined
+  const category = item?.kind ?? NOTICE_CATEGORIES[worst]
+  const status = noticeStatus(category, item?.key, NOTICE_CATEGORIES[worst])
+  const lead = `[${status}] `
   if (mine.length === 1) {
     const one = namedIn(changes, details)
-    const named = one === null ? '' : `${one.title} `
-    // `Work wants your answer` with the setting off; `api-v2 wants your
-    // answer` with a title and the setting on. A reply named says its thread and words.
-    if (worst === 'replied' && one !== null) return `${one.title}${also}`
-    // One Inbox item says what its kind asks: a question asks, a document waits on a decision.
-    const item = mine[0]?.item
-    const what = item === undefined ? says.one : (ITEM_SAYS[item.kind] ?? says.one)
-    return `${named === '' ? `${says.who ?? 'Work'} ` : named}${what}${also}`
+    // With details on, the name (or a reply's thread and words) is the whole
+    // text after the status; with them off, only a generic subject remains.
+    if (one !== null) return `${lead}${one.title}${also}`
+    const subject =
+      item === undefined
+        ? says.one
+        : (ITEM_SAYS[item.key.startsWith(REMINDER_KEY) ? 'reminder' : item.kind] ?? says.one)
+    return `${lead}${subject}${also}`
   }
-  return `${says.many(mine.length)}${also}`
+  return `${lead}${says.many(mine.length)}${also}`
 }
 
 /**

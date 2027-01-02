@@ -625,7 +625,7 @@ serverConformance('a laptop’s Away', async () => {
         device,
         postedOf({
           title: 'Tade',
-          body: 'Fan noise · #general: mds_stores…',
+          body: '[Reply] Fan noise · #general: mds_stores…',
           tag: 'tade',
           category: 'replied',
           thread: 'topic:fan-noise',

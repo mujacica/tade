@@ -26,7 +26,7 @@ import {
   reasonIn,
 } from '../src/apns-out.ts'
 import type { Resolved } from '../src/endpoint.ts'
-import { type LiveItem, type LivePush, livePayloadOf } from '../src/live-out.ts'
+import { ITEM_SAYS_MOST, type LiveItem, type LivePush, livePayloadOf } from '../src/live-out.ts'
 import { PUSH_TTL_S } from '../src/push-out.ts'
 
 // The APNs sender, driven against a fake Apple: a real HTTP/2 server on
@@ -52,7 +52,7 @@ function p8(): { pem: string; publicKey: ReturnType<typeof createPublicKey> } {
 const TOKEN = 'ab'.repeat(32)
 const NOTICE: ApnsNotice = {
   title: 'Tade',
-  body: 'Work wants your answer',
+  body: '[Approve] An agent',
   tag: 'tade',
   category: 'approval',
   badge: 2,
@@ -439,7 +439,7 @@ describe('what a notification carries to the app', () => {
   it('is the alert, the category and the thread, and nothing of the work without details', () => {
     expect(apnsPayloadOf(NOTICE)).toEqual({
       aps: {
-        alert: { title: 'Tade', body: 'Work wants your answer' },
+        alert: { title: 'Tade', body: '[Approve] An agent' },
         badge: 2,
         sound: 'default',
         'thread-id': 'tade',
@@ -483,7 +483,7 @@ describe('what a notification carries to the app', () => {
     const named = { ...NOTICE, opens: '/t/vrolta/ios-build', rev: 'stale', item: ITEM }
     const payload = apnsPayloadOf(named)
     expect(payload.aps).toMatchObject({
-      alert: { title: 'ios-build asks · ipax', body: ITEM.says },
+      alert: { title: 'ios-build asks · ipax', body: `[Question] ${ITEM.says}` },
       category: 'asked',
       'mutable-content': 1,
     })
@@ -513,8 +513,7 @@ describe('what a notification carries to the app', () => {
       .aps as { alert: Record<string, string>; category: string }
     expect(alert.alert).toEqual({
       title: 'release-0-6-0 · laptop',
-      subtitle: 'wants your yes',
-      body: 'git push --follow-tags origin main',
+      body: '[Approve] git push --follow-tags origin main',
     })
     expect(alert.category).toBe('approval')
   })
@@ -544,7 +543,7 @@ describe('what a notification carries to the app', () => {
       item: question,
     })
     expect(payload.aps).toMatchObject({
-      alert: { title: 'tade asks · laptop', body: question.says },
+      alert: { title: 'tade asks · laptop', body: `[Question] ${question.says}` },
       category: 'asked',
       'mutable-content': 1,
     })
@@ -560,13 +559,66 @@ describe('what a notification carries to the app', () => {
   })
 
   it('names an item’s own kind as the category: a document is a document', () => {
-    const document: LiveItem = { ...ITEM, kind: 'document', options: [], asked: null }
+    const document: LiveItem = {
+      ...ITEM,
+      key: 'document:q1',
+      kind: 'document',
+      says: 'Read the plan',
+      options: [],
+      asked: null,
+    }
     const aps = apnsPayloadOf({ ...NOTICE, opens: '/t/vrolta/ios-build', item: document }).aps as {
       category: string
       alert: Record<string, string>
     }
     expect(aps.category).toBe('document')
-    expect(aps.alert.subtitle).toBe('a document to decide')
+    expect(aps.alert).toEqual({ title: 'ios-build · ipax', body: '[Decide] Read the plan' })
+  })
+
+  it('leads every Inbox item alert with its status and drops the old subtitle', () => {
+    const cases = [
+      ['approval', 'Approve'],
+      ['asked', 'Question'],
+      ['document', 'Decide'],
+      ['blocked', 'Stopped'],
+      ['stuck', 'Failed'],
+      ['red', 'Failed'],
+      ['held', 'Held'],
+      ['proposal', 'Proposal'],
+      ['request', 'Request'],
+      ['guest', 'Comments'],
+      ['reminder', 'Reminder'],
+    ] as const
+    for (const [kind, status] of cases) {
+      const item: LiveItem = {
+        ...ITEM,
+        key: kind === 'reminder' ? 'reminder:todo' : `${kind}:q1`,
+        kind: kind === 'reminder' ? 'held' : kind,
+        says: 'Words',
+        options: [],
+        recommended: null,
+        asked: null,
+      }
+      const aps = apnsPayloadOf({ ...NOTICE, about: item.key, item }).aps as {
+        category: string
+        alert: Record<string, string>
+      }
+      expect(aps.alert, kind).toEqual({
+        title: kind === 'asked' ? 'ios-build asks · ipax' : 'ios-build · ipax',
+        body: `[${status}] Words`,
+      })
+      expect(aps.category, kind).toBe(kind === 'reminder' ? 'held' : kind)
+    }
+  })
+
+  it('keeps the status inside the item’s word bound when a long alert is cut', () => {
+    const item: LiveItem = { ...ITEM, says: 'x'.repeat(500) }
+    const aps = apnsPayloadOf({ ...NOTICE, about: item.key, item }).aps as {
+      alert: { title: string; body: string }
+    }
+    expect(aps.alert.body).toHaveLength(ITEM_SAYS_MOST)
+    expect(aps.alert.body.startsWith('[Question] ')).toBe(true)
+    expect(aps.alert.body.endsWith('…')).toBe(true)
   })
 
   it('is one sender per service, registered by name (R1)', () => {

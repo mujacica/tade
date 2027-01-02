@@ -7,8 +7,15 @@ import {
 } from 'node:http2'
 import { threadKind } from '@tade/core/pure'
 import { addressAllowed, type Resolved } from './endpoint.ts'
-import { type LiveItem, type LivePushWithBadge, liveHeadersFor, livePayloadOf } from './live-out.ts'
-import { NOTICE_TAG, type Notice } from './noticed.ts'
+import {
+  cut,
+  ITEM_SAYS_MOST,
+  type LiveItem,
+  type LivePushWithBadge,
+  liveHeadersFor,
+  livePayloadOf,
+} from './live-out.ts'
+import { NOTICE_TAG, type Notice, type NoticeStatusKind, noticeStatus } from './noticed.ts'
 import {
   type DeviceTo,
   PUSH_TIMEOUT_MS,
@@ -195,7 +202,10 @@ export function apnsPayloadOf(notice: ApnsNotice): Record<string, unknown> {
   const item = notice.opens === undefined && notice.about === undefined ? undefined : notice.item
   const category = item?.kind ?? notice.category
   const aps: Record<string, unknown> = {
-    alert: item === undefined ? { title: notice.title, body: notice.body } : alertOf(item),
+    alert:
+      item === undefined
+        ? { title: notice.title, body: notice.body }
+        : alertOf(item, notice.category ?? 'unknown'),
     badge: notice.badge,
     sound: 'default',
     // Grouped on the phone as one thread, `NOTICE_TAG`'s decision.
@@ -244,15 +254,15 @@ export function apnsBackgroundPayloadOf(
   }
 }
 
-/** An item as a notification's alert: who and where, then its own words. */
-function alertOf(item: LiveItem): { title: string; subtitle?: string; body: string } {
+/** An item as a notification's alert: who and where, then its status and its own words. */
+function alertOf(item: LiveItem, fallback: NoticeStatusKind): { title: string; body: string } {
   const where = `${item.from} · ${item.machine}`
-  if (item.kind === 'approval') return { title: where, subtitle: 'wants your yes', body: item.says }
-  if (item.kind === 'asked')
-    return { title: `${item.from} asks · ${item.machine}`, body: item.says }
-  if (item.kind === 'document')
-    return { title: where, subtitle: 'a document to decide', body: item.says }
-  return { title: where, body: item.says }
+  const title = item.kind === 'asked' ? `${item.from} asks · ${item.machine}` : where
+  const lead = `[${noticeStatus(item.kind, item.key, fallback)}] `
+  // The status is part of the same bound as the item's words, not an
+  // addition after they were cut; cutting from the tail keeps the lead intact.
+  const words = cut(item.says, ITEM_SAYS_MOST - lead.length)
+  return { title, body: `${lead}${words}` }
 }
 
 /** What the APNs sender needs, and the seams a test replaces. */

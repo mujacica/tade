@@ -355,14 +355,15 @@ export const PUSH_GOES_THROUGH_A_STRANGER_SHORT =
  * session.
  */
 export const PUSH_SAYS_NOTHING =
-  'A notification says how many pieces of work want you and nothing else: no project, no task, ' +
-  'no title, no words of yours, nothing an agent wrote and no code. Details add the name of the ' +
+  'A notification leads with its status and says how many pieces of work want you in Tade’s own ' +
+  'words, never the work itself: no project, no task, no title, no words of yours, nothing an agent wrote and no code. Details add the name of the ' +
   'work — to something a push service keeps until the phone takes it and a lock screen draws ' +
   'without being unlocked — and its address, which names its project and task, to what the ' +
   'push service keeps.'
 
 /** The short clause, for the one line a control gets. */
-export const PUSH_SAYS_NOTHING_SHORT = 'a count and no text at all unless details are on'
+export const PUSH_SAYS_NOTHING_SHORT =
+  'a status and a count or generic subject, with no work named unless details are on'
 
 /**
  * What push cannot do, said where somebody would otherwise assume it.
@@ -748,9 +749,9 @@ export const WebSurface = z
      * are different facts and conflating them is how a setting turns into a
      * subscription nobody asked for.
      *
-     * What it grants is **not** reading: a notification carries a count and no
-     * text (`PUSH_SAYS_NOTHING`), it goes through the phone's own push service
-     * (`PUSH_GOES_THROUGH_A_STRANGER`), and it is sent by this window on its
+     * What it grants is **not** reading: a notification leads with its status and
+     * carries no work's name or words (`PUSH_SAYS_NOTHING`), it goes through the
+     * phone's own push service (`PUSH_GOES_THROUGH_A_STRANGER`), and it is sent by this window on its
      * own beat or not at all (`PUSH_IS_WHILE_OPEN`).
      *
      * Turning it **off** stops every future send, read at the beat — the
@@ -762,8 +763,8 @@ export const WebSurface = z
      * Whether a notification may name the work it is about.
      *
      * **A ninth decision, narrowed under the eighth, and the trade is in
-     * `PUSH_SAYS_NOTHING`.** Off, a notification is a count: a phone is told
-     * *two things want you* and has to be unlocked to learn which. On — the
+     * `PUSH_SAYS_NOTHING`.** Off, a notification is a status and a count: a phone
+     * is told *[Approve] 2 agents* and has to be unlocked to learn which. On — the
      * default, with the rest — it carries the name of the work, which a push
      * service keeps until the phone takes it and a lock screen draws without
      * being unlocked.
