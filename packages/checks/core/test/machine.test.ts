@@ -103,13 +103,15 @@ describe('the machine runs as many suites as it says, from any worktree', () => 
     const home = tmp('tade-machine-')
     const first = await takeMachineSlot(home, 1, holder('/work/one'))
     const told: string[] = []
-    setTimeout(() => {
-      if (!('held' in first)) void first.release()
-    }, 80)
+    // Let go once the wait has been said, never on a timer that could free the
+    // slot before the wait first asks for it.
     const got = await waitForMachineSlot(home, 1, holder('/work/two'), {
       waitMs: 5_000,
       everyMs: 10,
-      onWait: (ahead) => told.push(holdersSaid(ahead)),
+      onWait: (ahead) => {
+        told.push(holdersSaid(ahead))
+        if (!('held' in first)) void first.release()
+      },
     })
     expect('held' in got).toBe(false)
     expect(told).toHaveLength(1)
@@ -122,33 +124,43 @@ describe('the machine runs as many suites as it says, from any worktree', () => 
     // code 0 and no tests run, which a gate reads as green.
     const home = tmp('tade-machine-')
     const first = await takeMachineSlot(home, 1, holder('/work/one'))
-    setTimeout(() => {
-      if (!('held' in first)) void first.release()
-    }, 300)
     const machine = fileURLToPath(new URL('../src/machine.ts', import.meta.url))
     const script = [
       `const { waitForMachineSlot } = await import(${JSON.stringify(machine)})`,
       `waitForMachineSlot(${JSON.stringify(home)}, 1, { what: 'child', where: '/child' }, { waitMs: 20000, everyMs: 20 })`,
       `  .then((got) => console.log('held' in got ? 'still held' : 'took it'))`,
     ].join('\n')
-    const said = await new Promise<string>((done, fail) =>
+    const child = new Promise<string>((done, fail) =>
       execFile(process.execPath, ['--input-type=module', '-e', script], (err, out) =>
         err ? fail(err) : done(out.trim()),
       ),
     )
-    expect(said).toBe('took it')
+    // Let go once the child is in the queue — it is waiting, with nothing else
+    // holding it open — never on a timer that a slow start could outlast, so
+    // the child took a free slot and never waited at all.
+    const waiting = () => {
+      try {
+        return readdirSync(queueDir(home)).some((name) => name.endsWith('.wait'))
+      } catch {
+        return false
+      }
+    }
+    while (!waiting()) await new Promise((done) => setTimeout(done, 5))
+    if (!('held' in first)) await first.release()
+    expect(await child).toBe('took it')
   })
 
   it('stops waiting when whoever asked has gone', async () => {
     const home = tmp('tade-machine-')
     await takeMachineSlot(home, 1, holder('/work/one'))
     const gone = new AbortController()
-    setTimeout(() => gone.abort(), 30)
     const started = Date.now()
+    // Gone once the wait has begun, never on a timer that could fire first.
     const got = await waitForMachineSlot(home, 1, holder('/work/two'), {
       waitMs: 20_000,
       everyMs: 10,
       signal: gone.signal,
+      onWait: () => gone.abort(),
     })
     expect('held' in got).toBe(true)
     expect(Date.now() - started).toBeLessThan(10_000)

@@ -224,9 +224,9 @@ describe('one suite on the machine, from any worktree', () => {
     const home = tmp('tade-run-home-')
     const root = tmp('tade-run-')
     const held = await takeMachineSlot(home, 1, { what: 'tests', where: '/work/other' })
-    setTimeout(() => {
-      if (!('held' in held)) void held.release()
-    }, 100)
+    // Let go once the wait has been said, never on a timer: a timer started
+    // before runChecks could free the slot before it first asked, on a slow
+    // runner, and then nobody waited and nothing was said.
     const told: string[] = []
     const ran = await runChecks({
       runner: makeScriptedRunner({}),
@@ -237,7 +237,10 @@ describe('one suite on the machine, from any worktree', () => {
       by: 'you',
       waitMs: 10_000,
       machine: { home, most: 1 },
-      onWait: (ahead) => told.push(ahead.map((one) => one.where).join()),
+      onWait: (ahead) => {
+        told.push(ahead.map((one) => one.where).join())
+        if (!('held' in held)) void held.release()
+      },
     })
     expect(ran.map((one) => one.state)).toEqual(['passed'])
     expect(told).toEqual(['/work/other'])
