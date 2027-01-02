@@ -1073,6 +1073,33 @@ describe('answering a document', () => {
     expect(brief).not.toContain('token-123456')
   })
 
+  it('cleans each word once for the away view, and again only for other keys', () => {
+    const summary = 'Two fixes are possible.\nChoose token-123456.'
+    const w = windowWith(
+      [],
+      [{ ...ready, detail: { ...ready.detail, documentSummary: summary } }],
+      '/nowhere',
+      { readBrief: async () => null },
+    )
+    // `cleanText` walks the keys once for each text it reads, and nothing else here does.
+    let cleaned = 0
+    const keys = (...known: string[]) =>
+      Object.assign(known, {
+        [Symbol.iterator]: () => {
+          cleaned++
+          return Array.prototype.values.call(known)
+        },
+      })
+    const first = w.decisions.forAway(keys('token-123456'))
+    expect(cleaned).toBeGreaterThan(0)
+    const once = cleaned
+    for (let i = 0; i < 10; i++) expect(w.decisions.forAway(keys('token-123456'))).toEqual(first)
+    expect(cleaned).toBe(once)
+    const other = w.decisions.forAway(keys('Choose', 'possible'))
+    expect(cleaned).toBeGreaterThan(once)
+    expect(other.waiting[0]?.brief).toContain('token-123456')
+  })
+
   it('reads the opening summary of a finished document that was not handed over', async () => {
     const summary =
       'The audit found stale entries.\nRecommend a nightly rebuild.\nApprove the rebuild or leave it alone.'

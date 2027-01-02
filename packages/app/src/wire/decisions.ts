@@ -79,6 +79,7 @@ import {
   NotThere,
   type Outcome,
   type PlaceActed,
+  pathRootsVersion,
   type QuestionCall,
   questionRev,
   type SeenCall,
@@ -734,13 +735,34 @@ export class Decisions implements Subject {
     return answered
   }
 
+  /** The Inbox's words as the away view last carried them, by what they were and the keys cleaned out. */
+  private cleanedWords: { rule: string; words: Map<string, string> } | null = null
+
+  /**
+   * `cleanText` for one answer: what the last one carried is handed back, and only words it did
+   * not are read again. What this one does not ask for is let go of with it. Every phone and page
+   * asks each beat, of the same few hundred questions.
+   */
+  private cleaning(known: readonly string[]): (text: string) => string {
+    const rule = JSON.stringify([pathRootsVersion(), known])
+    const was = this.cleanedWords?.rule === rule ? this.cleanedWords.words : null
+    const words = new Map<string, string>()
+    this.cleanedWords = { rule, words }
+    return (text) => {
+      const kept = words.get(text) ?? was?.get(text)
+      const clean = kept ?? cleanText(text, known).text
+      words.set(text, clean)
+      return clean
+    }
+  }
+
   /**
    * The fold as the away view carries it (`inbox-out.ts`): every word through
    * the away view's own cleaning (`cleanText`, with every key known here),
    * and a document named as the page's document rows name it, never by path.
    */
   forAway(known: readonly string[]): InboxIn {
-    const clean = (text: string): string => cleanText(text, known).text
+    const clean = this.cleaning(known)
     const docs = documentsHeld(this.events())
     // And the questions a linked machine put, each marked with it: answered from
     // the page by the same `question` verb, which carries them there.
