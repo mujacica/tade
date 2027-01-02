@@ -2,6 +2,7 @@ import { decisionBrief, isPage, pageTitle } from './decision-brief.ts'
 import type { TadeEvent } from './events.ts'
 import { type SetChange, setsOf } from './inbox-sets.ts'
 import { type LeftoverList, openLeftovers } from './leftovers.ts'
+import { foldOf } from './lines-index.ts'
 import type { AgentMark } from './mark.ts'
 import { overrunQuestion } from './overrun.ts'
 import { type Document, waitingDocuments } from './produces.ts'
@@ -258,96 +259,103 @@ function goneSays(doc: Document): string {
   return 'went with its task'
 }
 
+/**
+ * A line of a question's: what it changes is another object in its place, never
+ * the one an answer already handed out holds.
+ */
+function askedStep(all: Map<string, Asked>, event: TadeEvent): void {
+  if (event.type === 'person_answered') {
+    const one = laneAnswered(all.values(), event)
+    if (one) {
+      const answer = text(event.detail.words)
+      const answered = { answer, picked: null, by: 'person', at: timeOf(event.ts) }
+      all.set(one.id, { ...one, answered })
+    }
+    return
+  }
+  if (
+    event.type !== 'question_asked' &&
+    event.type !== 'question_answered' &&
+    event.type !== 'question_withdrawn'
+  )
+    return
+  const id = text(event.detail.id)
+  if (!id) return
+  const at = timeOf(event.ts)
+  if (event.type === 'question_withdrawn') {
+    // Only the orchestrator's own, and only while it waits: never an answer.
+    const one = all.get(id)
+    if (!one || !askedOpen(one) || one.by !== 'orchestrator') return
+    all.set(id, { ...one, withdrawn: { why: text(event.detail.withdrawing), at } })
+    return
+  }
+  if (event.type === 'question_answered') {
+    const one = all.get(id)
+    if (!one || !askedOpen(one)) return
+    const picked = event.detail.picked
+    const answered = {
+      answer: text(event.detail.answer),
+      picked: typeof picked === 'number' && Number.isInteger(picked) ? picked : null,
+      by: text(event.detail.by) || 'unknown',
+      at,
+    }
+    all.set(id, { ...one, answered })
+    return
+  }
+  const to = event.detail.to === 'orchestrator' ? 'orchestrator' : 'person'
+  const was = all.get(id)
+  const executive = text(event.detail.executiveSummary)
+  // Asked again under the same id is the orchestrator passing it on: it is
+  // the same question, now for somebody else, and its first time stands.
+  if (was) {
+    if (!askedOpen(was)) return
+    // Tade's own about work that runs long says how it stands now, in the same item.
+    const again = event.detail.updated === true && overrunQuestion(id)
+    all.set(id, {
+      ...was,
+      to,
+      why: text(event.detail.passing) || was.why,
+      about: text(event.detail.about) || was.about,
+      ...(executive ? { executive: { words: executive, at } } : {}),
+      question: (again && text(event.detail.question)) || was.question,
+    })
+    return
+  }
+  const options = Array.isArray(event.detail.options)
+    ? event.detail.options.map((one) => text(one)).filter((one) => one !== '')
+    : []
+  const recommended = event.detail.recommended
+  const by = event.detail.by === 'agent' ? 'agent' : 'orchestrator'
+  all.set(id, {
+    id,
+    question: text(event.detail.question),
+    options,
+    // Only the orchestrator's own: an agent's question carries no change, however passed on.
+    sets: by === 'orchestrator' ? setsOf(event.detail, options.length) : null,
+    recommended:
+      typeof recommended === 'number' &&
+      Number.isInteger(recommended) &&
+      recommended >= 0 &&
+      recommended < options.length
+        ? recommended
+        : null,
+    by,
+    to,
+    about: text(event.detail.about) || null,
+    task: event.task ?? null,
+    why: text(event.detail.passing) || null,
+    ...(executive ? { executive: { words: executive, at } } : {}),
+    at,
+    answered: null,
+    ...(typeof event.detail.with === 'string' ? { with: event.detail.with } : {}),
+  })
+}
+
+const askedFold = foldOf(() => new Map<string, Asked>(), askedStep)
+
 /** Every `tade_ask` question in the journal, in the order asked, and what came of each. */
 export function askedIn(events: readonly TadeEvent[]): Asked[] {
-  const all = new Map<string, Asked>()
-  for (const event of events) {
-    if (event.type === 'person_answered') {
-      const one = laneAnswered(all.values(), event)
-      if (one) {
-        one.answered = {
-          answer: text(event.detail.words),
-          picked: null,
-          by: 'person',
-          at: timeOf(event.ts),
-        }
-      }
-      continue
-    }
-    if (
-      event.type !== 'question_asked' &&
-      event.type !== 'question_answered' &&
-      event.type !== 'question_withdrawn'
-    )
-      continue
-    const id = text(event.detail.id)
-    if (!id) continue
-    const at = timeOf(event.ts)
-    if (event.type === 'question_withdrawn') {
-      // Only the orchestrator's own, and only while it waits: never an answer.
-      const one = all.get(id)
-      if (!one || !askedOpen(one) || one.by !== 'orchestrator') continue
-      one.withdrawn = { why: text(event.detail.withdrawing), at }
-      continue
-    }
-    if (event.type === 'question_answered') {
-      const one = all.get(id)
-      if (!one || !askedOpen(one)) continue
-      const picked = event.detail.picked
-      one.answered = {
-        answer: text(event.detail.answer),
-        picked: typeof picked === 'number' && Number.isInteger(picked) ? picked : null,
-        by: text(event.detail.by) || 'unknown',
-        at,
-      }
-      continue
-    }
-    const to = event.detail.to === 'orchestrator' ? 'orchestrator' : 'person'
-    const was = all.get(id)
-    const executive = text(event.detail.executiveSummary)
-    // Asked again under the same id is the orchestrator passing it on: it is
-    // the same question, now for somebody else, and its first time stands.
-    if (was) {
-      if (!askedOpen(was)) continue
-      was.to = to
-      was.why = text(event.detail.passing) || was.why
-      was.about = text(event.detail.about) || was.about
-      if (executive) was.executive = { words: executive, at }
-      // Tade's own about work that runs long says how it stands now, in the same item.
-      if (event.detail.updated === true && overrunQuestion(id))
-        was.question = text(event.detail.question) || was.question
-      continue
-    }
-    const options = Array.isArray(event.detail.options)
-      ? event.detail.options.map((one) => text(one)).filter((one) => one !== '')
-      : []
-    const recommended = event.detail.recommended
-    const by = event.detail.by === 'agent' ? 'agent' : 'orchestrator'
-    all.set(id, {
-      id,
-      question: text(event.detail.question),
-      options,
-      // Only the orchestrator's own: an agent's question carries no change, however passed on.
-      sets: by === 'orchestrator' ? setsOf(event.detail, options.length) : null,
-      recommended:
-        typeof recommended === 'number' &&
-        Number.isInteger(recommended) &&
-        recommended >= 0 &&
-        recommended < options.length
-          ? recommended
-          : null,
-      by,
-      to,
-      about: text(event.detail.about) || null,
-      task: event.task ?? null,
-      why: text(event.detail.passing) || null,
-      ...(executive ? { executive: { words: executive, at } } : {}),
-      at,
-      answered: null,
-      ...(typeof event.detail.with === 'string' ? { with: event.detail.with } : {}),
-    })
-  }
-  return [...all.values()]
+  return [...askedFold(events).values()]
 }
 
 /**
@@ -394,12 +402,11 @@ export interface HandedStanding {
   back: number | null
 }
 
-/** Every key handed to Tade (`inbox_handed`) and given back (`inbox_back`), newest hand each. */
-export function inboxHandedIn(events: readonly TadeEvent[]): Map<string, HandedStanding> {
-  const out = new Map<string, HandedStanding>()
-  for (const event of events) {
-    if (event.type !== 'inbox_handed' && event.type !== 'inbox_back') continue
-    if (!Array.isArray(event.detail.keys)) continue
+const inboxHandedFold = foldOf(
+  () => new Map<string, HandedStanding>(),
+  (out, event) => {
+    if (event.type !== 'inbox_handed' && event.type !== 'inbox_back') return
+    if (!Array.isArray(event.detail.keys)) return
     const at = timeOf(event.ts)
     for (const key of event.detail.keys) {
       if (typeof key !== 'string') continue
@@ -407,11 +414,15 @@ export function inboxHandedIn(events: readonly TadeEvent[]): Map<string, HandedS
         out.set(key, { at, said: text(event.detail.said), back: null })
       else {
         const one = out.get(key)
-        if (one && one.back === null) one.back = at
+        if (one && one.back === null) out.set(key, { ...one, back: at })
       }
     }
-  }
-  return out
+  },
+)
+
+/** Every key handed to Tade (`inbox_handed`) and given back (`inbox_back`), newest hand each. Only ever read. */
+export function inboxHandedIn(events: readonly TadeEvent[]): ReadonlyMap<string, HandedStanding> {
+  return inboxHandedFold(events)
 }
 
 /** The ways an item is left for later, as every surface offers them, in order. */
@@ -448,21 +459,24 @@ export interface LaterStanding {
   until: number | null
 }
 
-/** Every key left for later (`inbox_later`), its newest line each. */
-export function inboxLaterIn(events: readonly TadeEvent[]): Map<string, LaterStanding> {
-  const out = new Map<string, LaterStanding>()
-  for (const event of events) {
-    if (event.type !== 'inbox_later') continue
+const inboxLaterFold = foldOf(
+  () => new Map<string, LaterStanding>(),
+  (out, event) => {
+    if (event.type !== 'inbox_later') return
     const key = text(event.detail.key)
-    if (!key) continue
+    if (!key) return
     const until = event.detail.until
     out.set(key, {
       at: timeOf(event.ts),
       rev: text(event.detail.rev),
       until: typeof until === 'number' && Number.isFinite(until) ? until : null,
     })
-  }
-  return out
+  },
+)
+
+/** Every key left for later (`inbox_later`), its newest line each. Only ever read. */
+export function inboxLaterIn(events: readonly TadeEvent[]): ReadonlyMap<string, LaterStanding> {
+  return inboxLaterFold(events)
 }
 
 /** One key's newest dismissal: when, and the `rev` it was at. */
@@ -471,15 +485,20 @@ export interface DismissedStanding {
   rev: string
 }
 
-/** Every key dismissed (`inbox_dismissed`), its newest line each. */
-export function inboxDismissedIn(events: readonly TadeEvent[]): Map<string, DismissedStanding> {
-  const out = new Map<string, DismissedStanding>()
-  for (const event of events) {
-    if (event.type !== 'inbox_dismissed') continue
+const inboxDismissedFold = foldOf(
+  () => new Map<string, DismissedStanding>(),
+  (out, event) => {
+    if (event.type !== 'inbox_dismissed') return
     const key = text(event.detail.key)
     if (key) out.set(key, { at: timeOf(event.ts), rev: text(event.detail.rev) })
-  }
-  return out
+  },
+)
+
+/** Every key dismissed (`inbox_dismissed`), its newest line each. Only ever read. */
+export function inboxDismissedIn(
+  events: readonly TadeEvent[],
+): ReadonlyMap<string, DismissedStanding> {
+  return inboxDismissedFold(events)
 }
 
 /** A stopped agent's reason that is a request: a yes/no or a question, up in its own lane. */
@@ -518,14 +537,17 @@ const dismissedStill = (
 ): boolean =>
   left !== undefined && alike(left.rev) === alike(item.rev) && left.at >= (item.since ?? 0)
 
-/** `key@rev` of everything somebody has looked at (`inbox_seen`). */
-export function inboxSeenIn(events: readonly TadeEvent[]): Set<string> {
-  const seen = new Set<string>()
-  for (const event of events) {
-    if (event.type !== 'inbox_seen' || !Array.isArray(event.detail.items)) continue
+const inboxSeenFold = foldOf(
+  () => new Set<string>(),
+  (seen, event) => {
+    if (event.type !== 'inbox_seen' || !Array.isArray(event.detail.items)) return
     for (const item of event.detail.items) if (typeof item === 'string') seen.add(item)
-  }
-  return seen
+  },
+)
+
+/** `key@rev` of everything somebody has looked at (`inbox_seen`). Only ever read. */
+export function inboxSeenIn(events: readonly TadeEvent[]): ReadonlySet<string> {
+  return inboxSeenFold(events)
 }
 
 /** What `inbox_seen` writes for an item. */

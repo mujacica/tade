@@ -5,6 +5,13 @@ import { placesFrom } from '../src/places.ts'
 import { proposalsIn } from '../src/proposals.ts'
 import { writtenOrder } from '../src/queue-order.ts'
 import { remindersIn } from '../src/todos.ts'
+import {
+  askedIn,
+  inboxDismissedIn,
+  inboxHandedIn,
+  inboxLaterIn,
+  inboxSeenIn,
+} from '../src/waiting.ts'
 
 // What the window asks of the whole journal at every look: each is folded once and then only
 // stepped by what was written since. Counted in lines read, never timed: a whole fold on a refresh
@@ -49,6 +56,10 @@ function journal(): TadeEvent[] {
     events.push(line('todo_added', null, { todo: `t${i}`, words: `do ${i}`, until: 1_000 + i }))
     events.push(line('queue_changed', null, { change: 'order', order: [`app/w${i}`] }))
     events.push(line('turn_started', `app/w${i}`, {}))
+    events.push(
+      line('question_asked', `app/w${i}`, { id: `q${i}`, question: `q ${i}?`, by: 'agent' }),
+    )
+    events.push(line('inbox_handed', null, { keys: [`asked:q${i}`], said: 'yours' }))
     events.push(line('thread_seen', null, { thread: `task:app/w${i}`, line: i + 1 }))
   }
   return events
@@ -62,6 +73,13 @@ const later = (): TadeEvent[] => [
   line('leftovers_reported', 'app/a5', { items: [item('more', 'src/a.ts:5')], finishing: true }),
   line('leftovers_reported', 'app/a9', { items: [item('same', 'src/a.ts:5')] }),
   line('todo_confirmed', null, { todo: 't7' }),
+  line('question_answered', null, { id: 'q3', answer: 'yes', by: 'you' }),
+  line('question_asked', 'app/w4', { id: 'q4', to: 'person', passing: 'yours to say' }),
+  line('person_answered', 'app/w5', { words: 'the second' }),
+  line('inbox_back', null, { keys: ['asked:q3'] }),
+  line('inbox_later', null, { key: 'asked:q4', rev: '1', until: 9_999 }),
+  line('inbox_dismissed', null, { key: 'stuck:app/w6', rev: 'failed' }),
+  line('inbox_seen', null, { items: ['asked:q4@1'] }),
   line('place_made', null, { place: 'channel:releases', name: 'releases' }),
   line('place_pinned', null, { place: 'channel:releases' }),
   line('thread_seen', null, { thread: 'task:app/w3', line: 900 }),
@@ -78,6 +96,11 @@ describe('a fold of the whole journal asked at every look', () => {
     ['remindersIn', remindersIn],
     ['writtenOrder', writtenOrder],
     ['placesFrom', placesFrom],
+    ['askedIn', askedIn],
+    ['inboxHandedIn', inboxHandedIn],
+    ['inboxLaterIn', inboxLaterIn],
+    ['inboxDismissedIn', inboxDismissedIn],
+    ['inboxSeenIn', inboxSeenIn],
   ] as const)('%s reads each line once, and only the new ones as it grows', (_, fold) => {
     const plain = journal()
     const { events, reads } = counted(plain)
@@ -101,11 +124,13 @@ describe('a fold of the whole journal asked at every look', () => {
     const proposals = proposalsIn(events)
     const lists = leftoverListsIn(events)
     const places = placesFrom(events)
-    const said = structuredClone({ proposals, lists, places })
+    const asked = askedIn(events)
+    const said = structuredClone({ proposals, lists, places, asked })
     events.push(...later())
     proposalsIn(events)
     leftoverListsIn(events)
     placesFrom(events)
-    expect({ proposals, lists, places }).toEqual(said)
+    askedIn(events)
+    expect({ proposals, lists, places, asked }).toEqual(said)
   })
 })
