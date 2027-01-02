@@ -1,26 +1,26 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  ▄▄▄ │ ▾ AGENTS  2                         +    █│ stripe-…    agent    shell    actions     +                         
-   ✓  │                                          █│─────────────────────────────────────────────────────────────────────
-  ▀▀▀ │ ▌ ! stripe-v15                880k tok   █│                                                                     
-  ▄▄▄ │ ▌   wants you to approve npm …  30m 00s  █│                                                                     
-   #  │                                          █│                                                                     
-  ▀▀▀ │   ⠋ refunds                   460k tok   █│                                                                     
-  ▄▄▄ │     working              4m ╭─ Screenshot 2026-09-14 at 09.12.33.png ─────╮                                     
-   □  │                             │▌ The orchestrator                          ▕│                                     
-  ▀▀▀ │ ▸ SMART QUEUE          nothi│────────────────────────────────────────────▕│                                     
-──────│ ▸ AUTOMATIONS         nothin│  refunds                   in front of you ▕│                                     
-▖ ▄▄▄ ┃ ▾ CHANGES  3                │  stripe-v15       its agent is not running ▕│ webhook signature API changed,      
-▌  M  │  M package.json             │────────────────────────────────────────────▕│ new constructEvent signature.       
-▘ ▀▀▀ │  A src/webhooks.test.ts     │  tests                      types the path ▕│                                     
-      │  M src/webhooks.ts          ╰─────────────────────────────────────────────╯                                     
-      │                                          ▕│  ▸ Edit src/webhooks.ts  +12 −4                                     
-──────│ ▾ FILES                                  ▕│  ▸ bash npm i stripe@15                                             
-      │   ▾ src/                                 ▕│  ╭─ wants approval ─────────────────────────────────────────────╮   
-   ▦  │       webhooks.test.ts                   ▕│  │ bash  npm i stripe@15                                        │   
-   ≡  │       webhooks.ts                        ▕│  │   Allow once     Deny                                        │   
-   ○  │   ▸ test/                                ▕│  ╰──────────────────────────────────────────────────────────────╯   
-      │     package.json                         ▕│                                                                     
+  ▄▄▄▄▄ │ ▾ AGENTS  2                         +    █│ stripe-…    agent    shell    actions     +                       
+    ✓   │                                          █│───────────────────────────────────────────────────────────────────
+  ▀▀▀▀▀ │ ▌ ! stripe-v15                880k tok   █│                                                                   
+  ▄▄▄▄▄ │ ▌   wants you to approve npm …  30m 00s  █│                                                                   
+    #   │                                          █│                                                                   
+  ▀▀▀▀▀ │   ⠋ refunds                   460k tok   █│                                                                   
+  ▄▄▄▄▄ │     working              4╭─ Screenshot 2026-09-14 at 09.12.33.png ─────╮                                     
+    □   │                           │▌ The orchestrator                          ▕│                                     
+  ▀▀▀▀▀ │ ▸ SMART QUEUE          not│────────────────────────────────────────────▕│                                     
+────────│ ▸ AUTOMATIONS         noth│  refunds                   in front of you ▕│                                     
+▖ ▄▄▄▄▄ ┃ ▾ CHANGES  3              │  stripe-v15       its agent is not running ▕│he webhook signature API changed,    
+▌   M   │  M package.json           │────────────────────────────────────────────▕│he new constructEvent signature.     
+▘ ▀▀▀▀▀ │  A src/webhooks.test.ts   │  tests                      types the path ▕│                                     
+        │  M src/webhooks.ts        ╰─────────────────────────────────────────────╯                                     
+        │                                          ▕│  ▸ Edit src/webhooks.ts  +12 −4                                   
+────────│ ▾ FILES                                  ▕│  ▸ bash npm i stripe@15                                           
+        │   ▾ src/                                 ▕│  ╭─ wants approval ────────────────────────────────────────────╮  
+    ▦   │       webhooks.test.ts                   ▕│  │ bash  npm i stripe@15                                       │  
+    ≡   │       webhooks.ts                        ▕│  │   Allow once     Deny                                       │  
+    ○   │   ▸ test/                                ▕│  ╰─────────────────────────────────────────────────────────────╯  
+        │     package.json                         ▕│                                                                   
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                         
                                                                                                                        ▕

@@ -1,22 +1,22 @@
  ▄▀   T A D E    Threads  every channel                                                    ! 1 waiting  ⠋ 1 working   in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  ▄▄▄█│ THREADS                        / search  ▕│ Threads                                              │ Thread  # general                       ⋯   wide   × 
-   ✓ █│                                          ▕│  Catch up  C  Mark all as read  R                    │──────────────────────────────────────────────────────
-  ▀▀▀█│  ↳ Threads                  Catch up   3 ▕│──────────────────────────────────────────────────────│─────────────────────────────────────────────────────▕
-  ▄▄▄█│                                          ▕│                                                      │ 2 replies                                           ▕
-   # █│  # general                             2 ▕│ ▌● Why does the search index rebuild o… 2 new  16m   │─────────────────────────────────────────────────────█
-  ▀▀▀█│  # releases                            1 ▕│ ▌  # general  agent: Fixed: the version is the sc…   │                                                     █
-  ▄▄▄█│                                          ▕│                                                      │                                                 NEW █
-   □ █│  + Add channel                           ▕│  ● Can 0.9 go out today?                1 new  40m   │ ─────────────────────────────────────────────────── █
-  ▀▀▀█┃                                          ▕│    # releases  agent: Almost: the changelog is mi…   │  A  a11y  AGENT   13:40                             █
-─────▕│                                          ▕│                                                      │     Its version was written with the time it was    █
-▖ ▄▄▄▕│                                          ▕│  ● Write this week’s release notes    1 new  13:00   │     built, so every start looked like a new one.    █
-──────│                                          ▕│    # releases  agent: Three fea…  ⏱ Weekly releas…   │     Fixed: the version is the schema’s now. A start █
-      │                                          ▕│                                                      │     takes 0.4 s, not 6 s.                           █
-   ▦  │                                          ▕│  ● Which of our test files are slowe… 1 new  12:20   │ enter reply · b close · w wide · n write in the cha… 
-   ≡  │                                          ▕│    # general  agent: heart.test.ts, at 41 seconds.   │╭─ Reply in this thread ─────────────────────────────╮
-   ○  │                                          ▕│                                                      ││ Ask Tade (@tade) · @name asks an agent             │
-      │                                          ▕│ enter open · R all read                              │╰─ click or enter to reply ──────────────────────────╯
+  ▄▄▄▄▄█│ THREADS                        / search  ▕│ Threads                                             │ Thread  # general                      ⋯   wide   × 
+    ✓  █│                                          ▕│  Catch up  C  Mark all as read  R                   │─────────────────────────────────────────────────────
+  ▀▀▀▀▀█│  ↳ Threads                  Catch up   3 ▕│─────────────────────────────────────────────────────│────────────────────────────────────────────────────▕
+  ▄▄▄▄▄█│                                          ▕│                                                     │ 2 replies                                          ▕
+    #  █│  # general                             2 ▕│ ▌● Why does the search index rebuild … 2 new  16m   │────────────────────────────────────────────────────█
+  ▀▀▀▀▀█│  # releases                            1 ▕│ ▌  # general  agent: Fixed: the version is the s…   │                                                    █
+  ▄▄▄▄▄█│                                          ▕│                                                     │                                                NEW █
+    □  █│  + Add channel                           ▕│  ● Can 0.9 go out today?               1 new  40m   │ ────────────────────────────────────────────────── █
+  ▀▀▀▀▀█┃                                          ▕│    # releases  agent: Almost: the changelog is m…   │  A  a11y  AGENT   13:40                            █
+───────▕│                                          ▕│                                                     │     Its version was written with the time it was   █
+▖ ▄▄▄▄▄▕│                                          ▕│  ● Write this week’s release notes   1 new  13:00   │     built, so every start looked like a new one.   █
+────────│                                          ▕│    # releases  agent: Three fe…  ⏱ Weekly releas…   │     Fixed: the version is the schema’s now. A      █
+        │                                          ▕│                                                     │     start takes 0.4 s, not 6 s.                    █
+    ▦   │                                          ▕│  ● Which of our test files are slow… 1 new  12:20   │ enter reply · b close · w wide · n write in the ch… 
+    ≡   │                                          ▕│    # general  agent: heart.test.ts, at 41 second…   │╭─ Reply in this thread ────────────────────────────╮
+    ○   │                                          ▕│                                                     ││ Ask Tade (@tade) · @name asks an agent            │
+        │                                          ▕│ enter open · R all read                             │╰─ click or enter to reply ─────────────────────────╯
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 
                                                                                                                                                                ▕

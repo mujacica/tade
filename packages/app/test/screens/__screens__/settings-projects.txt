@@ -1,25 +1,25 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   ▄▄╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮    
-   ✓│  find a setting…            │ Projects                                what is different about this project?  │────
+    │  find a setting…            │ Projects                                what is different about this project?  │────
   ▀▀│ □ Changed only           5  │ for   checkout    search    infra                                              │    
   ▄▄│                             │                                                                                │    
-   #│  Agents                    ▕│ Where the repository is       ~/src/search                       ↻ on restart █│    
+    │  Agents                    ▕│ Where the repository is       ~/src/search                       ↻ on restart █│    
   ▀▀│    push never · approvals… ▕│                                                                               █│    
   ▄▄│                            ▕│ Shown as                      search                                          █│    
-   □│  Talking to Tade           ▕│                                                                               █│    
+    │  Talking to Tade           ▕│                                                                               █│    
   ▀▀│    Tade on its default · … ▕│ Brief                         none                               ↻ on restart █│    
 ────│                            ▕│                                                                               █│    
 ▖ ▄▄│  Away & notifications    ● ▕│ Where agents work                                                             █│    
-▌  M│    away off · reach loopb… ▕│     ◉ as all projects do (checkout)                                           █│    
+▌   │    away off · reach loopb… ▕│     ◉ as all projects do (checkout)                                           █│    
 ▘ ▀▀│                            ▕│     ○ checkout                                                                █│    
     │▌ Projects              ▲ 1 ▕│     ○ worktree                                                                █│    
     │▌   2 differ from machine   ▕│                                                                               ▕│    
 ────│▌                           ▕│▌What agents push              never                                ▾          ▕│    
-    │  Project groups            ▕│▌                             never: nothing of search reaches its remote;     ▕│╮   
-   ▦│    none yet                ▕│▌                             branch: agents push the branch they are on; bra… ▕││   
-   ≡│                            ▕│▌                                                                              ▕││   
-   ○│  This machine            ● ▕│ Worktree setup                what the project says                           ▕│╯   
+    │  Project groups            ▕│▌                             never: nothing of search reaches its remote;     ▕│─╮  
+    │    none yet                ▕│▌                             branch: agents push the branch they are on; bra… ▕│ │  
+    │                            ▕│▌                                                                              ▕│ │  
+    │  This machine            ● ▕│ Worktree setup                what the project says                           ▕│─╯  
     │    laptop · awake          ▕│                                                                               ▕│    
 ━   │                            ▕│ Shared build folder           where each tool builds                          ▕│   ━
     │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│                                                                               ▕│    

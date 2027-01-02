@@ -1,22 +1,22 @@
  ▄▀   T A D E    Threads  every channel                                                    ! 1 waiting  ⠋ 1 working   in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  ▄▄▄█│ THREADS                        / search  ▕│ ‹ Catch up  2 of 4                                                                                  Undo  u 
-   ✓ █│                                          ▕│─────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  ▀▀▀█│  ↳ Threads                  Catch up   3 ▕│ # releases                                                                                                  
-  ▄▄▄█│                                          ▕│ Can 0.9 go out today?                                                                                       
-   # █│  # general                             2 ▕│                                                                                                         NEW 
-  ▀▀▀█│  # releases                            1 ▕│ ─────────────────────────────────────────────────────────────────────────────────────────────────────────── 
-  ▄▄▄█│                                          ▕│  A  b22y  AGENT   13:20                                                                                     
-   □ █│  + Add channel                           ▕│     Almost: the changelog is missing an entry for the new queue.                                            
-  ▀▀▀█┃                                          ▕│                                                                                                             
-─────▕│                                          ▕│                                                                                                             
-▖ ▄▄▄▕│                                          ▕│                                                                                                             
-──────│                                          ▕│                                                                                                             
-      │                                          ▕│                                                                                                             
-   ▦  │                                          ▕│                                                                                                             
-   ≡  │                                          ▕│ Kept unread                                                                                                 
-   ○  │                                          ▕│   ← Keep unread     Mark as read →     Open thread   Reply                                                  
-      │                                          ▕│ → mark as read · ← keep unread · enter open · T reply · u undo · j/k scroll · b back                        
+  ▄▄▄▄▄█│ THREADS                        / search  ▕│ ‹ Catch up  2 of 4                                                                                Undo  u 
+    ✓  █│                                          ▕│───────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ▀▀▀▀▀█│  ↳ Threads                  Catch up   3 ▕│ # releases                                                                                                
+  ▄▄▄▄▄█│                                          ▕│ Can 0.9 go out today?                                                                                     
+    #  █│  # general                             2 ▕│                                                                                                       NEW 
+  ▀▀▀▀▀█│  # releases                            1 ▕│ ───────────────────────────────────────────────────────────────────────────────────────────────────────── 
+  ▄▄▄▄▄█│                                          ▕│  A  b22y  AGENT   13:20                                                                                   
+    □  █│  + Add channel                           ▕│     Almost: the changelog is missing an entry for the new queue.                                          
+  ▀▀▀▀▀█┃                                          ▕│                                                                                                           
+───────▕│                                          ▕│                                                                                                           
+▖ ▄▄▄▄▄▕│                                          ▕│                                                                                                           
+────────│                                          ▕│                                                                                                           
+        │                                          ▕│                                                                                                           
+    ▦   │                                          ▕│                                                                                                           
+    ≡   │                                          ▕│ Kept unread                                                                                               
+    ○   │                                          ▕│   ← Keep unread     Mark as read →     Open thread   Reply                                                
+        │                                          ▕│ → mark as read · ← keep unread · enter open · T reply · u undo · j/k scroll · b back                      
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 
                                                                                                                                                                ▕

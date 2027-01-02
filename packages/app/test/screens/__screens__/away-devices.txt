@@ -1,26 +1,26 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  ▄▄▄ │ ▾ AGENTS  2    ╭─ AWAY VIEW ────────────────────────────────────────────────────── esc ─╮                       
-   ✓  │                │                                                                        │───────────────────────
-  ▀▀▀ │ ▌ ! stripe-v15 │ ● On — this Mac and your tailnet reach it                    port 7654 │                       
-  ▄▄▄ │ ▌   wants you t│                                                                        │                       
-   #  │                │ THIS LAPTOP                                                            │                       
-  ▀▀▀ │   ⠋ refunds    │ http://localhost:7654                                     Open   Copy  │                       
-  ▄▄▄ │     working    │ No pairing or passkey needed on this Mac.                              │                       
-   □  │                │ Also http://127.0.0.1:7654                                             │                       
-  ▀▀▀ │ ▸ SMART QUEUE  │                                                                        │                       
-──────│ ▸ AUTOMATIONS  │ PHONE & OTHER DEVICES                                                  │                       
-▖ ▄▄▄ ┃ ▾ CHANGES  3   │ https://studio.yak-bebop.ts.net                                        │ture API changed,      
-▌  M  │  M package.json│ Tailscale · pairing and a passkey are required                         │Event signature.       
-▘ ▀▀▀ │  A src/webhooks│ PAIR A DEVICE                                                New code  │                       
-      │  M src/webhooks│                                                                        │                       
-      │                │ DEVICES  2 paired · 1 connected                                        │                       
-──────│ ▾ FILES        │                                                                        │                       
-      │   ▾ src/       │  ● iPhone  connected now                                     Sign out  │───────────────────╮   
-   ▦  │       webhooks.│    phone · from your network · paired Fri 11 Sep 09:12 · passkey made  │                   │   
-   ≡  │       webhooks.│    Fri 11 Sep 09:13, used Sat 12 Sep 07:30                             │                   │   
-   ○  │   ▸ test/      │                                                                        │───────────────────╯   
-      │     package.jso│  ○ kitchen screen  not connected                             Sign out  │                       
+  ▄▄▄▄▄ │ ▾ AGENTS  2  ╭─ AWAY VIEW ────────────────────────────────────────────────────── esc ─╮                       
+    ✓   │              │                                                                        │───────────────────────
+  ▀▀▀▀▀ │ ▌ ! stripe-v1│ ● On — this Mac and your tailnet reach it                    port 7654 │                       
+  ▄▄▄▄▄ │ ▌   wants you│                                                                        │                       
+    #   │              │ THIS LAPTOP                                                            │                       
+  ▀▀▀▀▀ │   ⠋ refunds  │ http://localhost:7654                                     Open   Copy  │                       
+  ▄▄▄▄▄ │     working  │ No pairing or passkey needed on this Mac.                              │                       
+    □   │              │ Also http://127.0.0.1:7654                                             │                       
+  ▀▀▀▀▀ │ ▸ SMART QUEUE│                                                                        │                       
+────────│ ▸ AUTOMATIONS│ PHONE & OTHER DEVICES                                                  │                       
+▖ ▄▄▄▄▄ ┃ ▾ CHANGES  3 │ https://studio.yak-bebop.ts.net                                        │nature API changed,    
+▌   M   │  M package.js│ Tailscale · pairing and a passkey are required                         │ctEvent signature.     
+▘ ▀▀▀▀▀ │  A src/webhoo│ PAIR A DEVICE                                                New code  │                       
+        │  M src/webhoo│                                                                        │                       
+        │              │ DEVICES  2 paired · 1 connected                                        │                       
+────────│ ▾ FILES      │                                                                        │                       
+        │   ▾ src/     │  ● iPhone  connected now                                     Sign out  │────────────────────╮  
+    ▦   │       webhook│    phone · from your network · paired Fri 11 Sep 09:12 · passkey made  │                    │  
+    ≡   │       webhook│    Fri 11 Sep 09:13, used Sat 12 Sep 07:30                             │                    │  
+    ○   │   ▸ test/    │                                                                        │────────────────────╯  
+        │     package.j│  ○ kitchen screen  not connected                             Sign out  │                       
 ━   orchestrator     + │    from your network · paired Thu 10 Sep 18:02 · reads only: paired in │━━━━━━━━━   ↑     ↓   ━
                        │    the clear                                                           │                       
                        │                                                                        │                      ▕

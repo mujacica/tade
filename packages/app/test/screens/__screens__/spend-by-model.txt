@@ -1,26 +1,26 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  ▄▄▄ │ ▾ AGEN╭─ Usage and money ───────────────────────────────────────────────────────────────── esc ─╮               
-   ✓  │       │ ~$1.88 mixed                    Today    This window    7 days    30 days    All time   │───────────────
-  ▀▀▀ │ ▌ ! st│                                                                                        █│               
-  ▄▄▄ │ ▌   wa│ 2.5M                1h 32m                   2             3            1              █│               
-   #  │       │ tokens              agents working           you said      agents       commit         █│               
-  ▀▀▀ │   ⠋ re│ 81% from cache      2h 5m open · 3 runs                    5 turns      +212 −38       █│               
-  ▄▄▄ │     wo│                                                                                        █│               
-   □  │       │ TOKENS PER HOUR                                                                        █│               
-  ▀▀▀ │ ▸ SMAR│                                                                         2.5M           █│               
-──────│ ▸ AUTO│   2.5M                                                                  ████           █│               
-▖ ▄▄▄ ┃ ▾ CHAN│                                                                         ████           █│ changed,      
-▌  M  │  M pac│                                                                         ████           █│gnature.       
-▘ ▀▀▀ │  A src│                                                                         ████           █│               
-      │  M src│      0                                                                  ████           █│               
-      │       │        00   01   02   03   04   05   06   07   08   09   10   11   12   13   14        ▕│               
-──────│ ▾ FILE│                                                                                        ▕│               
-      │   ▾ sr│ BY MODEL                             Agent    Project    Model    Sign-in    Provider  ▕│───────────╮   
-   ▦  │       │   claude-opus-5 and gpt-5.3-codex — 94% of tokens                                      ▕│           │   
-   ≡  │       │ · claude-opus-5                   ████████████████████   1.8M    70%   1h 14m    $1.20 ▕│           │   
-   ○  │   ▸ te│ · gpt-5.3-codex                   ███████▏               620k    25%        —   ≈$0.48 ▕│───────────╯   
-      │     pa│ · claude-sonnet-5                 █▊                     148k   5.9%      18m    $0.20 ▕│               
+  ▄▄▄▄▄ │ ▾ AG╭─ Usage and money ───────────────────────────────────────────────────────────────── esc ─╮               
+    ✓   │     │ ~$1.88 mixed                    Today    This window    7 days    30 days    All time   │───────────────
+  ▀▀▀▀▀ │ ▌ ! │                                                                                        █│               
+  ▄▄▄▄▄ │ ▌   │ 2.5M                1h 32m                   2             3            1              █│               
+    #   │     │ tokens              agents working           you said      agents       commit         █│               
+  ▀▀▀▀▀ │   ⠋ │ 81% from cache      2h 5m open · 3 runs                    5 turns      +212 −38       █│               
+  ▄▄▄▄▄ │     │                                                                                        █│               
+    □   │     │ TOKENS PER HOUR                                                                        █│               
+  ▀▀▀▀▀ │ ▸ SM│                                                                         2.5M           █│               
+────────│ ▸ AU│   2.5M                                                                  ████           █│               
+▖ ▄▄▄▄▄ ┃ ▾ CH│                                                                         ████           █│PI changed,    
+▌   M   │  M p│                                                                         ████           █│signature.     
+▘ ▀▀▀▀▀ │  A s│                                                                         ████           █│               
+        │  M s│      0                                                                  ████           █│               
+        │     │        00   01   02   03   04   05   06   07   08   09   10   11   12   13   14        ▕│               
+────────│ ▾ FI│                                                                                        ▕│               
+        │   ▾ │ BY MODEL                             Agent    Project    Model    Sign-in    Provider  ▕│────────────╮  
+    ▦   │     │   claude-opus-5 and gpt-5.3-codex — 94% of tokens                                      ▕│            │  
+    ≡   │     │ · claude-opus-5                   ████████████████████   1.8M    70%   1h 14m    $1.20 ▕│            │  
+    ○   │   ▸ │ · gpt-5.3-codex                   ███████▏               620k    25%        —   ≈$0.48 ▕│────────────╯  
+        │     │ · claude-sonnet-5                 █▊                     148k   5.9%      18m    $0.20 ▕│               
 ━   orchestrat│                                                                                        ▕│━   ↑     ↓   ━
               │ TOKENS                                      AGENTS                                     ▕│               
               │ █████████████████████████████████████████   turns                                    5 ▕│              ▕

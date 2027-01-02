@@ -1,26 +1,26 @@
  ▄▀   T A D E       ○ vps    tade ! ⠋2 ◌   ≡   web ✓   ≡                                 ! 2 waiting  ⠋ 3 working   in 2 projects      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  ▄▄▄█│ ▾ AGENTS  3                         +    █│                                                                                                             
-   ✓ █│                                          █│                                                                                                             
-  ▀▀▀█│   ! Webhooks ring the doorbell           █│                                                                                                             
-  ▄▄▄█│     wants approval: gh api               █│                                                                                                             
-   # █│                                          █│                                                      ██████                                                 
-  ▀▀▀█│   ⠋ remote-link                          █│                                                      ██████                                                 
-  ▄▄▄█│     working · running the suite          █│                                                      ██████                                                 
-   □ █│                                          █│                                                ██████                                                       
-  ▀▀▀█│   ⠋ mirror-branches                      █│                                                ██████                                                       
-─────█│     working                              █│                                                ██████                                                       
-▖ ▄▄▄█┃                                          █│                                                                                                             
-▌  M █│ ▾ SMART QUEUE  1                         █│                                                                                                             
-▘ ▀▀▀▕│                                          █│                                                                                                             
-  ▄▄▄▕│   ◌ linear-door                          █│                                        + New agent      Open project                                        
-   V ▕│     ❯ waits its turn                     █│                                                                                                             
-──────│                                          █│                                                   in tade                                                   
-      │ ▸ AUTOMATIONS         nothing on a clock ▕│                                                                                                             
-   ▦  │ ▾ CHANGES                                ▕│                                                                                                             
-   ≡  │   no checkout here                       ▕│                                                                                                             
-   ○  │                                          ▕│                                                                                                             
-      │ ▾ FILES                                  ▕│                                                                                                             
+  ▄▄▄▄▄█│ ▾ AGENTS  3                         +    █│                                                                                                           
+    ✓  █│                                          █│                                                                                                           
+  ▀▀▀▀▀█│   ! Webhooks ring the doorbell           █│                                                                                                           
+  ▄▄▄▄▄█│     wants approval: gh api               █│                                                                                                           
+    #  █│                                          █│                                                     ██████                                                
+  ▀▀▀▀▀█│   ⠋ remote-link                          █│                                                     ██████                                                
+  ▄▄▄▄▄█│     working · running the suite          █│                                                     ██████                                                
+    □  █│                                          █│                                               ██████                                                      
+  ▀▀▀▀▀█│   ⠋ mirror-branches                      █│                                               ██████                                                      
+───────█│     working                              █│                                               ██████                                                      
+▖ ▄▄▄▄▄█┃                                          █│                                                                                                           
+▌   M  █│ ▾ SMART QUEUE  1                         █│                                                                                                           
+▘ ▀▀▀▀▀▕│                                          █│                                                                                                           
+  ▄▄▄▄▄▕│   ◌ linear-door                          █│                                       + New agent      Open project                                       
+    V  ▕│     ❯ waits its turn                     █│                                                                                                           
+────────│                                          █│                                                  in tade                                                  
+        │ ▸ AUTOMATIONS         nothing on a clock ▕│                                                                                                           
+    ▦   │ ▾ CHANGES                                ▕│                                                                                                           
+    ≡   │   no checkout here                       ▕│                                                                                                           
+    ○   │                                          ▕│                                                                                                           
+        │ ▾ FILES                                  ▕│                                                                                                           
 ━   ○ orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 
                                                                                                                                                                ▕

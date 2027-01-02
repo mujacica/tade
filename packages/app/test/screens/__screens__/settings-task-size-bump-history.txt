@@ -1,25 +1,25 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   ▄▄╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮    
-   ✓│  find a setting…            │ Agents                                                                         │────
+    │  find a setting…            │ Agents                                                                         │────
   ▀▀│ □ Changed only           5  │                                                                                │    
   ▄▄│                             │  push never · approvals bypass · checks before push · red hold · wakes 8 · …   │    
-   #│▌ Agents                    ▕│                                                                                │    
+    │▌ Agents                    ▕│                                                                                │    
   ▀▀│▌   push never · approvals… ▕│ CHECKS                                                                        ▕│    
   ▄▄│▌                           ▕│ Full run                                                                      ▕│    
-   □│  Talking to Tade           ▕│     ◉ as it comes (batched where the project has test:related)                ▕│    
+    │  Talking to Tade           ▕│     ◉ as it comes (batched where the project has test:related)                ▕│    
   ▀▀│    Tade on its default · … ▕│     ○ per-task                                                                ▕│    
 ────│                            ▕│     ○ batched                                                                 ▕│    
 ▖ ▄▄│  Away & notifications    ● ▕│                                                                               ▕│    
-▌  M│    away off · reach loopb… ▕│ Show what CI says               ────████ on                                   ▕│    
+▌   │    away off · reach loopb… ▕│ Show what CI says               ────████ on                                   ▕│    
 ▘ ▀▀│                            ▕│                                                                               ▕│    
     │  Projects              ▲ 1 ▕│                                                                               ▕│    
     │    2 differ from machine   ▕│ QUEUE                                                                         ▕│    
 ────│                            ▕│ Automated work on a full plan   ────████ on                                   ▕│    
-    │  Project groups            ▕│                                                                               ▕│╮   
-   ▦│    none yet                ▕│                                                                               ▕││   
-   ≡│                            ▕│ TASK SIZE BUMPS                                                               ▕││   
-   ○│  This machine            ● ▕│ Recorded fires · last 7 days                                                  █│╯   
+    │  Project groups            ▕│                                                                               ▕│─╮  
+    │    none yet                ▕│                                                                               ▕│ │  
+    │                            ▕│ TASK SIZE BUMPS                                                               ▕│ │  
+    │  This machine            ● ▕│ Recorded fires · last 7 days                                                  █│─╯  
     │    laptop · awake          ▕│ Repeated failure                ────████ on                                   █│    
 ━   │                            ▕│   1 · Detect repeated failures of the same tool and problem                   ▕│   ━
     │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│                                                                               ▕│    

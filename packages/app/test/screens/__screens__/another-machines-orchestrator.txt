@@ -1,19 +1,19 @@
  ▄▀   T A D E       vps    tade ! ⠋2 ◌   ≡   web ✓   ≡                                   ! 2 waiting  ⠋ 3 working   in 2 projects      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  ▄▄▄█│ ▾ AGENTS  3                         +    █│                                                                                                             
-   ✓ █│                                          █│                                                                                                             
-  ▀▀▀█│   ! Webhooks ring the doorbell           █│                                                      ██████                                                 
-  ▄▄▄▕│     wants approval: gh api               █│                                                      ██████                                                 
-   # ▕│                                          █│                                                      ██████                                                 
-  ▀▀▀▕│   ⠋ remote-link                          █│                                                ██████                                                       
-  ▄▄▄▕│     working · running the suite          █│                                                ██████                                                       
-   □ ▕┃                                          ▕│                                                ██████                                                       
-──────│   ⠋ mirror-branches                      ▕│                                                                                                             
-      │     working                              ▕│                                                                                                             
-   ▦  │                                          ▕│                                                                                                             
-   ≡  │ ▾ SMART QUEUE  1                         ▕│                                        + New agent      Open project                                        
-   ○  │                                          ▕│                                                                                                             
-      │   ◌ linear-door                          ▕│                                                   in tade                                                   
+  ▄▄▄▄▄█│ ▾ AGENTS  3                         +    █│                                                                                                           
+    ✓  █│                                          █│                                                                                                           
+  ▀▀▀▀▀█│   ! Webhooks ring the doorbell           █│                                                     ██████                                                
+  ▄▄▄▄▄▕│     wants approval: gh api               █│                                                     ██████                                                
+    #  ▕│                                          █│                                                     ██████                                                
+  ▀▀▀▀▀▕│   ⠋ remote-link                          █│                                               ██████                                                      
+  ▄▄▄▄▄▕│     working · running the suite          █│                                               ██████                                                      
+    □  ▕┃                                          ▕│                                               ██████                                                      
+────────│   ⠋ mirror-branches                      ▕│                                                                                                           
+        │     working                              ▕│                                                                                                           
+    ▦   │                                          ▕│                                                                                                           
+    ≡   │ ▾ SMART QUEUE  1                         ▕│                                       + New agent      Open project                                       
+    ○   │                                          ▕│                                                                                                           
+        │   ◌ linear-door                          ▕│                                                  in tade                                                  
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 
                                                                                                                                                                ▕

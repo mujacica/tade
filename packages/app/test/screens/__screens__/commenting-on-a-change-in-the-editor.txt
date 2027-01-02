@@ -16,10 +16,10 @@
    │+▶  9 │   const event = await stripe.webhooks.constructEventAsync(                                             ▐│   
    │+  10 │     body, sig, key, undefined, cryptoProvider,                                                         ▐│   
 ───│+  11 │   )                                                                                                    ▐│   
-   │   12 │   if (event.type === 'charge.refunded') {                                                              ▕│   
-   │   13 │     await refund(event)                                                                                ▕│   
-   │   14 │   }                                                                                                    ▕│   
-   │   15 │ }                                                                                                      ▕│   
+   │   12 │   if (event.type === 'charge.refunded') {                                                              ▕│╮  
+   │   13 │     await refund(event)                                                                                ▕││  
+   │   14 │   }                                                                                                    ▕││  
+   │   15 │ }                                                                                                      ▕│╯  
    │                                                                                                               ▕│   
 ━  │                                                                                                               ▕│  ━
    │                                                                                                               ▕│   

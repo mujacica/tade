@@ -16,10 +16,10 @@
    │                                                                                                               ▕│   
    │ Mistral key (saved)                                                                                           ▕│   
 ───│    devstral-medium-latest  Devstral Medium                                       128k   $0.40      $2  $0.040 ▕│   
-   │                                                                                                               ▕│   
-   │ Ollama key (saved)                                                                                            ▕│   
-   │    qwen3-coder:30b                                                                     varies                 ▕│   
-   │                                                                                                               ▕│   
+   │                                                                                                               ▕│╮  
+   │ Ollama key (saved)                                                                                            ▕││  
+   │    qwen3-coder:30b                                                                     varies                 ▕││  
+   │                                                                                                               ▕│╯  
    │ DeepSeek — no key                                                                                             ▕│   
 ━  │    deepseek-v4  DeepSeek V4                                                      128k   $0.27   $1.10  $0.070 ▕│  ━
    │                                                                                                               ▕│   

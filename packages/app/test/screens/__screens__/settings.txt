@@ -1,25 +1,25 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   ▄▄╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮    
-   ✓│  find a setting…            │ Agents                                                                         │────
+    │  find a setting…            │ Agents                                                                         │────
   ▀▀│ □ Changed only           5  │                                                                                │    
   ▄▄│                             │  push never · approvals bypass · checks before push · red hold · wakes 8 · …   │    
-   #│▌ Agents                    ▕│                                                                                │    
+    │▌ Agents                    ▕│                                                                                │    
   ▀▀│▌   push never · approvals… ▕│▌Accounts ›                                                                    █│    
   ▄▄│▌                           ▕│▌                                                                              █│    
-   □│  Talking to Tade           ▕│ Where agents work                 ◉ checkout     ○ worktree                   █│    
+    │  Talking to Tade           ▕│ Where agents work                 ◉ checkout     ○ worktree                   █│    
   ▀▀│    Tade on its default · … ▕│                                                                               █│    
 ────│                            ▕│ When agents commit               own-files                            ▾       ▕│    
 ▖ ▄▄│  Away & notifications    ● ▕│                                                                               ▕│    
-▌  M│    away off · reach loopb… ▕│ What agents push                 never               ▾  ● 2 projects: never › ▕│    
+▌   │    away off · reach loopb… ▕│ What agents push                 never               ▾  ● 2 projects: never › ▕│    
 ▘ ▀▀│                            ▕│                                                                               ▕│    
     │  Projects              ▲ 1 ▕│ Approvals                         ◉ bypass     ○ policy          ↻ on restart ▕│    
     │    2 differ from machine   ▕│                                                                               ▕│    
 ────│                            ▕│ Tools held by a Tade Server     ████──── off                                  ▕│    
-    │  Project groups            ▕│                                                                               ▕│╮   
-   ▦│    none yet                ▕│ Rules for every agent                                                         ▕││   
-   ≡│                            ▕│                                                                               ▕││   
-   ○│  This machine            ● ▕│ Close agents when done          ████──── off                                  ▕│╯   
+    │  Project groups            ▕│                                                                               ▕│─╮  
+    │    none yet                ▕│ Rules for every agent                                                         ▕│ │  
+    │                            ▕│                                                                               ▕│ │  
+    │  This machine            ● ▕│ Close agents when done          ████──── off                                  ▕│─╯  
     │    laptop · awake          ▕│                                                                               ▕│    
 ━   │                            ▕│ Close idle agents after           ‹   2   ›                                   ▕│   ━
     │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│                                                                               ▕│    

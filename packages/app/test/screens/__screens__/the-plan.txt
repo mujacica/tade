@@ -1,36 +1,36 @@
  ▄▀   T A D E      checkout ! ✕ ⠋ ◌3 ‖   ×  ≡     +              ! 1 waiting  ⠋ 1 working      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  ▄▄▄ │ ▾ AGENTS  2                         +    █│ checkout › plan  4 tasks · 1 working · 2 waiting to start           
-   ✓  │                                          █│─────────────────────────────────────────────────────────────────────
-  ▀▀▀ │   ✕ fix-charge                           █│                                                                     
-  ▄▄▄ │     tests failed twice                   █│  FIRST               THEN                THEN                       
-   #  │                                          █│  ╭──────────────╮    ╭──────────────╮    ╭──────────────╮           
-  ▀▀▀ │   ⠋ bump-mailer                          █│  │ ✕ fix-charge │───▶│ ! add-refun… │─┬─▶│ ◌ refund-em… │           
-  ▄▄▄ │     working                              █│  │   tests fai… │    │   ◆ fix-cha… │ │  │   ◆ after a… │           
-   □  │                                          █│  ╰──────────────╯    ╰──────────────╯ │  ╰──────────────╯           
-  ▀▀▀ │ ▾ SMART QUEUE  5                   plan  █│                                       │                             
-──────│   all   next                             █│  ╭──────────────╮                     │                             
-▖ ▄▄▄ │                                          █│  │ ⠋ bump-mail… │─────────────────────╯                             
-▌  M  │   ! add-refunds                   held   █│  │   working    │                                                   
-▘ ▀▀▀ │   │ ◆ fix-charge failed: tests failed…   █│  ╰──────────────╯                                                   
-      │   │ “Add partial refunds to the charg…   █│                                                                     
-      │   │                                      █│                                                                     
-      ┃   ╰─◌ refund-emails                      █│  WHY THIS ORDER                                                     
-      │       ◆ after add-refunds +1 — it ema…   █│  ✕ fix-charge                                                       
-      │       “Email the customer when a refu…   █│  ╰─! add-refunds  after fix-charge                                  
-      │                                          █│    │ both change src/charge.ts                                      
-      │   ◌ docs-typos                    next   █│    ╰─◌ refund-emails  after add-refunds                             
-      │     ◆ waiting for room                   █│        it emails what refund() returns                              
-      │     “Fix the typos in docs/.”            █│        also after bump-mailer                                       
-      │                                          █│        the mailer’s send() changes in v4                            
-      │   ◷ release-notes                18:00   █│                                                                     
-      │     ❯ waits for its time                 █│                                                                     
-──────│     “Draft the release notes from wha…   █│                                                                     
-      │                                          ▕│                                                                     
-   ▦  │   ‖ perf-check                  paused   ▕│                                                                     
-   ≡  │     ❯ paused                             ▕│                                                                     
-   ○  │     “Run the benchmarks.”                ▕│                                                                     
-      │                                          ▕│                                                                     
+  ▄▄▄▄▄ │ ▾ AGENTS  2                         +    █│ checkout › plan  4 tasks · 1 working · 2 waiting to start         
+    ✓   │                                          █│───────────────────────────────────────────────────────────────────
+  ▀▀▀▀▀ │   ✕ fix-charge                           █│                                                                   
+  ▄▄▄▄▄ │     tests failed twice                   █│  FIRST               THEN                THEN                     
+    #   │                                          █│  ╭──────────────╮    ╭──────────────╮    ╭──────────────╮         
+  ▀▀▀▀▀ │   ⠋ bump-mailer                          █│  │ ✕ fix-charge │───▶│ ! add-refun… │─┬─▶│ ◌ refund-em… │         
+  ▄▄▄▄▄ │     working                              █│  │   tests fai… │    │   ◆ fix-cha… │ │  │   ◆ after a… │         
+    □   │                                          █│  ╰──────────────╯    ╰──────────────╯ │  ╰──────────────╯         
+  ▀▀▀▀▀ │ ▾ SMART QUEUE  5                   plan  █│                                       │                           
+────────│   all   next                             █│  ╭──────────────╮                     │                           
+▖ ▄▄▄▄▄ │                                          █│  │ ⠋ bump-mail… │─────────────────────╯                           
+▌   M   │   ! add-refunds                   held   █│  │   working    │                                                 
+▘ ▀▀▀▀▀ │   │ ◆ fix-charge failed: tests failed…   █│  ╰──────────────╯                                                 
+        │   │ “Add partial refunds to the charg…   █│                                                                   
+        │   │                                      █│                                                                   
+        ┃   ╰─◌ refund-emails                      █│  WHY THIS ORDER                                                   
+        │       ◆ after add-refunds +1 — it ema…   █│  ✕ fix-charge                                                     
+        │       “Email the customer when a refu…   █│  ╰─! add-refunds  after fix-charge                                
+        │                                          █│    │ both change src/charge.ts                                    
+        │   ◌ docs-typos                    next   █│    ╰─◌ refund-emails  after add-refunds                           
+        │     ◆ waiting for room                   █│        it emails what refund() returns                            
+        │     “Fix the typos in docs/.”            █│        also after bump-mailer                                     
+        │                                          █│        the mailer’s send() changes in v4                          
+        │   ◷ release-notes                18:00   █│                                                                   
+        │     ❯ waits for its time                 █│                                                                   
+────────│     “Draft the release notes from wha…   █│                                                                   
+        │                                          ▕│                                                                   
+    ▦   │   ‖ perf-check                  paused   ▕│                                                                   
+    ≡   │     ❯ paused                             ▕│                                                                   
+    ○   │     “Run the benchmarks.”                ▕│                                                                   
+        │                                          ▕│                                                                   
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                         
                                                                                                                        ▕

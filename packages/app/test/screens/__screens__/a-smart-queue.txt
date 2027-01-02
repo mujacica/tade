@@ -1,48 +1,48 @@
  ▄▀   T A D E      checkout ! ✕ ⠋ ◌3 ‖   ×  ≡     +              ! 1 waiting  ⠋ 1 working      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  ▄▄▄ │ ▾ AGENTS  2                         +    █│ checkout › add-refunds  ! held        Start now     ‖ Pause     ×   
-   ✓  │                                          █│─────────────────────────────────────────────────────────────────────
-  ▀▀▀ │   ✕ fix-charge                           █│                                                                     
-  ▄▄▄ │     tests failed twice                   █│  ! Held: fix-charge failed: tests failed twice.                     
-   #  │                                          █│                                                                     
-  ▀▀▀ │   ⠋ bump-mailer                          █│    Wait for a retry     Start anyway     Remove                     
-  ▄▄▄ │     working                              █│                                                                     
-   □  │                                          █│  THE CHAIN IT IS IN                                                 
-  ▀▀▀ │ ▾ SMART QUEUE  5                   plan  █│  FIRST               THIS ONE            AFTER IT                   
-──────│   all   next                             █│  ╭──────────────╮    ┏━━━━━━━━━━━━━━┓    ╭──────────────╮           
-▖ ▄▄▄ │                                          █│  │ ✕ fix-charge │───▶┃ ! add-refun… ┃───▶│ ◌ refund-em… │           
-▌  M  │ ▌ ! add-refunds                   held   █│  │   tests fai… │    ┃   ◆ fix-cha… ┃    │   ◆ after a… │           
-▘ ▀▀▀ │ ▌ │ ◆ fix-charge failed: tests failed…   █│  ╰──────────────╯    ┗━━━━━━━━━━━━━━┛    ╰──────────────╯           
-      │ ▌ │ “Add partial refunds to the charg…   █│                                                                     
-      │   │                                      █│                                                                     
-      │   ╰─◌ refund-emails           ‖  ×  ≡    █│  WHY IT WAITS                                                       
-      │       ◆ after add-refunds +1 — it ema…   █│  ✕ fix-charge                                                       
-      │       “Email the customer when a refu…   █│  ╰─! add-refunds  after fix-charge                                  
-      │                                          █│    │ both change src/charge.ts                                      
-      │   ◌ docs-typos                    next   █│    ╰─◌ refund-emails  after add-refunds                             
-      │     ◆ waiting for room                   █│        it emails what refund() returns                              
-      ┃     “Fix the typos in docs/.”            █│                                                                     
-      │                                          █│  WILL BE TOLD                                                       
-      │   ◷ release-notes                18:00   █│  │ Add partial refunds to the charge flow. Use the ChargeResult     
-      │     ❯ waits for its time                 █│  │ type fix-charge adds.                                            
-      │     “Draft the release notes from wha…   █│                                                                     
-      │                                          █│  TOUCHES    src/refunds.ts, src/charge.ts                           
-      │   ‖ perf-check                  paused   █│  FINISHES   its agent says so                                       
-      │     ❯ paused                             █│  FROM       the orchestrator                                        
-      │     “Run the benchmarks.”                █│                                                                     
-      │                                          █│                                                                     
-      │ ▾ AUTOMATIONS  3                         █│                                                                     
-      │                                          █│                                                                     
-      │   ↻ morning brief                08:45   █│                                                                     
-      │     every weekday at 08:45       tells   █│                                                                     
-      │     “Say what the agents did overnigh…   █│                                                                     
-      │                                          █│                                                                     
-──────│   ↻ deps weekly                  09:00   ▕│                                                                     
-      │     every Monday at 09:00       agents   ▕│                                                                     
-   ▦  │     “Update dependencies within their…   ▕│                                                                     
-   ≡  │                                          ▕│                                                                     
-   ○  │   ‖ perf nightly                paused   ▕│                                                                     
-      │     every day at 02:00          agents   ▕│                                                                     
+  ▄▄▄▄▄ │ ▾ AGENTS  2                         +    █│ checkout › add-refunds  ! held      Start now     ‖ Pause     ×   
+    ✓   │                                          █│───────────────────────────────────────────────────────────────────
+  ▀▀▀▀▀ │   ✕ fix-charge                           █│                                                                   
+  ▄▄▄▄▄ │     tests failed twice                   █│  ! Held: fix-charge failed: tests failed twice.                   
+    #   │                                          █│                                                                   
+  ▀▀▀▀▀ │   ⠋ bump-mailer                          █│    Wait for a retry     Start anyway     Remove                   
+  ▄▄▄▄▄ │     working                              █│                                                                   
+    □   │                                          █│  THE CHAIN IT IS IN                                               
+  ▀▀▀▀▀ │ ▾ SMART QUEUE  5                   plan  █│  FIRST               THIS ONE            AFTER IT                 
+────────│   all   next                             █│  ╭──────────────╮    ┏━━━━━━━━━━━━━━┓    ╭──────────────╮         
+▖ ▄▄▄▄▄ │                                          █│  │ ✕ fix-charge │───▶┃ ! add-refun… ┃───▶│ ◌ refund-em… │         
+▌   M   │ ▌ ! add-refunds                   held   █│  │   tests fai… │    ┃   ◆ fix-cha… ┃    │   ◆ after a… │         
+▘ ▀▀▀▀▀ │ ▌ │ ◆ fix-charge failed: tests failed…   █│  ╰──────────────╯    ┗━━━━━━━━━━━━━━┛    ╰──────────────╯         
+        │ ▌ │ “Add partial refunds to the charg…   █│                                                                   
+        │   │                                      █│                                                                   
+        │   ╰─◌ refund-emails           ‖  ×  ≡    █│  WHY IT WAITS                                                     
+        │       ◆ after add-refunds +1 — it ema…   █│  ✕ fix-charge                                                     
+        │       “Email the customer when a refu…   █│  ╰─! add-refunds  after fix-charge                                
+        │                                          █│    │ both change src/charge.ts                                    
+        │   ◌ docs-typos                    next   █│    ╰─◌ refund-emails  after add-refunds                           
+        │     ◆ waiting for room                   █│        it emails what refund() returns                            
+        ┃     “Fix the typos in docs/.”            █│                                                                   
+        │                                          █│  WILL BE TOLD                                                     
+        │   ◷ release-notes                18:00   █│  │ Add partial refunds to the charge flow. Use the ChargeResult   
+        │     ❯ waits for its time                 █│  │ type fix-charge adds.                                          
+        │     “Draft the release notes from wha…   █│                                                                   
+        │                                          █│  TOUCHES    src/refunds.ts, src/charge.ts                         
+        │   ‖ perf-check                  paused   █│  FINISHES   its agent says so                                     
+        │     ❯ paused                             █│  FROM       the orchestrator                                      
+        │     “Run the benchmarks.”                █│                                                                   
+        │                                          █│                                                                   
+        │ ▾ AUTOMATIONS  3                         █│                                                                   
+        │                                          █│                                                                   
+        │   ↻ morning brief                08:45   █│                                                                   
+        │     every weekday at 08:45       tells   █│                                                                   
+        │     “Say what the agents did overnigh…   █│                                                                   
+        │                                          █│                                                                   
+────────│   ↻ deps weekly                  09:00   ▕│                                                                   
+        │     every Monday at 09:00       agents   ▕│                                                                   
+    ▦   │     “Update dependencies within their…   ▕│                                                                   
+    ≡   │                                          ▕│                                                                   
+    ○   │   ‖ perf nightly                paused   ▕│                                                                   
+        │     every day at 02:00          agents   ▕│                                                                   
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                         
                                                                                                                        ▕

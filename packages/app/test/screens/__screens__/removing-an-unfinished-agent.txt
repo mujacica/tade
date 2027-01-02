@@ -1,26 +1,26 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ○    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  ▄▄▄ │ ▾ AGENTS  2                         +    █│ stripe-…    agent    shell    actions     +                         
-   ✓  │                                          █│─────────────────────────────────────────────────────────────────────
-  ▀▀▀ │ ▌ ! stripe-v15                880k tok   █│                                                                     
-  ▄▄▄ │ ▌   wants you to approve npm …  30m 00s  █│                                                                     
-   #  │                                          █│                                                                     
-  ▀▀▀ │   ⠋ refunds        ╭─ Remove pagination? ───────────────────────────────────── esc ─╮                           
-  ▄▄▄ │     working        │                                                                │                           
-   □  │                    │ Nothing has said it is finished:                               │                           
-  ▀▀▀ │ ▸ SMART QUEUE      │   stopped · not finished                                       │                           
-──────│ ▸ AUTOMATIONS      │                                                                │                           
-▖ ▄▄▄ ┃ ▾ CHANGES  3       │ Its work is in the project's checkout, which stays.            │ignature API changed,      
-▌  M  │  M package.json    │                                                                │ructEvent signature.       
-▘ ▀▀▀ │  A src/webhooks.tes│ Takes it off the list; the checkout and the conversation stay. │                           
-      │  M src/webhooks.ts │                                                                │                           
-      │                    │       Keep it     Resume     Mark finished     Remove anyway   │                           
-──────│ ▾ FILES            ╰────────────────────────────────────────────────────────────────╯                           
-      │   ▾ src/                                 ▕│  ╭─ wants approval ─────────────────────────────────────────────╮   
-   ▦  │       webhooks.test.ts                   ▕│  │ bash  npm i stripe@15                                        │   
-   ≡  │       webhooks.ts                        ▕│  │   Allow once     Deny                                        │   
-   ○  │   ▸ test/                                ▕│  ╰──────────────────────────────────────────────────────────────╯   
-      │     package.json                         ▕│                                                                     
+  ▄▄▄▄▄ │ ▾ AGENTS  2                         +    █│ stripe-…    agent    shell    actions     +                       
+    ✓   │                                          █│───────────────────────────────────────────────────────────────────
+  ▀▀▀▀▀ │ ▌ ! stripe-v15                880k tok   █│                                                                   
+  ▄▄▄▄▄ │ ▌   wants you to approve npm …  30m 00s  █│                                                                   
+    #   │                                          █│                                                                   
+  ▀▀▀▀▀ │   ⠋ refunds      ╭─ Remove pagination? ───────────────────────────────────── esc ─╮                           
+  ▄▄▄▄▄ │     working      │                                                                │                           
+    □   │                  │ Nothing has said it is finished:                               │                           
+  ▀▀▀▀▀ │ ▸ SMART QUEUE    │   stopped · not finished                                       │                           
+────────│ ▸ AUTOMATIONS    │                                                                │                           
+▖ ▄▄▄▄▄ ┃ ▾ CHANGES  3     │ Its work is in the project's checkout, which stays.            │ signature API changed,    
+▌   M   │  M package.json  │                                                                │structEvent signature.     
+▘ ▀▀▀▀▀ │  A src/webhooks.t│ Takes it off the list; the checkout and the conversation stay. │                           
+        │  M src/webhooks.t│                                                                │                           
+        │                  │       Keep it     Resume     Mark finished     Remove anyway   │                           
+────────│ ▾ FILES          ╰────────────────────────────────────────────────────────────────╯                           
+        │   ▾ src/                                 ▕│  ╭─ wants approval ────────────────────────────────────────────╮  
+    ▦   │       webhooks.test.ts                   ▕│  │ bash  npm i stripe@15                                       │  
+    ≡   │       webhooks.ts                        ▕│  │   Allow once     Deny                                       │  
+    ○   │   ▸ test/                                ▕│  ╰─────────────────────────────────────────────────────────────╯  
+        │     package.json                         ▕│                                                                   
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                         
                                                                                                                        ▕

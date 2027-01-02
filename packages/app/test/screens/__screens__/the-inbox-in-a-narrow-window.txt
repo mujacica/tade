@@ -1,32 +1,32 @@
  ▄▀   T A D E    Inbox  every project        ! 2  ⠋ 3   in 2 projects      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-▖ ▄▄▄ │ INBOX  5 ●2       this Mac · 1 elsewhere ▕│                                                █
-▌  5  │──────────────────────────────────────────▕│  tade › intake-webhooks         2 of 5   ‹  ›  █
-▘ ▀▀▀ │ ▾ NEEDS YOU  2                           ▕│  ? asks you · waiting 14m                      █
-  ▄▄▄ │                                          ▕│                                                █
-   #  │  ●! stripe-v15                      2m   ▕│   Register the webhook on acme/checkout now,   █
-  ▀▀▀ │     checkout                             ▕│   or wait for the doorbell? Registering now    █
-  ▄▄▄ │                                          ▕│   means a test delivery reaches the watch      █
-   □  │ ▌●? Register the webhook on acme/… 14m   ▕│   today; waiting keeps the repository          █
-  ▀▀▀ │ ▌   tade › intake-webhooks               ▕│   untouched until the doorbell lands.          █
-──────│                                          ▕│                                                █
-▖ ▄▄▄ │ ▾ DOCUMENTS TO DECIDE  1                 ▕│   1   Register it now    ★ recommended         █
-▌  M  │                                          ▕│                                                █
-▘ ▀▀▀ │   ¶ rankings-audit                  1h   ▕│   2   Wait for the doorbell                    █
-▖ ▄▄▄ ┃     search                               ▕│                                                █
-▌  V  │                                          ▕│   ──────────────────────────────────────────   █
-▘ ▀▀▀ │ ▾ PROPOSALS AND REQUESTS  1              ▕│     Answer in your own words…                  █
-  ▄▄▄ │                                          ▕│   ──────────────────────────────────────────   █
-   L  │   ◇ ledger-retry                    3h   ▕│                                                █
-  ▀▀▀ │     checkout                             ▕│    Open agent    Hand to Tade    Later         █
-      │                                          ▕│                                                █
-      │ ▾ RED CHECKS  1                          ▕│   1–2 pick · y recommended · j/k next          ▕
-──────│                                          ▕│   l later · t hand to Tade · o open · c link   ▕
-      │   ✗ refunds                        25m   ▕│   x tick · type to answer                      ▕
-   ▦  │     checkout                             ▕│                                                ▕
-   ≡  │                                          ▕│                                                ▕
-   ○  │                                          ▕│────────────────────────────────────────────────▕
-      │                                          ▕│  UP NEXT  3                                    ▕
+▖ ▄▄▄▄▄ │ INBOX  5 ●2       this Mac · 1 elsewhere ▕│                                              █
+▌   5   │──────────────────────────────────────────▕│  tade › intake-webhooks       2 of 5   ‹  ›  █
+▘ ▀▀▀▀▀ │ ▾ NEEDS YOU  2                           ▕│  ? asks you · waiting 14m                    █
+  ▄▄▄▄▄ │                                          ▕│                                              █
+    #   │  ●! stripe-v15                      2m   ▕│   Register the webhook on acme/checkout      █
+  ▀▀▀▀▀ │     checkout                             ▕│   now, or wait for the doorbell?             █
+  ▄▄▄▄▄ │                                          ▕│   Registering now means a test delivery      █
+    □   │ ▌●? Register the webhook on acme/… 14m   ▕│   reaches the watch today; waiting keeps     █
+  ▀▀▀▀▀ │ ▌   tade › intake-webhooks               ▕│   the repository untouched until the         █
+────────│                                          ▕│   doorbell lands.                            █
+▖ ▄▄▄▄▄ │ ▾ DOCUMENTS TO DECIDE  1                 ▕│                                              █
+▌   M   │                                          ▕│   1   Register it now    ★ recommended       █
+▘ ▀▀▀▀▀ │   ¶ rankings-audit                  1h   ▕│                                              █
+▖ ▄▄▄▄▄ ┃     search                               ▕│   2   Wait for the doorbell                  █
+▌   V   │                                          ▕│                                              █
+▘ ▀▀▀▀▀ │ ▾ PROPOSALS AND REQUESTS  1              ▕│   ────────────────────────────────────────   █
+  ▄▄▄▄▄ │                                          ▕│     Answer in your own words…                █
+    L   │   ◇ ledger-retry                    3h   ▕│   ────────────────────────────────────────   █
+  ▀▀▀▀▀ │     checkout                             ▕│                                              █
+        │                                          ▕│    Open agent    Hand to Tade    Later       █
+        │ ▾ RED CHECKS  1                          ▕│                                              ▕
+────────│                                          ▕│   1–2 pick · y recommended · j/k next        ▕
+        │   ✗ refunds                        25m   ▕│   l later · t hand to Tade · o open · c link ▕
+    ▦   │     checkout                             ▕│   x tick · type to answer                    ▕
+    ≡   │                                          ▕│                                              ▕
+    ○   │                                          ▕│                                              ▕
+        │                                          ▕│──────────────────────────────────────────────▕
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                     
                                                                                                    ▕

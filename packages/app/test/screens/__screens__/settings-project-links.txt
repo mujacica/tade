@@ -1,25 +1,25 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   ▄▄╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮    
-   ✓│  find a setting…            │ Projects                                what is different about this project?  │────
+    │  find a setting…            │ Projects                                what is different about this project?  │────
   ▀▀│ □ Changed only           0  │ for   checkout    search                                                       │    
   ▄▄│                             │                                                                                │    
-   #│  Agents                    ▕│ Where the repository is        ~/src/checkout                    ↻ on restart █│    
+    │  Agents                    ▕│ Where the repository is        ~/src/checkout                    ↻ on restart █│    
   ▀▀│    push never · approvals… ▕│                                                                               █│    
   ▄▄│                            ▕│▌Shown as                       checkout                                       █│    
-   □│  Talking to Tade           ▕│▌                              what to call checkout on screen; its task ids,  █│    
+    │  Talking to Tade           ▕│▌                              what to call checkout on screen; its task ids,  █│    
   ▀▀│    Tade on its default · … ▕│▌                              its commits and its journal keep the name chec… █│    
 ────│                            ▕│▌                                                                              █│    
 ▖ ▄▄│  Away & notifications      ▕│ Links                                                                         ▕│    
-▌  M│    away off · reach loopb… ▕│   northwind         claude-opus-5-6 · thinking high …     Change     Remove   ▕│    
+▌   │    away off · reach loopb… ▕│   northwind         claude-opus-5-6 · thinking high …     Change     Remove   ▕│    
 ▘ ▀▀│                            ▕│   your own sign-in  any model · every kind of work        Change     Remove   ▕│    
     │▌ Projects              ▲ 1 ▕│                     when the plans before it are full                         ▕│    
     │▌   2 open                  ▕│ Add an account                                                                ▕│    
 ────│▌                           ▕│   spare                                                                 Add   ▕│    
-    │  Project groups            ▕│   acme              Acme’s: never carries another company’s                   ▕│╮   
-   ▦│    none yet                ▕│                                                                               ▕││   
-   ≡│                            ▕│ Brief                          none                              ↻ on restart ▕││   
-   ○│  This machine              ▕│                                                                               ▕│╯   
+    │  Project groups            ▕│   acme              Acme’s: never carries another company’s                   ▕│─╮  
+    │    none yet                ▕│                                                                               ▕│ │  
+    │                            ▕│ Brief                          none                              ↻ on restart ▕│ │  
+    │  This machine              ▕│                                                                               ▕│─╯  
     │    laptop · may sleep      ▕│ Where agents work                                                             ▕│    
 ━   │                            ▕│     ◉ as all projects do (checkout)                                           ▕│   ━
     │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│     ○ checkout                                                                ▕│    

@@ -1,26 +1,26 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  ▄▄▄ │ ▾ AGENTS  2                         +    █│ stripe-…    agent    shell    actions     +                         
-   ✓  │                                          █│─────────────────────────────────────────────────────────────────────
-  ▀▀▀ │ ▌ ! stripe-v15                880k tok   █│                                                                     
-  ▄▄▄ │ ▌   wants you to approve npm …  30m 00s  █│                                                                     
-   #  │                                          █│                                                                     
-  ▀▀▀ │   ⠋ refunds        ╭─ Remove stripe-v15? ───────────────────────────────────── esc ─╮                           
-  ▄▄▄ │     working        │                                                                │                           
-   □  │                    │ Its worktree has work that isn't merged:                       │                           
-  ▀▀▀ │ ▸ SMART QUEUE      │   M package.json                                               │                           
-──────│ ▸ AUTOMATIONS      │   A src/webhooks.test.ts                                       │                           
-▖ ▄▄▄ ┃ ▾ CHANGES  3       │   M src/webhooks.ts                                            │ignature API changed,      
-▌  M  │  M package.json    │   Its branch has changes that main doesn't have.               │ructEvent signature.       
-▘ ▀▀▀ │  A src/webhooks.tes│ All of it is kept: bring it back from the to-do list.          │                           
-      │  M src/webhooks.ts │                                                                │                           
-      │                    │ Deletes the worktree and branch; the conversation stays.       │                           
-──────│ ▾ FILES            │                                                                │                           
-      │   ▾ src/           │                                    Keep it     Remove anyway   │───────────────────────╮   
-   ▦  │       webhooks.test╰────────────────────────────────────────────────────────────────╯                       │   
-   ≡  │       webhooks.ts                        ▕│  │   Allow once     Deny                                        │   
-   ○  │   ▸ test/                                ▕│  ╰──────────────────────────────────────────────────────────────╯   
-      │     package.json                         ▕│                                                                     
+  ▄▄▄▄▄ │ ▾ AGENTS  2                         +    █│ stripe-…    agent    shell    actions     +                       
+    ✓   │                                          █│───────────────────────────────────────────────────────────────────
+  ▀▀▀▀▀ │ ▌ ! stripe-v15                880k tok   █│                                                                   
+  ▄▄▄▄▄ │ ▌   wants you to approve npm …  30m 00s  █│                                                                   
+    #   │                                          █│                                                                   
+  ▀▀▀▀▀ │   ⠋ refunds      ╭─ Remove stripe-v15? ───────────────────────────────────── esc ─╮                           
+  ▄▄▄▄▄ │     working      │                                                                │                           
+    □   │                  │ Its worktree has work that isn't merged:                       │                           
+  ▀▀▀▀▀ │ ▸ SMART QUEUE    │   M package.json                                               │                           
+────────│ ▸ AUTOMATIONS    │   A src/webhooks.test.ts                                       │                           
+▖ ▄▄▄▄▄ ┃ ▾ CHANGES  3     │   M src/webhooks.ts                                            │ signature API changed,    
+▌   M   │  M package.json  │   Its branch has changes that main doesn't have.               │structEvent signature.     
+▘ ▀▀▀▀▀ │  A src/webhooks.t│ All of it is kept: bring it back from the to-do list.          │                           
+        │  M src/webhooks.t│                                                                │                           
+        │                  │ Deletes the worktree and branch; the conversation stays.       │                           
+────────│ ▾ FILES          │                                                                │                           
+        │   ▾ src/         │                                    Keep it     Remove anyway   │────────────────────────╮  
+    ▦   │       webhooks.te╰────────────────────────────────────────────────────────────────╯                        │  
+    ≡   │       webhooks.ts                        ▕│  │   Allow once     Deny                                       │  
+    ○   │   ▸ test/                                ▕│  ╰─────────────────────────────────────────────────────────────╯  
+        │     package.json                         ▕│                                                                   
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                         
                                                                                                                        ▕

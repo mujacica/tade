@@ -1,25 +1,25 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   ▄▄▄╭─ To-do ────────────────────────────────────────────────────────────────────────────────────────────── esc ─╮     
-   ✓ │ over  This project    Its group    Everything                                                              │─────
+    ✓│ over  This project    Its group    Everything                                                              │─────
   ▀▀▀│  ▏type to find one, or to add one for yourself                                                             │     
   ▄▄▄│ ctrl+s   Any state ▾    ctrl+p   Every project ▾                                                           │     
-   # │                                                                                                            │     
+    #│                                                                                                            │     
   ▀▀▀│ For you to look at 1                                                                                      ▕│     
   ▄▄▄│  □ Refunds go through the ledger                                                        finished · tested ▕│     
-   4 │    checkout · 50m ago                                                                                     ▕│     
+    4│    checkout · 50m ago                                                                                     ▕│     
   ▀▀▀│ Working 1                                                                                                 ▕│     
 ─────│▌ □ Move checkout to Stripe v15                                                            2 of 3 finished ▕│     
-▖ ▄▄▄│▌   checkout, search · 2m ago                                                                              ▕│     
-▌  M │ Yours 1                                                                                                   ▕│     
+▖ ▄▄▄│▌   checkout, search · 2m ago                                                                              ▕│,    
+▌   M│ Yours 1                                                                                                   ▕│     
 ▘ ▀▀▀│  □ Call the print shop about the label size                                                         yours ▕│     
      │    no agent · 1d ago                                                                                      ▕│     
      │ Later 1                                                                                                   ▕│     
 ─────│  □ Look at the import costs again                                                                reminder ▕│     
-     │    no agent · back Wed 16 Sept, 14:00                                                                     ▕│─╮   
-   ▦ │ ▸ Done 1                                                                                                  ▕│ │   
-   ≡ │                                                                                                           ▕│ │   
-   ○ │                                                                                                           ▕│─╯   
+     │    no agent · back Wed 16 Sept, 14:00                                                                     ▕│──╮  
+    ▦│ ▸ Done 1                                                                                                  ▕│  │  
+    ≡│                                                                                                           ▕│  │  
+    ○│                                                                                                           ▕│──╯  
      │                                                                                                           ▕│     
 ━   o│                                                                                                           ▕│↓   ━
      │                                                                                                           ▕│     

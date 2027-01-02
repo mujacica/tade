@@ -1,26 +1,26 @@
  ▄▀   T A D E    Inbox  every project                                                    ! 2 waiting  ⠋ 3 working   in 2 projects      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-▖ ▄▄▄█│ INBOX  5 ●2       this Mac · 1 elsewhere █│                                                                █│                                           
-▌  5 █│──────────────────────────────────────────█│  ✓ Tade: Hold them for me            u hand it to Tade to undo █│                                           
-▘ ▀▀▀█│ ▾ NEEDS YOU  2                           █│    Approvals: bypass → policy.                                 █│  UP NEXT  3                               
-  ▄▄▄█│                                          █│  tade › intake-webhooks                         2 of 5   ‹  ›  █│                                           
-   # █│  ●! stripe-v15                      2m   █│  ? asks you · waiting 14m                                      █│  ¶ rankings-audit                      1h 
-  ▀▀▀█│     checkout                             █│                                                                █│    search                                 
-  ▄▄▄█│                                          █│   Register the webhook on acme/checkout now, or wait for the   █│    The ranking cache never expires: fix…  
-   □ █│ ▌●? Register the webhook on acme/… 14m   █│   doorbell? Registering now means a test delivery reaches      █│                                           
-  ▀▀▀█│ ▌   tade › intake-webhooks               █│   the watch today; waiting keeps the repository untouched      █│  ◇ ledger-retry                        3h 
-─────█│                                          █│   until the doorbell lands.                                    █│    checkout                               
-▖ ▄▄▄█┃ ▾ DOCUMENTS TO DECIDE  1                 █│                                                                █│    Leftover: a refund retried after a t…  
-▌  M █│                                          █│   1   Register it now    ★ recommended                         █│                                           
-▘ ▀▀▀▕│   ¶ rankings-audit                  1h   █│                                                                █│  ✗ refunds                            25m 
-▖ ▄▄▄▕│     search                               █│   2   Wait for the doorbell                                    █│    checkout                               
-▌  V ▕│                                          █│                                                                █│    tests failed at 4f2a91c: refunds.tes…  
-──────│ ▾ PROPOSALS AND REQUESTS  1              █│   ──────────────────────────────────────────────────────────   █│                                           
-      │                                          █│     Answer in your own words…                                  █│                                           
-   ▦  │   ◇ ledger-retry                    3h   ▕│   ──────────────────────────────────────────────────────────   █│                                           
-   ≡  │     checkout                             ▕│                                                                ▕│                                           
-   ○  │                                          ▕│    Open agent    Hand to Tade    Later                         ▕│                                           
-      │ ▾ RED CHECKS  1                          ▕│                                                                ▕│                                           
+▖ ▄▄▄▄▄█│ INBOX  5 ●2       this Mac · 1 elsewhere █│                                                              █│                                           
+▌   5  █│──────────────────────────────────────────█│  ✓ Tade: Hold them for me          u hand it to Tade to undo █│                                           
+▘ ▀▀▀▀▀█│ ▾ NEEDS YOU  2                           █│    Approvals: bypass → policy.                               █│  UP NEXT  3                               
+  ▄▄▄▄▄█│                                          █│  tade › intake-webhooks                       2 of 5   ‹  ›  █│                                           
+    #  █│  ●! stripe-v15                      2m   █│  ? asks you · waiting 14m                                    █│  ¶ rankings-audit                      1h 
+  ▀▀▀▀▀█│     checkout                             █│                                                              █│    search                                 
+  ▄▄▄▄▄█│                                          █│   Register the webhook on acme/checkout now, or wait for     █│    The ranking cache never expires: fix…  
+    □  █│ ▌●? Register the webhook on acme/… 14m   █│   the doorbell? Registering now means a test delivery        █│                                           
+  ▀▀▀▀▀█│ ▌   tade › intake-webhooks               █│   reaches the watch today; waiting keeps the repository      █│  ◇ ledger-retry                        3h 
+───────█│                                          █│   untouched until the doorbell lands.                        █│    checkout                               
+▖ ▄▄▄▄▄█┃ ▾ DOCUMENTS TO DECIDE  1                 █│                                                              █│    Leftover: a refund retried after a t…  
+▌   M  █│                                          █│   1   Register it now    ★ recommended                       █│                                           
+▘ ▀▀▀▀▀▕│   ¶ rankings-audit                  1h   █│                                                              █│  ✗ refunds                            25m 
+▖ ▄▄▄▄▄▕│     search                               █│   2   Wait for the doorbell                                  █│    checkout                               
+▌   V  ▕│                                          █│                                                              █│    tests failed at 4f2a91c: refunds.tes…  
+────────│ ▾ PROPOSALS AND REQUESTS  1              █│   ────────────────────────────────────────────────────────   █│                                           
+        │                                          █│     Answer in your own words…                                █│                                           
+    ▦   │   ◇ ledger-retry                    3h   ▕│   ────────────────────────────────────────────────────────   █│                                           
+    ≡   │     checkout                             ▕│                                                              ▕│                                           
+    ○   │                                          ▕│    Open agent    Hand to Tade    Later                       ▕│                                           
+        │ ▾ RED CHECKS  1                          ▕│                                                              ▕│                                           
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 
                                                                                                                                                                ▕

@@ -1,26 +1,26 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  ▄▄▄ │ ▾ AGENTS  2    ╭─ AWAY VIEW ────────────────────────────────────────────────────── esc ─╮                       
-   ✓  │                │                                                                        │───────────────────────
-  ▀▀▀ │ ▌ ! stripe-v15 │ ● On — ipax and its public name reach it                     port 7654 │                       
-  ▄▄▄ │ ▌   wants you t│ ● tade.mujacic.com: anybody on the internet can load it and ask to     │                       
-   #  │                │ pair                                                                   │                       
-  ▀▀▀ │   ⠋ refunds    │ certificate good until 14 Feb 2027                                     │                       
-  ▄▄▄ │     working    │                                                                        │                       
-   □  │                │ THIS LAPTOP                                                            │                       
-  ▀▀▀ │ ▸ SMART QUEUE  │ http://localhost:7654                                     Open   Copy  │                       
-──────│ ▸ AUTOMATIONS  │ No pairing or passkey needed on ipax.                                  │                       
-▖ ▄▄▄ ┃ ▾ CHANGES  3   │ Also http://127.0.0.1:7654                                             │ture API changed,      
-▌  M  │  M package.json│                                                                        │Event signature.       
-▘ ▀▀▀ │  A src/webhooks│ PHONE & OTHER DEVICES                                                  │                       
-      │  M src/webhooks│ https://tade.mujacic.com                                               │                       
-      │                │ Public name · pairing and a passkey are required                       │                       
-──────│ ▾ FILES        │ PAIR A DEVICE                                                New code  │                       
-      │   ▾ src/       │                                                                        │───────────────────╮   
-   ▦  │       webhooks.│                                                                        │                   │   
-   ≡  │       webhooks.│      █▀▀▀▀▀█  ▀▄▄█ ▀████▀ █▀█  █▀▀▀▀▀█                                 │                   │   
-   ○  │   ▸ test/      │      █ ███ █  ▀▄▀█▄▀█▀█▄▀▀ █   █ ███ █                                 │───────────────────╯   
-      │     package.jso│      █ ▀▀▀ █ ▄▀ ▀▀▀▄ ▀▄ ▄ █▄   █ ▀▀▀ █                                 │                       
+  ▄▄▄▄▄ │ ▾ AGENTS  2  ╭─ AWAY VIEW ────────────────────────────────────────────────────── esc ─╮                       
+    ✓   │              │                                                                        │───────────────────────
+  ▀▀▀▀▀ │ ▌ ! stripe-v1│ ● On — ipax and its public name reach it                     port 7654 │                       
+  ▄▄▄▄▄ │ ▌   wants you│ ● tade.mujacic.com: anybody on the internet can load it and ask to     │                       
+    #   │              │ pair                                                                   │                       
+  ▀▀▀▀▀ │   ⠋ refunds  │ certificate good until 14 Feb 2027                                     │                       
+  ▄▄▄▄▄ │     working  │                                                                        │                       
+    □   │              │ THIS LAPTOP                                                            │                       
+  ▀▀▀▀▀ │ ▸ SMART QUEUE│ http://localhost:7654                                     Open   Copy  │                       
+────────│ ▸ AUTOMATIONS│ No pairing or passkey needed on ipax.                                  │                       
+▖ ▄▄▄▄▄ ┃ ▾ CHANGES  3 │ Also http://127.0.0.1:7654                                             │nature API changed,    
+▌   M   │  M package.js│                                                                        │ctEvent signature.     
+▘ ▀▀▀▀▀ │  A src/webhoo│ PHONE & OTHER DEVICES                                                  │                       
+        │  M src/webhoo│ https://tade.mujacic.com                                               │                       
+        │              │ Public name · pairing and a passkey are required                       │                       
+────────│ ▾ FILES      │ PAIR A DEVICE                                                New code  │                       
+        │   ▾ src/     │                                                                        │────────────────────╮  
+    ▦   │       webhook│                                                                        │                    │  
+    ≡   │       webhook│      █▀▀▀▀▀█  ▀▄▄█ ▀████▀ █▀█  █▀▀▀▀▀█                                 │                    │  
+    ○   │   ▸ test/    │      █ ███ █  ▀▄▀█▄▀█▀█▄▀▀ █   █ ███ █                                 │────────────────────╯  
+        │     package.j│      █ ▀▀▀ █ ▄▀ ▀▀▀▄ ▀▄ ▄ █▄   █ ▀▀▀ █                                 │                       
 ━   orchestrator     + │      ▀▀▀▀▀▀▀ ▀▄▀▄▀ █ ▀▄█▄▀▄▀ ▀ ▀▀▀▀▀▀▀                                 │━━━━━━━━━   ↑     ↓   ━
                        │      █▄▄█▄█▀▄██ ▀▄▀█▀▄    █▄▀▀█▄█   ▄▄                                 │                       
                        │      █▀▀ █▄▀█  ██  ▄▄▀ █▀▄█▄ ▄▀▄▀█▄▀▄█                                 │                      ▕

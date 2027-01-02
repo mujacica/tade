@@ -1,17 +1,17 @@
  ▄▀   T A D E    Threads  # general            ! 1  ⠋ 1   in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-▖ ▄▄▄█│ THREADS                        / search  ▕│ ‹ Thread  # general                           ⋯ 
-▌  1 █│                                          ▕│─────────────────────────────────────────────────
-▘ ▀▀▀█│  ↳ Threads                  Catch up   2 ▕│  Y  You  Yesterday at 14:20                    █
-  ▄▄▄▕│                                          ▕│ login fails on Safari since this morning, can  ▕
-   # ▕│  # general                             1 ▕│ you get it fixed? https://status.example/login ▕
-  ▀▀▀▕│  # releases                ? asks you  1 ▕│────────────────────────────────────────────────▕
-──────┃  # incidents                             ▕│ 3 replies                                      ▕
-      │                                          ▕│────────────────────────────────────────────────▕
-   ▦  │  + Add channel                           ▕│ o open agent · enter reply · b c…    ↓ 1 new  G 
-   ≡  │                                          ▕│╭─ Reply in this thread ────────────────────────╮
-   ○  │                                          ▕││ Ask Tade (@tade) · @name asks an agent        │
-      │                                          ▕│╰─ click or enter to reply ─────────────────────╯
+▖ ▄▄▄▄▄█│ THREADS                        / search  ▕│ ‹ Thread  # general                         ⋯ 
+▌   1  █│                                          ▕│───────────────────────────────────────────────
+▘ ▀▀▀▀▀█│  ↳ Threads                  Catch up   2 ▕│  Y  You  Yesterday at 14:20                  █
+  ▄▄▄▄▄▕│                                          ▕│ login fails on Safari since this morning,    ▕
+    #  ▕│  # general                             1 ▕│ can you get it fixed?                        ▕
+  ▀▀▀▀▀▕│  # releases                ? asks you  1 ▕│ https://status.example/login                 ▕
+────────┃  # incidents                             ▕│──────────────────────────────────────────────▕
+        │                                          ▕│ 3 replies                                    ▕
+    ▦   │  + Add channel                           ▕│ o open agent · enter reply · b…    ↓ 1 new  G 
+    ≡   │                                          ▕│╭─ Reply in this thread ──────────────────────╮
+    ○   │                                          ▕││ Ask Tade (@tade) · @name asks an agent      │
+        │                                          ▕│╰─ click or enter to reply ───────────────────╯
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                     
                                                                                                    ▕

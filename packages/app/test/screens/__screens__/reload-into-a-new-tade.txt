@@ -1,26 +1,26 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  ▄▄▄ │ ▾ AGENTS  2                         +    █│ stripe-…    agent    shell    actions     +                         
-   ✓  │                                          █│─────────────────────────────────────────────────────────────────────
-  ▀▀▀ │ ▌ ! stripe-v15                880k tok   █│                                                                     
-  ▄▄▄ │ ▌   wants you to approve npm …  30m 00s  █│                                                                     
-   #  │                                          █│                                                                     
-  ▀▀▀ │   ⠋ refunds                   460k tok   █│                                                                     
-  ▄▄▄ │     working          ╭─ Reload into the new Tade? ────────────────────────── esc ─╮                             
-   □  │                      │                                                            │                             
-  ▀▀▀ │ ▸ SMART QUEUE        │ Tade was updated to 1a2b3c4. This window runs the one it   │                             
-──────│ ▸ AUTOMATIONS        │ opened on until it reloads.                                │                             
-▖ ▄▄▄ ┃ ▾ CHANGES  3         │                                                            │ signature API changed,      
-▌  M  │  M package.json      │ 2 terminals are open in this window.                       │structEvent signature.       
-▘ ▀▀▀ │  A src/webhooks.test.│ Reloading closes them. Agents keep working.                │                             
-      │  M src/webhooks.ts   │                                                            │                             
-      │                      │                                  Later     Reload anyway   │                             
-──────│ ▾ FILES              ╰────────────────────────────────────────────────────────────╯                             
-      │   ▾ src/                                 ▕│  ╭─ wants approval ─────────────────────────────────────────────╮   
-   ▦  │       webhooks.test.ts                   ▕│  │ bash  npm i stripe@15                                        │   
-   ≡  │       webhooks.ts                        ▕│  │   Allow once     Deny                                        │   
-   ○  │   ▸ test/                                ▕│  ╰──────────────────────────────────────────────────────────────╯   
-      │     package.json                         ▕│                                                                     
+  ▄▄▄▄▄ │ ▾ AGENTS  2                         +    █│ stripe-…    agent    shell    actions     +                       
+    ✓   │                                          █│───────────────────────────────────────────────────────────────────
+  ▀▀▀▀▀ │ ▌ ! stripe-v15                880k tok   █│                                                                   
+  ▄▄▄▄▄ │ ▌   wants you to approve npm …  30m 00s  █│                                                                   
+    #   │                                          █│                                                                   
+  ▀▀▀▀▀ │   ⠋ refunds                   460k tok   █│                                                                   
+  ▄▄▄▄▄ │     working        ╭─ Reload into the new Tade? ────────────────────────── esc ─╮                             
+    □   │                    │                                                            │                             
+  ▀▀▀▀▀ │ ▸ SMART QUEUE      │ Tade was updated to 1a2b3c4. This window runs the one it   │                             
+────────│ ▸ AUTOMATIONS      │ opened on until it reloads.                                │                             
+▖ ▄▄▄▄▄ ┃ ▾ CHANGES  3       │                                                            │ok signature API changed,    
+▌   M   │  M package.json    │ 2 terminals are open in this window.                       │onstructEvent signature.     
+▘ ▀▀▀▀▀ │  A src/webhooks.tes│ Reloading closes them. Agents keep working.                │                             
+        │  M src/webhooks.ts │                                                            │                             
+        │                    │                                  Later     Reload anyway   │                             
+────────│ ▾ FILES            ╰────────────────────────────────────────────────────────────╯                             
+        │   ▾ src/                                 ▕│  ╭─ wants approval ────────────────────────────────────────────╮  
+    ▦   │       webhooks.test.ts                   ▕│  │ bash  npm i stripe@15                                       │  
+    ≡   │       webhooks.ts                        ▕│  │   Allow once     Deny                                       │  
+    ○   │   ▸ test/                                ▕│  ╰─────────────────────────────────────────────────────────────╯  
+        │     package.json                         ▕│                                                                   
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                         
                                                                                                                        ▕

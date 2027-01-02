@@ -1,38 +1,38 @@
  ▄▀   T A D E    Threads  # general                                                        ! 1 waiting  ⠋ 1 working   in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-▖ ▄▄▄ │ THREADS                        / search  ▕│ # general                                            │ Thread  # general                       ⋯   wide   × 
-▌  1  │                                          ▕│──────────────────────────────────────────────────────│──────────────────────────────────────────────────────
-▘ ▀▀▀ │  ↳ Threads                  Catch up   4 ▕│                                                      │  Y  You  Today at 13:40                              
-  ▄▄▄ │                                          ▕│                                                      │ which of our test files are slowest?                 
-   #  │  # general                             3 ▕│                                                      │──────────────────────────────────────────────────────
-  ▀▀▀ │  # releases                ? asks you  1 ▕│                                                      │ 2 replies                                            
-  ▄▄▄ │  # incidents                             ▕│                                                      │──────────────────────────────────────────────────────
-   □  │                                          ▕│                                                      │                                                      
-  ▀▀▀ │  + Add channel                           ▕│                                                      │  A  s1ak  AGENT   13:44                              
-──────│                                          ▕│  ▸ Archived · 1                                      │     Three files take most of the time — see run 41   
-▖ ▄▄▄ │                                          ▕│                                                      │     (https://ci.example/run/41):                     
-▌  M  │                                          ▕│ Today                                                │     - heart.test.ts waits on a real git repo         
-▘ ▀▀▀ │                                          ▕│ ──────────────────────────────────────────────────── │     - screens.test.ts draws every scenario           
-      │                                          ▕│  Y  You  12:20                                       │                                                      
-      │                                          ▕│     read the Regal plan and tell me what is weak in  │     ┌─────────────────┬─────────┐                    
-      │                                          ▕│     it                                               │     │ File            │ Seconds │                    
-      ┃                                          ▕│     1 reply  Today at 12:22                          │     ├─────────────────┼─────────┤                    
-      │                                          ▕│                                                      │     │ heart.test.ts   │ 41      │                    
-      │                                          ▕│  Y  You  13:10                                       │     ├─────────────────┼─────────┤                    
-      │                                          ▕│     what is taking all the space in Downloads?       │     │ screens.test.ts │ 18      │                    
-      │                                          ▕│      A  1 reply  Today at 13:11  1 new               │     ├─────────────────┼─────────┤                    
-      │                                          ▕│                                                      │     │ live.test.ts    │ 9       │                    
-      │                                          ▕│  Y  You  13:40                                       │     └─────────────────┴─────────┘                    
-      │                                          ▕│     which of our test files are slowest?             │                                                      
-      │                                          ▕│      A  2 replies  ⠋ speed-up-heart-tests is…  1 new │  Y  You  13:46                                       
-      │                                          ▕│                                                      │     @speed-up-heart-tests can you look at the first  
-      │                                          ▕│  Y  You  13:48                                       │     one?                                             
-──────│                                          ▕│     why is my laptop’s fan going?                    │                                                      
-      │                                          ▕│      T  1 reply  ⠋ Agent · Reading mds_store…  1 new │ ⠋ speed-up-heart-tests is thinking…                  
-   ▦  │                                          ▕│ j/k · enter · J/K unread · n write · s sort · / sea… │ enter reply · b close · w wide · n write in the cha… 
-   ≡  │                                          ▕│╭─ New thread ───────────────────────────────────────╮│╭─ Reply in this thread ─────────────────────────────╮
-   ○  │                                          ▕││ Ask Tade (@tade) · @name asks an agent             │││ Ask Tade (@tade) · @name asks an agent             │
-      │                                          ▕│╰─ click or n to write ──────────────────────────────╯│╰─ click or enter to reply ──────────────────────────╯
+▖ ▄▄▄▄▄ │ THREADS                        / search  ▕│ # general                                           │ Thread  # general                      ⋯   wide   × 
+▌   1   │                                          ▕│─────────────────────────────────────────────────────│─────────────────────────────────────────────────────
+▘ ▀▀▀▀▀ │  ↳ Threads                  Catch up   4 ▕│                                                     │  Y  You  Today at 13:40                             
+  ▄▄▄▄▄ │                                          ▕│                                                     │ which of our test files are slowest?                
+    #   │  # general                             3 ▕│                                                     │─────────────────────────────────────────────────────
+  ▀▀▀▀▀ │  # releases                ? asks you  1 ▕│                                                     │ 2 replies                                           
+  ▄▄▄▄▄ │  # incidents                             ▕│                                                     │─────────────────────────────────────────────────────
+    □   │                                          ▕│                                                     │                                                     
+  ▀▀▀▀▀ │  + Add channel                           ▕│                                                     │  A  s1ak  AGENT   13:44                             
+────────│                                          ▕│  ▸ Archived · 1                                     │     Three files take most of the time — see run 41  
+▖ ▄▄▄▄▄ │                                          ▕│                                                     │     (https://ci.example/run/41):                    
+▌   M   │                                          ▕│ Today                                               │     - heart.test.ts waits on a real git repo        
+▘ ▀▀▀▀▀ │                                          ▕│ ─────────────────────────────────────────────────── │     - screens.test.ts draws every scenario          
+        │                                          ▕│  Y  You  12:20                                      │                                                     
+        │                                          ▕│     read the Regal plan and tell me what is weak in │     ┌─────────────────┬─────────┐                   
+        │                                          ▕│     it                                              │     │ File            │ Seconds │                   
+        ┃                                          ▕│     1 reply  Today at 12:22                         │     ├─────────────────┼─────────┤                   
+        │                                          ▕│                                                     │     │ heart.test.ts   │ 41      │                   
+        │                                          ▕│  Y  You  13:10                                      │     ├─────────────────┼─────────┤                   
+        │                                          ▕│     what is taking all the space in Downloads?      │     │ screens.test.ts │ 18      │                   
+        │                                          ▕│      A  1 reply  Today at 13:11  1 new              │     ├─────────────────┼─────────┤                   
+        │                                          ▕│                                                     │     │ live.test.ts    │ 9       │                   
+        │                                          ▕│  Y  You  13:40                                      │     └─────────────────┴─────────┘                   
+        │                                          ▕│     which of our test files are slowest?            │                                                     
+        │                                          ▕│      A  2 replies  ⠋ speed-up-heart-tests i…  1 new │  Y  You  13:46                                      
+        │                                          ▕│                                                     │     @speed-up-heart-tests can you look at the first 
+        │                                          ▕│  Y  You  13:48                                      │     one?                                            
+────────│                                          ▕│     why is my laptop’s fan going?                   │                                                     
+        │                                          ▕│      T  1 reply  ⠋ Agent · Reading mds_stor…  1 new │ ⠋ speed-up-heart-tests is thinking…                 
+    ▦   │                                          ▕│ j/k · enter · J/K unread · n write · s sort · / se… │ enter reply · b close · w wide · n write in the ch… 
+    ≡   │                                          ▕│╭─ New thread ──────────────────────────────────────╮│╭─ Reply in this thread ────────────────────────────╮
+    ○   │                                          ▕││ Ask Tade (@tade) · @name asks an agent            │││ Ask Tade (@tade) · @name asks an agent            │
+        │                                          ▕│╰─ click or n to write ─────────────────────────────╯│╰─ click or enter to reply ─────────────────────────╯
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 
                                                                                                                                                                ▕

@@ -1,26 +1,26 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  ▄▄▄ │ ▾ ╭─ Search ──────────────────────────────────────────────────────────────────────────────── ctrl+k ─╮          
-   ✓  │   │ ⌕ ~/.tade/projects/checkout/tasks/stripe-v15/research.md▏                                        │──────────
-  ▀▀▀ │ ▌ │     @ agents     # in files     > actions                                file:42 goes to a line  │          
-  ▄▄▄ │ ▌ │                                                                                                  │          
-   #  │   │ THIS PATH  1                                                                                    ▕│          
-  ▀▀▀ │   │▌ □ research.md  …/projects/checkout/tasks/stripe-v15                                            ▕│          
-  ▄▄▄ │   │                                                                                                 ▕│          
-   □  │   │                                                                                                 ▕│          
-  ▀▀▀ │ ▸ │                                                                                                 ▕│          
-──────│ ▸ │                                                                                                 ▕│          
-▖ ▄▄▄ ┃ ▾ │                                                                                                 ▕│ged,      
-▌  M  │  M│                                                                                                 ▕│re.       
-▘ ▀▀▀ │  A│                                                                                                 ▕│          
-      │  M│                                                                                                 ▕│          
-      │   │                                                                                                 ▕│          
-──────│ ▾ │                                                                                                 ▕│          
-      │   │                                                                                                 ▕│──────╮   
-   ▦  │   │                                                                                                 ▕│      │   
-   ≡  │   │                                                                                                 ▕│      │   
-   ○  │   │                                                                                                 ▕│──────╯   
-      │   │                                                                                                 ▕│          
+  ▄▄▄▄▄ │ ╭─ Search ──────────────────────────────────────────────────────────────────────────────── ctrl+k ─╮          
+    ✓   │ │ ⌕ ~/.tade/projects/checkout/tasks/stripe-v15/research.md▏                                        │──────────
+  ▀▀▀▀▀ │ │     @ agents     # in files     > actions                                file:42 goes to a line  │          
+  ▄▄▄▄▄ │ │                                                                                                  │          
+    #   │ │ THIS PATH  1                                                                                    ▕│          
+  ▀▀▀▀▀ │ │▌ □ research.md  …/projects/checkout/tasks/stripe-v15                                            ▕│          
+  ▄▄▄▄▄ │ │                                                                                                 ▕│          
+    □   │ │                                                                                                 ▕│          
+  ▀▀▀▀▀ │ │                                                                                                 ▕│          
+────────│ │                                                                                                 ▕│          
+▖ ▄▄▄▄▄ ┃ │                                                                                                 ▕│anged,    
+▌   M   │ │                                                                                                 ▕│ture.     
+▘ ▀▀▀▀▀ │ │                                                                                                 ▕│          
+        │ │                                                                                                 ▕│          
+        │ │                                                                                                 ▕│          
+────────│ │                                                                                                 ▕│          
+        │ │                                                                                                 ▕│───────╮  
+    ▦   │ │                                                                                                 ▕│       │  
+    ≡   │ │                                                                                                 ▕│       │  
+    ○   │ │                                                                                                 ▕│───────╯  
+        │ │                                                                                                 ▕│          
 ━   orches│                                                                                                 ▕│     ↓   ━
           │                                                                                                 ▕│          
           │                                                                                                 ▕│         ▕

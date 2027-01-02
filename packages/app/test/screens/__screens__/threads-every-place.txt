@@ -1,26 +1,26 @@
  ▄▀   T A D E    Threads  # general                                                        ! 1 waiting  ⠋ 1 working   in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-▖ ▄▄▄ │ THREADS                        / search  ▕│ # general                                                                                                   
-▌  1  │                                          ▕│─────────────────────────────────────────────────────────────────────────────────────────────────────────────
-▘ ▀▀▀ │  ↳ Threads                  Catch up   1 ▕│                                                                                                             
-  ▄▄▄ │                                          ▕│                                                                                                             
-   #  │  # general                               ▕│                                                                                                             
-  ▀▀▀ │  # releases                ? asks you  1 ▕│                                                                                                             
-  ▄▄▄ │  # incidents                             ▕│                                                                                                             
-   □  │                                          ▕│                                                                                                             
-  ▀▀▀ │  + Add channel                           ▕│                                                                                                             
-──────│                                          ▕│                                                                                                             
-▖ ▄▄▄ ┃                                          ▕│                                                                                                             
-▌  M  │                                          ▕│                                                                                                             
-▘ ▀▀▀ │                                          ▕│                                                                                                             
-      │                                          ▕│                                                                                                             
-      │                                          ▕│ Start the first thread                                                                                      
-──────│                                          ▕│ Press n, or click the box below, and write. Each message starts a thread, and Tade answers in it; @name     
-      │                                          ▕│ asks an agent instead.                                                                                      
-   ▦  │                                          ▕│ j/k · enter · J/K unread · n write · s sort · / search                                                      
-   ≡  │                                          ▕│╭─ New thread ──────────────────────────────────────────────────────────────────────────────────────────────╮
-   ○  │                                          ▕││ Ask Tade (@tade) · @name asks an agent instead · / commands                                               │
-      │                                          ▕│╰─ click or n to write ─────────────────────────────────────────────────────────────────────────────────────╯
+▖ ▄▄▄▄▄ │ THREADS                        / search  ▕│ # general                                                                                                 
+▌   1   │                                          ▕│───────────────────────────────────────────────────────────────────────────────────────────────────────────
+▘ ▀▀▀▀▀ │  ↳ Threads                  Catch up   1 ▕│                                                                                                           
+  ▄▄▄▄▄ │                                          ▕│                                                                                                           
+    #   │  # general                               ▕│                                                                                                           
+  ▀▀▀▀▀ │  # releases                ? asks you  1 ▕│                                                                                                           
+  ▄▄▄▄▄ │  # incidents                             ▕│                                                                                                           
+    □   │                                          ▕│                                                                                                           
+  ▀▀▀▀▀ │  + Add channel                           ▕│                                                                                                           
+────────│                                          ▕│                                                                                                           
+▖ ▄▄▄▄▄ ┃                                          ▕│                                                                                                           
+▌   M   │                                          ▕│                                                                                                           
+▘ ▀▀▀▀▀ │                                          ▕│                                                                                                           
+        │                                          ▕│                                                                                                           
+        │                                          ▕│ Start the first thread                                                                                    
+────────│                                          ▕│ Press n, or click the box below, and write. Each message starts a thread, and Tade answers in it; @name   
+        │                                          ▕│ asks an agent instead.                                                                                    
+    ▦   │                                          ▕│ j/k · enter · J/K unread · n write · s sort · / search                                                    
+    ≡   │                                          ▕│╭─ New thread ────────────────────────────────────────────────────────────────────────────────────────────╮
+    ○   │                                          ▕││ Ask Tade (@tade) · @name asks an agent instead · / commands                                             │
+        │                                          ▕│╰─ click or n to write ───────────────────────────────────────────────────────────────────────────────────╯
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 
                                                                                                                                                                ▕

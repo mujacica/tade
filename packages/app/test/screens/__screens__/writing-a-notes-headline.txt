@@ -1,26 +1,26 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  ▄▄▄ │ ▾ AGENTS  2                         +    █│ stripe-…    agent    shell    actions     +                         
-   ✓  │                                          █│─────────────────────────────────────────────────────────────────────
-  ▀▀▀ │ ▌ ! stripe-v15                880k tok   █│                                                                     
-  ▄▄▄ │ ▌   wants you to approve npm …  30m 00s  █│                                                                     
-   #  │                                          █│                                                                     
-  ▀▀▀ │   ⠋ refunds                   460k tok   █│                                                                     
-  ▄▄▄ │     working     ╭─ Headline ───────────────────────────────────────────────────── esc ─╮                        
-   □  │                 │                                                                      │                        
-  ▀▀▀ │ ▸ SMART QUEUE   │ the staging key rotates on the 1st                                   │                        
-──────│ ▸ AUTOMATIONS   │                                                                      │                        
-▖ ▄▄▄ ┃ ▸ CHANGES  3    │ WHAT IT IS ABOUT AND WHAT IT DOES                                    │ature API changed,      
-▌  M  │ ▸ FILES         │  ▏                                                                   │tEvent signature.       
-▘ ▀▀▀ │ ▾ NOTES  4      │                                                                      │                        
-      │                 │                                                  Cancel     Save ⏎   │                        
-      │   the staging ke╰──────────────────────────────────────────────────────────────────────╯                        
-──────│   the 1st                                █│  ▸ bash npm i stripe@15                                             
-      │                                          ▕│  ╭─ wants approval ─────────────────────────────────────────────╮   
-   ▦  │   Pin dependencies                       ▕│  │ bash  npm i stripe@15                                        │   
-   ≡  │   we pin major versions                  ▕│  │   Allow once     Deny                                        │   
-   ○  │                                          ▕│  ╰──────────────────────────────────────────────────────────────╯   
-      │   Refunds via the ledger                 ▕│                                                                     
+  ▄▄▄▄▄ │ ▾ AGENTS  2                         +    █│ stripe-…    agent    shell    actions     +                       
+    ✓   │                                          █│───────────────────────────────────────────────────────────────────
+  ▀▀▀▀▀ │ ▌ ! stripe-v15                880k tok   █│                                                                   
+  ▄▄▄▄▄ │ ▌   wants you to approve npm …  30m 00s  █│                                                                   
+    #   │                                          █│                                                                   
+  ▀▀▀▀▀ │   ⠋ refunds                   460k tok   █│                                                                   
+  ▄▄▄▄▄ │     working   ╭─ Headline ───────────────────────────────────────────────────── esc ─╮                        
+    □   │               │                                                                      │                        
+  ▀▀▀▀▀ │ ▸ SMART QUEUE │ the staging key rotates on the 1st                                   │                        
+────────│ ▸ AUTOMATIONS │                                                                      │                        
+▖ ▄▄▄▄▄ ┃ ▸ CHANGES  3  │ WHAT IT IS ABOUT AND WHAT IT DOES                                    │gnature API changed,    
+▌   M   │ ▸ FILES       │  ▏                                                                   │uctEvent signature.     
+▘ ▀▀▀▀▀ │ ▾ NOTES  4    │                                                                      │                        
+        │               │                                                  Cancel     Save ⏎   │                        
+        │   the staging ╰──────────────────────────────────────────────────────────────────────╯                        
+────────│   the 1st                                █│  ▸ bash npm i stripe@15                                           
+        │                                          ▕│  ╭─ wants approval ────────────────────────────────────────────╮  
+    ▦   │   Pin dependencies                       ▕│  │ bash  npm i stripe@15                                       │  
+    ≡   │   we pin major versions                  ▕│  │   Allow once     Deny                                       │  
+    ○   │                                          ▕│  ╰─────────────────────────────────────────────────────────────╯  
+        │   Refunds via the ledger                 ▕│                                                                   
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                         
                                                                                                                        ▕

@@ -1,26 +1,26 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  ▄▄▄ │ ▾ AGENTS  2  ╭─ Open a project ───────────────────────────────────────────────────── esc ─╮                     
-   ✓  │              │   ‹    ›    ↑    ~ / src                         ▏filter, or a path        │─────────────────────
-  ▀▀▀ │ ▌ ! stripe-v1│                                                                            │                     
-  ▄▄▄ │ ▌   wants you│ RECENT                                                                    ▕│                     
-   #  │              │ ● checkout     ~/src/checkout              2h ago                         ▕│                     
-  ▀▀▀ │   ⠋ refunds  │ ● tade         ~/tade                      4 days ago                     ▕│                     
-  ▄▄▄ │     working  │ FOLDERS                                                                   ▕│                     
-   □  │              │ ◆ this folder                              no git                         ▕│                     
-  ▀▀▀ │ ▸ SMART QUEUE│▌▸ payments/                                git · main                   › ▕│                     
-──────│ ▸ AUTOMATIONS│ ▸ payroll/                                 no git                       › ▕│                     
-▖ ▄▄▄ ┃ ▾ CHANGES  3 │ ▸ search/                                  git · main                   › ▕│re API changed,      
-▌  M  │  M package.js│                                                                           ▕│ent signature.       
-▘ ▀▀▀ │  A src/webhoo│                                                                           ▕│                     
-      │  M src/webhoo│                                                                           ▕│                     
-      │              │                                                                           ▕│                     
-──────│ ▾ FILES      │                                                                           ▕│                     
-      │   ▾ src/     │                                                                           ▕│─────────────────╮   
-   ▦  │       webhook│                                                                           ▕│                 │   
-   ≡  │       webhook│                                                                           ▕│                 │   
-   ○  │   ▸ test/    │                                                                           ▕│─────────────────╯   
-      │     package.j│                                                                           ▕│                     
+  ▄▄▄▄▄ │ ▾ AGENTS  2╭─ Open a project ───────────────────────────────────────────────────── esc ─╮                     
+    ✓   │            │   ‹    ›    ↑    ~ / src                         ▏filter, or a path        │─────────────────────
+  ▀▀▀▀▀ │ ▌ ! stripe-│                                                                            │                     
+  ▄▄▄▄▄ │ ▌   wants y│ RECENT                                                                    ▕│                     
+    #   │            │ ● checkout     ~/src/checkout              2h ago                         ▕│                     
+  ▀▀▀▀▀ │   ⠋ refunds│ ● tade         ~/tade                      4 days ago                     ▕│                     
+  ▄▄▄▄▄ │     working│ FOLDERS                                                                   ▕│                     
+    □   │            │ ◆ this folder                              no git                         ▕│                     
+  ▀▀▀▀▀ │ ▸ SMART QUE│▌▸ payments/                                git · main                   › ▕│                     
+────────│ ▸ AUTOMATIO│ ▸ payroll/                                 no git                       › ▕│                     
+▖ ▄▄▄▄▄ ┃ ▾ CHANGES  │ ▸ search/                                  git · main                   › ▕│ture API changed,    
+▌   M   │  M package.│                                                                           ▕│Event signature.     
+▘ ▀▀▀▀▀ │  A src/webh│                                                                           ▕│                     
+        │  M src/webh│                                                                           ▕│                     
+        │            │                                                                           ▕│                     
+────────│ ▾ FILES    │                                                                           ▕│                     
+        │   ▾ src/   │                                                                           ▕│──────────────────╮  
+    ▦   │       webho│                                                                           ▕│                  │  
+    ≡   │       webho│                                                                           ▕│                  │  
+    ○   │   ▸ test/  │                                                                           ▕│──────────────────╯  
+        │     package│                                                                           ▕│                     
 ━   orchestrator     │                                                                           ▕│━━━━━━━   ↑     ↓   ━
                      │                                                                            │                     
                      │                                                                            │                    ▕

@@ -1,36 +1,36 @@
  ▄▀   T A D E      checkout ! ✕ ⠋ ◌3 ‖   ×  ≡     +              ! 1 waiting  ⠋ 1 working      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  ▄▄▄ │ ▾ AGENTS  2                         +    ▕│ checkout › refund-emai…  ◌ waiting    Start now     ‖ Pause     ×   
-   ✓  │                                          ▕│─────────────────────────────────────────────────────────────────────
-  ▀▀▀ │   ✕ fix-charge                           ▕│                                                                    █
-  ▄▄▄ │     tests failed twice                   ▕│  refund-emails                                                     █
-   #  │                                          ▕│                                                                    █
-  ▀▀▀ │   ⠋ bump-mailer                          ▕│  ◌ Waits on add-refunds, bump-mailer.                              █
-  ▄▄▄ │     working                              ▕│                                                                    █
-   □  │                                          ▕│  THE CHAIN IT IS IN                                                █
-  ▀▀▀ │ ▾ SMART QUEUE  5                   plan  ▕│  FIRST               THEN                THIS ONE                  █
-──────│   all   next                             ▕│  ╭──────────────╮    ╭──────────────╮    ┏━━━━━━━━━━━━━━┓          █
-▖ ▄▄▄ │                                          ▕│  │ ✕ fix-charge │───▶│ ! add-refun… │─┬─▶┃ ◌ refund-em… ┃          █
-▌  M  │ ▌   ◌ refund-emails                      ▕│  │   tests fai… │    │   ◆ fix-cha… │ │  ┃   ◆ after a… ┃          █
-▘ ▀▀▀ │ ▌     ◆ after add-refunds +1 — it ema…   ▕│  ╰──────────────╯    ╰──────────────╯ │  ┗━━━━━━━━━━━━━━┛          █
-      │ ▌     “Email the customer when a refu…   ▕│                                       │                            █
-      │                                          ▕│  ╭──────────────╮                     │                            █
-      ┃   ◌ docs-typos                    next   ▕│  │ ⠋ bump-mail… │─────────────────────╯                            █
-      │     ◆ waiting for room                   ▕│  │   working    │                                                  █
-      │     “Fix the typos in docs/.”            ▕│  ╰──────────────╯                                                  █
-      │                                          ▕│                                                                    █
-      │   ◷ release-notes                18:00   ▕│                                                                    █
-      │     ❯ waits for its time                 ▕│  WHY IT WAITS                                                      █
-      │     “Draft the release notes from wha…   ▕│  ✕ fix-charge                                                      █
-      │                                          ▕│  ╰─! add-refunds  after fix-charge                                 █
-      │ ▸ AUTOMATIONS         nothing on a clock ▕│    │ both change src/charge.ts                                     █
-      │ ▸ CHANGES  3                     vs main ▕│    ╰─◌ refund-emails  after add-refunds                            █
-──────│ ▸ FILES                                  ▕│        it emails what refund() returns                             █
-      │ ▸ NOTES  4                          +    ▕│        also after bump-mailer                                      █
-   ▦  │ ▸ GIT                                    ▕│        the mailer’s send() changes in v4                           ▕
-   ≡  │                                          ▕│                                                                    ▕
-   ○  │                                          ▕│  WILL BE TOLD                                                      ▕
-      │                                          ▕│  │ Email the customer when a refund goes through: use the new      ▕
+  ▄▄▄▄▄ │ ▾ AGENTS  2                         +    ▕│ checkout › refund-em…  ◌ waiting    Start now     ‖ Pause     ×   
+    ✓   │                                          ▕│───────────────────────────────────────────────────────────────────
+  ▀▀▀▀▀ │   ✕ fix-charge                           ▕│                                                                  █
+  ▄▄▄▄▄ │     tests failed twice                   ▕│  refund-emails                                                   █
+    #   │                                          ▕│                                                                  █
+  ▀▀▀▀▀ │   ⠋ bump-mailer                          ▕│  ◌ Waits on add-refunds, bump-mailer.                            █
+  ▄▄▄▄▄ │     working                              ▕│                                                                  █
+    □   │                                          ▕│  THE CHAIN IT IS IN                                              █
+  ▀▀▀▀▀ │ ▾ SMART QUEUE  5                   plan  ▕│  FIRST               THEN                THIS ONE                █
+────────│   all   next                             ▕│  ╭──────────────╮    ╭──────────────╮    ┏━━━━━━━━━━━━━━┓        █
+▖ ▄▄▄▄▄ │                                          ▕│  │ ✕ fix-charge │───▶│ ! add-refun… │─┬─▶┃ ◌ refund-em… ┃        █
+▌   M   │ ▌   ◌ refund-emails                      ▕│  │   tests fai… │    │   ◆ fix-cha… │ │  ┃   ◆ after a… ┃        █
+▘ ▀▀▀▀▀ │ ▌     ◆ after add-refunds +1 — it ema…   ▕│  ╰──────────────╯    ╰──────────────╯ │  ┗━━━━━━━━━━━━━━┛        █
+        │ ▌     “Email the customer when a refu…   ▕│                                       │                          █
+        │                                          ▕│  ╭──────────────╮                     │                          █
+        ┃   ◌ docs-typos                    next   ▕│  │ ⠋ bump-mail… │─────────────────────╯                          █
+        │     ◆ waiting for room                   ▕│  │   working    │                                                █
+        │     “Fix the typos in docs/.”            ▕│  ╰──────────────╯                                                █
+        │                                          ▕│                                                                  █
+        │   ◷ release-notes                18:00   ▕│                                                                  █
+        │     ❯ waits for its time                 ▕│  WHY IT WAITS                                                    █
+        │     “Draft the release notes from wha…   ▕│  ✕ fix-charge                                                    █
+        │                                          ▕│  ╰─! add-refunds  after fix-charge                               █
+        │ ▸ AUTOMATIONS         nothing on a clock ▕│    │ both change src/charge.ts                                   █
+        │ ▸ CHANGES  3                     vs main ▕│    ╰─◌ refund-emails  after add-refunds                          █
+────────│ ▸ FILES                                  ▕│        it emails what refund() returns                           █
+        │ ▸ NOTES  4                          +    ▕│        also after bump-mailer                                    █
+    ▦   │ ▸ GIT                                    ▕│        the mailer’s send() changes in v4                         ▕
+    ≡   │                                          ▕│                                                                  ▕
+    ○   │                                          ▕│  WILL BE TOLD                                                    ▕
+        │                                          ▕│  │ Email the customer when a refund goes through: use the new    ▕
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                         
                                                                                                                        ▕

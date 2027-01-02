@@ -1,26 +1,26 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ●   ×  ≡   infra ! ◌2   ×  ≡   docs ✓2   ×  ≡     +      ! 2  ⠋ 1   in 2 projects      ctrl   +   k   search    
 ━━━━━━━━━━━━━━╭─ checkout ─────────────────────────────╮━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  ▄▄▄ │ ▾ AGEN│▌ Rename…       what it is called here ▕│kout › refunds    agent    actions     +              claude-opus-5 ▾     high ▾   ctx ██░░░░ 41%   ×   
-   ✓  │       │───────────────────────────────────────▕│────────────────────────────────────────────────────────────────────────────────────────────────────────
-  ▀▀▀ │   ! st│  Move left                it is first ▕│                                                                                                        
-  ▄▄▄ │     wa│  Move right                           ▕│                                                                                                        
-   #  │       │───────────────────────────────────────▕│                                                                                                        
-  ▀▀▀ │ ▌ ⠋ re│  Documents      what its agents wrote ▕│                                                                                                        
-  ▄▄▄ │ ▌   wo│  Configure… settings for this project ▕│                                                                                                        
-   □  │       │───────────────────────────────────────▕│                                                                                                        
-  ▀▀▀ │ ▸ SMAR│  Close         an agent keeps working ▕│                                                                                                        
-──────│ ▸ AUTO╰────────────────────────────────────────╯                                                                                                        
-▖ ▄▄▄ ┃ ▾ CHANGES  3                     vs main █│                                                                                                             
-▌  M  │  M package.json                    +2 −1 █│                                                                                                             
-▘ ▀▀▀ │  A src/webhooks.test.ts              +48 █│                                                                                                             
-      │  M src/webhooks.ts                +12 −4 █│                                                                                                             
-      │                                          ▕│                                                                                                             
-──────│ ▾ FILES                                  ▕│  ● Upgrading stripe to v15. The webhook signature API changed,                                              
-      │   ▾ src/                                 ▕│    so src/webhooks.ts needs the new constructEvent signature.                                               
-   ▦  │       webhooks.test.ts                   ▕│                                                                                                             
-   ≡  │       webhooks.ts                        ▕│  ▸ Read src/webhooks.ts                                                                                     
-   ○  │   ▸ test/                                ▕│  ▸ Edit src/webhooks.ts  +12 −4                                                                             
-      │     package.json                         ▕│  ▸ bash npm i stripe@15                                                                                     
+  ▄▄▄▄▄ │ ▾ AG│▌ Rename…       what it is called here ▕│eckout › refunds    agent    actions     +            claude-opus-5 ▾     high ▾   ctx ██░░░░ 41%   ×   
+    ✓   │     │───────────────────────────────────────▕│────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ▀▀▀▀▀ │   ! │  Move left                it is first ▕│                                                                                                        
+  ▄▄▄▄▄ │     │  Move right                           ▕│                                                                                                        
+    #   │     │───────────────────────────────────────▕│                                                                                                        
+  ▀▀▀▀▀ │ ▌ ⠋ │  Documents      what its agents wrote ▕│                                                                                                        
+  ▄▄▄▄▄ │ ▌   │  Configure… settings for this project ▕│                                                                                                        
+    □   │     │───────────────────────────────────────▕│                                                                                                        
+  ▀▀▀▀▀ │ ▸ SM│  Close         an agent keeps working ▕│                                                                                                        
+────────│ ▸ AU╰────────────────────────────────────────╯                                                                                                        
+▖ ▄▄▄▄▄ ┃ ▾ CHANGES  3                     vs main █│                                                                                                           
+▌   M   │  M package.json                    +2 −1 █│                                                                                                           
+▘ ▀▀▀▀▀ │  A src/webhooks.test.ts              +48 █│                                                                                                           
+        │  M src/webhooks.ts                +12 −4 █│                                                                                                           
+        │                                          ▕│                                                                                                           
+────────│ ▾ FILES                                  ▕│  ● Upgrading stripe to v15. The webhook signature API changed,                                            
+        │   ▾ src/                                 ▕│    so src/webhooks.ts needs the new constructEvent signature.                                             
+    ▦   │       webhooks.test.ts                   ▕│                                                                                                           
+    ≡   │       webhooks.ts                        ▕│  ▸ Read src/webhooks.ts                                                                                   
+    ○   │   ▸ test/                                ▕│  ▸ Edit src/webhooks.ts  +12 −4                                                                           
+        │     package.json                         ▕│  ▸ bash npm i stripe@15                                                                                   
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 
                                                                                                                                                                ▕

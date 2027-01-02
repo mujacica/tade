@@ -1,26 +1,26 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ●   ×  ≡     +                           ! 2 waiting  ⠋ 3 working   in 2 projects      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  ▄▄▄                    █│ ▾ AGENTS  2                         +    █│ checkout › refunds    agent    actions     +         claude-opus-5 ▾     high ▾     ×   
-   ✓  Inbox              █│                                          █│─────────────────────────────────────────────────────────────────────────────────────────
-  ▀▀▀ clear              █│   ! stripe-v15                880k tok   █│                                                                                         
-  ▄▄▄                    █│     wants you to approve npm …  30m 00s  █│                                                                                         
-   #  Threads            █│                                          █│                                                                                         
-  ▀▀▀ channels           █│ ▌ ⠋ refunds                   460k tok   █│                                                                                         
-  ▄▄▄                    █│ ▌   working              4m 12s · $0.62  █│                                                                                         
-   □  To-do              █│                                          █│                                                                                         
-  ▀▀▀                    █│ ▸ SMART QUEUE          nothing is queued █│                                                                                         
-─────────────────────────█│ ▸ AUTOMATIONS         nothing on a clock █│                                                                                         
-▖ ▄▄▄                    █┃ ▾ CHANGES  3                     vs main █│                                                                                         
-▌  M  this Mac           █│  M package.json                    +2 −1 █│                                                                                         
-▘ ▀▀▀ 1 run · 1 waiting  ▕│  A src/webhooks.test.ts              +48 █│                                                                                         
-▖ ▄▄▄                    ▕│  M src/webhooks.ts                +12 −4 █│                                                                                         
-▌  V  vps                ▕│                                          ▕│                                                                                         
-──────────────────────────│ ▾ FILES                                  ▕│  ● Upgrading stripe to v15. The webhook signature API changed,                          
-                          │   ▾ src/                                 ▕│    so src/webhooks.ts needs the new constructEvent signature.                           
-   ▦  Extensions      ⌃⇧E │       webhooks.test.ts                   ▕│                                                                                         
-   ≡  Settings         ⌃, │       webhooks.ts                        ▕│  ▸ Read src/webhooks.ts                                                                 
-   ○  Keep awake          │   ▸ test/                                ▕│  ▸ Edit src/webhooks.ts  +12 −4                                                         
-                          │     package.json                         ▕│  ▸ bash npm i stripe@15                                                                 
+  ▄▄▄▄▄                    █│ ▾ AGENTS  2                         +    █│ checkout › refunds    agent    actions     +       claude-opus-5 ▾     high ▾     ×   
+    ✓   Inbox              █│                                          █│───────────────────────────────────────────────────────────────────────────────────────
+  ▀▀▀▀▀ clear              █│   ! stripe-v15                880k tok   █│                                                                                       
+  ▄▄▄▄▄                    █│     wants you to approve npm …  30m 00s  █│                                                                                       
+    #   Threads            █│                                          █│                                                                                       
+  ▀▀▀▀▀ channels           █│ ▌ ⠋ refunds                   460k tok   █│                                                                                       
+  ▄▄▄▄▄                    █│ ▌   working              4m 12s · $0.62  █│                                                                                       
+    □   To-do              █│                                          █│                                                                                       
+  ▀▀▀▀▀                    █│ ▸ SMART QUEUE          nothing is queued █│                                                                                       
+───────────────────────────█│ ▸ AUTOMATIONS         nothing on a clock █│                                                                                       
+▖ ▄▄▄▄▄                    █┃ ▾ CHANGES  3                     vs main █│                                                                                       
+▌   M   this Mac           █│  M package.json                    +2 −1 █│                                                                                       
+▘ ▀▀▀▀▀ 1 run · 1 waiting  ▕│  A src/webhooks.test.ts              +48 █│                                                                                       
+▖ ▄▄▄▄▄                    ▕│  M src/webhooks.ts                +12 −4 █│                                                                                       
+▌   V   vps                ▕│                                          ▕│                                                                                       
+────────────────────────────│ ▾ FILES                                  ▕│  ● Upgrading stripe to v15. The webhook signature API changed,                        
+                            │   ▾ src/                                 ▕│    so src/webhooks.ts needs the new constructEvent signature.                         
+    ▦   Extensions      ⌃⇧E │       webhooks.test.ts                   ▕│                                                                                       
+    ≡   Settings         ⌃, │       webhooks.ts                        ▕│  ▸ Read src/webhooks.ts                                                               
+    ○   Keep awake          │   ▸ test/                                ▕│  ▸ Edit src/webhooks.ts  +12 −4                                                       
+                            │     package.json                         ▕│  ▸ bash npm i stripe@15                                                               
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 
                                                                                                                                                                ▕

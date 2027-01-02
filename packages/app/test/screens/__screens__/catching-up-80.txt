@@ -1,22 +1,22 @@
  ▄▀   T A D E    Threads  every channel               ! 1  ⠋ 1   in checkout    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  ▄▄▄█│ THREADS                        / search  ▕│ ‹ Catch up  1 of 4          
-   ✓ █│                                          ▕│─────────────────────────────
-  ▀▀▀█│  ↳ Threads                  Catch up   3 ▕│ # general                  █
-  ▄▄▄█│                                          ▕│ Why does the search index  █
-   # █│  # general                             2 ▕│ rebuild on every start?    █
-  ▀▀▀█│  # releases                            1 ▕│                        NEW █
-  ▄▄▄█│                                          ▕│ ────────────────────────── █
-   □ █│  + Add channel                           ▕│  A  a11y  13:40            █
-  ▀▀▀█┃                                          ▕│     Its version was        █
-─────▕│                                          ▕│     written with the time  █
-▖ ▄▄▄▕│                                          ▕│     it was built, so every ▕
-──────│                                          ▕│     start looked like a    ▕
-      │                                          ▕│     new one.               ▕
-   ▦  │                                          ▕│                             
-   ≡  │                                          ▕│  Open thread   Reply        
-   ○  │                                          ▕│  Keep unread   Mark as read 
-      │                                          ▕│ → read · ← keep · j/k       
+  ▄▄▄▄▄█│ THREADS                        / search  ▕│ ‹ Catch up  1 of 4        
+    ✓  █│                                          ▕│───────────────────────────
+  ▀▀▀▀▀█│  ↳ Threads                  Catch up   3 ▕│ # general                █
+  ▄▄▄▄▄█│                                          ▕│ Why does the search      █
+    #  █│  # general                             2 ▕│ index rebuild on every   █
+  ▀▀▀▀▀█│  # releases                            1 ▕│ start?                   █
+  ▄▄▄▄▄█│                                          ▕│                      NEW █
+    □  █│  + Add channel                           ▕│ ──────────────────────── █
+  ▀▀▀▀▀█┃                                          ▕│  A  a11y  13:40          ▕
+───────▕│                                          ▕│     Its version was      ▕
+▖ ▄▄▄▄▄▕│                                          ▕│     written with the     ▕
+────────│                                          ▕│     time it was built,   ▕
+        │                                          ▕│                           
+    ▦   │                                          ▕│  Open thread   Reply      
+    ≡   │                                          ▕│  Keep unread              
+    ○   │                                          ▕│  Mark as read             
+        │                                          ▕│ → read · ← keep · j/k     
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                 
                                                                                ▕

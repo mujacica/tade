@@ -1,38 +1,38 @@
  ▄▀   T A D E    Threads  # general                                                        ! 1 waiting  ⠋ 1 working   in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  ▄▄▄ │ THREADS                        / search  ▕│ # general                                            │ Thread  # general                       ⋯   wide   × 
-   ✓  │                                          ▕│──────────────────────────────────────────────────────│──────────────────────────────────────────────────────
-  ▀▀▀ │  ↳ Threads                  Catch up   2 ▕│                                                      │ Why is CI slow since Tuesday? Fix it if it is the   ▕
-  ▄▄▄ │                                          ▕│                                                      │ install.                                            █
-   #  │  # general                             1 ▕│                                                      │  ✓ Done                                             █
-  ▀▀▀ │  # releases                            1 ▕│                                                      │─────────────────────────────────────────────────────█
-  ▄▄▄ │  # incidents                             ▕│                                                      │ 2 replies                                           █
-   □  │                                          ▕│                                                      │─────────────────────────────────────────────────────█
-  ▀▀▀ │  + Add channel                           ▕│                                                      │                                                     █
-──────│                                          ▕│                                                      │  T  Tade  13:42                                     █
-▖ ▄▄▄ │                                          ▕│                                                      │     The install takes six of its nine minutes. I    █
-▌  M  │                                          ▕│                                                      │     started an agent on a cache.                    █
-▘ ▀▀▀ │                                          ▕│                                                      │                                                     █
-      │                                          ▕│                                                      │     ┌ cache-ci ────────────────── Open agent › ─┐   █
-      │                                          ▕│                                                      │     │ Cache the install in CI                   │   █
-      │                                          ▕│                                                      │     │ ✓ Finished · 14m 00s · Opus 5.5           │   █
-      ┃                                          ▕│                                                      │     └───────────────────────────────────────────┘   █
-      │                                          ▕│                                                      │                                                     █
-      │                                          ▕│                                                      │  C  cache-ci  AGENT   13:46                         █
-      │                                          ▕│                                                      │     opened #42: Cache the install                   █
-      │                                          ▕│                                                      │                                                     █
-      │                                          ▕│                                                      │  T  Tade  13:48                                     █
-      │                                          ▕│ Today                                                │     ▌ CI passed                                     █
-      │                                          ▕│ ──────────────────────────────────────────────────── │                                                     █
-      │                                          ▕│  Y  You  13:40                                       │  C  cache-ci  AGENT   13:50                         █
-      │                                          ▕│     Why is CI slow since Tuesday? Fix it if it is    │     ▌ CI takes three minutes now.                   █
-      │                                          ▕│     the install.                                     │                                                     █
-──────│                                          ▕│      ✓ Done                                          │  T  Tade  13:52                                     █
-      │                                          ▕│      T  2 replies  Today at 13:52  3 new             │     CI takes three minutes now, down from nine.     █
-   ▦  │                                          ▕│ j/k · enter · J/K unread · n write · s sort · / sea… │ o open agent · enter reply · b close · w wide · n w… 
-   ≡  │                                          ▕│╭─ New thread ───────────────────────────────────────╮│╭─ Reply in this thread ─────────────────────────────╮
-   ○  │                                          ▕││ Ask Tade (@tade) · @name asks an agent             │││ Ask Tade (@tade) · @name asks an agent             │
-      │                                          ▕│╰─ click or n to write ──────────────────────────────╯│╰─ click or enter to reply ──────────────────────────╯
+  ▄▄▄▄▄ │ THREADS                        / search  ▕│ # general                                           │ Thread  # general                      ⋯   wide   × 
+    ✓   │                                          ▕│─────────────────────────────────────────────────────│─────────────────────────────────────────────────────
+  ▀▀▀▀▀ │  ↳ Threads                  Catch up   2 ▕│                                                     │ Why is CI slow since Tuesday? Fix it if it is the  ▕
+  ▄▄▄▄▄ │                                          ▕│                                                     │ install.                                           █
+    #   │  # general                             1 ▕│                                                     │  ✓ Done                                            █
+  ▀▀▀▀▀ │  # releases                            1 ▕│                                                     │────────────────────────────────────────────────────█
+  ▄▄▄▄▄ │  # incidents                             ▕│                                                     │ 2 replies                                          █
+    □   │                                          ▕│                                                     │────────────────────────────────────────────────────█
+  ▀▀▀▀▀ │  + Add channel                           ▕│                                                     │                                                    █
+────────│                                          ▕│                                                     │  T  Tade  13:42                                    █
+▖ ▄▄▄▄▄ │                                          ▕│                                                     │     The install takes six of its nine minutes. I   █
+▌   M   │                                          ▕│                                                     │     started an agent on a cache.                   █
+▘ ▀▀▀▀▀ │                                          ▕│                                                     │                                                    █
+        │                                          ▕│                                                     │     ┌ cache-ci ───────────────── Open agent › ─┐   █
+        │                                          ▕│                                                     │     │ Cache the install in CI                  │   █
+        │                                          ▕│                                                     │     │ ✓ Finished · 14m 00s · Opus 5.5          │   █
+        ┃                                          ▕│                                                     │     └──────────────────────────────────────────┘   █
+        │                                          ▕│                                                     │                                                    █
+        │                                          ▕│                                                     │  C  cache-ci  AGENT   13:46                        █
+        │                                          ▕│                                                     │     opened #42: Cache the install                  █
+        │                                          ▕│                                                     │                                                    █
+        │                                          ▕│                                                     │  T  Tade  13:48                                    █
+        │                                          ▕│ Today                                               │     ▌ CI passed                                    █
+        │                                          ▕│ ─────────────────────────────────────────────────── │                                                    █
+        │                                          ▕│  Y  You  13:40                                      │  C  cache-ci  AGENT   13:50                        █
+        │                                          ▕│     Why is CI slow since Tuesday? Fix it if it is   │     ▌ CI takes three minutes now.                  █
+        │                                          ▕│     the install.                                    │                                                    █
+────────│                                          ▕│      ✓ Done                                         │  T  Tade  13:52                                    █
+        │                                          ▕│      T  2 replies  Today at 13:52  3 new            │     CI takes three minutes now, down from nine.    █
+    ▦   │                                          ▕│ j/k · enter · J/K unread · n write · s sort · / se… │ o open agent · enter reply · b close · w wide · n … 
+    ≡   │                                          ▕│╭─ New thread ──────────────────────────────────────╮│╭─ Reply in this thread ────────────────────────────╮
+    ○   │                                          ▕││ Ask Tade (@tade) · @name asks an agent            │││ Ask Tade (@tade) · @name asks an agent            │
+        │                                          ▕│╰─ click or n to write ─────────────────────────────╯│╰─ click or enter to reply ─────────────────────────╯
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 
                                                                                                                                                                ▕

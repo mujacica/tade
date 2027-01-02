@@ -1,32 +1,32 @@
  ▄▀   T A D E    Threads  # general                   ! 1  ⠋ 1   in checkout    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  ▄▄▄ │ THREADS                        / search  ▕│ ‹ Thread  # gen…          ⋯ 
-   ✓  │                                          ▕│─────────────────────────────
-  ▀▀▀ │  ↳ Threads                  Catch up   1 ▕│                             
-  ▄▄▄ │                                          ▕│                             
-   #  │  # general                               ▕│                             
-  ▀▀▀ │  # releases                            1 ▕│                             
-  ▄▄▄ │  # incidents                             ▕│                             
-   □  │                                          ▕│                             
-  ▀▀▀ │  + Add channel                           ▕│                             
-──────│                                          ▕│                             
-▖ ▄▄▄ │                                          ▕│  Y  You  Today at 13:40     
-▌  M  │                                          ▕│ Why is CI slow since        
-▘ ▀▀▀ │                                          ▕│ Tuesday? Fix it if it is    
-      ┃                                          ▕│ the install.                
-      │                                          ▕│  ✕ Failed                   
-      │                                          ▕│                             
-      │                                          ▕│  T  Tade  13:42             
-      │                                          ▕│     ▌ Tade could not        
-      │                                          ▕│     ▌ answer: its account   
-      │                                          ▕│     ▌ is signed out.        
-      │                                          ▕│                             
-──────│                                          ▕│ ✕ Tade could not answer     
-      │                                          ▕│  Try again                  
-   ▦  │                                          ▕│ enter reply · b close · w … 
-   ≡  │                                          ▕│╭─ Reply in this thread ────╮
-   ○  │                                          ▕││ Ask Tade (@tade)          │
-      │                                          ▕│╰─ click or enter to reply ─╯
+  ▄▄▄▄▄ │ THREADS                        / search  ▕│ ‹ Thread  # gen…        ⋯ 
+    ✓   │                                          ▕│───────────────────────────
+  ▀▀▀▀▀ │  ↳ Threads                  Catch up   1 ▕│                           
+  ▄▄▄▄▄ │                                          ▕│                           
+    #   │  # general                               ▕│                           
+  ▀▀▀▀▀ │  # releases                            1 ▕│                           
+  ▄▄▄▄▄ │  # incidents                             ▕│                           
+    □   │                                          ▕│                           
+  ▀▀▀▀▀ │  + Add channel                           ▕│                           
+────────│                                          ▕│                           
+▖ ▄▄▄▄▄ │                                          ▕│  Y  You  Today at 13:40   
+▌   M   │                                          ▕│ Why is CI slow since      
+▘ ▀▀▀▀▀ │                                          ▕│ Tuesday? Fix it if it is  
+        ┃                                          ▕│ the install.              
+        │                                          ▕│  ✕ Failed                 
+        │                                          ▕│                           
+        │                                          ▕│  T  Tade  13:42           
+        │                                          ▕│     ▌ Tade could not      
+        │                                          ▕│     ▌ answer: its account 
+        │                                          ▕│     ▌ is signed out.      
+        │                                          ▕│                           
+────────│                                          ▕│ ✕ Tade could not answer   
+        │                                          ▕│  Try again                
+    ▦   │                                          ▕│ enter reply · b close · … 
+    ≡   │                                          ▕│╭─ Reply in this thread ──╮
+    ○   │                                          ▕││ Ask Tade (@tade)        │
+        │                                          ▕│╰─ enter to reply ────────╯
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                 
                                                                                ▕

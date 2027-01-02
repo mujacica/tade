@@ -16,10 +16,10 @@
    │   68 │   corridor066: 30,                                                                                     █│   
    │   69 │   corridor067: 35,                                                                                     █│   
 ───│   70 │   corridor068: 40,                                                                                     ▕│   
-   │   71 │   corridor069: 45,                                                                                     ▕│   
-   │   72 │   corridor070: 50,                                                                                     ▕│   
-   │   73 │   corridor071: 55,                                                                                     ▐│   
-   │   74 │   corridor072: 60,                                                                                     ▕│   
+   │   71 │   corridor069: 45,                                                                                     ▕│╮  
+   │   72 │   corridor070: 50,                                                                                     ▕││  
+   │   73 │   corridor071: 55,                                                                                     ▐││  
+   │   74 │   corridor072: 60,                                                                                     ▕│╯  
    │   75 │   corridor073: 20,                                                                                     ▕│   
 ━  │   76 │   corridor074: 25,                                                                                     ▕│  ━
    │   77 │   corridor075: 30,                                                                                     ▐│   

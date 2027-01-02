@@ -1,26 +1,26 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  ▄▄▄ │ ▾ AGEN╭─ Usage and money ───────────────────────────────────────────────────────────────── esc ─╮               
-   ✓  │       │ ~$15.22 mixed                   Today    This window    7 days    30 days    All time   │───────────────
-  ▀▀▀ │ ▌ ! st│                                                                                        █│               
-  ▄▄▄ │ ▌   wa│ 20.4M              1h 32m                  12           4            6                 █│               
-   #  │       │ tokens             agents working          you said     agents       commits           █│               
-  ▀▀▀ │   ⠋ re│ 81% from cache     2h 5m open · 3 runs                  16 turns     +3,194 −720       █│               
-  ▄▄▄ │     wo│                                                                                        █│               
-   □  │       │ TOKENS PER DAY                                                                         █│               
-  ▀▀▀ │ ▸ SMAR│        2.3M    2.8M    1.8M    6.6M    4.5M            2.5M                            █│               
-──────│ ▸ AUTO│   6.6M                         ███████                                                 █│               
-▖ ▄▄▄ ┃ ▾ CHAN│                                ███████ ▄▄▄▄▄▄▄                                         █│ changed,      
-▌  M  │  M pac│                ▁▁▁▁▁▁▁         ███████ ███████                                         █│gnature.       
-▘ ▀▀▀ │  A src│        ▆▆▆▆▆▆▆ ███████ ▃▃▃▃▃▃▃ ███████ ███████         ▇▇▇▇▇▇▇                         █│               
-      │  M src│      0 ███████ ███████ ███████ ███████ ███████         ███████                         ▕│               
-      │       │        Mon 7   Tue 8   Wed 9   Thu 10  Fri 11  Sat 12  Sun 13                          ▕│               
-──────│ ▾ FILE│                                                                                        ▕│               
-      │   ▾ sr│ BY AGENT                             Agent    Project    Model    Sign-in    Provider  ▕│───────────╮   
-   ▦  │       │   checkout/stripe-v15, search/reindex and checkout/refunds — 78% of tokens             ▕│           │   
-   ≡  │       │ ◆ orchestrator              claude-opus-5     ███▊       3.3M    16%        —    $4.70 ▕│           │   
-   ○  │   ▸ te│ ⠋ refunds                   claude-opus-5     ████▏      3.7M    18%      33m    $5.02 ▕│───────────╯   
-      │     pa│ · search/reindex            gpt-5.3-codex     █████▋     5.0M    25%        —   ≈$3.88 ▕│               
+  ▄▄▄▄▄ │ ▾ AG╭─ Usage and money ───────────────────────────────────────────────────────────────── esc ─╮               
+    ✓   │     │ ~$15.22 mixed                   Today    This window    7 days    30 days    All time   │───────────────
+  ▀▀▀▀▀ │ ▌ ! │                                                                                        █│               
+  ▄▄▄▄▄ │ ▌   │ 20.4M              1h 32m                  12           4            6                 █│               
+    #   │     │ tokens             agents working          you said     agents       commits           █│               
+  ▀▀▀▀▀ │   ⠋ │ 81% from cache     2h 5m open · 3 runs                  16 turns     +3,194 −720       █│               
+  ▄▄▄▄▄ │     │                                                                                        █│               
+    □   │     │ TOKENS PER DAY                                                                         █│               
+  ▀▀▀▀▀ │ ▸ SM│        2.3M    2.8M    1.8M    6.6M    4.5M            2.5M                            █│               
+────────│ ▸ AU│   6.6M                         ███████                                                 █│               
+▖ ▄▄▄▄▄ ┃ ▾ CH│                                ███████ ▄▄▄▄▄▄▄                                         █│PI changed,    
+▌   M   │  M p│                ▁▁▁▁▁▁▁         ███████ ███████                                         █│signature.     
+▘ ▀▀▀▀▀ │  A s│        ▆▆▆▆▆▆▆ ███████ ▃▃▃▃▃▃▃ ███████ ███████         ▇▇▇▇▇▇▇                         █│               
+        │  M s│      0 ███████ ███████ ███████ ███████ ███████         ███████                         ▕│               
+        │     │        Mon 7   Tue 8   Wed 9   Thu 10  Fri 11  Sat 12  Sun 13                          ▕│               
+────────│ ▾ FI│                                                                                        ▕│               
+        │   ▾ │ BY AGENT                             Agent    Project    Model    Sign-in    Provider  ▕│────────────╮  
+    ▦   │     │   checkout/stripe-v15, search/reindex and checkout/refunds — 78% of tokens             ▕│            │  
+    ≡   │     │ ◆ orchestrator              claude-opus-5     ███▊       3.3M    16%        —    $4.70 ▕│            │  
+    ○   │   ▸ │ ⠋ refunds                   claude-opus-5     ████▏      3.7M    18%      33m    $5.02 ▕│────────────╯  
+        │     │ · search/reindex            gpt-5.3-codex     █████▋     5.0M    25%        —   ≈$3.88 ▕│               
 ━   orchestrat│ ✓ search/pagination         claude-sonnet-5   █▍         1.2M   5.9%      18m    $1.62 ▕│━   ↑     ↓   ━
               │ ! stripe-v15                claude-opus-5     ████████   7.1M    35%      41m  ≈$30.29 ▕│               
               │                                                                                        ▕│              ▕

@@ -1,26 +1,26 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  ▄▄▄ │ ▾ AGENTS  2                         +    █│ stripe-…    agent    shell    actions     +                         
-   ✓  │                                          █│─────────────────────────────────────────────────────────────────────
-  ▀▀▀ │ ▌ ! stripe-v15                880k tok   █│                                                                    █
-  ▄▄▄ │ ▌   wants you to approve npm …  30m 00s  █│  tade/stripe-v15                                  3 ahead of main  █
-   #  │                                          █│                                                                    █
-  ▀▀▀ │   ⠋ refunds                   460k tok   █│  THIS AGENT’S COMMITS ────────────────────────────────  3 +203 −75 █
-  ▄▄▄ │     working              4m 12s · $0.62  █│  ● a1b2c3d move to the stripe v15 paym…  6 files +148 −62  12m ago █
-   □  │                                          █│  ● 9f0e1d2 keep the old webhook shape …  2 files +24 −4  1h 0m ago █
-  ▀▀▀ │ ▸ SMART QUEUE          nothing is queued █│  ● 3ab77c1 name the webhook ids the way t…  3 files +31 −9  3m ago █
-──────│ ▸ AUTOMATIONS         nothing on a clock █│  ◌ Nothing uncommitted.                                            █
-▖ ▄▄▄ ┃ ▾ CHANGES  3                     vs main █│                                                                    █
-▌  M  │  M package.json                    +2 −1 █│  CHECKS ───────────────────────  ✓✓  green at a1b2c3d    Run all   █
-▘ ▀▀▀ │  A src/webhooks.test.ts              +48 █│  ✓ format       ▂   2.4s  6m ago              493 files checked  ▾ █
-      │  M src/webhooks.ts                +12 −4 █│  ✓ types        █    31s  1m ago                                 ▾ █
-      │                                          ▕│  ▾ NOT RUN HERE  5  ─────────────────────────────────────────────  █
-──────│ ▾ FILES                                  ▕│    – integration  its job needs service containers,…     run here  █
-      │   ▾ src/                                 ▕│    – e2e          it uses something only the runner…     run here  █
-   ▦  │       webhooks.test.ts                   ▕│    ⊘ coverage     you turned it off here                 run here  █
-   ≡  │       webhooks.ts                        ▕│    · release › publish is the action actions/setup-node@v4, whic…  ▕
-   ○  │   ▸ test/                                ▕│    · release › npm publish ships something rather than checking …  ▕
-      │     package.json                         ▕│                                                                    ▕
+  ▄▄▄▄▄ │ ▾ AGENTS  2                         +    █│ stripe-…    agent    shell    actions     +                       
+    ✓   │                                          █│───────────────────────────────────────────────────────────────────
+  ▀▀▀▀▀ │ ▌ ! stripe-v15                880k tok   █│                                                                  █
+  ▄▄▄▄▄ │ ▌   wants you to approve npm …  30m 00s  █│  tade/stripe-v15                                3 ahead of main  █
+    #   │                                          █│                                                                  █
+  ▀▀▀▀▀ │   ⠋ refunds                   460k tok   █│  THIS AGENT’S COMMITS ──────────────────────────────  3 +203 −75 █
+  ▄▄▄▄▄ │     working              4m 12s · $0.62  █│  ● a1b2c3d move to the stripe v15 pa…  6 files +148 −62  12m ago █
+    □   │                                          █│  ● 9f0e1d2 keep the old webhook shap…  2 files +24 −4  1h 0m ago █
+  ▀▀▀▀▀ │ ▸ SMART QUEUE          nothing is queued █│  ● 3ab77c1 name the webhook ids the way…  3 files +31 −9  3m ago █
+────────│ ▸ AUTOMATIONS         nothing on a clock █│  ◌ Nothing uncommitted.                                          █
+▖ ▄▄▄▄▄ ┃ ▾ CHANGES  3                     vs main █│                                                                  █
+▌   M   │  M package.json                    +2 −1 █│  CHECKS ─────────────────────  ✓✓  green at a1b2c3d    Run all   █
+▘ ▀▀▀▀▀ │  A src/webhooks.test.ts              +48 █│  ✓ format       ▂   2.4s  6m ago            493 files checked  ▾ █
+        │  M src/webhooks.ts                +12 −4 █│  ✓ types        █    31s  1m ago                               ▾ █
+        │                                          ▕│  ▾ NOT RUN HERE  5  ───────────────────────────────────────────  █
+────────│ ▾ FILES                                  ▕│    – integration  its job needs service container…     run here  █
+        │   ▾ src/                                 ▕│    – e2e          it uses something only the runn…     run here  █
+    ▦   │       webhooks.test.ts                   ▕│    ⊘ coverage     you turned it off here               run here  █
+    ≡   │       webhooks.ts                        ▕│    · release › publish is the action actions/setup-node@v4, wh…  ▕
+    ○   │   ▸ test/                                ▕│    · release › npm publish ships something rather than checkin…  ▕
+        │     package.json                         ▕│                                                                  ▕
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                         
                                                                                                                        ▕

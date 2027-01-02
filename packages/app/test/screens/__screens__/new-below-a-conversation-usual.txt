@@ -1,17 +1,17 @@
  ▄▀   T A D E    Threads  # general                                              ! 1 waiting  ⠋ 1 working   in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-▖ ▄▄▄█│ THREADS                        / search  ▕│ # general                                       │ Thread  # general                  ⋯   wide   × 
-▌  1 █│                                          ▕│─────────────────────────────────────────────────│─────────────────────────────────────────────────
-▘ ▀▀▀█│  ↳ Threads                  Catch up   2 ▕│  ↑ 1 unread                                     │  Y  You  Yesterday at 14:20                    █
-  ▄▄▄▕│                                          ▕│      T  L  3 replies  Today at 12:52  1 new    ▕│ login fails on Safari since this morning, can  ▕
-   # ▕│  # general                             1 ▕│                                                █│ you get it fixed? https://status.example/login ▕
-  ▀▀▀▕│  # releases                ? asks you  1 ▕│ Today                                      NEW █│────────────────────────────────────────────────▕
-──────┃  # incidents                             ▕│ ────────────────────────────────────────────── █│ 3 replies                                      ▕
-      │                                          ▕│  A  its agent  13:30                           ▕│────────────────────────────────────────────────▕
-   ▦  │  + Add channel                           ▕│ j/k · enter · J/K unread · n wri…    ↓ 1 new  G │ o open agent · enter reply · b c…    ↓ 1 new  G 
-   ≡  │                                          ▕│╭─ New thread ──────────────────────────────────╮│╭─ Reply in this thread ────────────────────────╮
-   ○  │                                          ▕││ Ask Tade (@tade) · @name asks an agent        │││ Ask Tade (@tade) · @name asks an agent        │
-      │                                          ▕│╰─ click or n to write ─────────────────────────╯│╰─ click or enter to reply ─────────────────────╯
+▖ ▄▄▄▄▄█│ THREADS                        / search  ▕│ # general                                      │ Thread  # general                 ⋯   wide   × 
+▌   1  █│                                          ▕│────────────────────────────────────────────────│────────────────────────────────────────────────
+▘ ▀▀▀▀▀█│  ↳ Threads                  Catch up   2 ▕│  ↑ 1 unread                                    │  Y  You  Yesterday at 14:20                   █
+  ▄▄▄▄▄▕│                                          ▕│      T  L  3 replies  Today at 12:52  1 new   ▕│ login fails on Safari since this morning, can ▕
+    #  ▕│  # general                             1 ▕│                                               █│ you get it fixed?                             ▕
+  ▀▀▀▀▀▕│  # releases                ? asks you  1 ▕│ Today                                     NEW █│ https://status.example/login                  ▕
+────────┃  # incidents                             ▕│ ───────────────────────────────────────────── █│───────────────────────────────────────────────▕
+        │                                          ▕│  A  its agent  13:30                          ▕│ 3 replies                                     ▕
+    ▦   │  + Add channel                           ▕│ j/k · enter · J/K unread · n wr…    ↓ 1 new  G │ o open agent · enter reply · b …    ↓ 1 new  G 
+    ≡   │                                          ▕│╭─ New thread ─────────────────────────────────╮│╭─ Reply in this thread ───────────────────────╮
+    ○   │                                          ▕││ Ask Tade (@tade) · @name asks an agent       │││ Ask Tade (@tade) · @name asks an agent       │
+        │                                          ▕│╰─ click or n to write ────────────────────────╯│╰─ click or enter to reply ────────────────────╯
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                       
                                                                                                                                                      ▕

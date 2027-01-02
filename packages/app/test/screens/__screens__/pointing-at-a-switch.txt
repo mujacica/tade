@@ -1,25 +1,25 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   ▄▄╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮    
-   ✓│  find a setting…            │ Tade itself           what Tade reports, and the keys and extensions it holds  │────
+    │  find a setting…            │ Tade itself           what Tade reports, and the keys and extensions it holds  │────
   ▀▀│ □ Changed only           5  │                                                                                │    
   ▄▄│                             │  sends to nothing                                                              │    
-   #│  Agents                    ▕│                                                                                │    
+    │  Agents                    ▕│                                                                                │    
   ▀▀│    push never · approvals… ▕│▌Updates ›                                                                     █│    
   ▄▄│                            ▕│▌                                                                              █│    
-   □│  Talking to Tade           ▕│ Send to                     $TADE_TELEMETRY_DSN, or nothing i…   ↻ on restart █│    
+    │  Talking to Tade           ▕│ Send to                     $TADE_TELEMETRY_DSN, or nothing i…   ↻ on restart █│    
   ▀▀│    Tade on its default · … ▕│                                                                               █│    
 ────│                            ▕│ Crashes and warnings       ────████ on                           ↻ on restart █│    
 ▖ ▄▄│  Away & notifications    ● ▕│                                                                               █│    
-▌  M│    away off · reach loopb… ▕│ What happened around them  ────████ on                           ↻ on restart █│    
+▌   │    away off · reach loopb… ▕│ What happened around them  ────████ on                           ↻ on restart █│    
 ▘ ▀▀│                            ▕│                                                                               █│    
     │  Projects              ▲ 1 ▕│ Numbers                    ────████ on                           ↻ on restart █│    
     │    2 differ from machine   ▕│                                                                               █│    
 ────│                            ▕│ What agents do             ────████ on                           ↻ on restart █│    
-    │  Project groups            ▕│                                                                               █│╮   
-   ▦│    none yet                ▕│ Read Sentry back           ────████ on                           ↻ on restart █││   
-   ≡│                            ▕│                                                                               █││   
-   ○│  This machine            ● ▕│ Sentry organization         $SENTRY_ORG, or sentry-cli’s default              ▕│╯   
+    │  Project groups            ▕│                                                                               █│─╮  
+    │    none yet                ▕│ Read Sentry back           ────████ on                           ↻ on restart █│ │  
+    │                            ▕│                                                                               █│ │  
+    │  This machine            ● ▕│ Sentry organization         $SENTRY_ORG, or sentry-cli’s default              ▕│─╯  
     │    laptop · awake          ▕│                                                                               ▕│    
 ━   │                            ▕│ Sentry projects             each project’s own name                           ▕│   ━
     │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│                                                                               ▕│    

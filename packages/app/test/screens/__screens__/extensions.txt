@@ -1,25 +1,25 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   ▄▄╭─ Extensions ─────────────────────────────────────────────────────────────────────────────────────────── esc ─╮    
-   ✓│  search extensions          │ Jev  built-in                                                           ready  │────
+    │  search extensions          │ Jev  built-in                                                           ready  │────
   ▀▀│                             │ 9 tools · 4 watches · 5 settings                                               │    
   ▄▄│ ● Checks                   ▕│                                                                                │    
-   #│                            ▕│ Reads what agents changed and flags what looks wrong, for you or the agent to █│    
+    │                            ▕│ Reads what agents changed and flags what looks wrong, for you or the agent to █│    
   ▀▀│ ● Dependencies             ▕│ check. It gives a likelihood, never a verdict.                                █│    
   ▄▄│                            ▕│                                                                               █│    
-   □│▌● Jev                      ▕│   Settings…     What Jev flagged     Review the latest commits     Turn off   █│    
+    │▌● Jev                      ▕│   Settings…     What Jev flagged     Review the latest commits     Turn off   █│    
   ▀▀│▌                           ▕│                                                                               █│    
 ────│ ◐ Sentry                 ! ▕│ HOW IT IS USED                                                                █│    
 ▖ ▄▄│                            ▕│ · Reads branches that go quiet against the review pack, once its watch is     █│    
-▌  M│ ● Impeccable               ▕│   on.                                                                         ▕│    
+▌   │ ● Impeccable               ▕│   on.                                                                         ▕│    
 ▘ ▀▀│                            ▕│ · Hands what it flagged to the agent that wrote it, which answers with        ▕│    
     │ ◐ Done-gate              ! ▕│   jev_account.                                                                ▕│    
     │                            ▕│ · Sweeps what nobody answered to the orchestrator, which writes the verdict   ▕│    
 ────│ ✗ standup                ! ▕│   (jev_verdict).                                                              ▕│    
-    │                            ▕│ · Says which questions earn their place, and why each open finding is still   ▕│╮   
-   ▦│ ● GitHub                   ▕│   open.                                                                       ▕││   
-   ≡│                            ▕│ · Proposes a check, parked for you, once a question is confirmed real twice   ▕││   
-   ○│ ○ release-notes            ▕│   in a project.                                                               ▕│╯   
+    │                            ▕│ · Says which questions earn their place, and why each open finding is still   ▕│─╮  
+    │ ● GitHub                   ▕│   open.                                                                       ▕│ │  
+    │                            ▕│ · Proposes a check, parked for you, once a question is confirmed real twice   ▕│ │  
+    │ ○ release-notes            ▕│   in a project.                                                               ▕│─╯  
     │                            ▕│ · Judges anything in front of you (jev_ask): a diff, a log, something         ▕│    
 ━   │ · Written by Tade        1 ▕│   pasted.                                                                     ▕│   ━
     │                            ▕│ · Reads things back before somebody guesses: a request, a plan, a queue       ▕│    

@@ -1,32 +1,32 @@
  ▄▀   T A D E    Threads  # general                   ! 1  ⠋ 1   in checkout    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  ▄▄▄ │ THREADS                        / search  ▕│ # general                   
-   ✓  │                                          ▕│─────────────────────────────
-  ▀▀▀ │  ↳ Threads                  Catch up   2 ▕│                             
-  ▄▄▄ │                                          ▕│                             
-   #  │  # general                             1 ▕│                             
-  ▀▀▀ │  # releases                            1 ▕│                             
-  ▄▄▄ │  # incidents                             ▕│                             
-   □  │                                          ▕│                             
-  ▀▀▀ │  + Add channel                           ▕│                             
-──────│                                          ▕│                             
-▖ ▄▄▄ │                                          ▕│                             
-▌  M  │                                          ▕│                             
-▘ ▀▀▀ │                                          ▕│                             
-      ┃                                          ▕│                             
-      │                                          ▕│                             
-      │                                          ▕│ Today                       
-      │                                          ▕│ ─────────────────────────── 
-      │                                          ▕│  Y  You  13:40              
-      │                                          ▕│     Why is CI slow since    
-      │                                          ▕│     Tuesday? Fix it if it   
-      │                                          ▕│     is the install.         
-──────│                                          ▕│      ⠋ Working              
-      │                                          ▕│      T  1 reply    1 new    
-   ▦  │                                          ▕│ j/k · enter · J/K unread ·… 
-   ≡  │                                          ▕│╭─ New thread ──────────────╮
-   ○  │                                          ▕││ Ask Tade (@tade)          │
-      │                                          ▕│╰─ click or n to write ─────╯
+  ▄▄▄▄▄ │ THREADS                        / search  ▕│ # general                 
+    ✓   │                                          ▕│───────────────────────────
+  ▀▀▀▀▀ │  ↳ Threads                  Catch up   2 ▕│                           
+  ▄▄▄▄▄ │                                          ▕│                           
+    #   │  # general                             1 ▕│                           
+  ▀▀▀▀▀ │  # releases                            1 ▕│                           
+  ▄▄▄▄▄ │  # incidents                             ▕│                           
+    □   │                                          ▕│                           
+  ▀▀▀▀▀ │  + Add channel                           ▕│                           
+────────│                                          ▕│                           
+▖ ▄▄▄▄▄ │                                          ▕│                           
+▌   M   │                                          ▕│                           
+▘ ▀▀▀▀▀ │                                          ▕│                           
+        ┃                                          ▕│                           
+        │                                          ▕│                           
+        │                                          ▕│ Today                     
+        │                                          ▕│ ───────────────────────── 
+        │                                          ▕│  Y  You  13:40            
+        │                                          ▕│     Why is CI slow since  
+        │                                          ▕│     Tuesday? Fix it if it 
+        │                                          ▕│     is the install.       
+────────│                                          ▕│      ⠋ Working            
+        │                                          ▕│      T  1 reply    1 new  
+    ▦   │                                          ▕│ j/k · enter · J/K unread… 
+    ≡   │                                          ▕│╭─ New thread ────────────╮
+    ○   │                                          ▕││ Ask Tade (@tade)        │
+        │                                          ▕│╰─ click or n to write ───╯
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                 
                                                                                ▕

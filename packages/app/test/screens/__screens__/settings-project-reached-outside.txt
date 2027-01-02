@@ -1,25 +1,25 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   ▄▄╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮    
-   ✓│  find a setting…            │ Projects                                what is different about this project?  │────
+    │  find a setting…            │ Projects                                what is different about this project?  │────
   ▀▀│ □ Changed only           0  │ for   checkout    search                                                       │    
   ▄▄│                             │                                                                                │    
-   #│  Agents                    ▕│                                                                               ▕│    
+    │  Agents                    ▕│                                                                               ▕│    
   ▀▀│    push never · approvals… ▕│ Only these checks              every check                                    ▕│    
   ▄▄│                            ▕│                                                                               ▕│    
-   □│  Talking to Tade           ▕│ When several links could run                                                  ▕│    
+    │  Talking to Tade           ▕│ When several links could run                                                  ▕│    
   ▀▀│    Tade on its default · … ▕│     ◉ as all projects do (in-order)                                           ▕│    
 ────│                            ▕│     ○ in-order                                                                ▕│    
 ▖ ▄▄│  Away & notifications      ▕│     ○ evenly                                                                  ▕│    
-▌  M│    away off · reach loopb… ▕│                                                                               ▕│    
+▌   │    away off · reach loopb… ▕│                                                                               ▕│    
 ▘ ▀▀│                            ▕│ Variables allowed              none                                           ▕│    
     │▌ Projects              ▲ 1 ▕│                                                                               ▕│    
     │▌   2 open                  ▕│ Connections allowed            none                                           ▕│    
 ────│▌                           ▕│                                                                               ▕│    
-    │  Project groups            ▕│ Folders allowed                none                                           ▕│╮   
-   ▦│    none yet                ▕│                                                                               ▕││   
-   ≡│                            ▕│ Other folders                  report                               ▾         █││   
-   ○│  This machine              ▕│                                                                               █│╯   
+    │  Project groups            ▕│ Folders allowed                none                                           ▕│─╮  
+    │    none yet                ▕│                                                                               ▕│ │  
+    │                            ▕│ Other folders                  report                               ▾         █│ │  
+    │  This machine              ▕│                                                                               █│─╯  
     │    laptop · may sleep      ▕│ Reached outside                                                       Block   █│    
 ━   │                            ▕│   search, by rg (reported, not stopped)                               Allow   █│   ━
     │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│     /Users/you/src/search/src/index.ts                                        █│    

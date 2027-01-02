@@ -1,26 +1,26 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  ▄▄▄ │ ▾ ╭─ Search ──────────────────────────────────────────────────────────────────────────────── ctrl+k ─╮          
-   ✓  │   │ ⌕ stripe▏-V15-RESEARCH.md                                                                        │──────────
-  ▀▀▀ │ ▌ │     @ agents     # in files     > actions                                file:42 goes to a line  │          
-  ▄▄▄ │ ▌ │                                                                                                  │          
-   #  │   │ DOCUMENTS  3                                                                                    ▕│          
-  ▀▀▀ │   │▌ ¶ STRIPE-V15-RESEARCH.md  stripe-v15-research · checkout                        waiting on you ▕│          
-  ▄▄▄ │   │  ¶ REFUND-AUDIT.md  stripe-refund-audit · checkout                                      decided ▕│          
-   □  │   │  ¶ notes.md  old-stripe-spike · checkout                                                        ▕│          
-  ▀▀▀ │ ▸ │                                                                                                 ▕│          
-──────│ ▸ │                                                                                                 ▕│          
-▖ ▄▄▄ ┃ ▾ │                                                                                                 ▕│ged,      
-▌  M  │  M│                                                                                                 ▕│re.       
-▘ ▀▀▀ │  A│                                                                                                 ▕│          
-      │  M│                                                                                                 ▕│          
-      │   │                                                                                                 ▕│          
-──────│ ▾ │                                                                                                 ▕│          
-      │   │                                                                                                 ▕│──────╮   
-   ▦  │   │                                                                                                 ▕│      │   
-   ≡  │   │                                                                                                 ▕│      │   
-   ○  │   │                                                                                                 ▕│──────╯   
-      │   │                                                                                                 ▕│          
+  ▄▄▄▄▄ │ ╭─ Search ──────────────────────────────────────────────────────────────────────────────── ctrl+k ─╮          
+    ✓   │ │ ⌕ stripe▏-V15-RESEARCH.md                                                                        │──────────
+  ▀▀▀▀▀ │ │     @ agents     # in files     > actions                                file:42 goes to a line  │          
+  ▄▄▄▄▄ │ │                                                                                                  │          
+    #   │ │ DOCUMENTS  3                                                                                    ▕│          
+  ▀▀▀▀▀ │ │▌ ¶ STRIPE-V15-RESEARCH.md  stripe-v15-research · checkout                        waiting on you ▕│          
+  ▄▄▄▄▄ │ │  ¶ REFUND-AUDIT.md  stripe-refund-audit · checkout                                      decided ▕│          
+    □   │ │  ¶ notes.md  old-stripe-spike · checkout                                                        ▕│          
+  ▀▀▀▀▀ │ │                                                                                                 ▕│          
+────────│ │                                                                                                 ▕│          
+▖ ▄▄▄▄▄ ┃ │                                                                                                 ▕│anged,    
+▌   M   │ │                                                                                                 ▕│ture.     
+▘ ▀▀▀▀▀ │ │                                                                                                 ▕│          
+        │ │                                                                                                 ▕│          
+        │ │                                                                                                 ▕│          
+────────│ │                                                                                                 ▕│          
+        │ │                                                                                                 ▕│───────╮  
+    ▦   │ │                                                                                                 ▕│       │  
+    ≡   │ │                                                                                                 ▕│       │  
+    ○   │ │                                                                                                 ▕│───────╯  
+        │ │                                                                                                 ▕│          
 ━   orches│                                                                                                 ▕│     ↓   ━
           │                                                                                                 ▕│          
           │                                                                                                 ▕│         ▕

@@ -1,22 +1,22 @@
  ▄▀   T A D E    Threads  every channel               ! 1  ⠋ 1   in checkout    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  ▄▄▄█│ THREADS                        / search  ▕│ ‹ Thread  # gen…          ⋯ 
-   ✓ █│                                          ▕│─────────────────────────────
-  ▀▀▀█│  ↳ Threads                  Catch up   3 ▕│                        NEW ▕
-  ▄▄▄█│                                          ▕│ ────────────────────────── ▕
-   # █│  # general                             2 ▕│  A  a11y  13:40            ▕
-  ▀▀▀█│  # releases                            1 ▕│     Its version was        ▕
-  ▄▄▄█│                                          ▕│     written with the time  █
-   □ █│  + Add channel                           ▕│     it was built, so every █
-  ▀▀▀█┃                                          ▕│     start looked like a    █
-─────▕│                                          ▕│     new one.               █
-▖ ▄▄▄▕│                                          ▕│     Fixed: the version is  █
-──────│                                          ▕│     the schema’s now. A    █
-      │                                          ▕│     start takes 0.4 s, not ▕
-   ▦  │                                          ▕│ enter reply …   ↓ newest  G 
-   ≡  │                                          ▕│╭─ Reply in this thread ────╮
-   ○  │                                          ▕││ Ask Tade (@tade)          │
-      │                                          ▕│╰─ click or enter to reply ─╯
+  ▄▄▄▄▄█│ THREADS                        / search  ▕│ ‹ Thread  # gen…        ⋯ 
+    ✓  █│                                          ▕│───────────────────────────
+  ▀▀▀▀▀█│  ↳ Threads                  Catch up   3 ▕│                      NEW ▕
+  ▄▄▄▄▄█│                                          ▕│ ──────────────────────── ▕
+    #  █│  # general                             2 ▕│  A  a11y  13:40          ▕
+  ▀▀▀▀▀█│  # releases                            1 ▕│     Its version was      ▕
+  ▄▄▄▄▄█│                                          ▕│     written with the     █
+    □  █│  + Add channel                           ▕│     time it was built,   █
+  ▀▀▀▀▀█┃                                          ▕│     so every start       █
+───────▕│                                          ▕│     looked like a new    █
+▖ ▄▄▄▄▄▕│                                          ▕│     one.                 █
+────────│                                          ▕│     Fixed: the version   █
+        │                                          ▕│     is the schema’s now. ▕
+    ▦   │                                          ▕│ enter repl…   ↓ newest  G 
+    ≡   │                                          ▕│╭─ Reply in this thread ──╮
+    ○   │                                          ▕││ Ask Tade (@tade)        │
+        │                                          ▕│╰─ enter to reply ────────╯
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                 
                                                                                ▕

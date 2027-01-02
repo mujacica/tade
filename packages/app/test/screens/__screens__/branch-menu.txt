@@ -1,26 +1,26 @@
  ▄▀   T A D E      checkout   ×  ≡     +                                                       ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  ▄▄▄ │ ▾ AGENTS                            +    █│                                                                     
-   ✓  │                                          █│                                                                     
-  ▀▀▀ │   none yet — + starts one                █│                                                                     
-  ▄▄▄ │                                          █│                                                                     
-   #  │ ▸ SMART QUEUE          nothing is queued █│                                  ██████                             
-  ▀▀▀ │ ▸ AUTOMATIONS         nothing on a clock █│                                  ██████                             
-  ▄▄▄ │ ▾ CHANGES                        vs main █│                                  ██████                             
-   □  │   nothing changed                        █│                            ██████                                   
-  ▀▀▀ │                                          █│                            ██████                                   
-──────│ ▾ FILES                                  █│                            ██████                                   
-  ▄▄▄ ┃   ▾ src/                                 █│                                                                     
-   M  │       webhooks.test.ts                   █│                                                                     
-  ▀▀▀ │       webhooks.ts                        █│                                                                     
-      │   ▸ test/                                █│                    + New agent      Open project                    
-      │     package.json                         █│                                                                     
-──────│     README.md                            █│                             in checkout                             
-    ╭─ main ──────────────────────╮              █│                                                                     
-   ▦│▌ Copy branch name          ▕│         +    █│                                                                     
-   ≡│  Copy path                 ▕│              █│                                                                     
-   ○╰─────────────────────────────╯              ▕│                                                                     
-      │   branch   main                          ▕│                                                                     
+  ▄▄▄▄▄ │ ▾ AGENTS                            +    █│                                                                   
+    ✓   │                                          █│                                                                   
+  ▀▀▀▀▀ │   none yet — + starts one                █│                                                                   
+  ▄▄▄▄▄ │                                          █│                                                                   
+    #   │ ▸ SMART QUEUE          nothing is queued █│                                 ██████                            
+  ▀▀▀▀▀ │ ▸ AUTOMATIONS         nothing on a clock █│                                 ██████                            
+  ▄▄▄▄▄ │ ▾ CHANGES                        vs main █│                                 ██████                            
+    □   │   nothing changed                        █│                           ██████                                  
+  ▀▀▀▀▀ │                                          █│                           ██████                                  
+────────│ ▾ FILES                                  █│                           ██████                                  
+  ▄▄▄▄▄ ┃   ▾ src/                                 █│                                                                   
+    M   │       webhooks.test.ts                   █│                                                                   
+  ▀▀▀▀▀ │       webhooks.ts                        █│                                                                   
+        │   ▸ test/                                █│                   + New agent      Open project                   
+        │     package.json                         █│                                                                   
+────────│     README.md                            █│                            in checkout                            
+    ╭─ main ──────────────────────╮                █│                                                                   
+    │▌ Copy branch name          ▕│           +    █│                                                                   
+    │  Copy path                 ▕│                █│                                                                   
+    ╰─────────────────────────────╯                ▕│                                                                   
+        │   branch   main                          ▕│                                                                   
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                         
                                                                                                                        ▕

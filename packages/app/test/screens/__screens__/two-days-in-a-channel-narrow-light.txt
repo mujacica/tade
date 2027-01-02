@@ -1,40 +1,40 @@
  ▄▀   T A D E    Threads  # general            ! 1  ⠋ 1   in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-▖ ▄▄▄ │ THREADS                        / search  ▕│ ‹ Thread  # general                           ⋯ 
-▌  1  │                                          ▕│─────────────────────────────────────────────────
-▘ ▀▀▀ │  ↳ Threads                  Catch up   2 ▕│     ┌ login-safari ───────── Open agent › ─┐   ▕
-  ▄▄▄ │                                          ▕│     │ ✓ Finished                           │   ▕
-   #  │  # general                             1 ▕│     └──────────────────────────────────────┘   ▕
-  ▀▀▀ │  # releases                ? asks you  1 ▕│                                                ▕
-  ▄▄▄ │  # incidents                             ▕│  T  Tade  14:40                                ▕
-   □  │                                          ▕│     @login-safari has it. The browser says:    ▕
-  ▀▀▀ │  + Add channel                           ▕│                                                █
-──────│                                          ▕│     │ This Set-Cookie was blocked: it has no   █
-▖ ▄▄▄ │                                          ▕│     │ SameSite.                                █
-▌  M  │                                          ▕│                                                █
-▘ ▀▀▀ │                                          ▕│     See the run (https://ci.example/run/41),   █
-      │                                          ▕│     then cookies.ts.                           █
-      │                                          ▕│                                                █
-      │                                          ▕│ Today                                          █
-      │                                          ▕│ ────────────────────────────────────────────── █
-      ┃                                          ▕│  T  Tade  12:20                                █
-      │                                          ▕│     ▌ tests failed                             █
-      │                                          ▕│                                                █
-      │                                          ▕│  T  Tade  12:40                                █
-      │                                          ▕│     ▌ CI passed                                █
-      │                                          ▕│                                                █
-      │                                          ▕│  Y  You  12:50                                 █
-      │                                          ▕│     @login-safari is it in the release?        █
-      │                                          ▕│                                                █
-      │                                          ▕│                                            NEW █
-      │                                          ▕│ ────────────────────────────────────────────── █
-      │                                          ▕│  L  login-safari  AGENT   12:52                █
-──────│                                          ▕│     Yes: it is on main, and goes out with      █
-      │                                          ▕│     0.6.0.                                     █
-   ▦  │                                          ▕│ o open agent · enter reply · b close · w wide … 
-   ≡  │                                          ▕│╭─ Reply in this thread ────────────────────────╮
-   ○  │                                          ▕││ Ask Tade (@tade) · @name asks an agent        │
-      │                                          ▕│╰─ click or enter to reply ─────────────────────╯
+▖ ▄▄▄▄▄ │ THREADS                        / search  ▕│ ‹ Thread  # general                         ⋯ 
+▌   1   │                                          ▕│───────────────────────────────────────────────
+▘ ▀▀▀▀▀ │  ↳ Threads                  Catch up   2 ▕│     ┌ login-safari ───────── Open agent › ─┐ ▕
+  ▄▄▄▄▄ │                                          ▕│     │ ✓ Finished                           │ ▕
+    #   │  # general                             1 ▕│     └──────────────────────────────────────┘ ▕
+  ▀▀▀▀▀ │  # releases                ? asks you  1 ▕│                                              ▕
+  ▄▄▄▄▄ │  # incidents                             ▕│  T  Tade  14:40                              ▕
+    □   │                                          ▕│     @login-safari has it. The browser says:  ▕
+  ▀▀▀▀▀ │  + Add channel                           ▕│                                              █
+────────│                                          ▕│     │ This Set-Cookie was blocked: it has no █
+▖ ▄▄▄▄▄ │                                          ▕│     │ SameSite.                              █
+▌   M   │                                          ▕│                                              █
+▘ ▀▀▀▀▀ │                                          ▕│     See the run (https://ci.example/run/41), █
+        │                                          ▕│     then cookies.ts.                         █
+        │                                          ▕│                                              █
+        │                                          ▕│ Today                                        █
+        │                                          ▕│ ──────────────────────────────────────────── █
+        ┃                                          ▕│  T  Tade  12:20                              █
+        │                                          ▕│     ▌ tests failed                           █
+        │                                          ▕│                                              █
+        │                                          ▕│  T  Tade  12:40                              █
+        │                                          ▕│     ▌ CI passed                              █
+        │                                          ▕│                                              █
+        │                                          ▕│  Y  You  12:50                               █
+        │                                          ▕│     @login-safari is it in the release?      █
+        │                                          ▕│                                              █
+        │                                          ▕│                                          NEW █
+        │                                          ▕│ ──────────────────────────────────────────── █
+        │                                          ▕│  L  login-safari  AGENT   12:52              █
+────────│                                          ▕│     Yes: it is on main, and goes out with    █
+        │                                          ▕│     0.6.0.                                   █
+    ▦   │                                          ▕│ o open agent · enter reply · b close · w wid… 
+    ≡   │                                          ▕│╭─ Reply in this thread ──────────────────────╮
+    ○   │                                          ▕││ Ask Tade (@tade) · @name asks an agent      │
+        │                                          ▕│╰─ click or enter to reply ───────────────────╯
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                     
                                                                                                    ▕

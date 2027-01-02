@@ -1,25 +1,25 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   ▄▄╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮    
-   ✓│  find a setting…            │ Project groups                                what do several projects share?  │────
+    │  find a setting…            │ Project groups                                what do several projects share?  │────
   ▀▀│ □ Changed only           7  │ for   Client A                                                                 │    
   ▄▄│                             │                                                                                │    
-   #│  Agents                    ▕│ New group                          type a name to make one                    █│    
+    │  Agents                    ▕│ New group                          type a name to make one                    █│    
   ▀▀│    push never · approvals… ▕│                                                                               █│    
   ▄▄│                            ▕│▌Called                             Client A                                   █│    
-   □│  Talking to Tade           ▕│▌                                  what to call this group; config.yaml and    █│    
+    │  Talking to Tade           ▕│▌                                  what to call this group; config.yaml and    █│    
   ▀▀│    Tade on its default · … ▕│▌                                  every project in it keep the name client-a  █│    
 ────│                            ▕│▌                                                                              █│    
 ▖ ▄▄│  Away & notifications      ▕│ Company                                                    Make it ordinary   █│    
-▌  M│    away off · reach loopb… ▕│   Only these carry its projects.                                              ▕│    
+▌   │    away off · reach loopb… ▕│   Only these carry its projects.                                              ▕│    
 ▘ ▀▀│                            ▕│   client-a-max      its own                                    Take it away   ▕│    
     │  Projects              ● 2 ▕│   spare                                                             Give it   ▕│    
     │    2 differ from machine   ▕│   your own sign-in  it may see every project, which a company’s account ma…   ▕│    
 ────│                            ▕│                                                                               ▕│    
-    │▌ Project groups          ● ▕│ PROJECTS IN IT                                                                ▕│╮   
-   ▦│▌   Client A                ▕│ checkout                          ────████ on                                 ▕││   
-   ≡│▌                           ▕│                                                                               ▕││   
-   ○│  This machine              ▕│ search                            ────████ on                                 ▕│╯   
+    │▌ Project groups          ● ▕│ PROJECTS IN IT                                                                ▕│─╮  
+    │▌   Client A                ▕│ checkout                          ────████ on                                 ▕│ │  
+    │▌                           ▕│                                                                               ▕│ │  
+    │  This machine              ▕│ search                            ────████ on                                 ▕│─╯  
     │    laptop · may sleep      ▕│                                                                               ▕│    
 ━   │                            ▕│ infra                             ████──── off                                ▕│   ━
     │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│                                                                               ▕│    

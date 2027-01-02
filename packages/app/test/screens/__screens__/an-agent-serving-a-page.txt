@@ -1,26 +1,26 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  ▄▄▄ │ ▾ AGENTS  2                         +    █│ stripe-…    agent    shell    actions     +                         
-   ✓  │                                          █│─────────────────────────────────────────────────────────────────────
-  ▀▀▀ │ ▌ ! stripe-v15                880k tok   █│                                                                     
-  ▄▄▄ │ ▌   wants you to approve npm …  30m 00s  █│                                                                     
-   #  │                                          █│                                                                     
-  ▀▀▀ │   ⠋ refunds                   460k tok   █│                                                                     
-  ▄▄▄ │     working              4m 12s · $0.62  █│                                                                     
-   □  │                                          █│                                                                     
-  ▀▀▀ │ ▸ SMART QUEUE          nothing is queued █│                                                                     
-──────│ ▸ AUTOMATIONS         nothing on a clock █│                                                                     
-▖ ▄▄▄ ┃ ▸ CHANGES  3                     vs main █│  ● Upgrading stripe to v15. The webhook signature API changed,      
-▌  M  │ ▸ FILES                                  █│    so src/webhooks.ts needs the new constructEvent signature.       
-▘ ▀▀▀ │ ▸ NOTES  4                          +    █│                                                                     
-      │ ▾ GIT                                    █│  ▸ Read src/webhooks.ts                                             
-      │   repo     ~/src/checkout                █│  ▸ Edit src/webhooks.ts  +12 −4                                     
-──────│   branch   tade/stripe-v15               █│  ▸ bash npm i stripe@15                                             
-      │   from     main                          █│  ╭─ wants approval ─────────────────────────────────────────────╮   
-   ▦  │   serving  localhost:5173 ↗              █│  │ bash  npm i stripe@15                                        │   
-   ≡  │   serving  localhost:6006 ↗              █│  │   Allow once     Deny                                        │   
-   ○  │   worktree …/checkout-stripe-v15         ▕│  ╰──────────────────────────────────────────────────────────────╯   
-      │   path     /Users/me/.tade/worktrees/    ▕│                                                                     
+  ▄▄▄▄▄ │ ▾ AGENTS  2                         +    █│ stripe-…    agent    shell    actions     +                       
+    ✓   │                                          █│───────────────────────────────────────────────────────────────────
+  ▀▀▀▀▀ │ ▌ ! stripe-v15                880k tok   █│                                                                   
+  ▄▄▄▄▄ │ ▌   wants you to approve npm …  30m 00s  █│                                                                   
+    #   │                                          █│                                                                   
+  ▀▀▀▀▀ │   ⠋ refunds                   460k tok   █│                                                                   
+  ▄▄▄▄▄ │     working              4m 12s · $0.62  █│                                                                   
+    □   │                                          █│                                                                   
+  ▀▀▀▀▀ │ ▸ SMART QUEUE          nothing is queued █│                                                                   
+────────│ ▸ AUTOMATIONS         nothing on a clock █│                                                                   
+▖ ▄▄▄▄▄ ┃ ▸ CHANGES  3                     vs main █│  ● Upgrading stripe to v15. The webhook signature API changed,    
+▌   M   │ ▸ FILES                                  █│    so src/webhooks.ts needs the new constructEvent signature.     
+▘ ▀▀▀▀▀ │ ▸ NOTES  4                          +    █│                                                                   
+        │ ▾ GIT                                    █│  ▸ Read src/webhooks.ts                                           
+        │   repo     ~/src/checkout                █│  ▸ Edit src/webhooks.ts  +12 −4                                   
+────────│   branch   tade/stripe-v15               █│  ▸ bash npm i stripe@15                                           
+        │   from     main                          █│  ╭─ wants approval ────────────────────────────────────────────╮  
+    ▦   │   serving  localhost:5173 ↗              █│  │ bash  npm i stripe@15                                       │  
+    ≡   │   serving  localhost:6006 ↗              █│  │   Allow once     Deny                                       │  
+    ○   │   worktree …/checkout-stripe-v15         ▕│  ╰─────────────────────────────────────────────────────────────╯  
+        │   path     /Users/me/.tade/worktrees/    ▕│                                                                   
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                         
                                                                                                                        ▕

@@ -1,25 +1,25 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   ▄▄╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮    
-   ✓│  find a setting…            │ 5 changed — not at their default, wherever each lives                          │────
+    │  find a setting…            │ 5 changed — not at their default, wherever each lives                          │────
   ▀▀│ ■ Changed only           5  │                                                                                │    
   ▄▄│                             │▌Quiet hours                     22:00    to  07:00                          ● ▕│    
-   #│  Agents                    ▕│▌                               Away & notifications › Away view — when no     ▕│    
+    │  Agents                    ▕│▌                               Away & notifications › Away view — when no     ▕│    
   ▀▀│    push never · approvals… ▕│▌                               notification is sent, however urgent; it wait… ▕│    
   ▄▄│                            ▕│▌                                                                              ▕│    
-   □│  Talking to Tade           ▕│ Notifications                    ‹   6   ›                                  ● ▕│    
+    │  Talking to Tade           ▕│ Notifications                    ‹   6   ›                                  ● ▕│    
   ▀▀│    Tade on its default · … ▕│                                Away & notifications › Away view               ▕│    
 ────│                            ▕│                                                                               ▕│    
 ▖ ▄▄│  Away & notifications    ● ▕│ checkout — Budget a day          ‹   5   ›                                  ● ▕│    
-▌  M│    away off · reach loopb… ▕│                                Projects                                       ▕│    
+▌   │    away off · reach loopb… ▕│                                Projects                                       ▕│    
 ▘ ▀▀│                            ▕│                                                                               ▕│    
     │  Projects              ▲ 1 ▕│ search — Checks needed before   off                                  ▾      ● ▕│    
     │    2 differ from machine   ▕│                                Projects                                       ▕│    
 ────│                            ▕│                                                                               ▕│    
-    │  Project groups            ▕│ Keep the machine awake         ────████ on                                  ● ▕│╮   
-   ▦│    none yet                ▕│                                This machine › Agents                          ▕││   
-   ≡│                            ▕│                                                                               ▕││   
-   ○│  This machine            ● ▕│                                                                               ▕│╯   
+    │  Project groups            ▕│ Keep the machine awake         ────████ on                                  ● ▕│─╮  
+    │    none yet                ▕│                                This machine › Agents                          ▕│ │  
+    │                            ▕│                                                                               ▕│ │  
+    │  This machine            ● ▕│                                                                               ▕│─╯  
     │    laptop · awake          ▕│                                                                               ▕│    
 ━   │                            ▕│                                                                               ▕│   ━
     │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│                                                                               ▕│    

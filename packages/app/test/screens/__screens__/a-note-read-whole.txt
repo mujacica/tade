@@ -1,26 +1,26 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  ▄▄▄ │ ▾ AGENTS  2                         +    █│ stripe-…    agent    shell    actions     +                         
-   ✓  │                                          █│─────────────────────────────────────────────────────────────────────
-  ▀▀▀ │ ▌ ! stripe-v15                880k tok   █│                                                                     
-  ▄▄▄ │ ▌   wants you to approve npm …  30m 00s  █│                                                                     
-   #  │                                          █│                                                                     
-  ▀▀▀ │   ⠋ refunds     ╭─ Note ───────────────────────────────────────────────────────── esc ─╮                        
-  ▄▄▄ │     working     │                                                                      │                        
-   □  │                 │ Refunds via the ledger                                               │                        
-  ▀▀▀ │ ▸ SMART QUEUE   │ About checkout/refunds                                               │                        
-──────│ ▸ AUTOMATIONS   │ Said by the orchestrator · Thu 3 Sep 09:00                           │                        
-▖ ▄▄▄ ┃ ▸ CHANGES  3    │                                                                      │ature API changed,      
-▌  M  │ ▸ FILES         │ NOTE                                                                 │tEvent signature.       
-▘ ▀▀▀ │ ▾ NOTES  4      │  refunds go through the ledger service, never the gateway▏           │                        
-      │                 │                                                                      │                        
-      │   the staging ke│   Forget     Copy     Headline…             Cancel     Save note ⏎   │                        
-──────│   the 1st       ╰──────────────────────────────────────────────────────────────────────╯                        
-      │                                          ▕│  ╭─ wants approval ─────────────────────────────────────────────╮   
-   ▦  │   Pin dependencies                       ▕│  │ bash  npm i stripe@15                                        │   
-   ≡  │   we pin major versions                  ▕│  │   Allow once     Deny                                        │   
-   ○  │                                          ▕│  ╰──────────────────────────────────────────────────────────────╯   
-      │   Refunds via the ledger                 ▕│                                                                     
+  ▄▄▄▄▄ │ ▾ AGENTS  2                         +    █│ stripe-…    agent    shell    actions     +                       
+    ✓   │                                          █│───────────────────────────────────────────────────────────────────
+  ▀▀▀▀▀ │ ▌ ! stripe-v15                880k tok   █│                                                                   
+  ▄▄▄▄▄ │ ▌   wants you to approve npm …  30m 00s  █│                                                                   
+    #   │                                          █│                                                                   
+  ▀▀▀▀▀ │   ⠋ refunds   ╭─ Note ───────────────────────────────────────────────────────── esc ─╮                        
+  ▄▄▄▄▄ │     working   │                                                                      │                        
+    □   │               │ Refunds via the ledger                                               │                        
+  ▀▀▀▀▀ │ ▸ SMART QUEUE │ About checkout/refunds                                               │                        
+────────│ ▸ AUTOMATIONS │ Said by the orchestrator · Thu 3 Sep 09:00                           │                        
+▖ ▄▄▄▄▄ ┃ ▸ CHANGES  3  │                                                                      │gnature API changed,    
+▌   M   │ ▸ FILES       │ NOTE                                                                 │uctEvent signature.     
+▘ ▀▀▀▀▀ │ ▾ NOTES  4    │  refunds go through the ledger service, never the gateway▏           │                        
+        │               │                                                                      │                        
+        │   the staging │   Forget     Copy     Headline…             Cancel     Save note ⏎   │                        
+────────│   the 1st     ╰──────────────────────────────────────────────────────────────────────╯                        
+        │                                          ▕│  ╭─ wants approval ────────────────────────────────────────────╮  
+    ▦   │   Pin dependencies                       ▕│  │ bash  npm i stripe@15                                       │  
+    ≡   │   we pin major versions                  ▕│  │   Allow once     Deny                                       │  
+    ○   │                                          ▕│  ╰─────────────────────────────────────────────────────────────╯  
+        │   Refunds via the ledger                 ▕│                                                                   
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                         
                                                                                                                        ▕

@@ -1,38 +1,38 @@
  ▄▀   T A D E    Threads  # general                                                        ! 1 waiting  ⠋ 1 working   in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-▖ ▄▄▄ │ THREADS                        / search  ▕│ # general                                            │ Thread  # general                       ⋯   wide   × 
-▌  1  │                                          ▕│──────────────────────────────────────────────────────│──────────────────────────────────────────────────────
-▘ ▀▀▀ │  ↳ Threads                  Catch up   2 ▕│                                                      │                                                      
-  ▄▄▄ │                                          ▕│                                                      │                                                      
-   #  │  # general                             1 ▕│                                                      │                                                      
-  ▀▀▀ │  # releases                ? asks you  1 ▕│                                                      │                                                      
-  ▄▄▄ │  # incidents                             ▕│                                                      │                                                      
-   □  │                                          ▕│                                                      │                                                      
-  ▀▀▀ │  + Add channel                           ▕│                                                      │                                                      
-──────│                                          ▕│                                                      │                                                      
-▖ ▄▄▄ │                                          ▕│ Today                                                │                                                      
-▌  M  │                                          ▕│ ──────────────────────────────────────────────────── │                                                      
-▘ ▀▀▀ │                                          ▕│  Y  You  12:02                                       │                                                      
-      │                                          ▕│     what is eating my disk in ~/Downloads?           │                                                      
-      │                                          ▕│      T  1 reply  Today at 12:04                      │                                                      
-      │                                          ▕│                                                      │                                                      
-      ┃                                          ▕│  Y  You  12:20                                       │                                                      
-      │                                          ▕│     note: ask Regal about the annual price before    │                                                      
-      │                                          ▕│     Friday                                           │                                                      
-      │                                          ▕│     Reply in thread                                  │                                                      
-      │                                          ▕│                                                      │                                                      
-      │                                          ▕│  Y  You  13:00                                       │                                                      
-      │                                          ▕│     login fails on Safari since this morning, can    │                                                      
-      │                                          ▕│     you get it fixed?                                │                                                      
-      │                                          ▕│      T  3 replies  ⠋ Tade is thinking…  1 new        │                                                      
-      │                                          ▕│                                                      │                                                      
-      │                                          ▕│  Y  You  13:20                                       │›@login-safari  tade · working · in this thread       
-──────│                                          ▕│     @ci-cache how far is the cache work?             │ @tade          orchestrator · in this thread         
-      │                                          ▕│      C  1 reply  Today at 13:21                      │ @agent         A new agent                           
-   ▦  │                                          ▕│ j/k · enter · J/K unread · n write · s sort · / sea… │ @ci-cache      tade · idle                           
-   ≡  │                                          ▕│╭─ New thread ───────────────────────────────────────╮│╭─ Reply in this thread ─ To Tade ───────────────────╮
-   ○  │                                          ▕││ Ask Tade (@tade) · @name asks an agent             │││ is this right, @▏                                  │
-      │                                          ▕│╰─ click or n to write ──────────────────────────────╯│╰─ enter sends · tab next box ───────────────────────╯
+▖ ▄▄▄▄▄ │ THREADS                        / search  ▕│ # general                                           │ Thread  # general                      ⋯   wide   × 
+▌   1   │                                          ▕│─────────────────────────────────────────────────────│─────────────────────────────────────────────────────
+▘ ▀▀▀▀▀ │  ↳ Threads                  Catch up   2 ▕│                                                     │                                                     
+  ▄▄▄▄▄ │                                          ▕│                                                     │                                                     
+    #   │  # general                             1 ▕│                                                     │                                                     
+  ▀▀▀▀▀ │  # releases                ? asks you  1 ▕│                                                     │                                                     
+  ▄▄▄▄▄ │  # incidents                             ▕│                                                     │                                                     
+    □   │                                          ▕│                                                     │                                                     
+  ▀▀▀▀▀ │  + Add channel                           ▕│                                                     │                                                     
+────────│                                          ▕│                                                     │                                                     
+▖ ▄▄▄▄▄ │                                          ▕│ Today                                               │                                                     
+▌   M   │                                          ▕│ ─────────────────────────────────────────────────── │                                                     
+▘ ▀▀▀▀▀ │                                          ▕│  Y  You  12:02                                      │                                                     
+        │                                          ▕│     what is eating my disk in ~/Downloads?          │                                                     
+        │                                          ▕│      T  1 reply  Today at 12:04                     │                                                     
+        │                                          ▕│                                                     │                                                     
+        ┃                                          ▕│  Y  You  12:20                                      │                                                     
+        │                                          ▕│     note: ask Regal about the annual price before   │                                                     
+        │                                          ▕│     Friday                                          │                                                     
+        │                                          ▕│     Reply in thread                                 │                                                     
+        │                                          ▕│                                                     │                                                     
+        │                                          ▕│  Y  You  13:00                                      │                                                     
+        │                                          ▕│     login fails on Safari since this morning, can   │                                                     
+        │                                          ▕│     you get it fixed?                               │                                                     
+        │                                          ▕│      T  3 replies  ⠋ Tade is thinking…  1 new       │                                                     
+        │                                          ▕│                                                     │                                                     
+        │                                          ▕│  Y  You  13:20                                      │›@login-safari  tade · working · in this thread      
+────────│                                          ▕│     @ci-cache how far is the cache work?            │ @tade          orchestrator · in this thread        
+        │                                          ▕│      C  1 reply  Today at 13:21                     │ @agent         A new agent                          
+    ▦   │                                          ▕│ j/k · enter · J/K unread · n write · s sort · / se… │ @ci-cache      tade · idle                          
+    ≡   │                                          ▕│╭─ New thread ──────────────────────────────────────╮│╭─ Reply in this thread ─ To Tade ──────────────────╮
+    ○   │                                          ▕││ Ask Tade (@tade) · @name asks an agent            │││ is this right, @▏                                 │
+        │                                          ▕│╰─ click or n to write ─────────────────────────────╯│╰─ enter sends · tab next box ──────────────────────╯
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 
                                                                                                                                                                ▕

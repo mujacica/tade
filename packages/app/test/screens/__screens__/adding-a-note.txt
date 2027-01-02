@@ -1,26 +1,26 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  ▄▄▄ │ ▾ AGENTS  2                         +    █│ stripe-…    agent    shell    actions     +                         
-   ✓  │                                          █│─────────────────────────────────────────────────────────────────────
-  ▀▀▀ │ ▌ ! stripe-v15                880k tok   █│                                                                     
-  ▄▄▄ │ ▌   wants you to approve npm …  30m 00s  █│                                                                     
-   #  │                                          █│                                                                     
-  ▀▀▀ │   ⠋ refunds                   460k tok   █│                                                                     
-  ▄▄▄ │     working     ╭─ New note ───────────────────────────────────────────────────── esc ─╮                        
-   □  │                 │                                                                      │                        
-  ▀▀▀ │ ▸ SMART QUEUE   │ NOTE ABOUT CHECKOUT                                                  │                        
-──────│ ▸ AUTOMATIONS   │  The staging key rotates on the 1st▏                                 │                        
-▖ ▄▄▄ ┃ ▾ CHANGES  3    │                                                                      │ature API changed,      
-▌  M  │  M package.json │   ◉ About checkout     ○ About everything                            │tEvent signature.       
-▘ ▀▀▀ │  A src/webhooks.│ Kept word for word.                                                  │                        
-      │  M src/webhooks.│                                                                      │                        
-      │                 │                                             Cancel     Save note ⏎   │                        
-──────│ ▾ FILES         ╰──────────────────────────────────────────────────────────────────────╯                        
-      │   ▾ src/                                 ▕│  ╭─ wants approval ─────────────────────────────────────────────╮   
-   ▦  │       webhooks.test.ts                   ▕│  │ bash  npm i stripe@15                                        │   
-   ≡  │       webhooks.ts                        ▕│  │   Allow once     Deny                                        │   
-   ○  │   ▸ test/                                ▕│  ╰──────────────────────────────────────────────────────────────╯   
-      │     package.json                         ▕│                                                                     
+  ▄▄▄▄▄ │ ▾ AGENTS  2                         +    █│ stripe-…    agent    shell    actions     +                       
+    ✓   │                                          █│───────────────────────────────────────────────────────────────────
+  ▀▀▀▀▀ │ ▌ ! stripe-v15                880k tok   █│                                                                   
+  ▄▄▄▄▄ │ ▌   wants you to approve npm …  30m 00s  █│                                                                   
+    #   │                                          █│                                                                   
+  ▀▀▀▀▀ │   ⠋ refunds                   460k tok   █│                                                                   
+  ▄▄▄▄▄ │     working   ╭─ New note ───────────────────────────────────────────────────── esc ─╮                        
+    □   │               │                                                                      │                        
+  ▀▀▀▀▀ │ ▸ SMART QUEUE │ NOTE ABOUT CHECKOUT                                                  │                        
+────────│ ▸ AUTOMATIONS │  The staging key rotates on the 1st▏                                 │                        
+▖ ▄▄▄▄▄ ┃ ▾ CHANGES  3  │                                                                      │gnature API changed,    
+▌   M   │  M package.jso│   ◉ About checkout     ○ About everything                            │uctEvent signature.     
+▘ ▀▀▀▀▀ │  A src/webhook│ Kept word for word.                                                  │                        
+        │  M src/webhook│                                                                      │                        
+        │               │                                             Cancel     Save note ⏎   │                        
+────────│ ▾ FILES       ╰──────────────────────────────────────────────────────────────────────╯                        
+        │   ▾ src/                                 ▕│  ╭─ wants approval ────────────────────────────────────────────╮  
+    ▦   │       webhooks.test.ts                   ▕│  │ bash  npm i stripe@15                                       │  
+    ≡   │       webhooks.ts                        ▕│  │   Allow once     Deny                                       │  
+    ○   │   ▸ test/                                ▕│  ╰─────────────────────────────────────────────────────────────╯  
+        │     package.json                         ▕│                                                                   
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                         
                                                                                                                        ▕

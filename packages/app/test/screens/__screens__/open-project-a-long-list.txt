@@ -1,26 +1,26 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  ▄▄▄ │ ▾ AGENTS  2  ╭─ Open a project ───────────────────────────────────────────────────── esc ─╮                     
-   ✓  │              │   ‹    ›    ↑    ~ / src                         ▏filter, or a path        │─────────────────────
-  ▀▀▀ │ ▌ ! stripe-v1│                                                                            │                     
-  ▄▄▄ │ ▌   wants you│ ▸ dashboard/                                 git · main                 › ▕│                     
-   #  │              │ ▸ edge-cache/                                no git                     › ▕│                     
-  ▀▀▀ │   ⠋ refunds  │ ▸ fulfilment/                                no git                     › ▕│                     
-  ▄▄▄ │     working  │ ▸ gateway/                                   git · main                 › ▕│                     
-   □  │              │ ▸ identity/                                  no git                     › ▕│                     
-  ▀▀▀ │ ▸ SMART QUEUE│ ▸ invoices/                                  no git                     › ▕│                     
-──────│ ▸ AUTOMATIONS│ ▸ ledger/                                    git · main                 › █│                     
-▖ ▄▄▄ ┃ ▾ CHANGES  3 │ ▸ mailer/                                    no git                     › █│re API changed,      
-▌  M  │  M package.js│▌▸ notifications/                             no git                     › █│ent signature.       
-▘ ▀▀▀ │  A src/webhoo│ ▸ onboarding/                                git · main                 › █│                     
-      │  M src/webhoo│ ▸ payments/                                  no git                     › █│                     
-      │              │ ▸ payroll/                                   no git                     › █│                     
-──────│ ▾ FILES      │ ▸ pricing/                                   git · main                 › █│                     
-      │   ▾ src/     │ ▸ refunds/                                   no git                     › █│─────────────────╮   
-   ▦  │       webhook│ ▸ reporting/                                 no git                     › █│                 │   
-   ≡  │       webhook│ ▸ search/                                    git · main                 › █│                 │   
-   ○  │   ▸ test/    │ ▸ shipping/                                  no git                     › █│─────────────────╯   
-      │     package.j│ ▸ subscriptions/                             no git                     › █│                     
+  ▄▄▄▄▄ │ ▾ AGENTS  2╭─ Open a project ───────────────────────────────────────────────────── esc ─╮                     
+    ✓   │            │   ‹    ›    ↑    ~ / src                         ▏filter, or a path        │─────────────────────
+  ▀▀▀▀▀ │ ▌ ! stripe-│                                                                            │                     
+  ▄▄▄▄▄ │ ▌   wants y│ ▸ dashboard/                                 git · main                 › ▕│                     
+    #   │            │ ▸ edge-cache/                                no git                     › ▕│                     
+  ▀▀▀▀▀ │   ⠋ refunds│ ▸ fulfilment/                                no git                     › ▕│                     
+  ▄▄▄▄▄ │     working│ ▸ gateway/                                   git · main                 › ▕│                     
+    □   │            │ ▸ identity/                                  no git                     › ▕│                     
+  ▀▀▀▀▀ │ ▸ SMART QUE│ ▸ invoices/                                  no git                     › ▕│                     
+────────│ ▸ AUTOMATIO│ ▸ ledger/                                    git · main                 › █│                     
+▖ ▄▄▄▄▄ ┃ ▾ CHANGES  │ ▸ mailer/                                    no git                     › █│ture API changed,    
+▌   M   │  M package.│▌▸ notifications/                             no git                     › █│Event signature.     
+▘ ▀▀▀▀▀ │  A src/webh│ ▸ onboarding/                                git · main                 › █│                     
+        │  M src/webh│ ▸ payments/                                  no git                     › █│                     
+        │            │ ▸ payroll/                                   no git                     › █│                     
+────────│ ▾ FILES    │ ▸ pricing/                                   git · main                 › █│                     
+        │   ▾ src/   │ ▸ refunds/                                   no git                     › █│──────────────────╮  
+    ▦   │       webho│ ▸ reporting/                                 no git                     › █│                  │  
+    ≡   │       webho│ ▸ search/                                    git · main                 › █│                  │  
+    ○   │   ▸ test/  │ ▸ shipping/                                  no git                     › █│──────────────────╯  
+        │     package│ ▸ subscriptions/                             no git                     › █│                     
 ━   orchestrator     │ ▸ webhooks/                                  git · main                 › █│━━━━━━━   ↑     ↓   ━
                      │                                                                            │                     
                      │ ▲ notifications has no git.                                                │                    ▕

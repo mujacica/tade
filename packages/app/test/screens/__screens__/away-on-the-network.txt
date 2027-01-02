@@ -1,26 +1,26 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  ▄▄▄ │ ▾ AGENTS  2    ╭─ AWAY VIEW ────────────────────────────────────────────────────── esc ─╮                       
-   ✓  │                │                                                                        │───────────────────────
-  ▀▀▀ │ ▌ ! stripe-v15 │ ● On — anyone on your network can reach it                   port 7654 │                       
-  ▄▄▄ │ ▌   wants you t│ ▲ plain HTTP: anybody on the same wifi can read it                     │                       
-   #  │                │                                                                        │                       
-  ▀▀▀ │   ⠋ refunds    │ THIS LAPTOP                                                            │                       
-  ▄▄▄ │     working    │ http://localhost:7654                                     Open   Copy  │                       
-   □  │                │ No pairing or passkey needed on this Mac.                              │                       
-  ▀▀▀ │ ▸ SMART QUEUE  │ Also http://127.0.0.1:7654                                             │                       
-──────│ ▸ AUTOMATIONS  │                                                                        │                       
-▖ ▄▄▄ ┃ ▾ CHANGES  3   │ PHONE & OTHER DEVICES                                                  │ture API changed,      
-▌  M  │  M package.json│ https://studio.local:7655                                              │Event signature.       
-▘ ▀▀▀ │  A src/webhooks│ Home network · pairing and a passkey are required                      │                       
-      │  M src/webhooks│ PAIR A DEVICE                                                New code  │                       
-      │                │                                                                        │                       
-──────│ ▾ FILES        │                                                                        │                       
-      │   ▾ src/       │      █▀▀▀▀▀█ ▀▀ ▀▄  ▀█  ▄██ ▀  █▀▀▀▀▀█                                 │───────────────────╮   
-   ▦  │       webhooks.│      █ ███ █ ▄█ █▄▀▄▀▀█▄█▄█ ▀  █ ███ █                                 │                   │   
-   ≡  │       webhooks.│      █ ▀▀▀ █ █▀ █ ▀█ ▄▄▀▄▄██▀  █ ▀▀▀ █                                 │                   │   
-   ○  │   ▸ test/      │      ▀▀▀▀▀▀▀ █ ▀ ▀ ▀▄█▄█ █▄▀ █ ▀▀▀▀▀▀▀                                 │───────────────────╯   
-      │     package.jso│      █▄ ▄▀ ▀▀█▀▀▀▄▄█▄▄█▀▀▄▀ ▄▀█▀▀▀█▄ █                                 │                       
+  ▄▄▄▄▄ │ ▾ AGENTS  2  ╭─ AWAY VIEW ────────────────────────────────────────────────────── esc ─╮                       
+    ✓   │              │                                                                        │───────────────────────
+  ▀▀▀▀▀ │ ▌ ! stripe-v1│ ● On — anyone on your network can reach it                   port 7654 │                       
+  ▄▄▄▄▄ │ ▌   wants you│ ▲ plain HTTP: anybody on the same wifi can read it                     │                       
+    #   │              │                                                                        │                       
+  ▀▀▀▀▀ │   ⠋ refunds  │ THIS LAPTOP                                                            │                       
+  ▄▄▄▄▄ │     working  │ http://localhost:7654                                     Open   Copy  │                       
+    □   │              │ No pairing or passkey needed on this Mac.                              │                       
+  ▀▀▀▀▀ │ ▸ SMART QUEUE│ Also http://127.0.0.1:7654                                             │                       
+────────│ ▸ AUTOMATIONS│                                                                        │                       
+▖ ▄▄▄▄▄ ┃ ▾ CHANGES  3 │ PHONE & OTHER DEVICES                                                  │nature API changed,    
+▌   M   │  M package.js│ https://studio.local:7655                                              │ctEvent signature.     
+▘ ▀▀▀▀▀ │  A src/webhoo│ Home network · pairing and a passkey are required                      │                       
+        │  M src/webhoo│ PAIR A DEVICE                                                New code  │                       
+        │              │                                                                        │                       
+────────│ ▾ FILES      │                                                                        │                       
+        │   ▾ src/     │      █▀▀▀▀▀█ ▀▀ ▀▄  ▀█  ▄██ ▀  █▀▀▀▀▀█                                 │────────────────────╮  
+    ▦   │       webhook│      █ ███ █ ▄█ █▄▀▄▀▀█▄█▄█ ▀  █ ███ █                                 │                    │  
+    ≡   │       webhook│      █ ▀▀▀ █ █▀ █ ▀█ ▄▄▀▄▄██▀  █ ▀▀▀ █                                 │                    │  
+    ○   │   ▸ test/    │      ▀▀▀▀▀▀▀ █ ▀ ▀ ▀▄█▄█ █▄▀ █ ▀▀▀▀▀▀▀                                 │────────────────────╯  
+        │     package.j│      █▄ ▄▀ ▀▀█▀▀▀▄▄█▄▄█▀▀▄▀ ▄▀█▀▀▀█▄ █                                 │                       
 ━   orchestrator     + │      ██▄▄▄ ▀█ ▀██▄ ▄█▄█▀ ▄█▀█▄▀█  ▀ █                                  │━━━━━━━━━   ↑     ↓   ━
                        │      ▀██▄▄▀▀▀█▄ ▀▀▀▀ ▄▀  ▄█▄▄▄▀▀▄▀▀▄                                   │                       
                        │        ▀ ▀ ▀▄█▀▄▄ ▄▀ ▀▄▀▄ ▄▄▀███▀   ▀                                  │                      ▕

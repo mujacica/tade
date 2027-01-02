@@ -1,26 +1,26 @@
  ▄▀   T A D E    Threads  # releases                                                       ! 1 waiting  ⠋ 1 working   in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-▖ ▄▄▄ │ THREADS                        / search  ▕│ # releases                                           │ Thread  # releases                      ⋯   wide   × 
-▌  1  │                                          ▕│ links tade-mobile, tade                              │──────────────────────────────────────────────────────
-▘ ▀▀▀ │  ↳ Threads                  Catch up   1 ▕│──────────────────────────────────────────────────────│  T  Tade  12:41                                     ▕
-  ▄▄▄ │                                          ▕│ ─────────────────────────────────────────────────── ▕│     Yes: build 14 is in TestFlight.                 ▕
-   #  │  # general                               ▕│  Y  You  12:10  ★                                   █│                                                     ▕
-  ▀▀▀ │  # releases                ? asks you  1 ▕│     Cut 0.6.0 once the two agents land. Track it    █│  Y  You  12:44                                      ▕
-  ▄▄▄ │  # incidents                             ▕│     here.                                           █│     /every fri 16:00 post merged PRs here           ▕
-   □  │                                          ▕│      T  5 replies  ! Needs you  2 new               █│                                                     ▕
-  ▀▀▀ │  + Add channel                           ▕│                                                     █│  T  Tade  12:45                                     ▕
-──────│                                          ▕│  T  Tade  12:20                                     █│     Made Weekly release notes: posts a thread here  ▕
-▖ ▄▄▄ ┃                                          ▕│     Ship Tade Mobile 0.1.0 to TestFlight            █│     each Friday.                                    █
-▌  M  │                                          ▕│     Reply in thread                                 █│                                                     █
-▘ ▀▀▀ │                                          ▕│                                                     █│  R  release-0-6-0  AGENT   13:40                    █
-      │                                          ▕│  W  Weekly release notes · 202…  AUTOMATION   13:00 █│     ▌ ? Wants to push to origin/main: git push      █
-      │                                          ▕│     Weekly release notes                            █│     ▌   --follow-tags origin main                   █
-──────│                                          ▕│     Reply in thread                                 █│     ▌ 1   Allow   ★  2   Deny…    3   Always        █
-      │                                          ▕│ follows: task:release-* in tade, tade-mobile         │     ▌ also in Inbox ›                               █
-   ▦  │                                          ▕│ j/k · enter · J/K unread · n write · s sort · / sea… │ o open agent · enter reply · b close · w wide · n w… 
-   ≡  │                                          ▕│╭─ New thread ───────────────────────────────────────╮│╭─ Reply in this thread ─────────────────────────────╮
-   ○  │                                          ▕││ Ask Tade (@tade) · @name asks an agent             │││ Ask Tade (@tade) · @name asks an agent             │
-      │                                          ▕│╰─ click or n to write ──────────────────────────────╯│╰─ click or enter to reply ──────────────────────────╯
+▖ ▄▄▄▄▄ │ THREADS                        / search  ▕│ # releases                                          │ Thread  # releases                     ⋯   wide   × 
+▌   1   │                                          ▕│ links tade-mobile, tade                             │─────────────────────────────────────────────────────
+▘ ▀▀▀▀▀ │  ↳ Threads                  Catch up   1 ▕│─────────────────────────────────────────────────────│  T  Tade  12:41                                    ▕
+  ▄▄▄▄▄ │                                          ▕│ ────────────────────────────────────────────────── ▕│     Yes: build 14 is in TestFlight.                ▕
+    #   │  # general                               ▕│  Y  You  12:10  ★                                  █│                                                    ▕
+  ▀▀▀▀▀ │  # releases                ? asks you  1 ▕│     Cut 0.6.0 once the two agents land. Track it   █│  Y  You  12:44                                     ▕
+  ▄▄▄▄▄ │  # incidents                             ▕│     here.                                          █│     /every fri 16:00 post merged PRs here          ▕
+    □   │                                          ▕│      T  5 replies  ! Needs you  2 new              █│                                                    ▕
+  ▀▀▀▀▀ │  + Add channel                           ▕│                                                    █│  T  Tade  12:45                                    ▕
+────────│                                          ▕│  T  Tade  12:20                                    █│     Made Weekly release notes: posts a thread here ▕
+▖ ▄▄▄▄▄ ┃                                          ▕│     Ship Tade Mobile 0.1.0 to TestFlight           █│     each Friday.                                   █
+▌   M   │                                          ▕│     Reply in thread                                █│                                                    █
+▘ ▀▀▀▀▀ │                                          ▕│                                                    █│  R  release-0-6-0  AGENT   13:40                   █
+        │                                          ▕│  W  Weekly release notes · 20…  AUTOMATION   13:00 █│     ▌ ? Wants to push to origin/main: git push     █
+        │                                          ▕│     Weekly release notes                           █│     ▌   --follow-tags origin main                  █
+────────│                                          ▕│     Reply in thread                                █│     ▌ 1   Allow   ★  2   Deny…    3   Always       █
+        │                                          ▕│ follows: task:release-* in tade, tade-mobile        │     ▌ also in Inbox ›                              █
+    ▦   │                                          ▕│ j/k · enter · J/K unread · n write · s sort · / se… │ o open agent · enter reply · b close · w wide · n … 
+    ≡   │                                          ▕│╭─ New thread ──────────────────────────────────────╮│╭─ Reply in this thread ────────────────────────────╮
+    ○   │                                          ▕││ Ask Tade (@tade) · @name asks an agent            │││ Ask Tade (@tade) · @name asks an agent            │
+        │                                          ▕│╰─ click or n to write ─────────────────────────────╯│╰─ click or enter to reply ─────────────────────────╯
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 
                                                                                                                                                                ▕

@@ -1,22 +1,22 @@
  ▄▀   T A D E    Threads  every channel               ! 1  ⠋ 1   in checkout    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  ▄▄▄█│ THREADS                        / search  ▕│ Threads                     
-   ✓ █│                                          ▕│─────────────────────────────
-  ▀▀▀█│  ↳ Threads                               ▕│                             
-  ▄▄▄█│                                          ▕│ Nothing new                 
-   # █│  # general                               ▕│ Threads you start, write in 
-  ▀▀▀█│                                          ▕│ or follow are listed here.  
-  ▄▄▄█│  + Add channel                           ▕│                             
-   □ █│                                          ▕│                             
-  ▀▀▀█┃                                          ▕│                             
-─────▕│                                          ▕│                             
-▖ ▄▄▄▕│                                          ▕│                             
-──────│                                          ▕│                             
-      │                                          ▕│                             
-   ▦  │                                          ▕│                             
-   ≡  │                                          ▕│                             
-   ○  │                                          ▕│                             
-      │                                          ▕│ enter open · R all read     
+  ▄▄▄▄▄█│ THREADS                        / search  ▕│ Threads                   
+    ✓  █│                                          ▕│───────────────────────────
+  ▀▀▀▀▀█│  ↳ Threads                               ▕│                           
+  ▄▄▄▄▄█│                                          ▕│ Nothing new               
+    #  █│  # general                               ▕│ Threads you start, write  
+  ▀▀▀▀▀█│                                          ▕│ in or follow are listed   
+  ▄▄▄▄▄█│  + Add channel                           ▕│ here.                     
+    □  █│                                          ▕│                           
+  ▀▀▀▀▀█┃                                          ▕│                           
+───────▕│                                          ▕│                           
+▖ ▄▄▄▄▄▕│                                          ▕│                           
+────────│                                          ▕│                           
+        │                                          ▕│                           
+    ▦   │                                          ▕│                           
+    ≡   │                                          ▕│                           
+    ○   │                                          ▕│                           
+        │                                          ▕│ enter open · R all read   
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                 
                                                                                ▕

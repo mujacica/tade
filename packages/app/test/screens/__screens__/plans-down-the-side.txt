@@ -1,22 +1,22 @@
  ▄▀   T A D E      checkout ! ⠋2   ×  ≡   search ✓    infra      +       ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  ▄▄▄█│ ▾ AGENTS  3                         +    █│ stripe-…    agent    shell    actions     +                         
-   ✓ █│   CHECKOUT-V2 ›                          █│─────────────────────────────────────────────────────────────────────
-  ▀▀▀█│                                          █│                                                                     
-  ▄▄▄█│ ▌ ! stripe-v15                880k tok   █│                                                                     
-   # █│ ▌   wants you to approve npm …  30m 00s  █│                                                                     
-  ▀▀▀█│                                          █│                                                                     
-  ▄▄▄█│   ⠋ refunds                   460k tok   █│  ● Upgrading stripe to v15. The webhook signature API changed,      
-   □ █│     working              4m 12s · $0.62  █│    so src/webhooks.ts needs the new constructEvent signature.       
-  ▀▀▀█┃                                          █│                                                                     
-─────▕│   SEARCH-RELEVANCE ›                     █│  ▸ Read src/webhooks.ts                                             
-▖ ▄▄▄▕│                                          █│  ▸ Edit src/webhooks.ts  +12 −4                                     
-──────│   ⠋ rank-hooks                           █│  ▸ bash npm i stripe@15                                             
-      │     working                              █│  ╭─ wants approval ─────────────────────────────────────────────╮   
-   ▦  │                                          █│  │ bash  npm i stripe@15                                        │   
-   ≡  │ ▸ SMART QUEUE          nothing is queued ▕│  │   Allow once     Deny                                        │   
-   ○  │ ▸ AUTOMATIONS         nothing on a clock ▕│  ╰──────────────────────────────────────────────────────────────╯   
-      │ ▸ CHANGES  3                     vs main ▕│                                                                     
+  ▄▄▄▄▄█│ ▾ AGENTS  3                         +    █│ stripe-…    agent    shell    actions     +                       
+    ✓  █│   CHECKOUT-V2 ›                          █│───────────────────────────────────────────────────────────────────
+  ▀▀▀▀▀█│                                          █│                                                                   
+  ▄▄▄▄▄█│ ▌ ! stripe-v15                880k tok   █│                                                                   
+    #  █│ ▌   wants you to approve npm …  30m 00s  █│                                                                   
+  ▀▀▀▀▀█│                                          █│                                                                   
+  ▄▄▄▄▄█│   ⠋ refunds                   460k tok   █│  ● Upgrading stripe to v15. The webhook signature API changed,    
+    □  █│     working              4m 12s · $0.62  █│    so src/webhooks.ts needs the new constructEvent signature.     
+  ▀▀▀▀▀█┃                                          █│                                                                   
+───────▕│   SEARCH-RELEVANCE ›                     █│  ▸ Read src/webhooks.ts                                           
+▖ ▄▄▄▄▄▕│                                          █│  ▸ Edit src/webhooks.ts  +12 −4                                   
+────────│   ⠋ rank-hooks                           █│  ▸ bash npm i stripe@15                                           
+        │     working                              █│  ╭─ wants approval ────────────────────────────────────────────╮  
+    ▦   │                                          █│  │ bash  npm i stripe@15                                       │  
+    ≡   │ ▸ SMART QUEUE          nothing is queued ▕│  │   Allow once     Deny                                       │  
+    ○   │ ▸ AUTOMATIONS         nothing on a clock ▕│  ╰─────────────────────────────────────────────────────────────╯  
+        │ ▸ CHANGES  3                     vs main ▕│                                                                   
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                         
                                                                                                                        ▕

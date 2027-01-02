@@ -1,17 +1,17 @@
  ▄▀   T A D E    Threads  # general                   ! 1  ⠋ 1   in checkout    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-▖ ▄▄▄█│ THREADS                        / search  ▕│ # general                   
-▌  1 █│                                          ▕│─────────────────────────────
-▘ ▀▀▀█│  ↳ Threads                  Catch up   3 ▕│  ↑ 1 unread                 
-  ▄▄▄▕│                                          ▕│  Y  You  13:48             ▕
-   # ▕│  # general                             2 ▕│     why is my laptop’s fan ▕
-  ▀▀▀▕│  # releases                ? asks you  1 ▕│     going?                 ▕
-──────┃  # incidents                             ▕│      T  1 reply    1 new   █
-      │                                          ▕│ j/k · enter · J/K unread ·… 
-   ▦  │  + Add channel                           ▕│╭─ New thread ─ To Tade ────╮
-   ≡  │                                          ▕││ ask Regal about the       │
-   ○  │                                          ▕││ price▏                    │
-      │                                          ▕│╰─ enter sends ─────────────╯
+▖ ▄▄▄▄▄█│ THREADS                        / search  ▕│ # general                 
+▌   1  █│                                          ▕│───────────────────────────
+▘ ▀▀▀▀▀█│  ↳ Threads                  Catch up   3 ▕│  ↑ 1 unread               
+  ▄▄▄▄▄▕│                                          ▕│  Y  You  13:48           ▕
+    #  ▕│  # general                             2 ▕│     why is my laptop’s   ▕
+  ▀▀▀▀▀▕│  # releases                ? asks you  1 ▕│     fan going?           ▕
+────────┃  # incidents                             ▕│      T  1 reply    1 new █
+        │                                          ▕│ j/k · enter · J/K unread… 
+    ▦   │  + Add channel                           ▕│╭─ New thread ─ To Tade ──╮
+    ≡   │                                          ▕││ ask Regal about the     │
+    ○   │                                          ▕││ price▏                  │
+        │                                          ▕│╰─ enter sends ───────────╯
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                 
                                                                                ▕

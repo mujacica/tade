@@ -1,25 +1,25 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   ▄▄╭─ pnpm test in parcel-api ────────────────────────────────────────────────────────────────────────────── esc ─╮×   
-   ✓│ command · stopped · past its time limit of 30m · ran 30m                                                     │────
+    │ command · stopped · past its time limit of 30m · ran 30m                                                     │────
   ▀▀│ started Sun 13 Sep 13:08 · ended Sun 13 Sep 13:38 · limit 30m                                                │    
   ▄▄│ in ~/src/harbor-web                                                                                          │    
-   #│                                                                                                              │    
+    │                                                                                                              │    
   ▀▀│ $ cd ../parcel-api && pnpm test --reporter=dot                                                               │    
   ▄▄│                                                                                                              │    
-   □│ OUTPUT                                                                                                       │    
+    │ OUTPUT                                                                                                       │    
   ▀▀│ What it printed is no longer kept.                                                                          ▕│    
 ────│                                                                                                             ▕│    
 ▖ ▄▄│                                                                                                             ▕│    
-▌  M│                                                                                                             ▕│    
+▌   │                                                                                                             ▕│    
 ▘ ▀▀│                                                                                                             ▕│    
     │                                                                                                             ▕│    
     │                                                                                                             ▕│    
 ────│                                                                                                             ▕│    
     │                                                                                                             ▕│    
-   ▦│                                                                                                             ▕│    
-   ≡│                                                                                                             ▕│    
-   ○│                                                                                                             ▕│    
+    │                                                                                                             ▕│    
+    │                                                                                                             ▕│    
+    │                                                                                                             ▕│    
     │                                                                                                             ▕│    
 ━   │                                                                                                             ▕│   ━
     │                                                                                                             ▕│    

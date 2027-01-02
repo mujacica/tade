@@ -1,22 +1,22 @@
  ▄▀   T A D E      checkout ! ✕ ⠋ ◌3 ‖   ×  ≡     +              ! 1 waiting  ⠋ 1 working      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  ▄▄▄█│ ▾ AGENTS  2                         +    ▕│ fix-cha…    agent    actions     +          claude-opus-5 ▾     ×   
-   ✓ █│                                          ▕│─────────────────────────────────────────────────────────────────────
-  ▀▀▀█│ ▌ ✕ fix-charge                           ▕│                                                                     
-  ▄▄▄█│ ▌   tests failed twice                   ▕│  Its last run failed.                                               
-   # █│                                          ▕│                                                                     
-  ▀▀▀█│   ⠋ bump-mailer                          ▕│    Open its agent   where it stopped                                
-  ▄▄▄█│     working                              ▕│                                                                     
-   □ █│                                          ▕│                                                                     
-  ▀▀▀█┃ ▸ SMART QUEUE  5                   plan  ▕│                                                                     
-─────▕│ ▸ AUTOMATIONS         nothing on a clock ▕│                                                                     
-▖ ▄▄▄▕│ ▸ CHANGES  3                     vs main ▕│                                                                     
-──────│ ▸ FILES                                  ▕│                                                                     
-      │ ▸ NOTES  4                          +    ▕│                                                                     
-   ▦  │ ▸ GIT                                    ▕│                                                                     
-   ≡  │                                          ▕│                                                                     
-   ○  │                                          ▕│                                                                     
-      │                                          ▕│                                                                     
+  ▄▄▄▄▄█│ ▾ AGENTS  2                         +    ▕│ fix-cha…    agent    actions     +        claude-opus-5 ▾     ×   
+    ✓  █│                                          ▕│───────────────────────────────────────────────────────────────────
+  ▀▀▀▀▀█│ ▌ ✕ fix-charge                           ▕│                                                                   
+  ▄▄▄▄▄█│ ▌   tests failed twice                   ▕│  Its last run failed.                                             
+    #  █│                                          ▕│                                                                   
+  ▀▀▀▀▀█│   ⠋ bump-mailer                          ▕│    Open its agent   where it stopped                              
+  ▄▄▄▄▄█│     working                              ▕│                                                                   
+    □  █│                                          ▕│                                                                   
+  ▀▀▀▀▀█┃ ▸ SMART QUEUE  5                   plan  ▕│                                                                   
+───────▕│ ▸ AUTOMATIONS         nothing on a clock ▕│                                                                   
+▖ ▄▄▄▄▄▕│ ▸ CHANGES  3                     vs main ▕│                                                                   
+────────│ ▸ FILES                                  ▕│                                                                   
+        │ ▸ NOTES  4                          +    ▕│                                                                   
+    ▦   │ ▸ GIT                                    ▕│                                                                   
+    ≡   │                                          ▕│                                                                   
+    ○   │                                          ▕│                                                                   
+        │                                          ▕│                                                                   
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                         
                                                                                                                        ▕

@@ -1,25 +1,25 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   ▄▄╭─ Extensions ─────────────────────────────────────────────────────────────────────────────────────────── esc ─╮    
-   ✓│  search extensions          │ Sentry  built-in                                                  needs setup  │────
+    │  search extensions          │ Sentry  built-in                                                  needs setup  │────
   ▀▀│                             │ 7 tools · 1 watch · 2 settings                                                 │    
   ▄▄│ ● Checks                   ▕│                                                                                │    
-   #│                            ▕│ Reads the errors, traces, logs and metrics your projects send to Sentry, and  █│    
+    │                            ▕│ Reads the errors, traces, logs and metrics your projects send to Sentry, and  █│    
   ▀▀│ ● Dependencies             ▕│ hands fixes to agents.                                                        █│    
   ▄▄│                            ▕│                                                                               █│    
-   □│ ● Jev                      ▕│ ▲ no Sentry token: set $SENTRY_AUTH_TOKEN to a user auth token (org:read,     █│    
+    │ ● Jev                      ▕│ ▲ no Sentry token: set $SENTRY_AUTH_TOKEN to a user auth token (org:read,     █│    
   ▀▀│                            ▕│   project:read, event:read, event:write), or log in with sentry-cli           █│    
 ────│ ◐ Sentry                 ! ▕│                                                                               █│    
 ▖ ▄▄│                            ▕│ Not read: extensions.sentry.orgg                                              █│    
-▌  M│ ● Impeccable               ▕│                                                                               █│    
+▌   │ ● Impeccable               ▕│                                                                               █│    
 ▘ ▀▀│                            ▕│   Set up…     Turn off                                                        █│    
     │ ◐ Done-gate              ! ▕│                                                                               █│    
     │                            ▕│ HOW IT IS USED                                                                █│    
 ────│ ✗ standup                ! ▕│ · Says what is breaking in production (sentry_issues, sentry_issue,           █│    
-    │                            ▕│   sentry_trace).                                                              ▕│╮   
-   ▦│ ● GitHub                   ▕│ · Turns an error into work (sentry_fix): an agent with the stack already in   ▕││   
-   ≡│                            ▕│   hand.                                                                       ▕││   
-   ○│ ○ release-notes            ▕│ · Lets new errors find you: proposes a fix for each new or returning issue.   ▕│╯   
+    │                            ▕│   sentry_trace).                                                              ▕│─╮  
+    │ ● GitHub                   ▕│ · Turns an error into work (sentry_fix): an agent with the stack already in   ▕│ │  
+    │                            ▕│   hand.                                                                       ▕│ │  
+    │ ○ release-notes            ▕│ · Lets new errors find you: proposes a fix for each new or returning issue.   ▕│─╯  
     │                            ▕│ · Says something back — resolve, ignore, assign — only when you asked for     ▕│    
 ━   │ · Written by Tade        1 ▕│   it.                                                                         ▕│   ━
     │                            ▕│ · The token is kept in `config.yaml`, which any agent you run can read.       ▕│    

@@ -1,26 +1,26 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  ▄▄▄ │ ▾ AGENTS  2    ╭─ AWAY VIEW ────────────────────────────────────────────────────── esc ─╮                       
-   ✓  │                │                                                                        │───────────────────────
-  ▀▀▀ │ ▌ ! stripe-v15 │ ● On — this Mac and your tailnet reach it                    port 7654 │                       
-  ▄▄▄ │ ▌   wants you t│                                                                        │                       
-   #  │                │ THIS LAPTOP                                                            │                       
-  ▀▀▀ │   ⠋ refunds    │ http://localhost:7654                                     Open   Copy  │                       
-  ▄▄▄ │     working    │ No pairing or passkey needed on this Mac.                              │                       
-   □  │                │ Also http://127.0.0.1:7654                                             │                       
-  ▀▀▀ │ ▸ SMART QUEUE  │                                                                        │                       
-──────│ ▸ AUTOMATIONS  │ PHONE & OTHER DEVICES                                                  │                       
-▖ ▄▄▄ ┃ ▾ CHANGES  3   │ https://studio.yak-bebop.ts.net                                        │ture API changed,      
-▌  M  │  M package.json│ Tailscale · pairing and a passkey are required                         │Event signature.       
-▘ ▀▀▀ │  A src/webhooks│ PAIR A DEVICE                                                New code  │                       
-      │  M src/webhooks│                                                                        │                       
-      │                │                                                                        │                       
-──────│ ▾ FILES        │      █▀▀▀▀▀█ ▄█▀█▀▄▀  ██ ▄▄█   █▀▀▀▀▀█                                 │                       
-      │   ▾ src/       │      █ ███ █ █ ▄  ▄▄▄▀▄▀ ▀█▄▄█ █ ███ █                                 │───────────────────╮   
-   ▦  │       webhooks.│      █ ▀▀▀ █  ▄    █ ▀▄█▀▄▄█▀▄ █ ▀▀▀ █                                 │                   │   
-   ≡  │       webhooks.│      ▀▀▀▀▀▀▀ █ ▀▄█ █ █ █ ▀ █▄▀ ▀▀▀▀▀▀▀                                 │                   │   
-   ○  │   ▸ test/      │      ▀▄▄ ▄▄▀ █▄▀▄██▀▄ █▄▄  ▄█▀▀▀ ▄██▀                                  │───────────────────╯   
-      │     package.jso│      █▀█▀█▀▀█▄▀▀▄█  █▄  ▄ ▀▄ ▀█▀▄█▄█▀                                  │                       
+  ▄▄▄▄▄ │ ▾ AGENTS  2  ╭─ AWAY VIEW ────────────────────────────────────────────────────── esc ─╮                       
+    ✓   │              │                                                                        │───────────────────────
+  ▀▀▀▀▀ │ ▌ ! stripe-v1│ ● On — this Mac and your tailnet reach it                    port 7654 │                       
+  ▄▄▄▄▄ │ ▌   wants you│                                                                        │                       
+    #   │              │ THIS LAPTOP                                                            │                       
+  ▀▀▀▀▀ │   ⠋ refunds  │ http://localhost:7654                                     Open   Copy  │                       
+  ▄▄▄▄▄ │     working  │ No pairing or passkey needed on this Mac.                              │                       
+    □   │              │ Also http://127.0.0.1:7654                                             │                       
+  ▀▀▀▀▀ │ ▸ SMART QUEUE│                                                                        │                       
+────────│ ▸ AUTOMATIONS│ PHONE & OTHER DEVICES                                                  │                       
+▖ ▄▄▄▄▄ ┃ ▾ CHANGES  3 │ https://studio.yak-bebop.ts.net                                        │nature API changed,    
+▌   M   │  M package.js│ Tailscale · pairing and a passkey are required                         │ctEvent signature.     
+▘ ▀▀▀▀▀ │  A src/webhoo│ PAIR A DEVICE                                                New code  │                       
+        │  M src/webhoo│                                                                        │                       
+        │              │                                                                        │                       
+────────│ ▾ FILES      │      █▀▀▀▀▀█ ▄█▀█▀▄▀  ██ ▄▄█   █▀▀▀▀▀█                                 │                       
+        │   ▾ src/     │      █ ███ █ █ ▄  ▄▄▄▀▄▀ ▀█▄▄█ █ ███ █                                 │────────────────────╮  
+    ▦   │       webhook│      █ ▀▀▀ █  ▄    █ ▀▄█▀▄▄█▀▄ █ ▀▀▀ █                                 │                    │  
+    ≡   │       webhook│      ▀▀▀▀▀▀▀ █ ▀▄█ █ █ █ ▀ █▄▀ ▀▀▀▀▀▀▀                                 │                    │  
+    ○   │   ▸ test/    │      ▀▄▄ ▄▄▀ █▄▀▄██▀▄ █▄▄  ▄█▀▀▀ ▄██▀                                  │────────────────────╯  
+        │     package.j│      █▀█▀█▀▀█▄▀▀▄█  █▄  ▄ ▀▄ ▀█▀▄█▄█▀                                  │                       
 ━   orchestrator     + │      ▀█  █ ▀▀▀▄▀▄▀▀▀ ██ ▀▄▄ ▀▀▄▀   ▄██                                 │━━━━━━━━━   ↑     ↓   ━
                        │      ▀ █▀ ▀▀▄▄▀▄ █  ▀ ▀ ▄█ █▄▀█▀█▄██▀▄                                 │                       
                        │      ▄ ▄▄▀▀▀▄█▀▀▀▀  █ ▀ █▄ █▄▀█▄▀▀▄▄▄█                                 │                      ▕

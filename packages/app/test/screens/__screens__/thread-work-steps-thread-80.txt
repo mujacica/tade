@@ -1,32 +1,32 @@
  ▄▀   T A D E    Threads  # general                   ! 1  ⠋ 1   in checkout    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  ▄▄▄ │ THREADS                        / search  ▕│ ‹ Thread  # gen…          ⋯ 
-   ✓  │                                          ▕│─────────────────────────────
-  ▀▀▀ │  ↳ Threads                  Catch up   2 ▕│     of its nine minutes. I ▕
-  ▄▄▄ │                                          ▕│     started an agent on a  ▕
-   #  │  # general                             1 ▕│     cache.                 ▕
-  ▀▀▀ │  # releases                            1 ▕│                            ▕
-  ▄▄▄ │  # incidents                             ▕│     ┌ cache-ci ──────────┐ ▕
-   □  │                                          ▕│     │ Cache the install  │ ▕
-  ▀▀▀ │  + Add channel                           ▕│     │ in CI              │ ▕
-──────│                                          ▕│     │ ⠋ Running the tes… │ █
-▖ ▄▄▄ │                                          ▕│     │   11m 00s · Opus … │ █
-▌  M  │                                          ▕│     │ 1 of 3 steps       │ █
-▘ ▀▀▀ │                                          ▕│     │ ✓ Read the         │ █
-      ┃                                          ▕│     │   workflow         │ █
-      │                                          ▕│     │ ⠋ Cache the        │ █
-      │                                          ▕│     │   install          │ █
-      │                                          ▕│     │ ○ Measure three    │ █
-      │                                          ▕│     │   runs             │ █
-      │                                          ▕│     └────────────────────┘ █
-      │                                          ▕│                            █
-      │                                          ▕│     ┌ split-tests ───────┐ █
-──────│                                          ▕│     │ ◌ Waiting to start │ █
-      │                                          ▕│     └────────────────────┘ █
-   ▦  │                                          ▕│ o open agent · enter reply… 
-   ≡  │                                          ▕│╭─ Reply in this thread ────╮
-   ○  │                                          ▕││ Ask Tade (@tade)          │
-      │                                          ▕│╰─ click or enter to reply ─╯
+  ▄▄▄▄▄ │ THREADS                        / search  ▕│ ‹ Thread  # gen…        ⋯ 
+    ✓   │                                          ▕│───────────────────────────
+  ▀▀▀▀▀ │  ↳ Threads                  Catch up   2 ▕│     six of its nine      ▕
+  ▄▄▄▄▄ │                                          ▕│     minutes. I started   ▕
+    #   │  # general                             1 ▕│     an agent on a cache. ▕
+  ▀▀▀▀▀ │  # releases                            1 ▕│                          ▕
+  ▄▄▄▄▄ │  # incidents                             ▕│     ┌ cache-ci ────────┐ ▕
+    □   │                                          ▕│     │ Cache the        │ ▕
+  ▀▀▀▀▀ │  + Add channel                           ▕│     │ install in CI    │ ▕
+────────│                                          ▕│     │ ⠋ Running the t… │ █
+▖ ▄▄▄▄▄ │                                          ▕│     │   11m 00s · Opu… │ █
+▌   M   │                                          ▕│     │ 1 of 3 steps     │ █
+▘ ▀▀▀▀▀ │                                          ▕│     │ ✓ Read the       │ █
+        ┃                                          ▕│     │   workflow       │ █
+        │                                          ▕│     │ ⠋ Cache the      │ █
+        │                                          ▕│     │   install        │ █
+        │                                          ▕│     │ ○ Measure three  │ █
+        │                                          ▕│     │   runs           │ █
+        │                                          ▕│     └──────────────────┘ █
+        │                                          ▕│                          █
+        │                                          ▕│     ┌ split-tests ─────┐ █
+────────│                                          ▕│     │ ◌ Waiting to st… │ █
+        │                                          ▕│     └──────────────────┘ █
+    ▦   │                                          ▕│ o open agent · enter rep… 
+    ≡   │                                          ▕│╭─ Reply in this thread ──╮
+    ○   │                                          ▕││ Ask Tade (@tade)        │
+        │                                          ▕│╰─ enter to reply ────────╯
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                 
                                                                                ▕

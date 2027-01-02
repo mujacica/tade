@@ -1,22 +1,22 @@
  ▄▀   T A D E    Threads  every channel               ! 1  ⠋ 1   in checkout    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  ▄▄▄█│ THREADS                        / search  ▕│ ‹ Catch up          Undo  u 
-   ✓ █│                                          ▕│─────────────────────────────
-  ▀▀▀█│  ↳ Threads                  Catch up   3 ▕│                             
-  ▄▄▄█│                                          ▕│ 3 threads read, 1 kept      
-   # █│  # general                             2 ▕│ unread                      
-  ▀▀▀█│  # releases                            1 ▕│                             
-  ▄▄▄█│                                          ▕│  Threads  b                 
-   □ █│  + Add channel                           ▕│                             
-  ▀▀▀█┃                                          ▕│                             
-─────▕│                                          ▕│                             
-▖ ▄▄▄▕│                                          ▕│                             
-──────│                                          ▕│                             
-      │                                          ▕│                             
-   ▦  │                                          ▕│                             
-   ≡  │                                          ▕│                             
-   ○  │                                          ▕│                             
-      │                                          ▕│ u undo · b back             
+  ▄▄▄▄▄█│ THREADS                        / search  ▕│ ‹ Catch up        Undo  u 
+    ✓  █│                                          ▕│───────────────────────────
+  ▀▀▀▀▀█│  ↳ Threads                  Catch up   3 ▕│                           
+  ▄▄▄▄▄█│                                          ▕│ 3 threads read, 1 kept    
+    #  █│  # general                             2 ▕│ unread                    
+  ▀▀▀▀▀█│  # releases                            1 ▕│                           
+  ▄▄▄▄▄█│                                          ▕│  Threads  b               
+    □  █│  + Add channel                           ▕│                           
+  ▀▀▀▀▀█┃                                          ▕│                           
+───────▕│                                          ▕│                           
+▖ ▄▄▄▄▄▕│                                          ▕│                           
+────────│                                          ▕│                           
+        │                                          ▕│                           
+    ▦   │                                          ▕│                           
+    ≡   │                                          ▕│                           
+    ○   │                                          ▕│                           
+        │                                          ▕│ u undo · b back           
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                 
                                                                                ▕

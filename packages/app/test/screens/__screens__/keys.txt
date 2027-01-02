@@ -1,26 +1,26 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  ▄▄▄ │ ▾ AGEN╭─ Shortcuts ──────────────────────────────────────────────────────────────────────── esc ─╮              
-   ✓  │       │                                                                                         █│──────────────
-  ▀▀▀ │ ▌ ! st│▌Agent by number              ctrl   +   1–9    the agent in that place in the sidebar   █│              
-  ▄▄▄ │ ▌   wa│ Project by number            ctrl   +   shift   +   1–9    the project in that place a… █│              
-   #  │       │ Tade from a lane             ctrl   +   ]    in a terminal or an agent, then a key here █│              
-  ▀▀▀ │   ⠋ re│ Search                       ctrl   +   k    agents, files · leader first in nano, vim  █│              
-  ▄▄▄ │     wo│ Next agent                   tab    the next agent, then the orchestrator               █│              
-   □  │       │ Previous agent               shift   +   tab    back through the same                   █│              
-  ▀▀▀ │ ▸ SMAR│ Talk to Tade                 ctrl   +   /    type to the orchestrator                   █│              
-──────│ ▸ AUTO│ Next waiting agent           ctrl   +   q    the agent waiting on you                   █│              
-▖ ▄▄▄ ┃ ▾ CHAN│ New agent                    ctrl   +   n    start one in the project you are in        █│changed,      
-▌  M  │  M pac│ New terminal                 ctrl   +   t    a terminal in the bottom panel             █│nature.       
-▘ ▀▀▀ │  A src│ New thread                   ctrl   +   shift   +   t    a new one, in Threads          █│              
-      │  M src│ Threads                      ctrl   +   j    the Threads place, where you left it       █│              
-      │       │ Previous unread thread       alt   +   up    the unread one above, in Threads           █│              
-──────│ ▾ FILE│ Next unread thread           alt   +   down    the unread one below, in Threads         █│              
-      │   ▾ sr│ Open project                 ctrl   +   o    add or go to a repository                  █│──────────╮   
-   ▦  │       │ Extensions                   ctrl   +   shift   +   e    turn them on and off           ▕│          │   
-   ≡  │       │ Settings                     ctrl   +   ,    this panel                                 ▕│          │   
-   ○  │   ▸ te│ Bottom panel fills window    ctrl   +   shift   +   f    it takes the whole window      ▕│──────────╯   
-      │     pa│ Shortcuts                    F1    the sheet of every shortcut                          ▕│              
+  ▄▄▄▄▄ │ ▾ AG╭─ Shortcuts ──────────────────────────────────────────────────────────────────────── esc ─╮              
+    ✓   │     │                                                                                         █│──────────────
+  ▀▀▀▀▀ │ ▌ ! │▌Agent by number              ctrl   +   1–9    the agent in that place in the sidebar   █│              
+  ▄▄▄▄▄ │ ▌   │ Project by number            ctrl   +   shift   +   1–9    the project in that place a… █│              
+    #   │     │ Tade from a lane             ctrl   +   ]    in a terminal or an agent, then a key here █│              
+  ▀▀▀▀▀ │   ⠋ │ Search                       ctrl   +   k    agents, files · leader first in nano, vim  █│              
+  ▄▄▄▄▄ │     │ Next agent                   tab    the next agent, then the orchestrator               █│              
+    □   │     │ Previous agent               shift   +   tab    back through the same                   █│              
+  ▀▀▀▀▀ │ ▸ SM│ Talk to Tade                 ctrl   +   /    type to the orchestrator                   █│              
+────────│ ▸ AU│ Next waiting agent           ctrl   +   q    the agent waiting on you                   █│              
+▖ ▄▄▄▄▄ ┃ ▾ CH│ New agent                    ctrl   +   n    start one in the project you are in        █│I changed,    
+▌   M   │  M p│ New terminal                 ctrl   +   t    a terminal in the bottom panel             █│ignature.     
+▘ ▀▀▀▀▀ │  A s│ New thread                   ctrl   +   shift   +   t    a new one, in Threads          █│              
+        │  M s│ Threads                      ctrl   +   j    the Threads place, where you left it       █│              
+        │     │ Previous unread thread       alt   +   up    the unread one above, in Threads           █│              
+────────│ ▾ FI│ Next unread thread           alt   +   down    the unread one below, in Threads         █│              
+        │   ▾ │ Open project                 ctrl   +   o    add or go to a repository                  █│───────────╮  
+    ▦   │     │ Extensions                   ctrl   +   shift   +   e    turn them on and off           ▕│           │  
+    ≡   │     │ Settings                     ctrl   +   ,    this panel                                 ▕│           │  
+    ○   │   ▸ │ Bottom panel fills window    ctrl   +   shift   +   f    it takes the whole window      ▕│───────────╯  
+        │     │ Shortcuts                    F1    the sheet of every shortcut                          ▕│              
 ━   orchestrat│ Plans                        ctrl   +   shift   +   p    every plan, and its graph      ▕│   ↑     ↓   ━
               │ Reload                       ctrl   +   shift   +   r    restart with your changes      ▕│              
               │ Allow                        a    allow what an agent asks, while one waits             ▕│             ▕

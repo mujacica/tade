@@ -1,25 +1,25 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   ▄▄╭─ Extensions ─────────────────────────────────────────────────────────────────────────────────────────── esc ─╮    
-   ✓│  search extensions          │ Written by Tade                                                                │────
+    │  search extensions          │ Written by Tade                                                                │────
   ▀▀│                             │ 1 tool Tade wrote for itself                                                   │    
   ▄▄│ ● Checks                   ▕│                                                                                │    
-   #│                            ▕│ Tools Tade wrote for itself. One you turn on loads at the next start.         ▕│    
+    │                            ▕│ Tools Tade wrote for itself. One you turn on loads at the next start.         ▕│    
   ▀▀│ ● Dependencies             ▕│                                                                               ▕│    
   ▄▄│                            ▕│ ○ standup-notes  off                                       Read     Turn on   ▕│    
-   □│ ● Jev                      ▕│   Reads out what each agent did yesterday, because you ask every morning.     ▕│    
+    │ ● Jev                      ▕│   Reads out what each agent did yesterday, because you ask every morning.     ▕│    
   ▀▀│                            ▕│                                                                               ▕│    
 ────│ ◐ Sentry                 ! ▕│                                                                               ▕│    
 ▖ ▄▄│                            ▕│                                                                               ▕│    
-▌  M│ ● Impeccable               ▕│                                                                               ▕│    
+▌   │ ● Impeccable               ▕│                                                                               ▕│    
 ▘ ▀▀│                            ▕│                                                                               ▕│    
     │ ◐ Done-gate              ! ▕│                                                                               ▕│    
     │                            ▕│                                                                               ▕│    
 ────│ ✗ standup                ! ▕│                                                                               ▕│    
-    │                            ▕│                                                                               ▕│╮   
-   ▦│ ● GitHub                   ▕│                                                                               ▕││   
-   ≡│                            ▕│                                                                               ▕││   
-   ○│ ○ release-notes            ▕│                                                                               ▕│╯   
+    │                            ▕│                                                                               ▕│─╮  
+    │ ● GitHub                   ▕│                                                                               ▕│ │  
+    │                            ▕│                                                                               ▕│ │  
+    │ ○ release-notes            ▕│                                                                               ▕│─╯  
     │                            ▕│                                                                               ▕│    
 ━   │▌· Written by Tade        1 ▕│                                                                               ▕│   ━
     │▌                           ▕│                                                                               ▕│    

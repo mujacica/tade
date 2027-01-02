@@ -1,25 +1,25 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   ▄▄▄╭─ To-do · checkout ─────────────────────────────────────────────────────────────────────────────────── esc ─╮     
-   ✓ │ over  This project    Its group    Everything                                                              │─────
+    ✓│ over  This project    Its group    Everything                                                              │─────
   ▀▀▀│  ▏type to find one, or to add one for yourself                                                             │     
   ▄▄▄│                                                                                                            │     
-   # │ For you to look at 1                                                                                      ▕│     
+    #│ For you to look at 1                                                                                      ▕│     
   ▀▀▀│▌ □ Refunds go through the ledger                                                        finished · tested ▕│     
   ▄▄▄│▌   checkout · 50m ago                                                                                     ▕│     
-   □ │ Working 1                                                                                                 ▕│     
+    □│ Working 1                                                                                                 ▕│     
   ▀▀▀│  □ Move checkout to Stripe v15                                                            2 of 3 finished ▕│     
 ─────│    checkout, search · 2m ago                                                                              ▕│     
-▖ ▄▄▄│                                                                                                           ▕│     
-▌  M │                                                                                                           ▕│     
+▖ ▄▄▄│                                                                                                           ▕│,    
+▌   M│                                                                                                           ▕│     
 ▘ ▀▀▀│                                                                                                           ▕│     
      │                                                                                                           ▕│     
      │                                                                                                           ▕│     
 ─────│                                                                                                           ▕│     
-     │                                                                                                           ▕│─╮   
-   ▦ │                                                                                                           ▕│ │   
-   ≡ │                                                                                                           ▕│ │   
-   ○ │                                                                                                           ▕│─╯   
+     │                                                                                                           ▕│──╮  
+    ▦│                                                                                                           ▕│  │  
+    ≡│                                                                                                           ▕│  │  
+    ○│                                                                                                           ▕│──╯  
      │                                                                                                           ▕│     
 ━   o│                                                                                                           ▕│↓   ━
      │                                                                                                           ▕│     

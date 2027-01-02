@@ -1,26 +1,26 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  ▄▄▄ │ ▾ AGEN╭─ Shortcuts ──────────────────────────────────────────────────────────────────────── esc ─╮              
-   ✓  │       │                                                                                         █│──────────────
-  ▀▀▀ │ ▌ ! st│ Agent by number              ctrl   +   1–9    the agent in that place in the sidebar   █│              
-  ▄▄▄ │ ▌   wa│ Project by nu╭─ Next waiting agent ───────────────────────────────── esc ─╮hat place a… █│              
-   #  │       │ Tade from a l│                                                            │n a key here █│              
-  ▀▀▀ │   ⠋ re│ Search       │              Press the keys for Next waiting agent.        │n nano, vim  █│              
-  ▄▄▄ │     wo│ Next agent   │                                                            │             █│              
-   □  │       │ Previous agen│                        ctrl   +   g                        │             █│              
-  ▀▀▀ │ ▸ SMAR│ Talk to Tade │                                                            │             █│              
-──────│ ▸ AUTO│▌Next waiting │ ✓ Nothing in pi or your shell uses this.                   │             █│              
-▖ ▄▄▄ ┃ ▾ CHAN│ New agent    │                                                            │re in        █│changed,      
-▌  M  │  M pac│ New terminal │ Suggested:    ctrl   +   space      F5      ctrl   +   t   │             █│nature.       
-▘ ▀▀▀ │  A src│ New thread   │ Not a key that types a character.                          │ads          █│              
-      │  M src│ Threads      │                                                            │eft it       █│              
-      │       │ Previous unre│                               Try another     Use ctrl+g   │ds           █│              
-──────│ ▾ FILE│ Next unread t╰────────────────────────────────────────────────────────────╯eads         █│              
-      │   ▾ sr│ Open project                 ctrl   +   o    add or go to a repository                  █│──────────╮   
-   ▦  │       │ Extensions                   ctrl   +   shift   +   e    turn them on and off           ▕│          │   
-   ≡  │       │ Settings                     ctrl   +   ,    this panel                                 ▕│          │   
-   ○  │   ▸ te│ Bottom panel fills window    ctrl   +   shift   +   f    it takes the whole window      ▕│──────────╯   
-      │     pa│ Shortcuts                    F1    the sheet of every shortcut                          ▕│              
+  ▄▄▄▄▄ │ ▾ AG╭─ Shortcuts ──────────────────────────────────────────────────────────────────────── esc ─╮              
+    ✓   │     │                                                                                         █│──────────────
+  ▀▀▀▀▀ │ ▌ ! │ Agent by number              ctrl   +   1–9    the agent in that place in the sidebar   █│              
+  ▄▄▄▄▄ │ ▌   │ Project by nu╭─ Next waiting agent ───────────────────────────────── esc ─╮hat place a… █│              
+    #   │     │ Tade from a l│                                                            │n a key here █│              
+  ▀▀▀▀▀ │   ⠋ │ Search       │              Press the keys for Next waiting agent.        │n nano, vim  █│              
+  ▄▄▄▄▄ │     │ Next agent   │                                                            │             █│              
+    □   │     │ Previous agen│                        ctrl   +   g                        │             █│              
+  ▀▀▀▀▀ │ ▸ SM│ Talk to Tade │                                                            │             █│              
+────────│ ▸ AU│▌Next waiting │ ✓ Nothing in pi or your shell uses this.                   │             █│              
+▖ ▄▄▄▄▄ ┃ ▾ CH│ New agent    │                                                            │re in        █│I changed,    
+▌   M   │  M p│ New terminal │ Suggested:    ctrl   +   space      F5      ctrl   +   t   │             █│ignature.     
+▘ ▀▀▀▀▀ │  A s│ New thread   │ Not a key that types a character.                          │ads          █│              
+        │  M s│ Threads      │                                                            │eft it       █│              
+        │     │ Previous unre│                               Try another     Use ctrl+g   │ds           █│              
+────────│ ▾ FI│ Next unread t╰────────────────────────────────────────────────────────────╯eads         █│              
+        │   ▾ │ Open project                 ctrl   +   o    add or go to a repository                  █│───────────╮  
+    ▦   │     │ Extensions                   ctrl   +   shift   +   e    turn them on and off           ▕│           │  
+    ≡   │     │ Settings                     ctrl   +   ,    this panel                                 ▕│           │  
+    ○   │   ▸ │ Bottom panel fills window    ctrl   +   shift   +   f    it takes the whole window      ▕│───────────╯  
+        │     │ Shortcuts                    F1    the sheet of every shortcut                          ▕│              
 ━   orchestrat│ Plans                        ctrl   +   shift   +   p    every plan, and its graph      ▕│   ↑     ↓   ━
               │ Reload                       ctrl   +   shift   +   r    restart with your changes      ▕│              
               │ Allow                        a    allow what an agent asks, while one waits             ▕│             ▕

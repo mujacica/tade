@@ -1,26 +1,26 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  ▄▄▄ │ ▾ ╭─ Search ──────────────────────────────────────────────────────────────────────────────── ctrl+k ─╮          
-   ✓  │   │ ⌕ stop whoever is doing the stripe upgrade▏                                                      │──────────
-  ▀▀▀ │ ▌ │     @ agents     # in files     > actions                                file:42 goes to a line  │          
-  ▄▄▄ │ ▌ │                                                                                                  │          
-   #  │   │ MIGHT MEAN  2                                                                                   ▕│          
-  ▀▀▀ │   │▌ ■ Stop stripe-v15                                                                              ▕│          
-  ▄▄▄ │   │  ● stripe-v15  in checkout                                                       waiting on you ▕│          
-   □  │   │                                                                                                 ▕│          
-  ▀▀▀ │ ▸ │                                                                                                 ▕│          
-──────│ ▸ │                                                                                                 ▕│          
-▖ ▄▄▄ ┃ ▾ │                                                                                                 ▕│ged,      
-▌  M  │  M│                                                                                                 ▕│re.       
-▘ ▀▀▀ │  A│                                                                                                 ▕│          
-      │  M│                                                                                                 ▕│          
-      │   │                                                                                                 ▕│          
-──────│ ▾ │                                                                                                 ▕│          
-      │   │                                                                                                 ▕│──────╮   
-   ▦  │   │                                                                                                 ▕│      │   
-   ≡  │   │                                                                                                 ▕│      │   
-   ○  │   │                                                                                                 ▕│──────╯   
-      │   │                                                                                                 ▕│          
+  ▄▄▄▄▄ │ ╭─ Search ──────────────────────────────────────────────────────────────────────────────── ctrl+k ─╮          
+    ✓   │ │ ⌕ stop whoever is doing the stripe upgrade▏                                                      │──────────
+  ▀▀▀▀▀ │ │     @ agents     # in files     > actions                                file:42 goes to a line  │          
+  ▄▄▄▄▄ │ │                                                                                                  │          
+    #   │ │ MIGHT MEAN  2                                                                                   ▕│          
+  ▀▀▀▀▀ │ │▌ ■ Stop stripe-v15                                                                              ▕│          
+  ▄▄▄▄▄ │ │  ● stripe-v15  in checkout                                                       waiting on you ▕│          
+    □   │ │                                                                                                 ▕│          
+  ▀▀▀▀▀ │ │                                                                                                 ▕│          
+────────│ │                                                                                                 ▕│          
+▖ ▄▄▄▄▄ ┃ │                                                                                                 ▕│anged,    
+▌   M   │ │                                                                                                 ▕│ture.     
+▘ ▀▀▀▀▀ │ │                                                                                                 ▕│          
+        │ │                                                                                                 ▕│          
+        │ │                                                                                                 ▕│          
+────────│ │                                                                                                 ▕│          
+        │ │                                                                                                 ▕│───────╮  
+    ▦   │ │                                                                                                 ▕│       │  
+    ≡   │ │                                                                                                 ▕│       │  
+    ○   │ │                                                                                                 ▕│───────╯  
+        │ │                                                                                                 ▕│          
 ━   orches│                                                                                                 ▕│     ↓   ━
           │                                                                                                 ▕│          
           │                                                                                                 ▕│         ▕

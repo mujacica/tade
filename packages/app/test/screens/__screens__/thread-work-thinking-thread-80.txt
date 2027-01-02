@@ -1,32 +1,32 @@
  ▄▀   T A D E    Threads  # general                   ! 1  ⠋ 1   in checkout    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  ▄▄▄ │ THREADS                        / search  ▕│ ‹ Thread  # gen…          ⋯ 
-   ✓  │                                          ▕│─────────────────────────────
-  ▀▀▀ │  ↳ Threads                  Catch up   1 ▕│                             
-  ▄▄▄ │                                          ▕│                             
-   #  │  # general                               ▕│                             
-  ▀▀▀ │  # releases                            1 ▕│                             
-  ▄▄▄ │  # incidents                             ▕│                             
-   □  │                                          ▕│                             
-  ▀▀▀ │  + Add channel                           ▕│                             
-──────│                                          ▕│                             
-▖ ▄▄▄ │                                          ▕│                             
-▌  M  │                                          ▕│                             
-▘ ▀▀▀ │                                          ▕│                             
-      ┃                                          ▕│                             
-      │                                          ▕│                             
-      │                                          ▕│  Y  You  Today at 13:40     
-      │                                          ▕│ Why is CI slow since        
-      │                                          ▕│ Tuesday? Fix it if it is    
-      │                                          ▕│ the install.                
-      │                                          ▕│  ⠋ Working                  
-      │                                          ▕│                             
-──────│                                          ▕│                             
-      │                                          ▕│ ⠋ Tade is thinking…         
-   ▦  │                                          ▕│ enter reply · b close · w … 
-   ≡  │                                          ▕│╭─ Reply in this thread ────╮
-   ○  │                                          ▕││ Ask Tade (@tade)          │
-      │                                          ▕│╰─ click or enter to reply ─╯
+  ▄▄▄▄▄ │ THREADS                        / search  ▕│ ‹ Thread  # gen…        ⋯ 
+    ✓   │                                          ▕│───────────────────────────
+  ▀▀▀▀▀ │  ↳ Threads                  Catch up   1 ▕│                           
+  ▄▄▄▄▄ │                                          ▕│                           
+    #   │  # general                               ▕│                           
+  ▀▀▀▀▀ │  # releases                            1 ▕│                           
+  ▄▄▄▄▄ │  # incidents                             ▕│                           
+    □   │                                          ▕│                           
+  ▀▀▀▀▀ │  + Add channel                           ▕│                           
+────────│                                          ▕│                           
+▖ ▄▄▄▄▄ │                                          ▕│                           
+▌   M   │                                          ▕│                           
+▘ ▀▀▀▀▀ │                                          ▕│                           
+        ┃                                          ▕│                           
+        │                                          ▕│                           
+        │                                          ▕│  Y  You  Today at 13:40   
+        │                                          ▕│ Why is CI slow since      
+        │                                          ▕│ Tuesday? Fix it if it is  
+        │                                          ▕│ the install.              
+        │                                          ▕│  ⠋ Working                
+        │                                          ▕│                           
+────────│                                          ▕│                           
+        │                                          ▕│ ⠋ Tade is thinking…       
+    ▦   │                                          ▕│ enter reply · b close · … 
+    ≡   │                                          ▕│╭─ Reply in this thread ──╮
+    ○   │                                          ▕││ Ask Tade (@tade)        │
+        │                                          ▕│╰─ enter to reply ────────╯
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                 
                                                                                ▕

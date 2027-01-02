@@ -1,22 +1,22 @@
  ▄▀   T A D E    Threads  every channel                                                    ! 1 waiting  ⠋ 1 working   in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  ▄▄▄█│ THREADS                        / search  ▕│ Threads                                                                                                     
-   ✓ █│                                          ▕│ Marked all as read   Undo  u                                                                                
-  ▀▀▀█│  ↳ Threads                               ▕│─────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  ▄▄▄█│                                          ▕│                                                                                                             
-   # █│  # general                               ▕│    Why does the search index rebuild on every start?                                                  16m   
-  ▀▀▀█│  # releases                              ▕│    # general  agent: Fixed: the version is the schema’s now. A start takes 0.4 s, not 6 s.                  
-  ▄▄▄█│                                          ▕│                                                                                                             
-   □ █│  + Add channel                           ▕│    Can 0.9 go out today?                                                                              40m   
-  ▀▀▀█┃                                          ▕│    # releases  agent: Almost: the changelog is missing an entry for the new queue.                          
-─────▕│                                          ▕│                                                                                                             
-▖ ▄▄▄▕│                                          ▕│    Which of our test files are slowest?                                                             12:20   
-──────│                                          ▕│    # general  agent: heart.test.ts, at 41 seconds.                                                          
-      │                                          ▕│                                                                                                             
-   ▦  │                                          ▕│                                                                                                             
-   ≡  │                                          ▕│                                                                                                             
-   ○  │                                          ▕│                                                                                                             
-      │                                          ▕│ j/k move · enter open · C catch up · R all read · m mute · f follow · b back                                
+  ▄▄▄▄▄█│ THREADS                        / search  ▕│ Threads                                                                                                   
+    ✓  █│                                          ▕│ Marked all as read   Undo  u                                                                              
+  ▀▀▀▀▀█│  ↳ Threads                               ▕│───────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ▄▄▄▄▄█│                                          ▕│                                                                                                           
+    #  █│  # general                               ▕│    Why does the search index rebuild on every start?                                                16m   
+  ▀▀▀▀▀█│  # releases                              ▕│    # general  agent: Fixed: the version is the schema’s now. A start takes 0.4 s, not 6 s.                
+  ▄▄▄▄▄█│                                          ▕│                                                                                                           
+    □  █│  + Add channel                           ▕│    Can 0.9 go out today?                                                                            40m   
+  ▀▀▀▀▀█┃                                          ▕│    # releases  agent: Almost: the changelog is missing an entry for the new queue.                        
+───────▕│                                          ▕│                                                                                                           
+▖ ▄▄▄▄▄▕│                                          ▕│    Which of our test files are slowest?                                                           12:20   
+────────│                                          ▕│    # general  agent: heart.test.ts, at 41 seconds.                                                        
+        │                                          ▕│                                                                                                           
+    ▦   │                                          ▕│                                                                                                           
+    ≡   │                                          ▕│                                                                                                           
+    ○   │                                          ▕│                                                                                                           
+        │                                          ▕│ j/k move · enter open · C catch up · R all read · m mute · f follow · b back                              
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 
                                                                                                                                                                ▕

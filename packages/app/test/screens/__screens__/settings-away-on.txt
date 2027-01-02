@@ -1,17 +1,17 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   ▄▄╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮    
-   ✓│  find a setting…            │ Away & notifications     how Tade reaches you when you are not at this window  │────
+    │  find a setting…            │ Away & notifications     how Tade reaches you when you are not at this window  │────
   ▀▀│ □ Changed only           6  │                                                                                │    
   ▄▄│                             │  away on · reach loopback · home network · public none · passkey 12h · trus…   │    
-   #│  Agents                    ▕│                                                                                │    
+    │  Agents                    ▕│                                                                                │    
   ▀▀│    push never · approvals… ▕│ NOTIFICATIONS                                                                 █│    
   ▄▄│                            ▕│▌Notifications           ████──── off                                          █│    
-   □│  Talking to Tade           ▕│▌                        a desktop notification when an agent starts wanting   █│    
+    │  Talking to Tade           ▕│▌                        a desktop notification when an agent starts wanting   █│    
   ▀▀│    Tade on its default · … ▕│▌                        you while the window is behind something else, once … █│    
 ────│                            ▕│▌                                                                              █│    
 ▖ ▄▄│▌ Away & notifications    ● ▕│ Inbox attention           ◉ full     ○ quiet     ○ off                        █│    
-▌  M│▌   away on · reach loopba… ▕│                                                                               █│    
+▌   │▌   away on · reach loopba… ▕│                                                                               █│    
 ▘ ▀▀│▌                           ▕│ Serve the away view     ────████ on                                         ● █│    
     │  Projects              ▲ 1 ▕│                                                                               █│    
     │    2 differ from machine   ▕│ ● On — this Mac and your tailnet reach it                           port 7654 █│    
@@ -46,10 +46,10 @@
     │                            ▕│      ▀▀▀▀▀▀▀ ▀ ▀▀  ▀▀▀▀    ▀ ▀  ▀   ▀                                         ▕│    
     │                            ▕│                                                                               ▕│    
 ────│                            ▕│                                                                               ▕│    
-    │                            ▕│                                                                               ▕│╮   
-   ▦│                            ▕│ https://studio.yak-bebop.ts.net/pair#t=Qp3vNn1bXg7kQ2mPvR4tLz8   Open   Copy  ▕││   
-   ≡│                            ▕│ Scan it with a phone’s camera, or open the link · 1:24 left                   ▕││   
-   ○│                            ▕│                                                                               ▕│╯   
+    │                            ▕│                                                                               ▕│─╮  
+    │                            ▕│ https://studio.yak-bebop.ts.net/pair#t=Qp3vNn1bXg7kQ2mPvR4tLz8   Open   Copy  ▕│ │  
+    │                            ▕│ Scan it with a phone’s camera, or open the link · 1:24 left                   ▕│ │  
+    │                            ▕│                                                                               ▕│─╯  
     │                            ▕│ DEVICES  1 paired · 1 connected                                               ▕│    
 ━   │                            ▕│                                                                               ▕│   ━
     │                            ▕│  ● iPhone  connected now                                            Sign out  ▕│    

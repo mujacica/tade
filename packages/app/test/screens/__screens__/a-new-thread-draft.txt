@@ -1,38 +1,38 @@
  ▄▀   T A D E    Threads  # general                                                        ! 1 waiting  ⠋ 1 working   in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-▖ ▄▄▄ │ THREADS                        / search  ▕│ # general                                                                                                   
-▌  1  │                                          ▕│─────────────────────────────────────────────────────────────────────────────────────────────────────────────
-▘ ▀▀▀ │  ↳ Threads                  Catch up   3 ▕│                                                                                                             
-  ▄▄▄ │                                          ▕│                                                                                                             
-   #  │  # general                             2 ▕│                                                                                                             
-  ▀▀▀ │  # releases                ? asks you  1 ▕│                                                                                                             
-  ▄▄▄ │  # incidents                             ▕│                                                                                                             
-   □  │                                          ▕│                                                                                                             
-  ▀▀▀ │  + Add channel                           ▕│                                                                                                             
-──────│                                          ▕│                                                                                                             
-▖ ▄▄▄ │                                          ▕│                                                                                                             
-▌  M  │                                          ▕│                                                                                                             
-▘ ▀▀▀ │                                          ▕│                                                                                                             
-      │                                          ▕│                                                                                                             
-      │                                          ▕│  ▸ Archived · 1                                                                                             
-      │                                          ▕│                                                                                                             
-      ┃                                          ▕│ Today                                                                                                       
-      │                                          ▕│ ─────────────────────────────────────────────────────────────────────────────────────────────────────────── 
-      │                                          ▕│  Y  You  12:20                                                                                              
-      │                                          ▕│     read the Regal plan and tell me what is weak in it                                                      
-      │                                          ▕│     1 reply  Today at 12:22                                                                                 
-      │                                          ▕│                                                                                                             
-      │                                          ▕│  Y  You  13:10                                                                                              
-      │                                          ▕│     what is taking all the space in Downloads?                                                              
-      │                                          ▕│      A  1 reply  Today at 13:11  1 new                                                                      
-      │                                          ▕│                                                                                                             
-      │                                          ▕│  Y  You  13:48                                                                                              
-──────│                                          ▕│     why is my laptop’s fan going?                                                                           
-      │                                          ▕│      T  1 reply  ⠋ Agent · Reading mds_stores.log  1 new                                                    
-   ▦  │                                          ▕│ j/k · enter · J/K unread · n write · s sort · / search                                                      
-   ≡  │                                          ▕│╭─ New thread ─ To a new agent on Opus 5.5 ▾ ───────────────────────────────────────────────────────────────╮
-   ○  │                                          ▕││ @agent why is my fan so loud?▏                                                                            │
-      │                                          ▕│╰─ enter sends · shift+enter new line · ctrl+c clears · tab next box · esc leaves ──────────────────────────╯
+▖ ▄▄▄▄▄ │ THREADS                        / search  ▕│ # general                                                                                                 
+▌   1   │                                          ▕│───────────────────────────────────────────────────────────────────────────────────────────────────────────
+▘ ▀▀▀▀▀ │  ↳ Threads                  Catch up   3 ▕│                                                                                                           
+  ▄▄▄▄▄ │                                          ▕│                                                                                                           
+    #   │  # general                             2 ▕│                                                                                                           
+  ▀▀▀▀▀ │  # releases                ? asks you  1 ▕│                                                                                                           
+  ▄▄▄▄▄ │  # incidents                             ▕│                                                                                                           
+    □   │                                          ▕│                                                                                                           
+  ▀▀▀▀▀ │  + Add channel                           ▕│                                                                                                           
+────────│                                          ▕│                                                                                                           
+▖ ▄▄▄▄▄ │                                          ▕│                                                                                                           
+▌   M   │                                          ▕│                                                                                                           
+▘ ▀▀▀▀▀ │                                          ▕│                                                                                                           
+        │                                          ▕│                                                                                                           
+        │                                          ▕│  ▸ Archived · 1                                                                                           
+        │                                          ▕│                                                                                                           
+        ┃                                          ▕│ Today                                                                                                     
+        │                                          ▕│ ───────────────────────────────────────────────────────────────────────────────────────────────────────── 
+        │                                          ▕│  Y  You  12:20                                                                                            
+        │                                          ▕│     read the Regal plan and tell me what is weak in it                                                    
+        │                                          ▕│     1 reply  Today at 12:22                                                                               
+        │                                          ▕│                                                                                                           
+        │                                          ▕│  Y  You  13:10                                                                                            
+        │                                          ▕│     what is taking all the space in Downloads?                                                            
+        │                                          ▕│      A  1 reply  Today at 13:11  1 new                                                                    
+        │                                          ▕│                                                                                                           
+        │                                          ▕│  Y  You  13:48                                                                                            
+────────│                                          ▕│     why is my laptop’s fan going?                                                                         
+        │                                          ▕│      T  1 reply  ⠋ Agent · Reading mds_stores.log  1 new                                                  
+    ▦   │                                          ▕│ j/k · enter · J/K unread · n write · s sort · / search                                                    
+    ≡   │                                          ▕│╭─ New thread ─ To a new agent on Opus 5.5 ▾ ─────────────────────────────────────────────────────────────╮
+    ○   │                                          ▕││ @agent why is my fan so loud?▏                                                                          │
+        │                                          ▕│╰─ enter sends · shift+enter new line · ctrl+c clears · tab next box · esc leaves ────────────────────────╯
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 
                                                                                                                                                                ▕

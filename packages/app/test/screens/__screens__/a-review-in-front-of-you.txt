@@ -1,26 +1,26 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  ▄▄▄ │ ▾ AGENTS  ╭─ review #418 — stripe v15 ───────────────────────────────────────────────── esc ─╮                  
-   ✓  │           │                                                                                 ▕│──────────────────
-  ▀▀▀ │ ▌ ! stripe│ draft · ✗ checks · review required                                              ▕│                  
-  ▄▄▄ │ ▌   wants │                                                                                 ▕│                  
-   #  │           │ CHECKS ───────────────────────────────────────────  3 passed · 1 failed · 5 ran ▕│                  
-  ▀▀▀ │   ⠋ refund│  ✓ format                               ✓ types                                 ▕│                  
-  ▄▄▄ │     workin│  ✗ tests                                ✓ licences                              ▕│                  
-   □  │           │  ⋯ integration                                                                  ▕│                  
-  ▀▀▀ │ ▸ SMART QU│                                                                                 ▕│                  
-──────│ ▸ AUTOMATI│ VERDICTS ────────────────────────────────────────  1 approval · 1 wants changes ▕│                  
-▖ ▄▄▄ ┃ ▾ CHANGES │  ✓ jo                                   ✗ sam                                   ▕│API changed,      
-▌  M  │  M package│  · coderabbitai (a bot)                                                         ▕│ signature.       
-▘ ▀▀▀ │  A src/web│                                                                                 ▕│                  
-      │  M src/web│ Branch       stripe-v15 → main                                                  ▕│                  
-      │           │ Repository   acme/checkout                                                      ▕│                  
-──────│ ▾ FILES   │ Author       mujacica — yours                                                   ▕│                  
-      │   ▾ src/  │ Unresolved   2 conversations                                                    ▕│──────────────╮   
-   ▦  │       webh│ Files        7, +148 −162                                                       ▕│              │   
-   ≡  │       webh│ Task         checkout/stripe-v15                                                ▕│              │   
-   ○  │   ▸ test/ │                                                                                 ▕│──────────────╯   
-      │     packag│ https://github.com/acme/checkout/pull/418                                       ▕│                  
+  ▄▄▄▄▄ │ ▾ AGENTS╭─ review #418 — stripe v15 ───────────────────────────────────────────────── esc ─╮                  
+    ✓   │         │                                                                                 ▕│──────────────────
+  ▀▀▀▀▀ │ ▌ ! stri│ draft · ✗ checks · review required                                              ▕│                  
+  ▄▄▄▄▄ │ ▌   want│                                                                                 ▕│                  
+    #   │         │ CHECKS ───────────────────────────────────────────  3 passed · 1 failed · 5 ran ▕│                  
+  ▀▀▀▀▀ │   ⠋ refu│  ✓ format                               ✓ types                                 ▕│                  
+  ▄▄▄▄▄ │     work│  ✗ tests                                ✓ licences                              ▕│                  
+    □   │         │  ⋯ integration                                                                  ▕│                  
+  ▀▀▀▀▀ │ ▸ SMART │                                                                                 ▕│                  
+────────│ ▸ AUTOMA│ VERDICTS ────────────────────────────────────────  1 approval · 1 wants changes ▕│                  
+▖ ▄▄▄▄▄ ┃ ▾ CHANGE│  ✓ jo                                   ✗ sam                                   ▕│e API changed,    
+▌   M   │  M packa│  · coderabbitai (a bot)                                                         ▕│nt signature.     
+▘ ▀▀▀▀▀ │  A src/w│                                                                                 ▕│                  
+        │  M src/w│ Branch       stripe-v15 → main                                                  ▕│                  
+        │         │ Repository   acme/checkout                                                      ▕│                  
+────────│ ▾ FILES │ Author       mujacica — yours                                                   ▕│                  
+        │   ▾ src/│ Unresolved   2 conversations                                                    ▕│───────────────╮  
+    ▦   │       we│ Files        7, +148 −162                                                       ▕│               │  
+    ≡   │       we│ Task         checkout/stripe-v15                                                ▕│               │  
+    ○   │   ▸ test│                                                                                 ▕│───────────────╯  
+        │     pack│ https://github.com/acme/checkout/pull/418                                       ▕│                  
 ━   orchestrator  │                                                                                 ▕│━━━━   ↑     ↓   ━
                   │                                                                                 ▕│                  
                   │                                                                                 ▕│                 ▕

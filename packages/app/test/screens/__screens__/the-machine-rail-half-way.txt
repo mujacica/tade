@@ -1,25 +1,25 @@
  ▄▀   T A D E       ○ vps    tade ! ⠋2 ◌   ≡   web ✓   ≡                                 ! 2 waiting  ⠋ 3 working   in 2 projects      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  ▄▄▄              █│ ▾ AGENTS  3                         +    █│                                                                                               
-   ✓  Inbox        █│                                          █│                                                                                               
-  ▀▀▀ clear        █│   ! Webhooks ring the doorbell           █│                                                                                               
-  ▄▄▄              █│     wants approval: gh api               █│                                                                                               
-   #  Threads      █│                                          █│                                               ██████                                          
-  ▀▀▀ channels     █│   ⠋ remote-link                          █│                                               ██████                                          
-  ▄▄▄              █│     working · running the suite          █│                                               ██████                                          
-   □  To-do        █│                                          █│                                         ██████                                                
-  ▀▀▀              █│   ⠋ mirror-branches                      █│                                         ██████                                                
+  ▄▄▄▄▄            █│ ▾ AGENTS  3                         +    █│                                                                                               
+    ✓   Inbox      █│                                          █│                                                                                               
+  ▀▀▀▀▀ clear      █│   ! Webhooks ring the doorbell           █│                                                                                               
+  ▄▄▄▄▄            █│     wants approval: gh api               █│                                                                                               
+    #   Threads    █│                                          █│                                               ██████                                          
+  ▀▀▀▀▀ channels   █│   ⠋ remote-link                          █│                                               ██████                                          
+  ▄▄▄▄▄            █│     working · running the suite          █│                                               ██████                                          
+    □   To-do      █│                                          █│                                         ██████                                                
+  ▀▀▀▀▀            █│   ⠋ mirror-branches                      █│                                         ██████                                                
 ───────────────────█│     working                              █│                                         ██████                                                
-▖ ▄▄▄              █┃                                          █│                                                                                               
-▌  M  this Mac     █│ ▾ SMART QUEUE  1                         █│                                                                                               
-▘ ▀▀▀ 1 waiting    ▕│                                          █│                                                                                               
-  ▄▄▄              ▕│   ◌ linear-door                          █│                                 + New agent      Open project                                 
-   V  vps ○        ▕│     ❯ waits its turn                     █│                                                                                               
+▖ ▄▄▄▄▄            █┃                                          █│                                                                                               
+▌   M   this Mac   █│ ▾ SMART QUEUE  1                         █│                                                                                               
+▘ ▀▀▀▀▀ 1 waiting  ▕│                                          █│                                                                                               
+  ▄▄▄▄▄            ▕│   ◌ linear-door                          █│                                 + New agent      Open project                                 
+    V   vps ○      ▕│     ❯ waits its turn                     █│                                                                                               
 ────────────────────│                                          █│                                            in tade                                            
                     │ ▸ AUTOMATIONS         nothing on a clock ▕│                                                                                               
-   ▦  Extensions    │ ▾ CHANGES                                ▕│                                                                                               
-   ≡  Settings   ⌃, │   no checkout here                       ▕│                                                                                               
-   ○  Keep awake    │                                          ▕│                                                                                               
+    ▦   Extensions  │ ▾ CHANGES                                ▕│                                                                                               
+    ≡   Settings    │   no checkout here                       ▕│                                                                                               
+    ○   Keep awake  │                                          ▕│                                                                                               
                     │ ▾ FILES                                  ▕│                                                                                               
 ━   ○ orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 

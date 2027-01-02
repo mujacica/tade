@@ -1,25 +1,25 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   ▄▄▄╭─ To-do ────────────────────────────────────────────────────────────────────────────────────────────── esc ─╮     
-   ✓ │ over  This project    Its group    Everything                                                              │─────
+    ✓│ over  This project    Its group    Everything                                                              │─────
   ▀▀▀│  ▏type to find one, or to add one for yourself                                                             │     
   ▄▄▄│ ctrl+s   Any state ▾    ctrl+p   search ▾    ctrl+o   Tade ▾                                               │     
-   # │ 2 found    Clear the filter   ctrl+u                                                                       │     
+    #│ 2 found    Clear the filter   ctrl+u                                                                       │     
   ▀▀▀│ Working 1                                                                                                 ▕│     
   ▄▄▄│▌ □ Move checkout to Stripe v15                                                            2 of 3 finished ▕│     
-   4 │▌   checkout, search · 2m ago                                                                              ▕│     
+    4│▌   checkout, search · 2m ago                                                                              ▕│     
   ▀▀▀│ Done 1                                                                                                    ▕│     
 ─────│  ■ Paginate the search results                                     finished · tested · merged · confirmed ▕│     
-▖ ▄▄▄│    search · 2h ago                                                                                        ▕│     
-▌  M │                                                                                                           ▕│     
+▖ ▄▄▄│    search · 2h ago                                                                                        ▕│,    
+▌   M│                                                                                                           ▕│     
 ▘ ▀▀▀│                                                                                                           ▕│     
      │                                                                                                           ▕│     
      │                                                                                                           ▕│     
 ─────│                                                                                                           ▕│     
-     │                                                                                                           ▕│─╮   
-   ▦ │                                                                                                           ▕│ │   
-   ≡ │                                                                                                           ▕│ │   
-   ○ │                                                                                                           ▕│─╯   
+     │                                                                                                           ▕│──╮  
+    ▦│                                                                                                           ▕│  │  
+    ≡│                                                                                                           ▕│  │  
+    ○│                                                                                                           ▕│──╯  
      │                                                                                                           ▕│     
 ━   o│                                                                                                           ▕│↓   ━
      │                                                                                                           ▕│     

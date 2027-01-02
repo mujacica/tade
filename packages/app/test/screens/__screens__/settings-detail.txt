@@ -1,25 +1,25 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   ▄▄╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮    
-   ✓│  find a setting…            │ Agents › What agents push                                            esc back  │────
+    │  find a setting…            │ Agents › What agents push                                            esc back  │────
   ▀▀│ □ Changed only           5  │                                                                                │    
   ▄▄│                             │▌What agents push              never                                ▾          ▕│    
-   #│▌ Agents                    ▕│▌                                                                              ▕│    
+    │▌ Agents                    ▕│▌                                                                              ▕│    
   ▀▀│▌   push never · approvals… ▕│ PROJECTS                                                                      ▕│    
   ▄▄│▌                           ▕│ checkout                      never                                ▾          ▕│    
-   □│  Talking to Tade           ▕│                                                                               ▕│    
+    │  Talking to Tade           ▕│                                                                               ▕│    
   ▀▀│    Tade on its default · … ▕│ search                        never                                ▾          ▕│    
 ────│                            ▕│                                                                               ▕│    
 ▖ ▄▄│  Away & notifications    ● ▕│ infra                         never                                ▾          ▕│    
-▌  M│    away off · reach loopb… ▕│                                                                               ▕│    
+▌   │    away off · reach loopb… ▕│                                                                               ▕│    
 ▘ ▀▀│                            ▕│                                                                               ▕│    
     │  Projects              ▲ 1 ▕│ What it means   never: nothing leaves the machine; branch: the branch they    ▕│    
     │    2 differ from machine   ▕│                 are on; branch-and-review: their own branch, with a review    ▕│    
 ────│                            ▕│                 opened on it. Unset follows where agents work — branch-and-r… ▕│    
-    │  Project groups            ▕│ ↺ Default       never                                                         ▕│╮   
-   ▦│    none yet                ▕│ Takes effect    now                                                           ▕││   
-   ≡│                            ▕│ Who may change  you · Tade on your words                                      ▕││   
-   ○│  This machine            ● ▕│ History         1 change; last by Tade on your words · 12-21                  ▕│╯   
+    │  Project groups            ▕│ ↺ Default       never                                                         ▕│─╮  
+    │    none yet                ▕│ Takes effect    now                                                           ▕│ │  
+    │                            ▕│ Who may change  you · Tade on your words                                      ▕│ │  
+    │  This machine            ● ▕│ History         1 change; last by Tade on your words · 12-21                  ▕│─╯  
     │    laptop · awake          ▕│ In the file     agents.push  in  ~/.tade/config.yaml                          ▕│    
 ━   │                            ▕│                                                                               ▕│   ━
     │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│                                                                               ▕│    

@@ -1,26 +1,26 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  ▄▄▄ │ ▾ AGENTS  2                         +    █│ stripe-…    agent    shell    actions     +                         
-   ✓  │                                          █│─────────────────────────────────────────────────────────────────────
-  ▀▀▀ │ ▌ ! stripe-v15                880k tok   █│                                                                     
-  ▄▄▄ │ ▌   wants you to approve npm …  30m 00s  █│                                                                     
-   #  │                                          █│                                                                     
-  ▀▀▀ │   ⠋ refunds                   460k tok   █│                                                                     
-  ▄▄▄ │     working    ╭─ AWAY VIEW ────────────────────────────────────────────────────── esc ─╮                       
-   □  │                │                                                                        │                       
-  ▀▀▀ │ ▸ SMART QUEUE  │ ○ Off — nothing is listening                    Settings › Away view   │                       
-──────│ ▸ AUTOMATIONS  │                                                                        │                       
-▖ ▄▄▄ ┃ ▾ CHANGES  3   │ DEVICES                                                                │ture API changed,      
-▌  M  │  M package.json│ No device has been paired.                                             │Event signature.       
-▘ ▀▀▀ │  A src/webhooks│                                                                        │                       
-      │  M src/webhooks│ an agent on this machine could pair itself     Disconnect everything   │                       
-      │                ╰────────────────────────────────────────────────────────────────────────╯                       
-──────│ ▾ FILES                                  ▕│  ▸ bash npm i stripe@15                                             
-      │   ▾ src/                                 ▕│  ╭─ wants approval ─────────────────────────────────────────────╮   
-   ▦  │       webhooks.test.ts                   ▕│  │ bash  npm i stripe@15                                        │   
-   ≡  │       webhooks.ts                        ▕│  │   Allow once     Deny                                        │   
-   ○  │   ▸ test/                                ▕│  ╰──────────────────────────────────────────────────────────────╯   
-      │     package.json                         ▕│                                                                     
+  ▄▄▄▄▄ │ ▾ AGENTS  2                         +    █│ stripe-…    agent    shell    actions     +                       
+    ✓   │                                          █│───────────────────────────────────────────────────────────────────
+  ▀▀▀▀▀ │ ▌ ! stripe-v15                880k tok   █│                                                                   
+  ▄▄▄▄▄ │ ▌   wants you to approve npm …  30m 00s  █│                                                                   
+    #   │                                          █│                                                                   
+  ▀▀▀▀▀ │   ⠋ refunds                   460k tok   █│                                                                   
+  ▄▄▄▄▄ │     working  ╭─ AWAY VIEW ────────────────────────────────────────────────────── esc ─╮                       
+    □   │              │                                                                        │                       
+  ▀▀▀▀▀ │ ▸ SMART QUEUE│ ○ Off — nothing is listening                    Settings › Away view   │                       
+────────│ ▸ AUTOMATIONS│                                                                        │                       
+▖ ▄▄▄▄▄ ┃ ▾ CHANGES  3 │ DEVICES                                                                │nature API changed,    
+▌   M   │  M package.js│ No device has been paired.                                             │ctEvent signature.     
+▘ ▀▀▀▀▀ │  A src/webhoo│                                                                        │                       
+        │  M src/webhoo│ an agent on this machine could pair itself     Disconnect everything   │                       
+        │              ╰────────────────────────────────────────────────────────────────────────╯                       
+────────│ ▾ FILES                                  ▕│  ▸ bash npm i stripe@15                                           
+        │   ▾ src/                                 ▕│  ╭─ wants approval ────────────────────────────────────────────╮  
+    ▦   │       webhooks.test.ts                   ▕│  │ bash  npm i stripe@15                                       │  
+    ≡   │       webhooks.ts                        ▕│  │   Allow once     Deny                                       │  
+    ○   │   ▸ test/                                ▕│  ╰─────────────────────────────────────────────────────────────╯  
+        │     package.json                         ▕│                                                                   
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                         
                                                                                                                        ▕

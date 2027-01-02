@@ -1,38 +1,38 @@
  ▄▀   T A D E    Threads  # general                                                        ! 1 waiting  ⠋ 1 working   in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-▖ ▄▄▄ │ THREADS                        / search  ▕│ # general                                            │ Thread  # general                       ⋯   wide   × 
-▌  1  │                                          ▕│──────────────────────────────────────────────────────│──────────────────────────────────────────────────────
-▘ ▀▀▀ │  ↳ Threads                  Catch up   2 ▕│                                                      │                                                      
-  ▄▄▄ │                                          ▕│                                                      │                                                      
-   #  │  # general                             1 ▕│                                                      │  Y  You  Today at 13:00                              
-  ▀▀▀ │  # releases                ? asks you  1 ▕│                                                      │ login fails on Safari since this morning, can you    
-  ▄▄▄ │  # incidents                             ▕│                                                      │ get it fixed?                                        
-   □  │                                          ▕│                                                      │──────────────────────────────────────────────────────
-  ▀▀▀ │  + Add channel                           ▕│                                                      │ 3 replies                                            
-──────│                                          ▕│                                                      │──────────────────────────────────────────────────────
-▖ ▄▄▄ │                                          ▕│ Today                                                │                                                      
-▌  M  │                                          ▕│ ──────────────────────────────────────────────────── │     ┌ login-safari ─────────────── Open agent › ─┐   
-▘ ▀▀▀ │                                          ▕│  Y  You  12:02                                       │     │ ⠋ Running the tests · Opus 5.5             │   
-      │                                          ▕│     what is eating my disk in ~/Downloads?           │     └────────────────────────────────────────────┘   
-      │                                          ▕│      T  1 reply  Today at 12:04                      │                                                      
-      │                                          ▕│                                                      │  T  Tade  13:02                                      
-      ┃                                          ▕│  Y  You  12:20                                       │     The cookie lost SameSite in #612. I started an   
-      │                                          ▕│     note: ask Regal about the annual price before    │     agent on it; it reports here.                    
-      │                                          ▕│     Friday                                           │                                                      
-      │                                          ▕│     Reply in thread                                  │                                                  NEW 
-      │                                          ▕│                                                      │ ──────────────────────────────────────────────────── 
-      │                                          ▕│  Y  You  13:00                                       │  T  Tade  13:52                                      
-      │                                          ▕│     login fails on Safari since this morning, can    │     I would keep the old cookie for one release:     
-      │                                          ▕│     you get it fixed?                                │     nobody notices.                                  
-      │                                          ▕│      T  3 replies  ⠋ Tade is thinking…  1 new        │                                                      
-      │                                          ▕│                                                      │  Y  You  13:58                                       
-      │                                          ▕│  Y  You  13:20                                       │     ok, do that                                      
-──────│                                          ▕│     @ci-cache how far is the cache work?             │                                                      
-      │                                          ▕│      C  1 reply  Today at 13:21                      │ ⠋ Tade is thinking…                                  
-   ▦  │                                          ▕│ j/k · enter · J/K unread · n write · s sort · / sea… │ o open agent · enter reply · b close · w wide · n w… 
-   ≡  │                                          ▕│╭─ New thread ───────────────────────────────────────╮│╭─ Reply in this thread ─────────────────────────────╮
-   ○  │                                          ▕││ Ask Tade (@tade) · @name asks an agent             │││ Ask Tade (@tade) · @name asks an agent             │
-      │                                          ▕│╰─ click or n to write ──────────────────────────────╯│╰─ click or enter to reply ──────────────────────────╯
+▖ ▄▄▄▄▄ │ THREADS                        / search  ▕│ # general                                           │ Thread  # general                      ⋯   wide   × 
+▌   1   │                                          ▕│─────────────────────────────────────────────────────│─────────────────────────────────────────────────────
+▘ ▀▀▀▀▀ │  ↳ Threads                  Catch up   2 ▕│                                                     │                                                     
+  ▄▄▄▄▄ │                                          ▕│                                                     │                                                     
+    #   │  # general                             1 ▕│                                                     │  Y  You  Today at 13:00                             
+  ▀▀▀▀▀ │  # releases                ? asks you  1 ▕│                                                     │ login fails on Safari since this morning, can you   
+  ▄▄▄▄▄ │  # incidents                             ▕│                                                     │ get it fixed?                                       
+    □   │                                          ▕│                                                     │─────────────────────────────────────────────────────
+  ▀▀▀▀▀ │  + Add channel                           ▕│                                                     │ 3 replies                                           
+────────│                                          ▕│                                                     │─────────────────────────────────────────────────────
+▖ ▄▄▄▄▄ │                                          ▕│ Today                                               │                                                     
+▌   M   │                                          ▕│ ─────────────────────────────────────────────────── │     ┌ login-safari ────────────── Open agent › ─┐   
+▘ ▀▀▀▀▀ │                                          ▕│  Y  You  12:02                                      │     │ ⠋ Running the tests · Opus 5.5            │   
+        │                                          ▕│     what is eating my disk in ~/Downloads?          │     └───────────────────────────────────────────┘   
+        │                                          ▕│      T  1 reply  Today at 12:04                     │                                                     
+        │                                          ▕│                                                     │  T  Tade  13:02                                     
+        ┃                                          ▕│  Y  You  12:20                                      │     The cookie lost SameSite in #612. I started an  
+        │                                          ▕│     note: ask Regal about the annual price before   │     agent on it; it reports here.                   
+        │                                          ▕│     Friday                                          │                                                     
+        │                                          ▕│     Reply in thread                                 │                                                 NEW 
+        │                                          ▕│                                                     │ ─────────────────────────────────────────────────── 
+        │                                          ▕│  Y  You  13:00                                      │  T  Tade  13:52                                     
+        │                                          ▕│     login fails on Safari since this morning, can   │     I would keep the old cookie for one release:    
+        │                                          ▕│     you get it fixed?                               │     nobody notices.                                 
+        │                                          ▕│      T  3 replies  ⠋ Tade is thinking…  1 new       │                                                     
+        │                                          ▕│                                                     │  Y  You  13:58                                      
+        │                                          ▕│  Y  You  13:20                                      │     ok, do that                                     
+────────│                                          ▕│     @ci-cache how far is the cache work?            │                                                     
+        │                                          ▕│      C  1 reply  Today at 13:21                     │ ⠋ Tade is thinking…                                 
+    ▦   │                                          ▕│ j/k · enter · J/K unread · n write · s sort · / se… │ o open agent · enter reply · b close · w wide · n … 
+    ≡   │                                          ▕│╭─ New thread ──────────────────────────────────────╮│╭─ Reply in this thread ────────────────────────────╮
+    ○   │                                          ▕││ Ask Tade (@tade) · @name asks an agent            │││ Ask Tade (@tade) · @name asks an agent            │
+        │                                          ▕│╰─ click or n to write ─────────────────────────────╯│╰─ click or enter to reply ─────────────────────────╯
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 
                                                                                                                                                                ▕

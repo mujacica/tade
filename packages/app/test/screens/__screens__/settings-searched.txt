@@ -1,25 +1,25 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   ▄▄╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮    
-   ✓│  how long conversations     │ 3 settings for “how long conversations” — best first                           │────
+    │  how long conversations     │ 3 settings for “how long conversations” — best first                           │────
   ▀▀│ □ Changed only           5  │                                                                                │    
   ▄▄│                             │▌Archive quiet threads after               ‹   14   ›                          ▕│    
-   #│  Agents                    ▕│▌                                        Agents › Threads — days; a thread     ▕│    
+    │  Agents                    ▕│▌                                        Agents › Threads — days; a thread     ▕│    
   ▀▀│    push never · approvals… ▕│▌                                        nothing was said in for this long is… ▕│    
   ▄▄│                            ▕│▌                                                                              ▕│    
-   □│  Talking to Tade           ▕│ general — Archive quiet threads in #g…   ‹  as every thread (14 days)  ›      ▕│    
+    │  Talking to Tade           ▕│ general — Archive quiet threads in #g…   ‹  as every thread (14 days)  ›      ▕│    
   ▀▀│    Tade on its default · … ▕│                                         Agents › Threads                      ▕│    
 ────│                            ▕│                                                                               ▕│    
 ▖ ▄▄│  Away & notifications    ● ▕│ Conversations of removed tasks           14 days, 10 GB                       ▕│    
-▌  M│    away off · reach loopb… ▕│                                         This machine › Journal                ▕│    
+▌   │    away off · reach loopb… ▕│                                         This machine › Journal                ▕│    
 ▘ ▀▀│                            ▕│                                                                               ▕│    
     │  Projects              ▲ 1 ▕│                                                                               ▕│    
     │    2 differ from machine   ▕│ ────────────────────────────────────────────────────────────────────────      ▕│    
 ────│                            ▕│ Not it?  Ask Tade — it reads every setting and says which                     ▕│    
-    │  Project groups            ▕│                                                                               ▕│╮   
-   ▦│    none yet                ▕│                                                                               ▕││   
-   ≡│                            ▕│                                                                               ▕││   
-   ○│  This machine            ● ▕│                                                                               ▕│╯   
+    │  Project groups            ▕│                                                                               ▕│─╮  
+    │    none yet                ▕│                                                                               ▕│ │  
+    │                            ▕│                                                                               ▕│ │  
+    │  This machine            ● ▕│                                                                               ▕│─╯  
     │    laptop · awake          ▕│                                                                               ▕│    
 ━   │                            ▕│                                                                               ▕│   ━
     │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│                                                                               ▕│    
