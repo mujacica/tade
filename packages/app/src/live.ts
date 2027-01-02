@@ -84,6 +84,7 @@ import { CLOSED_QUEUE_MS, closedQueued } from './closed-queue.ts'
 import { type FileEntry, type Listed, treeOf } from './files.ts'
 import type { ActionsView, Change, NoteShown, TaskRun } from './frame.ts'
 import {
+  aTurn,
   type Histories,
   inboxReads,
   JOURNAL,
@@ -101,6 +102,7 @@ import { type QueuedWithRoute, queuedRoute, queuedRuns } from './queued-route.ts
 import { snapshotsFrom, tabsFrom } from './reality.ts'
 import { SCHEDULE_LINES, ScheduleFold, type ScheduleRuns } from './schedule-fold.ts'
 import type { ModelPreview } from './start-size.ts'
+import { inSlices } from './wire/in-slices.ts'
 import { lookAtWork } from './work-look.ts'
 
 // Reached for alongside `Live` by everyone who reaches for either, so it is
@@ -397,9 +399,9 @@ export class Live {
    * window of it: a run that began last week and is still going is time spent
    * today, and a time filter would drop the start it is measured from.
    */
-  private readonly runtime = new RuntimeFold()
+  private runtime = new RuntimeFold()
   /** When each agent's state began, out of the same whole-journal lines (`StateSince`). */
-  private readonly began = new StateSince()
+  private began = new StateSince()
   /** What each gate holding a task is doing with it, as it was last read: one small file a task held. */
   private async gateRows(): Promise<ReadonlyMap<string, readonly string[]>> {
     const now = this.now()
@@ -550,42 +552,66 @@ export class Live {
     return this.closes
   }
 
-  /** The whole-history lists, read: kept, and what was heard meanwhile counted after them. */
-  private use(read: Histories): void {
+  /**
+   * The whole-history lists, read: kept, and what was heard meanwhile counted after them.
+   *
+   * Folded apart, a fold or a slice a turn, because together they held a window opening on a
+   * 400 MB journal for a third of a second. Nothing here is the window's until every one is
+   * made, in one turn: a finish is never shown before the gate that holds it is known.
+   */
+  private async use(read: Histories): Promise<void> {
+    const recent = this.afterGates(read.recent).events
+    const finished = finishedFrom(read.told)
+    await aTurn()
+    const closes = closeFactsFrom(read.told)
+    await aTurn()
+    const letGo = this.afterGates(read.told)
+    await aTurn()
+    const worked = workedFrom(read.told)
+    const settled = settledFrom(read.told)
+    const runtime = new RuntimeFold()
+    const began = new StateSince()
+    await aTurn()
+    await inSlices(read.runs, (event) => {
+      runtime.add(event)
+      began.add(event)
+    })
+    const finishes = letGo.events.filter((event) => event.type === 'task_done')
+    const inOrder = (a: TadeEvent, b: TadeEvent) => a.seq - b.seq
+    const queue = [...read.queue.filter((event) => event.type !== 'task_done'), ...finishes]
+    queue.sort(inOrder)
+    await aTurn()
+    const inbox = [...read.inbox.filter((event) => event.type !== 'task_done'), ...finishes]
+    inbox.sort(inOrder)
+    await aTurn()
+
     // Each finish where its gate let go of it; one still held is said when it does.
-    this.journal.push(...this.afterGates(read.recent).events)
+    this.journal.push(...recent)
     this.usage = read.usage
     this.did = read.activity
     // A new fold altogether: every task is folded again from it.
     this.spentByTask = null
     this.spendMoved = new Set()
-    this.finished = finishedFrom(read.told)
+    this.finished = finished
     this.gates = gatesFrom(read.told, this.gatedBy)
-    this.closes = closeFactsFrom(read.told)
-    const letGo = this.afterGates(read.told)
+    this.closes = closes
     for (const event of read.told) {
       if (event.type === 'task_done' && event.task && letGo.held.has(event.task))
         this.unsaid.set(event.task, event)
     }
-    this.worked = workedFrom(read.told)
-    this.settled = settledFrom(read.told)
-    for (const event of read.runs) {
-      this.runtime.add(event)
-      this.began.add(event)
-    }
+    this.worked = worked
+    this.settled = settled
+    this.runtime = runtime
+    this.began = began
     // Folded as it was read, before anything heard meanwhile is counted into it.
     this.schedules = read.schedules
-    const finishes = letGo.events.filter((event) => event.type === 'task_done')
-    const queue = [...read.queue.filter((event) => event.type !== 'task_done'), ...finishes]
-    for (const event of queue.sort((a, b) => a.seq - b.seq)) {
+    for (const event of queue) {
       this.queueEvents.push(event)
       if (agentStarted(event) && event.task) this.started.add(event.task)
       boxStep(this.boxes, event)
     }
     this.roots = read.roots
-    this.inbox = [...read.inbox.filter((event) => event.type !== 'task_done'), ...finishes].sort(
-      (a, b) => a.seq - b.seq,
-    )
+    this.inbox = inbox
     this.overrides = read.overrides
     for (const why of read.failed) this.opts.onWarning?.(why)
     this.upTo = read.upTo

@@ -961,7 +961,7 @@ describe('opening before looking', () => {
     expect(live.spendToday()).toBeNull()
     expect(live.runtimeToday()).toBeNull()
     // The journal is read a query a turn, whether or not status has answered.
-    for (let turn = 0; turn < 50 && live.spendToday() === null; turn++) await aTurn()
+    for (let turn = 0; turn < 500 && live.spendToday() === null; turn++) await aTurn()
     expect(live.spendToday()?.total.usd).toBe(1)
     expect(live.hasLooked).toBe(false)
     answer({ known: true, workspace: seen, spent: { spawns: 0, rss: 0, pid: 0 } })

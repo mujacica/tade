@@ -211,7 +211,7 @@ export interface Histories {
 }
 
 /** A turn of the event loop, so whatever is waiting is answered before the next query. */
-const aTurn = () => new Promise<void>((resolve) => setImmediate(resolve))
+export const aTurn = () => new Promise<void>((resolve) => setImmediate(resolve))
 
 /**
  * Read every list, a query a turn. A query that fails is an empty list and a
