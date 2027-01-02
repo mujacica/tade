@@ -463,13 +463,13 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
 }
 
 /* What was done in one press, with a moment to take it back (`undo.js`): at
-   the foot, over everything, clear of a phone's own band. */
+   the top, over everything, clear of a phone's own band. */
 .toast {
   position: fixed;
   z-index: 900;
   left: 50%;
   top: calc(var(--s3) + var(--sat));
-  transform: translateX(-50%);
+  transform: translate(calc(-50% + var(--toast-x, 0px)), var(--toast-y, 0px));
   display: flex;
   align-items: center;
   gap: var(--s3);
@@ -479,21 +479,30 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
   background: var(--ink);
   color: var(--bg);
   box-shadow: 0 8px 28px var(--shade);
-  animation: sheet-in 0.16s var(--ease);
+  touch-action: none;
+  animation: toast-in 0.16s var(--ease);
 }
 .toast[hidden] {
   display: none;
 }
-/* Only its Undo takes a press: what it lies over for a moment is still reached. */
-.toast,
-.toast > span {
+/* The words and presses take a finger for the swipe; the page around it stays live. */
+.toast {
   pointer-events: none;
 }
-.toast .toast-undo {
+.toast > span,
+.toast .toast-undo,
+.toast .toast-close {
   pointer-events: auto;
+  touch-action: none;
 }
 .toast > span {
   padding: var(--s2) 0;
+  cursor: grab;
+}
+.toast.is-swiping,
+.toast.is-swiping > span {
+  cursor: grabbing;
+  user-select: none;
 }
 .toast .toast-undo {
   color: inherit;
@@ -501,9 +510,38 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+.toast .toast-close {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--tap);
+  min-width: var(--tap);
+  height: var(--tap);
+  min-height: var(--tap);
+  margin: calc(-1 * var(--s1)) calc(-1 * var(--s1)) calc(-1 * var(--s1)) 0;
+  padding: 0;
+  color: inherit;
+}
+.toast .toast-close .ic {
+  width: 16px;
+  height: 16px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .toast:not(.is-swiping) {
+    transition: transform 160ms var(--ease);
+  }
+}
+@keyframes toast-in {
+  from {
+    translate: 0 24px;
+    opacity: 0;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .toast {
     animation: none;
+    transition: none;
   }
 }
 
