@@ -1,7 +1,7 @@
 import { appendFileSync, chmodSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
-import type { TadeEvent, Urgency } from '@tade/core'
+import type { EventType, TadeEvent, Urgency } from '@tade/core'
 import { describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
 import { EventIndex } from '../src/event-index.ts'
@@ -98,6 +98,34 @@ describe('EventLog', () => {
     over = true
     expect(asked.toSorted((a, b) => b - a)).toEqual([...Array(4).fill(READ_PAGE), 3, 3])
     expect(Math.max(...turns.slice(1).map((at, i) => at - (turns[i] ?? 0)))).toBe(1)
+    await log.close()
+  })
+
+  it('reads the newest of a long history a page a turn, oldest first', async () => {
+    const p = paths()
+    const lines = Array.from({ length: READ_PAGE * 3 }, (_, at) => ({
+      ...event('notable', at + 1),
+      type: at % 2 === 0 ? ('output' as const) : ('tool_call' as const),
+    }))
+    writeFileSync(p.path, `${lines.map((one) => JSON.stringify(one)).join('\n')}\n`)
+    const log = await EventLog.open(p)
+    const asked: number[] = []
+    const page = log.index!.page.bind(log.index)
+    log.index!.page = (filter, size, newest) => {
+      const answer = page(filter, size, newest)
+      asked.push(answer.length)
+      return answer
+    }
+    const seqs = (events: readonly TadeEvent[]) => events.map((one) => one.seq)
+    const both = { types: ['output', 'tool_call'] as EventType[] }
+    const most = READ_PAGE * 2 + 50
+    expect(seqs(await log.read({ ...both, limit: most }))).toEqual(seqs(lines.slice(-most)))
+    expect(asked).toEqual([READ_PAGE, READ_PAGE, 50])
+    // More than there are is all of them, and a `before` and a `since` still hold.
+    expect(seqs(await log.read({ ...both, limit: READ_PAGE * 9 }))).toEqual(seqs(lines))
+    expect(
+      seqs(await log.read({ ...both, limit: READ_PAGE * 9, since: 20, before: READ_PAGE * 2 })),
+    ).toEqual(seqs(lines.slice(20, READ_PAGE * 2 - 1)))
     await log.close()
   })
 

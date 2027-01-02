@@ -375,8 +375,9 @@ export class EventLog implements EventStore {
 
   async read(filter: EventFilter = {}): Promise<TadeEvent[]> {
     if (!this.index) return readMatching(this.path, filter)
-    if (filter.limit) return this.index.query(filter)
-    const read = this.readPaged(this.index, filter)
+    const read = filter.limit
+      ? this.readNewest(this.index, filter, filter.limit)
+      : this.readPaged(this.index, filter)
     this.reads.add(read)
     try {
       return await read
@@ -407,6 +408,28 @@ export class EventLog implements EventStore {
       if (last === undefined || page.length < READ_PAGE) return all
       since = last.seq
     }
+  }
+
+  /** The newest `limit` the filter matches, oldest first, a page a turn as `readPaged` is. */
+  private async readNewest(
+    index: EventIndex,
+    filter: EventFilter,
+    limit: number,
+  ): Promise<TadeEvent[]> {
+    if (limit <= READ_PAGE) return index.query(filter)
+    const pages: TadeEvent[][] = []
+    let before = Math.min(filter.before ?? Number.POSITIVE_INFINITY, index.maxSeq() + 1)
+    for (let left = limit; left > 0; ) {
+      await this.turn()
+      const size = Math.min(left, READ_PAGE)
+      const page = index.page({ ...filter, before }, size, true)
+      pages.push(page)
+      const first = page[0]
+      if (first === undefined || page.length < size) break
+      before = first.seq
+      left -= page.length
+    }
+    return pages.reverse().flat()
   }
 
   /** The page read last, until the turn it was read in is over. Null with none this turn. */

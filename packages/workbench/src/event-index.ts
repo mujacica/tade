@@ -237,24 +237,26 @@ export class EventIndex {
   /**
    * The oldest `size` events the filter matches after its `since`, whatever
    * its `limit` says: one page of a long history, read forward a page at a
-   * time (`EventLog.pages`) rather than held whole.
+   * time (`EventLog.pages`) rather than held whole. `newest` takes the other
+   * end of it, before its `before`, and still answers oldest first.
    */
-  page(filter: EventFilter, size: number): TadeEvent[] {
+  page(filter: EventFilter, size: number, newest = false): TadeEvent[] {
     const names = filter.types ? typeNames(filter.types) : []
     const narrowed =
       filter.task !== undefined || filter.lane !== undefined || filter.minUrgency !== undefined
-    if (names.length < 2 || narrowed) return this.select(filter, { oldest: size })
+    if (names.length < 2 || narrowed)
+      return this.select(filter, newest ? { newest: size } : { oldest: size })
     // Each type's own next `size`, in the order its index holds them, and the
     // oldest of those. Asked as one `type IN`, SQLite gathered and sorted every
     // line still to come for each page of them: pages of 100 ms and more.
-    const one =
-      'SELECT * FROM (SELECT seq FROM events WHERE type = ? AND seq > ? AND seq < ? ORDER BY seq LIMIT ?)'
+    const way = newest ? ' DESC' : ''
+    const one = `SELECT * FROM (SELECT seq FROM events WHERE type = ? AND seq > ? AND seq < ? ORDER BY seq${way} LIMIT ?)`
     const since = filter.since ?? -1
     const before = filter.before ?? Number.MAX_SAFE_INTEGER
     const rows = this.db
       .prepare(
         `SELECT json FROM events WHERE seq IN (${names.map(() => one).join(' UNION ALL ')}` +
-          ' ORDER BY seq LIMIT ?) ORDER BY seq',
+          ` ORDER BY seq${way} LIMIT ?) ORDER BY seq`,
       )
       .all(...names.flatMap((name) => [name, since, before, size]), size) as Array<{ json: string }>
     return rows.map((row) => JSON.parse(row.json) as TadeEvent)
