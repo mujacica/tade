@@ -1,6 +1,6 @@
 // The sections the extensions keep down the window's side — dependencies, Sentry issues, reviews —
-// under CHANGES, FILES, NOTES and GIT, as the window's side draws them (`view/sidebar.ts`'s
-// `listSections`): a heading per section with how many rows it holds here, and each row two lines,
+// in the side's Project group, reviews first and the rest under Git, each as the window's side
+// draws one (`view/sidebar.ts`'s `listSections`): a heading per section with how many rows it holds here, and each row two lines,
 // what it is called with the marks of what it *is*, and under it the figures it *counts*. A row
 // opens its link on the web, as ↗ on the window's row does. A section with no row in this project
 // has no heading, and one that could not be read says so, quietly, as of when it last answered.
@@ -15,9 +15,20 @@ import { agoSaid } from './words.js'
 /** How often a shown side reads them again: the window asks its extensions every few seconds, and they poll slower. */
 const LISTS_MS = 30_000
 
-/** The sections' place under the side's work sections, filled as they are read. */
+/** Reviews head the Project group; every other extension's section ends it. */
+const isReview = (one) => one.id.startsWith('review.')
+/** The mark beside a section's word. */
+const glyphOf = (id) =>
+  id.startsWith('review.') ? 'eye' : id.startsWith('sentry.') ? 'alert' : 'package'
+
+/** A section's word as the side writes one: an extension names its list in capitals. */
+const wordOf = (title) =>
+  /^[A-Z]+$/.test(title) ? `${title[0]}${title.slice(1).toLowerCase()}` : title
+
+/** The sections' places in the side's Project group, filled as they are read. */
 export function sideLists(ctx, fold) {
   const node = el('div', { class: 'side-lists' })
+  const reviews = el('div', { class: 'side-lists' })
   let project = null
   let at = 0
   let asking = false
@@ -41,12 +52,23 @@ export function sideLists(ctx, fold) {
   }
 
   function draw() {
-    keyed(
+    drawIn(
+      reviews,
+      sections.filter((one) => isReview(one)),
+    )
+    drawIn(
       node,
-      sections,
+      sections.filter((one) => !isReview(one)),
+    )
+  }
+
+  function drawIn(at, shown) {
+    keyed(
+      at,
+      shown,
       (one) => one.id,
       (one) => {
-        const part = fold(one.title, false)
+        const part = fold(wordOf(one.title), false, `list:${one.id}`, glyphOf(one.id))
         part.node.dataset.section = `list:${one.id}`
         const problem = el('p', { class: 'sb-none sl-problem' })
         const list = el('ul', { class: 'sl-rows' })
@@ -57,8 +79,12 @@ export function sideLists(ctx, fold) {
       (_node, one) => {
         const held = folds.get(one.id)
         if (held === undefined) return
-        // What is in it here: a count of none is not drawn (Amir).
-        held.part.count(one.rows.length + one.more)
+        // What is in it here: a count of none is not drawn (Amir). Closed, it says its first.
+        held.part.count(
+          one.rows.length + one.more,
+          one.problem === null ? (one.rows[0]?.title ?? '') : 'Could not be read',
+          { need: one.problem !== null },
+        )
         const why =
           one.problem === null
             ? ''
@@ -74,6 +100,8 @@ export function sideLists(ctx, fold) {
 
   return {
     node,
+    /** Where the reviews are drawn, which is before the rest of the project's own. */
+    reviews,
     /** The project the side shows now: read for it at once, and then at most every `LISTS_MS`. */
     update(shown) {
       if (shown !== project) {

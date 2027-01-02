@@ -90,8 +90,11 @@ export const TADE_SCREENS: Readonly<Record<string, readonly string[]>> = {
     'drawer',
   ],
   'packages/web/src/assets/next/{inbox-files,doc-tile}.js': ['inbox-files'],
-  // The project's folded TO-DO heading and the open count its made-up data holds.
-  'packages/web/src/assets/next/{agents,todo-read,todos}.js': ['project-todos'],
+  // The project's folded TO-DO heading and the open count its made-up data holds, then its whole
+  // side in its three groups.
+  'packages/web/src/assets/next/{agents,todo-read,todos}.js': ['project-todos', 'project-side'],
+  'packages/web/src/assets/next/side-{folds,lists,said,sections}.js': ['project-side'],
+  'packages/web/src/assets/next/side-menu.js': ['project-side-menu'],
   'packages/web/src/assets/next/{job-open,job-words,jobs-sheet}.js': [
     'job-opened',
     'background-sheet',

@@ -156,6 +156,19 @@ describe('picking the shots', () => {
     }
   })
 
+  it('hands over the project’s side for what its closed sections say, and its menu for its own', () => {
+    const files = ['project-side', 'project-side-menu'].map((look) => `${look}-phone-light.png`)
+    const first = (one: string) =>
+      picked([...FILES, ...files], {
+        changed: [`${NEXT}/${one}`],
+        screens: TADE_SCREENS,
+        loads: LOADS,
+      }).shots[0]?.file
+    expect(first('side-said.js')).toBe(files[0])
+    expect(first('side-folds.js')).toBe(files[0])
+    expect(first('side-menu.js')).toBe(files[1])
+  })
+
   it('hands over a gate’s own looks first, ahead of every screen that only loads another changed file', () => {
     const gates = ['gate-going', 'gate-clear', 'gate-red', 'gate-list-narrow']
     const files = gates.flatMap((look) =>

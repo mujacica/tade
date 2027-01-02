@@ -137,13 +137,13 @@ describe('the side', () => {
       expect(['need', 'fail', 'review', 'work', 'idle', 'stall', 'done', 'off']).toContain(
         one.group,
       )
-    // CHANGES, FILES, NOTES, GIT: the window's sections, in its order (`view/sidebar.ts`).
+    // To look at, then what is the project's own (Amir, 2 Jan).
     expect(view?.links.map((one) => one.word)).toEqual([
       'To-do',
       'Documents',
       'Changes',
-      'Files',
       'Notes',
+      'Files',
       'Git',
     ])
     expect(agentsView(store, rows, null, HOME, NOW)).toBeNull()

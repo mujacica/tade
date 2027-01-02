@@ -1,6 +1,7 @@
-// The agents sidebar: one project's, as the window's side draws it — AGENTS,
-// SMART QUEUE, AUTOMATIONS, CHANGES, FILES, NOTES and GIT, in its order
-// and its words (`view/sidebar.ts`) — and the project tabs over it. `agentsView`
+// The agents sidebar: one project's, one list in three groups (Amir, 2 Jan) — its agents with the
+// smart queue under them; To look at, its to-dos, documents and changes; and Project, its reviews,
+// automations, notes, files, git and what extensions list. A closed section says what is in it.
+// The project tabs over it are here too. `agentsView`
 // and `tabsView` are pure (`test/desk-agents.test.ts`); the two nodes are below them.
 
 import { classOn, el, into, keyed, textIn } from '../dom.js'
@@ -29,7 +30,8 @@ import {
   toldOf,
   waitsIn,
 } from './queue-tree.js'
-import { todoCount } from './todo-read.js'
+import { foldsKept, keepFold } from './side-folds.js'
+import { oldestTodo, todoCount } from './todo-read.js'
 import { clocksOf, hostsOf, momentSaid } from './work.js'
 import { standingOn } from './work-acts.js'
 
@@ -136,6 +138,33 @@ export const agentSays = (row, group) =>
           : 'Stopped'
         : row.what
 
+/** The first line of something somebody wrote, for a heading that says what is in it. */
+const lineOf = (words) => (words ?? '').trim().split('\n', 1)[0]
+
+/** Documents that wait on a decision, as their closed section says them; null where none does. */
+function toDecide(documents) {
+  const [first] = documents?.waiting ?? []
+  if (first === undefined) return null
+  const n = documents.waiting.length + documents.more
+  return `${n} to decide: ${first.title?.words || first.name}`
+}
+
+/** Where the checkout is, and what of it is not on the branch it goes to. */
+function branchSaid(branch) {
+  if (branch === null) return ''
+  const ahead = branch.ahead ?? 0
+  if (ahead === 0) return branch.name
+  return `${branch.name}, ${ahead} ${branch.base === `origin/${branch.name}` ? 'to push' : 'ahead'}`
+}
+
+/** The automation that runs next, as the closed section says it. */
+function clockSaid(clocks, now) {
+  const due = clocks
+    .filter((one) => !one.paused && moment(one.clock.next) !== null)
+    .sort((a, b) => moment(a.clock.next) - moment(b.clock.next))[0]
+  return due === undefined ? '' : `Next: ${due.name}, ${momentSaid(due.clock.next, now)}`
+}
+
 /** One project's sidebar: its agents, its queue, its schedules and where its work is. */
 export function agentsView(store, rows, project, place, now, hideFinished = false, scope = 'all') {
   // Which project is not known before the first snapshot: the side waits, never "No project".
@@ -186,7 +215,15 @@ export function agentsView(store, rows, project, place, now, hideFinished = fals
   const at = { project, of: '' }
   const notes = [...(store.rows?.notes?.values() ?? [])].filter(
     (one) => one.scope === null || one.scope === project,
-  ).length
+  )
+  const note = notes.reduce(
+    (newest, one) =>
+      newest === null || (moment(one.at) ?? 0) > (moment(newest.at) ?? 0) ? one : newest,
+    null,
+  )
+  const clocks = host === null ? [] : clocksOf(host, now).filter((one) => !leaving.has(one.key))
+  const next = tree.find((one) => shownBy('next', one))
+  const deciding = toDecide(host?.desk?.documents)
   return {
     project,
     // No snapshot yet: the side waits with Tade's mark rather than saying nobody is here.
@@ -203,6 +240,13 @@ export function agentsView(store, rows, project, place, now, hideFinished = fals
     hideFinished,
     scope,
     queued: tree.length,
+    // What its folded heading says: the next to start, or the first that waits where none is.
+    queueSaid:
+      next !== undefined
+        ? `Next: ${next.row.name}`
+        : tree.length > 0
+          ? `Waiting: ${tree[0].row.name}`
+          : '',
     queue: shown.map((one, i) => {
       const look = queueLook(one.row, one.parent === null, clock)
       return {
@@ -228,26 +272,27 @@ export function agentsView(store, rows, project, place, now, hideFinished = fals
           : '',
     planned: place.view === 'plan',
     host,
-    clocks: host === null ? [] : clocksOf(host, now).filter((one) => !leaving.has(one.key)),
-    // CHANGES, FILES, NOTES and GIT, as the window's side heads them: each opens in place, and
-    // what is chosen in it opens in the pane beside (`side-sections.js`).
+    clocks,
+    clocksSaid: clockSaid(clocks, now),
+    // Each opens in place, and what is chosen in it opens in the pane beside (`side-sections.js`).
+    // `said` is what it says closed, where the rows already carry it (`side-said.js` has the rest).
     links: [
       { key: 'todos', word: 'To-do', n: null, said: '' },
-      { key: 'docs', word: 'Documents', n: null, said: '' },
+      { key: 'docs', word: 'Documents', n: null, said: deciding ?? '', need: deciding !== null },
       {
         key: 'changes',
         word: 'Changes',
         n: branch?.dirty ?? null,
         said: branch?.base ? `vs ${branch.base.replace(/^origin\//, '')}` : '',
       },
-      { key: 'files', word: 'Files', n: null, said: '' },
-      { key: 'notes', word: 'Notes', n: notes, said: '' },
       {
-        key: 'git',
-        word: 'Git',
-        n: null,
-        said: branch === null ? '' : [branch.name, branch.head].filter(Boolean).join(' · '),
+        key: 'notes',
+        word: 'Notes',
+        n: notes.length,
+        said: note === null ? '' : `Newest: ${lineOf(note.summary) || lineOf(note.text)}`,
       },
+      { key: 'files', word: 'Files', n: null, said: '' },
+      { key: 'git', word: 'Git', n: null, said: branchSaid(branch) },
     ],
     // The section the address asks for, or the one whose work is open in the pane beside.
     section: place.section ?? TREE_SECTION[place.view] ?? null,
@@ -343,27 +388,34 @@ export function projectTabsOf(pick = null) {
   }
 }
 
-/** A heading that folds what is under it, with its count beside its word. */
-function sectionOf(word, open = true) {
+/**
+ * A heading that folds what is under it: its mark, its word, what is in it while it is closed,
+ * and its count. With a `key` its fold is kept on this device (`side-folds.js`).
+ */
+function sectionOf(word, open = true, key = null, glyph = null) {
   const node = el('section', { class: 'sb' })
   const head = el('button', { class: 'sb-h', attrs: { type: 'button' } })
-  into(
-    head,
-    icon('chevron'),
-    el('span', { class: 'sb-w', text: word }),
-    el('span', { class: 'sb-n' }),
-    el('span', { class: 'sb-r' }),
-  )
+  const right = el('span', { class: 'sb-r' })
+  const count = el('span', { class: 'sb-n' })
+  if (glyph !== null) head.append(into(el('span', { class: 'sb-g' }), icon(glyph)))
+  into(head, el('span', { class: 'sb-w', text: word }), right, count, icon('chevron'))
   const body = el('div', { class: 'sb-body' })
-  let shut = !open
+  const kept = key === null ? undefined : foldsKept()[key]
+  let shut = !(typeof kept === 'boolean' ? kept : open)
+  let said = ''
+  let stays = false
+  // What is in it is read there once it is open, so only what still matters then stays said.
+  const saidIn = () => textIn(right, shut || stays ? said : '')
   const fold = () => {
     head.setAttribute('aria-expanded', shut ? 'false' : 'true')
     classOn(node, 'is-shut', shut)
     body.hidden = shut
+    saidIn()
   }
   head.addEventListener('click', () => {
     shut = !shut
     fold()
+    if (key !== null) keepFold(key, !shut)
     node.tadeFolded?.(shut)
   })
   fold()
@@ -372,10 +424,17 @@ function sectionOf(word, open = true) {
     node,
     body,
     head,
-    // A count of none is not drawn: an empty section's heading says so by itself (Amir).
-    count(n, right = '') {
-      textIn(head.children[2], n === null || n === undefined || n === 0 ? '' : String(n))
-      textIn(head.children[3], right)
+    /**
+     * How many, and what it says closed. A count of none is not drawn (Amir): `none` says it in
+     * words and lightens the heading. `need` is what waits on the person; `stays` is said open too.
+     */
+    count(n, words = '', is = {}) {
+      textIn(count, n === null || n === undefined || n === 0 ? '' : String(n))
+      said = words
+      stays = is.stays === true
+      saidIn()
+      classOn(node, 'is-need', is.need === true)
+      classOn(node, 'is-none', is.none === true)
     },
     /** Open it, where something asks for it (the address, or what is open beside). */
     open() {
@@ -386,6 +445,14 @@ function sectionOf(word, open = true) {
     },
     shut: () => shut,
   }
+}
+
+/** A group of sections: its heading, and the card they stand in. */
+function groupOf(word) {
+  const node = el('div', { class: 'side-group' })
+  const card = el('div', { class: 'side-card' })
+  into(node, el('h3', { class: 'side-gh', text: word }), card)
+  return { node, card }
 }
 
 /** What draws a section's rows, read the first time one is opened (`side-sections.js`). */
@@ -404,48 +471,69 @@ export function agentsSideOf(ctx, pane) {
   // Inbox, whose list has the other, and never beside it. A desk's tabs say the
   // project, so there it is only heard (`side.css`); a drawer still shows it.
   const title = el('h2', { class: 'side-title', attrs: { 'aria-level': '1' } })
-  // + at the end of AGENTS, as the window draws it (`AGENTS 9 … +`).
-  const start = el('a', { class: 'side-add', attrs: { 'aria-label': 'Start an agent' } })
-  start.textContent = '+'
-  const agents = sectionOf('Agents')
+  // Agents are always open: everything else folds under them.
+  const agents = el('section', { class: 'sb side-agents' })
+  const agentCount = el('span', { class: 'sb-n' })
   const list = el('ol', { class: 'ag-list' })
   const none = el('p', { class: 'sb-none', text: 'Nobody is working here.' })
-  into(agents.body, list, none)
+  const start = el('a', { class: 'side-add', attrs: { 'aria-label': 'Start an agent' } })
+  start.textContent = '+'
   let finished = []
-  const hideDone = button('', {
-    kind: 'bare side-head-act',
-    icon: 'filter',
-    label: 'Hide finished agents',
-    does: () => {
-      hideFinished = !hideFinished
-      keepFinishedFilter(hideFinished)
-      ctx?.paint()
-    },
-  })
+  const turnFinished = () => {
+    hideFinished = !hideFinished
+    keepFinishedFilter(hideFinished)
+    ctx?.paint()
+  }
+  // The X alone, at every size (Amir, 2 Jan): how many it closes is asked as it is pressed.
   const closeDone = button('', {
     kind: 'bare side-head-act',
     icon: 'close',
-    label: 'Remove finished agents',
+    label: 'Close finished agents',
     does: () => pane?.cleanup(finished),
   })
-  const agentHead = el('div', { class: 'side-section-head' })
-  agents.head.before(agentHead)
-  into(agentHead, agents.head, hideDone, closeDone, start)
-  const queue = sectionOf('Smart queue')
+  // Everything that makes something in the project, and what is done to the whole of it.
+  const more = menuTrigger(
+    button('', { kind: 'bare side-head-act side-more', icon: 'more' }),
+    (from, edge) => {
+      if (last === null) return
+      import('./side-menu.js')
+        .then((m) => m.projectMenu(ctx, last, turnFinished, from, edge))
+        .catch((err) =>
+          ctx.announce(
+            `The menu did not load: ${err instanceof Error ? err.message : String(err)}`,
+          ),
+        )
+    },
+  )
+  into(
+    agents,
+    into(
+      el('div', { class: 'side-section-head' }),
+      into(
+        el('h3', { class: 'sb-h' }),
+        into(el('span', { class: 'sb-g' }), icon('queue')),
+        el('span', { class: 'sb-w', text: 'Agents' }),
+        agentCount,
+      ),
+      closeDone,
+      start,
+      more,
+    ),
+    into(el('div', { class: 'sb-body' }), list, none),
+  )
+  const queue = sectionOf('Smart queue', false, 'queue', 'play')
   const queued = el('ol', { class: 'q-list' })
   queue.body.append(queued)
-  const clocks = sectionOf('Automations', false)
+  const clocks = sectionOf('Automations', false, 'automations', 'clock')
   const clockList = el('ol', { class: 'c-list' })
   clocks.body.append(clockList)
   // The filter over the queue, and its plan, as the window's pair of chips (`queueControls`):
-  // one small `all · next` toggle beside `plan`, on a row under both where the list is narrow.
+  // one row at the top of the open section, so its heading keeps the whole width for its words.
   const scopes = el('div', { class: 'q-scopes', attrs: { role: 'group', 'aria-label': 'Show' } })
   const plan = el('a', { class: 'q-plan', text: 'plan' })
-  const queueHead = el('div', { class: 'side-section-head' })
-  const queueTop = el('div', { class: 'q-head' })
-  queue.head.before(queueTop)
-  queueTop.append(queueHead)
-  into(queueHead, queue.head, scopes, plan)
+  const tools = into(el('div', { class: 'q-tools' }), scopes, plan)
+  queue.node.dataset.section = 'queue'
+  queue.body.prepend(tools)
   const queueNone = el('p', { class: 'sb-none' })
   queue.body.append(queueNone)
   const clocksNone = el('p', { class: 'sb-none', text: 'Nothing runs on a clock here.' })
@@ -457,11 +545,10 @@ export function agentsSideOf(ctx, pane) {
     }),
   )
   clocks.body.append(clocksNone, into(el('p', { class: 'c-new' }), ...makes))
-  // CHANGES, FILES, NOTES and GIT, folded as the window's; what is under each is read once it opens.
-  const work = el('div', { class: 'w-links' })
+  // What is under each of these is read once it opens.
   const parts = new Map()
-  const partOf = (key, word) => {
-    const one = sectionOf(word, false)
+  const partOf = (key, word, glyph) => {
+    const one = sectionOf(word, false, key, glyph)
     one.node.dataset.section = key
     one.drawn = null
     one.node.tadeFolded = (shut) => {
@@ -470,25 +557,36 @@ export function agentsSideOf(ctx, pane) {
     parts.set(key, one)
     return one.node
   }
-  into(
-    work,
-    partOf('todos', 'To-do'),
-    partOf('docs', 'Documents'),
-    partOf('changes', 'Changes'),
-    partOf('files', 'Files'),
-    partOf('notes', 'Notes'),
-    partOf('git', 'Git'),
-  )
   clocks.node.dataset.section = 'automations'
-  // The extensions' own sections under GIT (`side-lists.js`): read once a project is shown.
+  // The extensions' own sections (`side-lists.js`): read once a project is shown.
+  const reviews = el('div', { class: 'side-lists-at' })
   const lists = el('div', { class: 'side-lists-at' })
   let listed = null
+  const working = into(el('div', { class: 'side-card' }), agents, queue.node)
+  const look = groupOf('To look at')
+  into(
+    look.card,
+    partOf('todos', 'To-do', 'todo'),
+    partOf('docs', 'Documents', 'file'),
+    partOf('changes', 'Changes', 'diff'),
+  )
+  const own = groupOf('Project')
+  own.card.classList.add('side-own')
+  into(
+    own.card,
+    reviews,
+    clocks.node,
+    partOf('notes', 'Notes', 'edit'),
+    partOf('files', 'Files', 'folder'),
+    partOf('git', 'Git', 'branch'),
+    lists,
+  )
   const empty = el('p', { class: 'sb-none side-empty', text: 'No project is open here.' })
-  into(node, title, agents.node, queue.node, clocks.node, work, lists, empty)
+  into(node, title, working, look.node, own.node, empty)
   let last = null
   /** Read what draws a work section, then draw it under its heading. */
   function sectionsShown(one, key) {
-    if (one.drawn === null) {
+    if (one.drawn === null || one.drawn === 'failed') {
       one.drawn = 'reading'
       sectionsRead()
         .then((m) => {
@@ -497,7 +595,8 @@ export function agentsSideOf(ctx, pane) {
           if (last !== null) one.drawn.update(last)
         })
         .catch((err) => {
-          one.drawn = null
+          // Read again at the next press, never at every paint.
+          one.drawn = 'failed'
           const why = err instanceof Error ? err.message : String(err)
           one.body.replaceChildren(el('p', { class: 'sb-none', text: `It did not load: ${why}` }))
         })
@@ -512,6 +611,7 @@ export function agentsSideOf(ctx, pane) {
       import('./side-lists.js')
         .then((m) => {
           listed = m.sideLists(ctx, sectionOf)
+          reviews.replaceChildren(listed.reviews)
           lists.replaceChildren(listed.node)
           if (last !== null) listed.update(last.project)
         })
@@ -523,17 +623,79 @@ export function agentsSideOf(ctx, pane) {
     } else if (listed !== 'reading') listed.update(project)
   }
 
+  /** Whether the side is on the page now: one behind the Inbox or an agent reads nothing. */
+  const seen = () => node.checkVisibility?.() !== false
+
+  /** What the closed sections say that the rows do not carry (`side-said.js`), read the same way. */
+  let told = null
+  function saidShown(view) {
+    if (typeof ctx?.ask !== 'function' || !seen()) return
+    if (told === null) {
+      told = 'reading'
+      import('./side-said.js')
+        .then((m) => {
+          told = m.sideSaid(ctx, () => last !== null && linksShown(last))
+          if (last !== null) told.update(last)
+        })
+        // Not read on this page then: a closed section says what its rows do, and opens as ever.
+        .catch(() => {
+          told = 'failed'
+        })
+    } else if (typeof told !== 'string') told.update(view)
+  }
+
+  /** What one of them says: what waits on the person first, then what was read, then its own. */
+  function linkSaid(one, view) {
+    if (one.key === 'todos') {
+      const n = ctx ? todoCount(ctx, view.project) : null
+      const first = n ? oldestTodo(ctx, view.project) : ''
+      return { n, said: first && n > 1 ? `Oldest: ${first}` : first, none: n === 0 }
+    }
+    const read = typeof told === 'string' ? null : (told?.of(one.key) ?? null)
+    if (one.need) return { ...one, n: read?.n ?? null, none: false }
+    if (one.key === 'notes') return { ...one, none: one.n === 0 }
+    // The branch counts what is not committed, which is part of what its list has: where more of
+    // that came since the list was read, the newer count stands until it is read again.
+    if (read !== null && (one.n ?? 0) <= (read.n ?? 0)) return read
+    if (read !== null && one.n === null) return read
+    return { ...one, none: false }
+  }
+
+  function linksShown(view) {
+    const nothing = new Map()
+    for (const one of view.links) {
+      const part = parts.get(one.key)
+      const { n, said, none: isNone } = linkSaid(one, view)
+      nothing.set(one.key, isNone)
+      part.count(n, said || (isNone ? 'None' : ''), { need: one.need === true, none: isNone })
+      if (part.shut()) continue
+      // Left open on this device: read as its project is first shown.
+      if (part.drawn !== 'failed' && seen()) sectionsShown(part, one.key)
+    }
+    // A group with nothing in it is not drawn, unless the address asks for something there.
+    const looked = ['todos', 'docs', 'changes']
+    look.node.hidden =
+      !looked.includes(view.section) && looked.every((key) => nothing.get(key) === true)
+  }
+
   /** Where the address or the pane names a section, it is opened, and brought into view once. */
   let broughtTo = null
+  let openedFor = null
   function sectionAsked(view) {
     const key = view.section
     if (key === null) {
       broughtTo = null
+      openedFor = null
       return
     }
     const one = key === 'automations' ? clocks : parts.get(key)
     if (one === undefined) return
-    if (one.open() && key !== 'automations') sectionsShown(one, key)
+    // Once for each asking: folded after that, it stays folded.
+    const asking = `${view.project} ${key}`
+    if (openedFor !== asking) {
+      openedFor = asking
+      if (one.open() && key !== 'automations') sectionsShown(one, key)
+    }
     if (broughtTo === key || view.place.section !== key) return
     broughtTo = key
     requestAnimationFrame(() => one.node.scrollIntoView({ block: 'start' }))
@@ -689,14 +851,20 @@ export function agentsSideOf(ctx, pane) {
       empty.hidden = has
       classOn(empty, 'ld-s', waiting)
       textIn(empty, waiting ? 'Loading agents…' : 'No project is open here.')
-      for (const one of [title, agents.node, queue.node, clocks.node, work]) one.hidden = !has
+      for (const one of [title, working, look.node, own.node]) one.hidden = !has
       if (!has) return
       last = view
       shownProject = view.project
       textIn(title, view.project)
       if (start.getAttribute('href') !== view.started) start.setAttribute('href', view.started)
-      agents.count(
-        view.agents.length === view.all ? view.all : `${view.agents.length} of ${view.all}`,
+      more.setAttribute('aria-label', `More for ${view.project}`)
+      textIn(
+        agentCount,
+        view.agents.length !== view.all
+          ? `${view.agents.length} of ${view.all}`
+          : view.all === 0
+            ? ''
+            : String(view.all),
       )
       none.hidden = view.agents.length > 0
       classOn(none, 'ld-s', view.reading === true)
@@ -710,17 +878,20 @@ export function agentsSideOf(ctx, pane) {
       )
       drawAgents(list, view.agents)
       finished = view.done
-      hideDone.hidden = finished.length === 0 && !view.hideFinished
-      hideDone.setAttribute('aria-pressed', String(view.hideFinished))
       closeDone.hidden =
         !ctx || !finished.some((one) => standing(one.row, 'remove', ctx.session()).kind === 'yes')
       // Always there, as the window's: with nothing waiting its heading says so, folded.
-      queue.count(view.queued, view.paused ? 'paused' : '')
+      queue.count(
+        view.queued,
+        view.paused ? 'paused' : view.queueSaid || (view.reading ? '' : 'Nothing waits'),
+        { stays: view.paused, none: view.queued === 0 && !view.paused },
+      )
       plan.hidden = view.plan === ''
       if (view.plan !== '' && plan.getAttribute('href') !== view.plan)
         plan.setAttribute('href', view.plan)
       plan.setAttribute('aria-expanded', String(view.planned))
       scopes.hidden = view.queued < 2 && view.scope === 'all'
+      tools.hidden = scopes.hidden && plan.hidden
       keyed(
         scopes,
         QUEUE_SCOPES,
@@ -789,7 +960,15 @@ export function agentsSideOf(ctx, pane) {
       const bad = view.clocks.filter((one) => one.bad).length
       clocks.count(
         view.clocks.length,
-        bad > 0 ? `${bad} not looking` : off === 0 ? '' : `${off} paused`,
+        bad > 0
+          ? `${bad} not looking`
+          : view.clocksSaid ||
+              (off > 0 ? `${off} paused` : view.clocks.length > 0 || view.reading ? '' : 'None'),
+        {
+          need: bad > 0,
+          stays: bad > 0,
+          none: view.clocks.length === 0 && view.reading !== true,
+        },
       )
       clocksNone.hidden = view.clocks.length > 0 || view.reading === true
       const session = ctx?.session()
@@ -831,13 +1010,8 @@ export function agentsSideOf(ctx, pane) {
           item.tadeActs.update(one, may)
         },
       )
-      for (const one of view.links) {
-        const part = parts.get(one.key)
-        // The to-do heading is counted while folded too; its list shares the same read when open.
-        const n = one.key === 'todos' && ctx ? todoCount(ctx, view.project) : one.n
-        part.count(n, one.said)
-        if (part.drawn !== null && part.drawn !== 'reading' && !part.shut()) part.drawn.update(view)
-      }
+      saidShown(view)
+      linksShown(view)
       listsShown(view.project)
       sectionAsked(view)
     },

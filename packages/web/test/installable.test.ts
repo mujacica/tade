@@ -379,6 +379,9 @@ describe('the real folder', () => {
       'next/shells.js',
       // The extensions' own sections down the side, read once a project is shown (`side-lists.js`).
       'next/side-lists.js',
+      // The project's own ⋯, read on its first press, and what its closed sections say.
+      'next/side-menu.js',
+      'next/side-said.js',
       // What the Agents side lists under a section once it opens, and an automation's menu.
       'next/side-sections.js',
       // Only loaded when Start needs the person's size choice.

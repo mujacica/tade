@@ -64,6 +64,12 @@ const TABS = [
   { key: 'tade', word: 'Tade', icon: 'talk' },
 ]
 
+/** Whether a screen is one of Agents', for the press that leads to them wherever it stands. */
+export const onAgents = (view) => {
+  const agents = TABS.find((one) => one.key === 'agents')
+  return view === 'agents' || agents.also.includes(view)
+}
+
 /** What the Tade screen's link is called where there are several: a word the narrow rail has room for. */
 export function frameOf(ctx) {
   const top = topOf(ctx)

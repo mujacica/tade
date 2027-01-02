@@ -2,7 +2,7 @@
 // the rail's four (`frame.js`), with Terminals after Tade on a phone or Duo —
 // and nothing more: Groups, Projects and Accounts are Settings', Automations and
 // Branches the Agents side's sections, Proposed work the Inbox's (`moved`) —
-// and at its foot Usage, Extensions and Settings (`FOOT`),
+// and at its foot Documents, Usage, Extensions and Settings (`FOOT`),
 // which a narrow page has nowhere else. The projects are along the top at every size, always in
 // view. The machine pill opens rail.js's own sheet.
 
@@ -18,6 +18,7 @@ export const MORE = ['usage']
 
 /** At the drawer's foot, with an icon each: what the foot bar holds wider. */
 export const FOOT = [
+  { view: 'docs', word: 'Documents', icon: 'file' },
   { view: 'usage', word: 'Usage', icon: 'usage' },
   { view: 'extensions', word: 'Extensions', icon: 'extensions' },
   { view: 'settings', word: 'Settings', icon: 'settings' },
@@ -239,7 +240,10 @@ export function phoneDrawerOf(ctx) {
     event.preventDefault()
     ctx.screen('terminals')
   })
-  const foot = el('nav', { class: 'drawer-foot', attrs: { 'aria-label': 'Usage and settings' } })
+  const foot = el('nav', {
+    class: 'drawer-foot',
+    attrs: { 'aria-label': 'Documents, usage and settings' },
+  })
   for (const one of FOOT) {
     const link = el('a', { class: 'tab', attrs: { href: pathOf({ ...HOME, view: one.view }) } })
     foot.append(into(link, icon(one.icon), el('span', { text: one.word })))

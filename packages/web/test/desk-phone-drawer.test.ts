@@ -165,13 +165,19 @@ describe('the phone drawer', () => {
       'drawer-nav',
       'drawer-foot',
     ])
-    // Nothing under the six places but Usage, Extensions and Settings: Automations and Branches
+    // Nothing under the six places but Documents, Usage, Extensions and Settings: Automations and Branches
     // are the Agents side's, Proposed work the Inbox's (asked for by the person, 30 Dec).
     expect(MORE.every((view) => FOOT.some((one) => one.view === view))).toBe(true)
     expect(node.querySelector('.drawer-more')).toBeNull()
     const foot = node.querySelectorAll('.drawer-foot a')
-    expect(foot.map((one) => one.textContent)).toEqual(['Usage', 'Extensions', 'Settings'])
+    expect(foot.map((one) => one.textContent)).toEqual([
+      'Documents',
+      'Usage',
+      'Extensions',
+      'Settings',
+    ])
     expect(foot.map((one) => one.getAttribute('href'))).toEqual([
+      '/?v=docs',
       '/?v=usage',
       '/?v=extensions',
       '/?v=settings',

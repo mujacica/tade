@@ -5,18 +5,21 @@ import { button } from './make.js'
 const QUICK = {
   stop: ['Stop agent', 'stop'],
   start: ['Start agent', 'play'],
-  done: ['Mark finished', 'check'],
   remove: ['Close agent', 'close'],
 }
 
-/** One state-specific shortcut, only where the row and the session offer it. */
+/**
+ * Stop, Start or Close by what it is doing, the rest under its ⋯ (Amir, 2 Jan): only where the
+ * row and the session offer it.
+ */
 export function quickAction(row, session) {
   if (row.kind !== 'task' || row.queued || !row.task) return null
   const { task } = row
   const verb = {
     done: 'remove',
+    'needs-you': 'stop',
     working: 'stop',
-    idle: 'done',
+    idle: 'stop',
     stopped: 'start',
     failed: 'start',
     parked: 'start',

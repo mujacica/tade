@@ -25,17 +25,35 @@ import { standingOn } from './work-acts.js'
 
 // ── AUTOMATIONS ─────────────────────────────────────────────────────────────
 
+/** New note, by the press the Notes page makes one with, about this project to begin with. */
+export const newNote = (ctx, project) =>
+  newOf(ctx, project, {
+    page: 'notes',
+    verb: 'note',
+    yes: 'Keep it',
+    none: 'This machine does not keep a note from here: tell Tade “remember …”.',
+  })
+
 /**
  * New automation, as the window's form asks for one (`newSchedulePart`, the machine's own page): its asks and the
  * revision `schedule` is made at come from `/api/plain/schedules`, so a form drawn before another was made is refused.
  * `does` is what the TUI's press chose (`Every…` an agent, `Watch…` a watch), and can be changed in the form.
  */
-export async function newClock(ctx, project, does) {
-  const answer = await ctx.ask('GET', plainPath('schedules', { at: project }))
+export const newClock = (ctx, project, does) =>
+  newOf(ctx, project, {
+    page: 'schedules',
+    verb: 'schedule',
+    yes: 'Make it',
+    none: 'This machine does not make an automation from here: ask Tade.',
+    filled: { does },
+  })
+
+/** The form one of a plain page's presses asks for, drawn here: its asks, and its own revision. */
+async function newOf(ctx, project, { page, verb, yes, none, filled = {} }) {
+  const answer = await ctx.ask('GET', plainPath(page, { at: project }))
   const parts = answer.status === 200 ? (answer.body?.parts ?? []) : []
-  const press = parts.flatMap((part) => part.presses ?? []).find((one) => one.verb === 'schedule')
-  if (press === undefined)
-    return ctx.announce('This machine does not make an automation from here: ask Tade.')
+  const press = parts.flatMap((part) => part.presses ?? []).find((one) => one.verb === verb)
+  if (press === undefined) return ctx.announce(none)
   if (press.off !== '') return ctx.announce(press.off)
   const sheet = dialogOf('wmenu', press.words)
   const fields = press.asks.map((ask) => {
@@ -56,14 +74,14 @@ export async function newClock(ctx, project, does) {
               placeholder: ask.label,
             },
           })
-    input.value = ask.name === 'does' ? does : ask.value
+    input.value = filled[ask.name] ?? ask.value
     return into(
       el('label', { class: 'c-ask' }),
       el('span', { class: 'quiet', text: ask.label }),
       input,
     )
   })
-  const save = button('Make it', { kind: 'main' })
+  const save = button(yes, { kind: 'main' })
   save.setAttribute('type', 'submit')
   const problem = el('p', { class: 'is-bad', attrs: { role: 'alert' } })
   const form = into(el('form', { class: 'wmenu-type c-form' }), ...fields, problem, save)
@@ -97,7 +115,7 @@ export async function newClock(ctx, project, does) {
   void sheetRead('agent-pane-sheet', 'agent.css')
   document.body.append(sheet)
   sheet.showModal()
-  form.querySelector('input')?.focus()
+  form.querySelector('input, textarea')?.focus()
 }
 
 /** Say what came of a press, as every press on the page does. */

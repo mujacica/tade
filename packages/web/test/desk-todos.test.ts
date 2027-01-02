@@ -118,7 +118,7 @@ function sideOf(ctx: unknown) {
   const section = node.querySelector('[data-section="todos"]')
   const head = section?.querySelector('.sb-h')
   if (section === null || head === null || head === undefined) throw new Error('no to-do heading')
-  return { side, view, section, head, count: () => head.children[2]?.textContent ?? '' }
+  return { side, view, section, head, count: () => head.querySelector('.sb-n')?.textContent ?? '' }
 }
 
 describe('whose items a list holds', () => {

@@ -523,9 +523,19 @@ function groupIn(ctx, node, tile) {
   )
 }
 
+/** A tile's quiet count, drawn and said only where it is known and not nought. */
+function countIn(tile, badge, word, count) {
+  const n = count ?? 0
+  badge.hidden = n === 0
+  textIn(badge, n === 0 ? '' : String(n))
+  const named = n === 0 ? word : `${word} ${n}`
+  if (tile.getAttribute('aria-label') !== named) tile.setAttribute('aria-label', named)
+  if (tile.title !== named) tile.title = named
+}
+
 /**
  * The rail, top to bottom: Tade's mark, the Inbox's tile — what waits on you on
- * every machine — Threads and every To-do, then under a rule each machine, this one first, with its
+ * every machine — Threads, every To-do and Agents, then under a rule each machine, this one first, with its
  * orchestrators in the same box where it has several, which the top bar's tabs choose between too.
  * Extensions and Settings are the foot bar's pair on a desk and the drawer's on a phone. It runs
  * the window's whole height (`frame.css`), as the window's rail does while anything
@@ -575,16 +585,33 @@ export function railOf(ctx) {
     event.preventDefault()
     ctx.screen('todos')
   })
+  // Agents too, where they were left: the four places stand together at every size (2 Jan).
+  const agents = el('a', { class: 'rail-tile rail-agents' })
+  const running = el('span', { class: 'rail-badge is-quiet' })
+  into(agents, icon('queue'), el('span', { class: 'rail-tip', text: 'Agents' }), ' ', running)
+  agents.addEventListener('click', (event) => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+    event.preventDefault()
+    ctx.screen('agents')
+  })
   const rule = el('span', { class: 'rail-rule', attrs: { 'aria-hidden': 'true' } })
   const tiles = el('div', { class: 'rail-tiles' })
-  into(node, brand, inbox, threads, todos, rule, tiles)
+  into(node, brand, inbox, threads, todos, agents, rule, tiles)
   return {
     node,
     /**
      * The machines' tiles, the Inbox's face (`inboxFace`), and whether each is shown. `todo` is
-     * every open to-do, `open` null where how many is not known, and whether that page is shown.
+     * every open to-do, `open` null where how many is not known, and whether that page is shown;
+     * `work` the agents: how many run, whether they are shown, and where they were left.
      */
-    update(tilesNow, face = null, on = false, onThreads = false, todo = { open: null, on: false }) {
+    update(
+      tilesNow,
+      face = null,
+      on = false,
+      onThreads = false,
+      todo = { open: null, on: false },
+      work = { running: null, on: false, href: null },
+    ) {
       rule.hidden = tilesNow.length === 0
       classOn(threads, 'on', onThreads)
       if (onThreads) threads.setAttribute('aria-current', 'page')
@@ -592,12 +619,13 @@ export function railOf(ctx) {
       classOn(todos, 'on', todo.on)
       if (todo.on) todos.setAttribute('aria-current', 'page')
       else todos.removeAttribute('aria-current')
-      const n = todo.open ?? 0
-      open.hidden = n === 0
-      textIn(open, n === 0 ? '' : String(n))
-      const named = n === 0 ? 'To-do' : `To-do ${n}`
-      if (todos.getAttribute('aria-label') !== named) todos.setAttribute('aria-label', named)
-      if (todos.title !== named) todos.title = named
+      countIn(todos, open, 'To-do', todo.open)
+      classOn(agents, 'on', work.on)
+      if (work.on) agents.setAttribute('aria-current', 'page')
+      else agents.removeAttribute('aria-current')
+      const href = work.href ?? pathOf({ ...HOME, view: 'agents' })
+      if (agents.getAttribute('href') !== href) agents.setAttribute('href', href)
+      countIn(agents, running, 'Agents', work.running)
       keyed(
         tiles,
         tilesNow,

@@ -28,7 +28,7 @@ afterEach(() => {
 const face = inboxFace({ total: 0, unseen: 0, tade: 0 })
 
 describe('the desk’s rail', () => {
-  it('has Threads and To-do under the Inbox, before the machines, and no Terminals or duplicate page links', () => {
+  it('has Threads, To-do and Agents under the Inbox, before the machines, and no Terminals or duplicate page links', () => {
     const screens: string[] = []
     const rail = railOf({ screen: (view: string) => screens.push(view), inbox: () => {} })
     rail.update([], face, true)
@@ -36,10 +36,10 @@ describe('the desk’s rail', () => {
     // The machines under a rule take the rail to its foot. Extensions and Settings stay in the
     // foot bar on a desk and the drawer on a phone; orchestrators are the conversation's tabs.
     const order = node.children.map((one) => String(one.getAttribute('class')).split(' ')[1] ?? '')
-    expect(order).toEqual(['', 'rail-inbox', 'rail-threads', 'rail-todos', '', ''])
+    expect(order).toEqual(['', 'rail-inbox', 'rail-threads', 'rail-todos', 'rail-agents', '', ''])
     expect(node.children[0]?.getAttribute('class')).toBe('rail-brand')
-    expect(node.children[4]?.getAttribute('class')).toBe('rail-rule')
-    expect(node.children[5]?.getAttribute('class')).toBe('rail-tiles')
+    expect(node.children[5]?.getAttribute('class')).toBe('rail-rule')
+    expect(node.children[6]?.getAttribute('class')).toBe('rail-tiles')
     expect(node.querySelector('.rail-pages')).toBeNull()
     expect(node.querySelector('.rail-page')).toBeNull()
     expect(node.querySelector('.rail-tades')).toBeNull()
@@ -51,7 +51,25 @@ describe('the desk’s rail', () => {
     const todos = node.querySelector('.rail-todos') as StillElement
     expect(todos.getAttribute('href')).toBe('/?v=todos&at=*')
     todos.dispatchEvent(new StillEvent('click'))
-    expect(screens).toEqual(['threads', 'todos'])
+    const agents = node.querySelector('.rail-agents') as StillElement
+    expect(agents.getAttribute('href')).toBe('/?v=agents')
+    agents.dispatchEvent(new StillEvent('click'))
+    expect(screens).toEqual(['threads', 'todos', 'agents'])
+  })
+
+  it('leads Agents back where they were left, counting what runs and never nought', () => {
+    const rail = railOf({ screen: () => {}, inbox: () => {} })
+    const agents = (rail.node as StillElement).querySelector('.rail-agents') as StillElement
+    const todo = { open: null, on: false }
+    const href = '/?v=agents&j=parcel-api'
+    rail.update([], face, false, false, todo, { running: 3, on: true, href })
+    expect(agents.getAttribute('href')).toBe(href)
+    expect(agents.getAttribute('aria-label')).toBe('Agents 3')
+    expect(agents.getAttribute('aria-current')).toBe('page')
+    rail.update([], face, false, false, todo, { running: 0, on: false, href: null })
+    expect(agents.querySelector('.rail-badge')?.textContent).toBe('')
+    expect(agents.getAttribute('aria-label')).toBe('Agents')
+    expect(agents.getAttribute('aria-current')).toBeNull()
   })
 
   it('counts every open to-do on its tile only where that is known and not nought', () => {

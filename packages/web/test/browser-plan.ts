@@ -129,7 +129,7 @@ export const CUT_ALLOWED: readonly Cut[] = [
   { selector: '.pl-t', how: 'clamp', mark: null },
   // An automation's name and when down the side; its menu is headed by every word of its name.
   { selector: '.ci-w > *', how: 'ellipsis', mark: null },
-  // What a heading says at its right (a branch and its commit beside GIT, `vs main`), opened by it.
+  // What a closed section of the side says is in it, one line at its heading's end: opened by it.
   { selector: '.sb-r', how: 'ellipsis', mark: null },
   // A path, a commit or a branch down a section of the side: each opens whole in the pane.
   { selector: '.wr-n', how: 'ellipsis', mark: null },

@@ -1461,7 +1461,11 @@ declare module '*/assets/next/agents.js' {
       bad: boolean
       clock: { id: string; rev: string; timer?: string; when: string; next: string | null }
     }[]
-    links: { key: string; word: string; n: number | null; said: string }[]
+    clocksSaid: string
+    links: { key: string; word: string; n: number | null; said: string; need?: boolean }[]
+    queued: number
+    queueSaid: string
+    hideFinished: boolean
     section: string | null
     started: string
   } | null
@@ -1476,6 +1480,38 @@ declare module '*/assets/next/agents.js' {
     node: any
     update(view: unknown): void
   }
+}
+
+declare module '*/assets/next/side-folds.js' {
+  export function foldsKept(storage?: Pick<Storage, 'getItem'>): Record<string, boolean>
+  export function keepFold(
+    key: string,
+    open: boolean,
+    storage?: Pick<Storage, 'getItem' | 'setItem'>,
+  ): void
+}
+
+declare module '*/assets/next/side-menu.js' {
+  export function projectActs(
+    ctx: unknown,
+    view: unknown,
+    hide: () => void,
+  ): { label: string; glyph: string; href?: string; off?: string; pick?(): void }[][]
+}
+
+declare module '*/assets/next/side-said.js' {
+  interface Said {
+    n: number | null
+    said: string
+    none: boolean
+  }
+  export function docsSaid(body: unknown): Said | null
+  export function changesSaid(body: unknown, base: string): Said | null
+  export function filesSaid(body: unknown): Said | null
+  export function sideSaid(
+    ctx: unknown,
+    drawn: () => void,
+  ): { of(key: string): Said | null; update(view: unknown): void }
 }
 
 declare module '*/assets/next/agent-lifecycle.js' {
@@ -2374,6 +2410,7 @@ declare module '*/assets/next/todos.js' {
 }
 
 declare module '*/assets/next/todo-read.js' {
+  export function oldestTodo(ctx: any, project: string): string
   export function everyTodoCount(ctx: any): number | null
 }
 
@@ -3582,6 +3619,7 @@ declare module '*/assets/next/rail.js' {
       on?: boolean,
       onThreads?: boolean,
       todo?: { open: number | null; on: boolean },
+      work?: { running: number | null; on: boolean; href: string | null },
     ): void
   }
   export function sheetLater(ctx: unknown): {
@@ -3992,8 +4030,13 @@ declare module '*/assets/next/account-marks.js' {
 declare module '*/assets/next/side-lists.js' {
   export function sideLists(
     ctx: unknown,
-    fold: (word: string, open?: boolean) => { node: any; body: any; count(n: number): void },
-  ): { node: any; update(project: string | null): void }
+    fold: (
+      word: string,
+      open?: boolean,
+      key?: string,
+      glyph?: string,
+    ) => { node: any; body: any; count(n: number, words?: string, is?: object): void },
+  ): { node: any; reviews: any; update(project: string | null): void }
 }
 
 declare module '*/assets/next/threads-find.js' {

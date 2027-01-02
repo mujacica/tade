@@ -31,7 +31,7 @@ import {
   uncut,
 } from './desk-harness.ts'
 
-// Four screens `browser-desk.ts` has no world for, at a phone's width and a
+// Six screens `browser-desk.ts` has no world for, at a phone's width and a
 // desk's: what the done-gate is shown when one of them is the work.
 //
 // 1. `machine-several`: a machine with three orchestrators, listed inside its
@@ -41,6 +41,8 @@ import {
 // 3. `job-opened`: a background job opened: its command and what it printed.
 // 4. `project-todos`: a project's side, its folded TO-DO heading counting the
 //    open to-dos in the made-up data.
+// 5. `project-side`: the whole of that side, its three groups, and 6. `project-side-menu`, the
+//    project's own ⋯. These two at every width the side is judged at (`SIDES`).
 //
 // Each shot's entry in `loads.json` says what is on it, so nobody judging the
 // picture takes one thing for another. Run by hand, never in CI:
@@ -146,6 +148,7 @@ async function serve(home: string) {
     surface: { ...OFF, enabled: true, port: 0, talking: true, installing: false },
     documents,
     talks: () => TALKS,
+    lists: async () => JSON.stringify(LISTS),
     todos: async () => ({ todos: TODOS, parts: [], left: 0, why: null }),
     job: async ({ id, from }) =>
       id !== JOB.id
@@ -200,6 +203,29 @@ interface Scene {
   open: (page: Page, origin: string, phone: boolean) => Promise<void>
   /** What must be on it, asked of the page. */
   has: string
+  /** Drawn at the narrowest phone, the Duo and a tablet too (`SIDES`). */
+  everywhere?: boolean
+}
+/** The widths a project's side is judged at besides a phone's 390 and a desk's 1440. */
+const SIDES: Size[] = [
+  { name: 'phone-narrow', width: 320, height: 568, touch: true, insets: [20, 0, 0, 0] },
+  ...SIZES.filter((one) => ['duo-small', 'duo-large'].includes(one.name)),
+  { name: 'tablet-up', width: 768, height: 1024, touch: true, insets: [24, 0, 20, 0] },
+]
+const SIDE_LOADS = ['agents.js', 'side.css', 'side-said.js', 'side-folds.js', 'side-lists.js'].map(
+  (one) => `${NEXT}/${one}`,
+)
+/** What extensions list for atlas-docs (`/api/lists`). */
+const row = (id: string, title: string, label: string, text: string) => ({
+  ...{ id, title, label, marks: [], figures: [{ text }], links: [] },
+})
+const LISTS = {
+  why: null,
+  sections: [
+    ['deps.outdated', 'DEPENDENCIES', row('zod', 'zod', 'npm', '4.1.0 → 5.0.2')],
+    ['sentry.issues', 'SENTRY', row('a', 'Search page is empty', 'DOCS-4', '12 times')],
+    ['review.open', 'REVIEWS', row('b', 'Build the search index', '#41', '2 files')],
+  ].map(([id, title, one]) => ({ id, title, more: 0, problem: null, rows: [one] })),
 }
 const SCENES: Scene[] = [
   {
@@ -257,14 +283,54 @@ const SCENES: Scene[] = [
     },
     has: `(() => { const one = document.querySelector('.side [data-section="todos"]'); return one?.checkVisibility() && one.classList.contains('is-shut') && one.querySelector('.sb-h')?.getAttribute('aria-expanded') === 'false' && one.querySelector('.sb-w')?.textContent === 'To-do' && one.querySelector('.sb-n')?.textContent === '2' })()`,
   },
+  {
+    name: 'project-side',
+    shows:
+      'atlas-docs’s whole side as it comes: its agents, always open, with the folded smart queue under them; then To look at, which is To-do, Documents and Changes; then Project, which is Reviews, Automations, Notes, Files, Git, Dependencies and Sentry. Every closed section says what is in it, or only a name and a count where Project stands in two columns on a phone; an empty one says so in words',
+    loads: SIDE_LOADS,
+    everywhere: true,
+    open: async (page, origin) => {
+      await page.goto(`${origin}/?v=agents&j=atlas-docs`)
+      await page.waitForSelector('.side [data-section="list:sentry.issues"]', {
+        state: 'visible',
+        timeout: 8_000,
+      })
+      await page.waitForSelector('.side [data-section="docs"] .sb-r:not(:empty)', {
+        state: 'attached',
+        timeout: 8_000,
+      })
+    },
+    has: `(() => {
+      const side = document.querySelector('.side')
+      const words = [...side.querySelectorAll('.side-gh')].map((one) => one.textContent).join()
+      const wide = side.scrollWidth <= side.clientWidth
+      const zero = [...side.querySelectorAll('.sb-n')].some((one) => one.textContent === '0')
+      const cut = [...side.querySelectorAll('.sb-w')].some((one) => { const at = one.getBoundingClientRect(); const head = one.closest('.sb-h').getBoundingClientRect(); return at.right > head.right })
+      return words === 'To look at,Project' && wide && !zero && !cut
+    })()`,
+  },
+  {
+    name: 'project-side-menu',
+    shows:
+      'the project’s own ⋯ opened at the end of its Agents heading: New agent, New to-do, New automation and New note, then the queue’s pause and its plan where it has one',
+    loads: [`${NEXT}/side-menu.js`, `${NEXT}/agent-action-list.js`],
+    everywhere: true,
+    open: async (page, origin) => {
+      await page.goto(`${origin}/?v=agents&j=atlas-docs`)
+      await page.waitForSelector('.side .side-more', { state: 'visible', timeout: 8_000 })
+      await page.click('.side .side-more')
+      await page.waitForSelector('dialog.agent-actions[open] .action-row', { state: 'visible' })
+    },
+    has: `document.querySelector('dialog.agent-actions[open]')?.textContent.includes('New automation')`,
+  },
 ]
 
-async function looked(made: Engine, origin: string, state: object, size: Size) {
+async function looked(made: Engine, origin: string, state: object, size: Size, scenes = SCENES) {
   const taken: { file: string; look: string; loads: string[]; shows: string }[] = []
   const context = await contextOf(made, size, false, state)
   const page = await context.newPage()
   page.on('pageerror', (one) => note('quiet', size.name, false, one.message ?? ''))
-  for (const scene of SCENES) {
+  for (const scene of scenes) {
     const where = `${scene.name} @ ${size.name}`
     try {
       await scene.open(page, origin, size.touch)
@@ -295,6 +361,8 @@ async function run(): Promise<void> {
     const taken = []
     for (const size of [SIZES[0], SIZES[6]])
       taken.push(...(await looked(made, origin, state, size)))
+    const sides = SCENES.filter((one) => one.everywhere)
+    for (const size of SIDES) taken.push(...(await looked(made, origin, state, size, sides)))
     if (shots !== null) {
       // After what the other harnesses wrote: the done-gate's map puts one first where it is the work (`screens.ts`).
       const list = join(shots, 'loads.json')

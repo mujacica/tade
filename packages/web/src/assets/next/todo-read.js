@@ -87,6 +87,14 @@ export function todoCount(ctx, project) {
   return todos === null ? null : todosFor(todos, [project]).open.length
 }
 
+/** The first words of a project's oldest open to-do, for its folded heading; empty where not known. */
+export function oldestTodo(ctx, project) {
+  const open = todosFor(wholeOpen(ctx) ?? [], [project]).open
+  if (open.length === 0) return ''
+  const oldest = open.reduce((a, b) => (Date.parse(b.at) < Date.parse(a.at) ? b : a))
+  return (oldest.asked ?? '').trim().split('\n', 1)[0]
+}
+
 /** Every open to-do on this machine, beside the To-do screen's name, or null where it is not known. */
 export function everyTodoCount(ctx) {
   todosDue(ctx, COUNT_MS)

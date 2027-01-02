@@ -347,12 +347,13 @@ body.on-inbox .grip-side {
 .rail > .rail-tile {
   width: calc(100% - var(--s1));
 }
-.rail > :is(.rail-threads, .rail-todos) {
+.rail > :is(.rail-threads, .rail-todos, .rail-agents) {
   padding-bottom: var(--s1);
 }
 .rail .rail-letter,
 .rail-threads > .ic,
-.rail-todos > .ic {
+.rail-todos > .ic,
+.rail-agents > .ic {
   position: relative;
   display: grid;
   place-items: center;
@@ -364,7 +365,8 @@ body.on-inbox .grip-side {
   color: var(--main-ink);
 }
 .rail-threads > .ic,
-.rail-todos > .ic {
+.rail-todos > .ic,
+.rail-agents > .ic {
   padding: var(--s2);
   color: inherit;
 }
@@ -555,13 +557,16 @@ body.on-inbox .grip-side {
 }
 /* Threads and To-do under the Inbox: quiet tiles with their icons, lit as a machine is. */
 .rail-threads,
-.rail-todos {
+.rail-todos,
+.rail-agents {
   color: var(--dim);
 }
 .rail-threads.on,
 .rail-threads:hover,
 .rail-todos.on,
-.rail-todos:hover {
+.rail-todos:hover,
+.rail-agents.on,
+.rail-agents:hover {
   color: var(--ink);
 }
 /* Fainter where it is only what was last said: the square, never the words under it. */

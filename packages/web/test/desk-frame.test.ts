@@ -269,7 +269,7 @@ describe('the top heading, on a phone and beside the list', () => {
     const node = side.node as StillElement
     side.update(agentsView(store, rows, 'parcel-api', HOME, NOW))
     expect(node.children[0]?.className).toBe('side-title')
-    expect(node.children[1]?.className).toContain('sb')
+    expect(node.children[1]?.className).toBe('side-card')
     expect(node.children[1]?.querySelector('.sb-h')?.textContent).toContain('Agents')
     expect(node.querySelector('.side-terminals, .side-terminal-count')).toBeNull()
   })

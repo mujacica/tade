@@ -47,6 +47,7 @@ const KEEPERS = new Map([
   ['next/agent-lifecycle.js', 'DONE_FILTER'],
   ['next/agents-at.js', 'AGENTS_AT_KEY'],
   ['next/machine-at.js', 'MACHINE_AT_KEY'],
+  ['next/side-folds.js', 'FOLDS_KEY'],
   ['next/threads.js', 'THREADS_KEY'],
   ['next/team-kept.js', 'TEAM_KEY'],
   ['unsent.js', 'UNSENT_KEY'],
@@ -244,7 +245,7 @@ describe('what the client may never do', () => {
       const text = readFileSync(join(DIR, name), 'utf8')
       expect(text, name).not.toContain('document.cookie')
       expect(text, name).not.toContain('sessionStorage')
-      // **Eleven things are kept in `localStorage`.** How wide or tall each pane
+      // **Twelve things are kept in `localStorage`.** How wide or tall each pane
       // was dragged, where the orchestrator's is docked and whether ⌘J folded it (`next/sizes.js`),
       // each Threads channel's sort, whether ⌘. put its sidebar away and what was open there last
       // (`next/threads.js`), how long a finished agent stays beside a conversation and when each
@@ -254,7 +255,8 @@ describe('what the client may never do', () => {
       // this device chose it (`next/theme.js`), the Agents list's Hide finished
       // switch (`next/agent-lifecycle.js`), where the agents were last left, as
       // addresses of this page (`next/agents-at.js`), where each machine on the rail was
-      // last left, so choosing it again lands there (`next/machine-at.js`), whether the desk rail's
+      // last left, so choosing it again lands there (`next/machine-at.js`), which sections of a
+      // project's side are open (`next/side-folds.js`), whether the desk rail's
       // orchestrators are folded (`next/rail.js`), and **the person's own words**, on
       // their yes: what they typed to Tade or an agent on the Desk and have not sent
       // (`next/unsent.js`, deleted by `unsent.js`; `desk-unsent.test.ts`,

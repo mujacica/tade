@@ -23,8 +23,8 @@ function fold(word: string) {
   return {
     node,
     body,
-    count: (k: number) => {
-      n.textContent = k === 0 ? '' : String(k)
+    count: (k: number, words = '') => {
+      n.textContent = [k === 0 ? '' : String(k), words].filter(Boolean).join(' ')
     },
   }
 }
@@ -76,8 +76,10 @@ it('draws each section the project has rows in, with marks, figures and a link o
   const node = side.node as StillElement
   const [deps, sentry] = node.children as StillElement[]
   // What it holds here, counted; a section that could not be read says so, as of when.
-  expect(deps?.textContent).toContain('DEPENDENCIES')
-  expect(deps?.textContent).toContain('1')
+  expect(deps?.textContent).toContain('Dependencies')
+  // Closed, its heading says how many and its first.
+  expect(deps?.children[1]?.textContent).toBe('1 zod')
+  expect(sentry?.children[1]?.textContent).toBe('Could not be read')
   const row = deps?.querySelector('a.sl-row')
   expect(row?.getAttribute('href')).toBe('https://github.com/colinhacks/zod')
   expect(row?.querySelector('.sl-label')?.textContent).toBe('npm')
@@ -113,4 +115,25 @@ it('never makes a link of an address that is not https', async () => {
   side.update('app')
   await vi.waitFor(() => expect((side.node as StillElement).children).toHaveLength(1))
   expect((side.node as StillElement).querySelector('a.sl-row')?.getAttribute('href')).toBeNull()
+})
+
+it('puts reviews before the rest of the project’s own, in a place of their own', async () => {
+  vi.stubGlobal('document', new StillDocument())
+  const section = (id: string, title: string) => ({
+    ...{ id, title, more: 0, problem: null },
+    rows: [{ id: 'a', title: 'Refund twice' }],
+  })
+  const ctx = {
+    ask: async () => ({
+      status: 200,
+      body: { sections: [section('sentry.issues', 'SENTRY'), section('review.open', 'REVIEWS')] },
+    }),
+  }
+  const side = sideLists(ctx, fold)
+  side.update('app')
+  await vi.waitFor(() => expect((side.node as StillElement).children).toHaveLength(1))
+  const names = (node: unknown) =>
+    (node as StillElement).children.map((one) => one.children[0]?.textContent)
+  expect(names(side.reviews)).toEqual(['Reviews'])
+  expect(names(side.node)).toEqual(['Sentry'])
 })

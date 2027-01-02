@@ -37,7 +37,7 @@ import {
   runningAgentCount,
 } from './folds.js'
 import { bytesSaid, liveSaid, todayOf } from './foot.js'
-import { frameOf, terminalsInDrawer } from './frame.js'
+import { frameOf, onAgents, terminalsInDrawer } from './frame.js'
 import { emptySaid, foldedRows } from './inbox.js'
 import { inboxHeldOf } from './inbox-held.js'
 import { rowPress } from './inbox-press.js'
@@ -934,10 +934,18 @@ function railIn(need, now, total, terminalView) {
   // What is in it, by kind, as the window's tile says it: every machine's effective rows.
   const groups = inbox.groups()
   const face = inboxFace(inbox.face(total), groups)
-  rail.update(tades.length > 1 ? drawerTiles : tiles, face, onInbox, view === 'threads', {
-    open: everyTodoCount(ctx),
-    on: onEveryTodo(place),
-  })
+  rail.update(
+    tades.length > 1 ? drawerTiles : tiles,
+    face,
+    onInbox,
+    view === 'threads',
+    { open: everyTodoCount(ctx), on: onEveryTodo(place) },
+    {
+      running: runningAgentCount(projectsOf(held.store)),
+      on: onAgents(view),
+      href: agentsAt.at(chosen === HERE),
+    },
+  )
   // On this machine's Inbox the pill says every machine, as the Inbox is.
   pill.update(tiles, place.view === 'you' && place.task === null)
   sheet.update(tiles, face, onInbox)

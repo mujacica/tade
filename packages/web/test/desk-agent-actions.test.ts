@@ -296,7 +296,8 @@ describe('Away agent actions', () => {
       ['working', 'running', 'stop', 'Stop agent'],
       ['stopped', 'stopped', 'start', 'Resume agent'],
       ['stopped', 'none', 'start', 'Start agent'],
-      ['idle', 'running', 'done', 'Mark finished'],
+      ['needs-you', 'running', 'stop', 'Stop agent'],
+      ['idle', 'running', 'stop', 'Stop agent'],
       ['done', 'stopped', 'remove', 'Close agent'],
     ] as const) {
       const task = { ...source.task, mark, lane, can: [{ verb: action, how: 'now' as const }] }
