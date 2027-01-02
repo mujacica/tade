@@ -128,6 +128,14 @@ export async function act(ctx, row, verb, typed, key) {
 /** Rows hidden for a removal, and successful ones waiting for a row list without them. */
 export const leaving = new Set()
 const gone = new Set()
+/** Removals still waiting for their answer, per page, said quietly while they go. */
+const removing = new WeakMap()
+
+function removalProgress(ctx, more) {
+  const count = Math.max(0, (removing.get(ctx) ?? 0) + more)
+  removing.set(ctx, count)
+  if (count > 0) ctx.announce?.(`Removing ${count}…`)
+}
 
 /** Settle a removal: success stays hidden until the machine's list catches up; failure returns. */
 export function removalSettled(key, ok) {
@@ -169,8 +177,9 @@ export async function press(ctx, row, verb, typed = {}, key = undefined) {
   // Keep the row off through both, not only while the request is in flight.
   reconcileRemovals(ctx.rows?.() ?? [])
   leaving.add(row.key)
-  ctx.paint?.()
+  removalProgress(ctx, 1)
   try {
+    ctx.paint?.()
     const came = await act(ctx, row.task, verb, typed, key)
     removalSettled(row.key, came.ok)
     reconcileRemovals(ctx.rows?.() ?? [])
@@ -180,5 +189,7 @@ export async function press(ctx, row, verb, typed = {}, key = undefined) {
     removalSettled(row.key, false)
     ctx.paint?.()
     throw err
+  } finally {
+    removalProgress(ctx, -1)
   }
 }

@@ -218,13 +218,16 @@ export function partsFrom(
   live: Held,
   world: Workspace,
   kept: { upSince: number | null; records: CheckRecords; factory: FactoryHeld },
+  hiding: ReadonlySet<string> = live.hiding ?? new Set(),
 ): AwayBeat {
   // `world` is the last status look, before `Live.hide` took a removal off
   // every list. Take what `Live` is hiding out of it, so a beat during removal
   // does not put the row back on every paired device — and only that: kept to
   // `live.tasks` instead, a task whose snapshot had not caught up with the look
   // (or a held world with no snapshots at all) vanished from every device.
-  const shown = shownWorld(world, live.hiding ?? new Set())
+  // An empty set is the act's re-check: it reads the same world before hiding,
+  // so a removal queued behind three others still knows its row has not moved.
+  const shown = shownWorld(world, hiding)
   return beatParts(
     {
       rootLines: live.rootLines,
@@ -429,7 +432,9 @@ export function beatParts(
   // whether there is one to read, never whether anybody has read it. Every
   // `DOCUMENT_EVENTS` line is in the queue's whole-journal list, which is what
   // `approvedFrom` reads too: a document handed over this morning is still there.
-  const waiting = new Set(live.tasks.filter((one) => one.waiting === true).map((one) => one.task))
+  // The same whole-look approvals `reality.ts` turns into each snapshot's
+  // `waiting` bit, including a row an act re-checks while its removal hides it.
+  const waiting = new Set(live.pending.map((one) => one.task))
   const written = new Set(
     documentsHeld(queueFacts.events)
       .filter((one) => one.state === 'written')

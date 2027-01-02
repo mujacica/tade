@@ -1491,6 +1491,18 @@ declare module '*/assets/next/agent-lifecycle.js' {
     hide?: boolean,
   ): boolean
   export function historyOnly(row: { task: { lane: string; mark: string } }): boolean
+  export function removeChosen(
+    ctx: {
+      ask(method: string, path: string, body: Record<string, unknown>): Promise<unknown>
+      revOf(): number
+      sentence(answer: unknown): string
+      rows(): readonly { key: string; task?: { rev?: string; mark?: string } }[]
+      paint?(): void
+      announce?(words: string): void
+    },
+    chosen: readonly { name: string; row: { key: string; task: { rev: string } } }[],
+    forgot: (key: string) => void,
+  ): Promise<void>
 }
 
 declare module '*/assets/next/copy-hidden.js' {
@@ -2544,6 +2556,7 @@ declare module '*/assets/next/acts.js' {
       sentence(answer: unknown): string
       rows?(): readonly { key: string }[]
       paint?(): void
+      announce?(words: string): void
     },
     row: unknown,
     verb: string,

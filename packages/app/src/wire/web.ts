@@ -2875,14 +2875,38 @@ export class Away implements Subject {
   /**
    * What the projection last said about one task, as the facts a verb checks.
    *
-   * Out of the collections the beat already built and **not** a fresh look:
-   * the row the device tapped was built from these, so this is the comparison
-   * being exact rather than approximate. What it is not is a lock — the
-   * collections move on a beat, and what makes each act atomic at the moment
-   * of the write is the door it goes through (`web-acting.ts` has the table).
+   * Out of the collections the beat already built and **not** a fresh status
+   * look: the row the device tapped was built from these, so this is the
+   * comparison being exact rather than approximate. A removal's pooled turn
+   * is the one exception below: it rebuilds from the same held world before
+   * hiding, because the shown collections no longer have its row. What this
+   * is not is a lock — the collections move on a beat, and what makes each
+   * act atomic at the moment of the write is its door (`web-acting.ts`).
    */
   private factsOn(task: string): TaskFacts | null {
-    const row = this.collections().tasks.find((one) => one.id === task)
+    const live = this.wire.live
+    const world = live?.world ?? null
+    // A removal already hidden waits in `Agents`' pool. Its turn re-reads the
+    // revision here, so the row must come from the same world *before* hiding,
+    // not from the memoised shown collections (which no longer have it). Build
+    // that one projection afresh: no status look, and no stale pre-hide row.
+    const tasks =
+      live !== null && world !== null && live.removing?.(task) === true
+        ? awayCollections(
+            partsFrom(
+              this.wire,
+              live,
+              world,
+              {
+                upSince: this.upSince,
+                records: this.records,
+                factory: this.deps.factory(),
+              },
+              new Set(),
+            ),
+          ).tasks
+        : this.collections().tasks
+    const row = tasks.find((one) => one.id === task)
     return row === undefined ? null : factsOf(row)
   }
 

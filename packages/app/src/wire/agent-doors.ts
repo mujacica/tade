@@ -37,7 +37,12 @@ import { notify, type Wiring } from './context.ts'
 /** What the away view's agent verbs need of the window, one method per item. */
 export interface AgentMenuDoors {
   /** Remove a task through its own door: an agent, or a piece of the queue. Throws why not. */
-  remove(task: string, by: Asker, queued?: boolean): Promise<string>
+  remove(
+    task: string,
+    by: Asker,
+    queued?: boolean,
+    check?: () => void | Promise<void>,
+  ): Promise<string>
   /** Call it something else. Answers the name it settled on. */
   rename(task: string, title: string, by: Asker): Promise<string>
   /** Switch its running session's model. Answers the id it switched to. */
@@ -62,7 +67,11 @@ export interface AgentMenuDoors {
 /** What the doors need beyond the wiring: the subject that holds a removal. */
 export interface AgentMenuParts {
   /** The `Agents` subject's own removal, which marks the agent stopped on purpose first. */
-  removeExactly(task: string, by: Asker): Promise<KeptWork | null>
+  removeExactly(
+    task: string,
+    by: Asker,
+    check?: () => void | Promise<void>,
+  ): Promise<KeptWork | null>
   removeQueuedExactly?(task: string): Promise<string>
   removePanel?(task: string): Promise<ConfirmRemovePanel>
 }
@@ -81,7 +90,7 @@ export function agentMenuDoors(wire: Wiring, parts: AgentMenuParts): AgentMenuDo
     wire.draw()
   }
   return {
-    remove: async (task, by, queued) => {
+    remove: async (task, by, queued, check) => {
       if (queued) {
         if (!parts.removeQueuedExactly) throw new NotOffered('the queue cannot remove work here')
         const answer = await parts.removeQueuedExactly(task)
@@ -89,7 +98,7 @@ export function agentMenuDoors(wire: Wiring, parts: AgentMenuParts): AgentMenuDo
         return answer
       }
       const shared = wire.live?.factsOf(task)?.workspace === 'checkout'
-      const kept = await parts.removeExactly(task, by)
+      const kept = await parts.removeExactly(task, by, check)
       return `Removed. ${kept ? `${keptSaid(kept)}. ` : ''}${removingKeeps(shared)}`
     },
     rename: async (task, title, by) => {

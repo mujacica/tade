@@ -1498,7 +1498,7 @@ export class Heart {
         // The rest of an agent's menu, through the same calls its row's presses make.
         menus: () =>
           agentMenuDoors(this.wire, {
-            removeExactly: (task, by) => this.agents.removeExactly(task, by),
+            removeExactly: (task, by, check) => this.agents.removeExactly(task, by, check),
             removePanel: (task) => this.agents.removePanel(task),
             removeQueuedExactly: (task) => this.queue.removeQueuedExactly(task),
           }),

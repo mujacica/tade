@@ -115,7 +115,12 @@ export function agentActing(deps: AgentActingDeps): AgentActing {
     remove: (call, from) =>
       alone(call, async (facts) => {
         try {
-          const said = await menus().remove(call.task, byOf(from), facts.queue !== '')
+          const queued = facts.queue !== ''
+          const said = queued
+            ? await menus().remove(call.task, byOf(from), true)
+            : await menus().remove(call.task, byOf(from), false, () =>
+                onTask(deps, call, async () => {}),
+              )
           return {
             did: true,
             rev: 'gone',

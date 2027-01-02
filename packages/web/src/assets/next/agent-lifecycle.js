@@ -1,7 +1,7 @@
 // The terminal Agents list's one filter. Like window.json's hidingDone it is
 // one preference for the view, saved at the press, and defaults to showing all.
 
-import { headActs, leaving, press, standing } from './acts.js'
+import { headActs, leaving, press, removalSettled, standing } from './acts.js'
 import { confirmAct } from './make.js'
 
 /** Core's `KEPT_BACK`: how a removal that kept something says where it comes back from. */
@@ -54,43 +54,62 @@ export const paneActs = (row, session) =>
       !(row?.kind === 'task' && one.verb === 'remove') && !(row?.queued && one.verb === 'done'),
   )
 
-/** Freeze the names and revisions shown. Remove only those, one at a time. */
+/** Freeze the names and revisions shown, then remove exactly those. */
 export function cleanupAgents(ctx, listed, forgot) {
   const chosen = listed.filter((one) => standing(one.row, 'remove', ctx.session()).kind === 'yes')
   if (chosen.length === 0) return
   const count = chosen.length
   const unread = chosen.filter((one) => one.row.docs?.length > 0).length
   const words = `Close ${count} finished agent${count === 1 ? '' : 's'}`
-  confirmAct(
-    words,
-    async () => {
-      const refused = []
-      let kept = 0
-      for (const { row } of chosen) {
+  confirmAct(words, () => removeChosen(ctx, chosen, forgot), {
+    what: [
+      `${chosen.map((one) => one.name).join(', ')}.`,
+      ...(unread ? [`${unread} produced an unread document, which stays.`] : []),
+      'Each stops. Its own worktree and branch are removed; shared checkouts and conversations stay.',
+      `What main lacks is kept: ${KEPT_BACK}.`,
+    ].join(' '),
+  })
+}
+
+/**
+ * Every chosen row goes before any answer waits. Every act is sent now too:
+ * the window's one removal pool runs four at a time, and has hidden every row
+ * by the time a reload asks for a fresh list. Each answer still waits for its
+ * own removal, so one refused comes back with its reason; the window checks
+ * the revision again when that removal's turn comes.
+ */
+export async function removeChosen(ctx, chosen, forgot) {
+  for (const { row } of chosen) leaving.add(row.key)
+  ctx.paint?.()
+  const results = await Promise.all(
+    chosen.map(async ({ row }) => {
+      try {
         const fresh = ctx.rows().find((one) => one.key === row.key)
         if (!finishedAgent(fresh ?? {}) || fresh.task.rev !== row.task.rev) {
-          refused.push(`${row.name}: it has moved on`)
-          continue
+          removalSettled(row.key, false)
+          return { refused: `${row.name}: it has moved on`, kept: false }
         }
         const got = await press(ctx, row, 'remove')
-        if (got.ok) {
-          forgot(row.key)
-          if (got.said?.includes(KEPT_BACK)) kept++
-        } else refused.push(`${row.name}: ${got.said}`)
+        if (!got.ok) return { refused: `${row.name}: ${got.said}`, kept: false }
+        forgot(row.key)
+        return { refused: null, kept: got.said?.includes(KEPT_BACK) === true }
+      } catch (err) {
+        removalSettled(row.key, false)
+        return {
+          refused: `${row.name}: ${err instanceof Error ? err.message : String(err)}`,
+          kept: false,
+        }
+      } finally {
+        ctx.paint?.()
       }
-      const said =
-        refused.length === 0
-          ? `Closed ${count}.`
-          : `Closed ${count - refused.length} of ${count} — ${refused.join('; ')}`
-      ctx.announce(kept === 0 ? said : `${said} ${kept} had work main lacks, kept: ${KEPT_BACK}`)
-    },
-    {
-      what: [
-        `${chosen.map((one) => one.name).join(', ')}.`,
-        ...(unread ? [`${unread} produced an unread document, which stays.`] : []),
-        'Each stops. Its own worktree and branch are removed; shared checkouts and conversations stay.',
-        `What main lacks is kept: ${KEPT_BACK}.`,
-      ].join(' '),
-    },
+    }),
   )
+  const refused = results.flatMap((one) => (one.refused === null ? [] : [one.refused]))
+  const kept = results.filter((one) => one.kept).length
+  const count = chosen.length
+  const said =
+    refused.length === 0
+      ? `Closed ${count}.`
+      : `Closed ${count - refused.length} of ${count} — ${refused.join('; ')}`
+  ctx.announce(kept === 0 ? said : `${said} ${kept} had work main lacks, kept: ${KEPT_BACK}`)
 }

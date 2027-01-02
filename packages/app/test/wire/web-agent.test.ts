@@ -16,7 +16,7 @@ const DEVICE = { how: 'remote' as const, device: '00112233445566aa' }
 function windowOf(lane: 'none' | 'running' | 'stopped', starts = 1, queue = '') {
   const calls: { door: string; args: unknown[] }[] = []
   let alive = lane === 'running'
-  const facts: TaskFacts = { ...noFacts(), lane, starts, queue, agents: lane === 'none' ? 0 : 1 }
+  let facts: TaskFacts = { ...noFacts(), lane, starts, queue, agents: lane === 'none' ? 0 : 1 }
   const door =
     (name: string, answer: unknown) =>
     (...args: unknown[]) => {
@@ -53,7 +53,15 @@ function windowOf(lane: 'none' | 'running' | 'stopped', starts = 1, queue = '') 
     },
     menus: () => menus,
   } as unknown as ActingDeps & { menus: () => AgentMenuDoors }
-  return { acting: agentActing(deps), calls, menus, was: taskRev(facts) }
+  return {
+    acting: agentActing(deps),
+    calls,
+    menus,
+    was: taskRev(facts),
+    move: (over: Partial<TaskFacts>) => {
+      facts = { ...facts, ...over }
+    },
+  }
 }
 
 describe('each verb of an agent’s menu, at the window', () => {
@@ -101,10 +109,29 @@ describe('each verb of an agent’s menu, at the window', () => {
         made.acting.remove({ task: TASK, was: made.was, confirm: true }, DEVICE),
       ).resolves.toEqual({ did: true, rev: 'gone', said: 'Removed.' })
       expect(made.calls).toEqual([
-        { door: 'remove', args: [TASK, 'device 00112233445566aa', queued] },
+        {
+          door: 'remove',
+          args: queued
+            ? [TASK, 'device 00112233445566aa', true]
+            : [TASK, 'device 00112233445566aa', false, expect.any(Function)],
+        },
       ])
     },
   )
+
+  it('checks the revision again when the removal door reaches its pooled turn', async () => {
+    for (const moved of [false, true]) {
+      const made = windowOf('stopped')
+      made.menus.remove = async (...args: unknown[]) => {
+        if (moved) made.move({ lane: 'running' })
+        await (args[3] as () => void | Promise<void>)()
+        return 'Removed.'
+      }
+      const said = await made.acting.remove({ task: TASK, was: made.was, confirm: true }, DEVICE)
+      expect(said.did, `moved: ${moved}`).toBe(!moved)
+      if (moved) expect(said.said).toContain(`${TASK} has moved on since that screen was drawn`)
+    }
+  })
 
   it('answers a failed removal with its reason and the row still there', async () => {
     const made = windowOf('stopped')

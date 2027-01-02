@@ -700,6 +700,11 @@ export class Live {
     return new Set(this.hidden.keys())
   }
 
+  /** One still being removed, not one already gone and waiting for a look to forget it. */
+  removing(task: string): boolean {
+    return this.hidden.get(task) === false
+  }
+
   /**
    * Take tasks off every list at once, before their removal has finished: a
    * look taken while one is going still lists it, and it must not come back.

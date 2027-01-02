@@ -73,4 +73,21 @@ describe('a removal in the away projection', () => {
     )
     expect(rows.tasks.map((one) => one.id)).toEqual(['app/removing', 'app/kept'])
   })
+
+  it('reads a hidden row’s waiting bit from the whole look for its removal re-check', () => {
+    const rows = awayCollections(
+      beatParts(
+        {
+          ...live,
+          tasks: [],
+          pending: [
+            { requestId: 'req_1', task: 'app/removing', tool: 'Bash', summary: 'npm test', at: 0 },
+          ],
+        },
+        world,
+        () => ({ how: null, why: 'none' }),
+      ),
+    )
+    expect(rows.tasks.find((one) => one.id === 'app/removing')?.question).toBe(true)
+  })
 })

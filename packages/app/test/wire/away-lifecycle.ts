@@ -94,7 +94,7 @@ export function lifecycleFor(
   })
   // The rest of an agent's menu through the window's own doors.
   const menus = agentMenuDoors(wire, {
-    removeExactly: (task, by) => agents.removeExactly(task, by),
+    removeExactly: (task, by, check) => agents.removeExactly(task, by, check),
     removePanel: (task) => agents.removePanel(task),
     removeQueuedExactly: (task) => queue.removeQueuedExactly(task),
   })

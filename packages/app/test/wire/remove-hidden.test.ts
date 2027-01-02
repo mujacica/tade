@@ -147,6 +147,44 @@ describe('closing agents', () => {
     expect(one.listed().sort()).toEqual(['app/refunds', 'app/search'])
   })
 
+  it('pools separate away requests and checks a waiting row only when its turn comes', async () => {
+    const names = Array.from({ length: 5 }, (_, i) => `t${i}`)
+    const one = windowWith(names)
+    const tasks = names.map((name) => `app/${name}`)
+    let checked = 0
+    const closing = tasks.map((task, i) =>
+      one.agents
+        .removeExactly(
+          task,
+          'device',
+          i === 4
+            ? async () => {
+                checked++
+                throw new Error('it has moved on')
+              }
+            : undefined,
+        )
+        .catch((err: unknown) => err),
+    )
+
+    // Every separate request hides its row now; only four removals run.
+    expect(one.listed()).toEqual([])
+    expect(one.state().removing).toBe(5)
+    while (one.asked().length < 4) await new Promise((go) => setImmediate(go))
+    expect(one.asked()).toHaveLength(4)
+    expect(checked).toBe(0)
+
+    for (const task of tasks.slice(0, 4)) await one.finish(task)
+    const results = await Promise.all(closing)
+    expect(one.most()).toBe(4)
+    expect(checked).toBe(1)
+    expect(one.asked()).not.toContain('app/t4')
+    expect(results[4]).toBeInstanceOf(Error)
+    expect((results[4] as Error).message).toBe('it has moved on')
+    expect(one.listed()).toEqual(['app/t4'])
+    expect(one.state().removing).toBe(0)
+  })
+
   it('closes every finished one at once, several at a time, and says which could not go', async () => {
     const names = Array.from({ length: 10 }, (_, i) => `t${i}`)
     const one = windowWith(names)

@@ -98,6 +98,8 @@ export interface Removing {
   all?: true
   /** Told what was kept of one, where main did not have all of it. */
   kept?: (kept: KeptWork) => void
+  /** The screen's revision read again after a pool wait, before anything is stopped or removed. */
+  check?: () => void | Promise<void>
 }
 
 const REMOVED_HERE: Removing = { by: 'you', why: 'removed in the window' }
@@ -784,12 +786,17 @@ export class Agents implements Subject {
    * on the notice line nobody away can read. Off the list at once, here and
    * on every device, as a press here is. Answers with what was kept of it.
    */
-  async removeExactly(task: string, by: string): Promise<KeptWork | null> {
+  async removeExactly(
+    task: string,
+    by: string,
+    check?: () => void | Promise<void>,
+  ): Promise<KeptWork | null> {
     const kept: KeptWork[] = []
     const [error] = await this.removeAll([task], {
       by,
       why: 'removed from a device',
       kept: (work) => kept.push(work),
+      ...(check === undefined ? {} : { check }),
     })
     if (error) throw new Error(error)
     const [work] = kept
@@ -817,7 +824,14 @@ export class Agents implements Subject {
     live?.hide(tasks)
     this.hidden(tasks.length)
     const one = async (task: string): Promise<string | null> => {
-      const error = await this.removals.run(() => this.removeOne(task, how)).catch(why)
+      const error = await this.removals
+        .run(async () => {
+          // A request can wait here while three earlier removals finish. The
+          // row it named must still be the row the device chose then, not now.
+          await how.check?.()
+          return this.removeOne(task, how)
+        })
+        .catch(why)
       if (error) live?.unhide([task])
       else live?.removed([task])
       this.hidden(-1)

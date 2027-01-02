@@ -15,6 +15,10 @@ export function asker(held) {
     // On another place chosen on the rail (`held.place`), everything asked is
     // that place's (`placed`): one page, whichever machine it draws.
     const { path, body } = placed(held.place?.() ?? 'here', method, given, asked)
+    // A row is hidden as this is pressed. Let this small, fixed-shape act
+    // outlive a reload so the window receives it and keeps that row hidden;
+    // other acts can carry words too large for the browser's keepalive budget.
+    const keepalive = method === 'POST' && path === '/api/act/remove'
     const headers = {}
     if (body !== undefined) headers['content-type'] = 'application/json'
     const csrf = held.session?.csrf
@@ -26,6 +30,7 @@ export function asker(held) {
         headers,
         credentials: 'same-origin',
         cache: 'no-store',
+        ...(keepalive ? { keepalive: true } : {}),
         ...(signal === undefined ? {} : { signal }),
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       })
