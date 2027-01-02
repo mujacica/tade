@@ -10,6 +10,8 @@ const KEPT = 200
 
 export class Stucks {
   private readonly lines = new Map<string, TadeEvent[]>()
+  /** Where each task stood when it was last worked out, until another of its lines is taken. */
+  private readonly stood = new Map<string, Stuck>()
   private stop: (() => void) | null = null
 
   /** Read the journal's lines back, and keep each written from now on. */
@@ -26,15 +28,22 @@ export class Stucks {
   take(event: TadeEvent): void {
     if (!event.task) return
     const lines = this.lines.get(event.task) ?? []
-    if (lines.some((one) => one.seq === event.seq)) return
+    // Read and told in order, all but always: only a late one is looked for and sorted in.
+    const late = event.seq <= (lines.at(-1)?.seq ?? Number.NEGATIVE_INFINITY)
+    if (late && lines.some((one) => one.seq === event.seq)) return
     lines.push(event)
-    lines.sort((a, b) => a.seq - b.seq)
+    if (late) lines.sort((a, b) => a.seq - b.seq)
     if (lines.length > KEPT * 2) lines.splice(0, lines.length - KEPT)
     this.lines.set(event.task, lines)
+    this.stood.delete(event.task)
   }
 
   of(task: string): Stuck {
-    return stuckFrom(this.lines.get(task) ?? [])
+    const kept = this.stood.get(task)
+    if (kept !== undefined) return kept
+    const stuck = stuckFrom(this.lines.get(task) ?? [])
+    if (this.lines.has(task)) this.stood.set(task, stuck)
+    return stuck
   }
 
   /** Every task that cannot get on, and its state's reason. */

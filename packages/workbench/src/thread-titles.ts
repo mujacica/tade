@@ -118,12 +118,12 @@ export const SUMMARY_SYSTEM =
 
 /** Whether a model named `thread` before (`thread_renamed` with `drafted`): asked once, ever. */
 function drafted(lines: readonly TadeEvent[], thread: string): boolean {
-  return lines.some(
-    (one) =>
-      one.type === 'thread_renamed' &&
-      one.detail.thread === thread &&
-      typeof one.detail.drafted === 'string',
-  )
+  return lines.some((one) => namedByModel(one) && one.detail.thread === thread)
+}
+
+/** Whether a line is a model's name for a thread. */
+function namedByModel(one: TadeEvent): boolean {
+  return one.type === 'thread_renamed' && typeof one.detail.drafted === 'string'
 }
 
 /** Who writes a thread's title and summary: Tade itself. */
@@ -307,9 +307,11 @@ export class ThreadTitles {
     if (threadTitlesOf(this.host.config()) === null) return 0
     const lines = await this.host.events({ types: PLACE_LINES })
     const places = placesFrom(lines)
+    // Gathered once: looked for in every line, it was every chat times every line of the places.
+    const named = new Set(lines.flatMap((one) => (namedByModel(one) ? [one.detail.thread] : [])))
     const left = (task: string) =>
       places.threads.get(`task:${task}`)?.titled !== 'person' &&
-      !drafted(lines, `task:${task}`) &&
+      !named.has(`task:${task}`) &&
       !this.named.has(`task:${task}`)
     // Which chats there were, off `run_started` alone, before anything on disk is read: once all
     // are named — every window after the first — this is the whole of the cost.
