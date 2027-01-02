@@ -344,16 +344,34 @@ describe('everything that stops one being sent', () => {
     expect(spent).toEqual({ send: false, why: 'hourly budget of 1 reached' })
   })
 
-  it('stops at the budget rather than over it, the way voice does', () => {
-    const at = noticing({ sentInLastHour: SETTINGS.budget })
+  it('sends a fifth and a twentieth question in an hour by default', () => {
+    for (const sentInLastHour of [4, 19]) {
+      const number = sentInLastHour + 1
+      const question = waitingBetween(new Set(), [
+        { key: `asked:q${number}`, kind: 'asked', from: 'tade', task: null, rev: null },
+      ])
+      const decided = noticeFor(question, noticing({ sentInLastHour }))
+      expect(decided, `question ${number}`).toMatchObject({
+        send: true,
+        notice: { category: 'asked' },
+      })
+    }
+  })
+
+  it('stops at a written budget rather than over it, the way voice does', () => {
+    const settings = attentionFor('push', { budget: 4 })
+    const at = noticing({ settings, sentInLastHour: 4 })
     expect(noticeFor(changes, at).send).toBe(false)
-    const under = noticing({ sentInLastHour: SETTINGS.budget - 1 })
+    const under = noticing({ settings, sentInLastHour: 3 })
     expect(noticeFor(changes, under).send).toBe(true)
   })
 
-  it('sends nothing where every change has already been sent', () => {
+  it('sends nothing where every change has already been sent, with no hourly limit either', () => {
     const already = new Set(changes.map(keyOf))
-    expect(noticeFor(changes, noticing({ already }))).toEqual({ send: false, why: 'already sent' })
+    expect(noticeFor(changes, noticing({ sentInLastHour: 19, already }))).toEqual({
+      send: false,
+      why: 'already sent',
+    })
   })
 
   it('sends only what is new, and says which keys it used', () => {

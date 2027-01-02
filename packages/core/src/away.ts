@@ -781,7 +781,7 @@ export const WebSurface = z
      */
     attention: z
       .strictObject({
-        /** Notifications per hour. Beyond it, things wait. */
+        /** Notifications per hour. Beyond it, things wait. Omit for no hourly limit. */
         budget: z.int().nonnegative().optional(),
         /** Local quiet hours, like `22:00-08:00`. Omit for none. */
         quiet: z.string().optional(),

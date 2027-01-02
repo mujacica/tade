@@ -1,7 +1,8 @@
 // How often, and when, a surface may interrupt you: the limits every surface
-// reads out of one table — the hourly budget, the quiet hours and the presence
-// window. What is worth a notification is the surface's own (`@tade/web`'s
-// `noticed.ts`). Pure, like the state machine: no I/O, no clock reads, no async.
+// reads out of one table — the hourly budget where one is set, the quiet hours
+// and the presence window. What is worth a notification is the surface's own
+// (`@tade/web`'s `noticed.ts`). Pure, like the state machine: no I/O, no clock
+// reads, no async.
 
 /**
  * Where an interruption would land.
@@ -16,8 +17,11 @@
 export type Surface = 'watch' | 'tui' | 'push'
 
 export interface AttentionSettings {
-  /** Interruptions per hour. Beyond it, nothing more is sent that hour. */
-  budget: number
+  /**
+   * Interruptions per hour, or null for no hourly limit. Beyond a limit,
+   * nothing more is sent that hour.
+   */
+  budget: number | null
   /** Local quiet hours. Null disables them. */
   quiet: { from: number; to: number } | null
   /** While somebody typed in the window this recently, nothing is sent. */
@@ -50,12 +54,10 @@ export const DEFAULT_ATTENTION: Record<Surface, AttentionSettings> = {
   watch: { budget: 12, quiet: null, focusWindowMs: 30_000 },
   // A screen you are looking at should never talk to you.
   tui: { budget: 0, quiet: null, focusWindowMs: 0 },
-  // **A low budget, and that is not timidity.** A notification is kept until
-  // somebody swipes it, so four an hour is four things to clear rather than
-  // four things that went by. The presence window is wide: a phone is for
-  // somebody who is not here, so *here at all* is the question rather than
-  // which lane has their attention (`noticed.ts` has the argument).
-  push: { budget: 4, quiet: { from: 22, to: 8 }, focusWindowMs: 120_000 },
+  // No hourly limit unless somebody writes one. The presence window is wide:
+  // a phone is for somebody who is not here, so *here at all* is the question
+  // rather than which lane has their attention (`noticed.ts` has the argument).
+  push: { budget: null, quiet: { from: 22, to: 8 }, focusWindowMs: 120_000 },
 }
 
 /**
@@ -70,7 +72,7 @@ export const DEFAULT_ATTENTION: Record<Surface, AttentionSettings> = {
  * exactly the drift this file is kept in one piece to prevent.
  *
  * Anything unwritten falls back to the surface's own row, which is why `push`
- * keeps its lower budget and its wider presence window unless somebody says
+ * has no hourly limit and keeps its wider presence window unless somebody says
  * otherwise.
  */
 export function attentionFor(

@@ -465,9 +465,10 @@ export function awayGroup(config: Config, keptBy: string | null = null): Setting
         saidAs: ['notifications an hour', 'interruptions an hour', 'interruption budget'],
         title: 'Notifications',
         section: DEVICE_MAY,
-        means: 'notifications an hour at most; beyond it they wait and come back as one',
+        means:
+          'no hourly limit by default; when set, notifications an hour at most, and beyond it they wait and come back as one',
         value: web.attention.budget === undefined ? '' : String(web.attention.budget),
-        fallback: '4',
+        fallback: 'no limit',
         type: { kind: 'number', unit: 'an hour, at most' },
         live: true,
       },

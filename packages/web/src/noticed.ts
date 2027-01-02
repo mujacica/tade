@@ -22,10 +22,10 @@ import { loopbackHost } from './surface.ts'
 // happened. So the **selection** is here: five transitions somebody who is out
 // of the room would want to know about.
 //
-// What it **does** borrow is every limit, out of the one `AttentionSettings`
-// table: the hourly budget, the quiet hours (through `inQuietHours`, which is
-// exported so there is one rule about midnight rather than two) and the
-// presence window. A second set of quiet hours for phones is
+// What it **does** borrow is every limit out of the one `AttentionSettings`
+// table: the hourly budget where one is set, the quiet hours (through
+// `inQuietHours`, which is exported so there is one rule about midnight rather
+// than two) and the presence window. A second set of quiet hours for phones is
 // the drift `@tade/core`'s `attention.ts` is kept in one piece to prevent.
 //
 // ## Presence is whether somebody is here at all
@@ -616,8 +616,8 @@ export function postedOf(notice: Notice): {
  * The order of the refusals is the order somebody debugging this asks them in,
  * and each is a sentence rather than a boolean because every one of them ends
  * up in a `warning` or in the journal: *nothing changed*, *you are at the
- * keyboard*, *quiet hours*, *the budget*, and *every one of these has already
- * been sent*.
+ * keyboard*, *quiet hours*, *a written budget*, and *every one of these has
+ * already been sent*.
  */
 export function noticeFor(all: readonly Change[], noticing: Noticing): Noticed {
   if (all.length === 0) return { send: false, why: 'nothing changed' }
@@ -638,9 +638,11 @@ export function noticeFor(all: readonly Change[], noticing: Noticing): Noticed {
   if (inQuietHours(noticing.settings.quiet, noticing.localHour)) {
     return { send: false, why: 'quiet hours' }
   }
-  // The budget, read the way voice reads it: at the budget, not over it.
-  if (noticing.sentInLastHour >= noticing.settings.budget) {
-    return { send: false, why: `hourly budget of ${noticing.settings.budget} reached` }
+  // A written budget, read the way voice reads it: at the budget, not over it.
+  // Null is no hourly limit, not a budget of nought.
+  const budget = noticing.settings.budget
+  if (budget !== null && noticing.sentInLastHour >= budget) {
+    return { send: false, why: `hourly budget of ${budget} reached` }
   }
   // **Dedupe before the payload is built**, so a beat whose every change has
   // already been sent is silence rather than a notification saying nothing new.

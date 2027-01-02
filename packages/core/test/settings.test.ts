@@ -696,6 +696,13 @@ describe('reading what was typed', () => {
     expect(parseSetting(flag, 'n')).toBe(false)
   })
 
+  it('says there is no notification limit until somebody writes one', () => {
+    const budget = find('surfaces.web.attention.budget')
+    expect(budget.value).toBe('')
+    expect(budget.fallback).toBe('no limit')
+    expect(budget.means).toContain('no hourly limit by default')
+  })
+
   it('refuses a number that is not one', () => {
     const budget = find('surfaces.web.attention.budget')
     expect(parseSetting(budget, '12')).toBe(12)

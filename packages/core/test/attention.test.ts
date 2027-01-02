@@ -40,6 +40,16 @@ describe('the surfaces', () => {
     expect(attentionFor('push')).toEqual(DEFAULT_ATTENTION.push)
   })
 
+  it('leaves push with no hourly limit and changes no other surface', () => {
+    expect(DEFAULT_ATTENTION.push).toEqual({
+      budget: null,
+      quiet: { from: 22, to: 8 },
+      focusWindowMs: 120_000,
+    })
+    expect(DEFAULT_ATTENTION.watch.budget).toBe(12)
+    expect(DEFAULT_ATTENTION.tui.budget).toBe(0)
+  })
+
   it('wraps quiet hours over midnight', () => {
     expect(inQuietHours({ from: 22, to: 8 }, 3)).toBe(true)
     expect(inQuietHours({ from: 22, to: 8 }, 8)).toBe(false)
