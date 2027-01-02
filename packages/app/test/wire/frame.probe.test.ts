@@ -251,6 +251,38 @@ describe('what the frame loop costs', () => {
     }
   })
 
+  // And while somebody types. A key is a frame of its own, and the spinner's was
+  // asked for as news: a tenth of a second after the last frame, whatever drew
+  // it. So every key put the next glyph off, and a hand on the keys made it
+  // stutter and skip.
+  it('turns one glyph a frame under somebody typing', async () => {
+    const timings = new Timings(true)
+    const stop = probing(timings)
+    try {
+      await start({
+        frameMs: 250,
+        beatMs: 2_000,
+        thinker: { ask: () => new Promise<string>(() => {}) },
+      })
+      await until('the first frame', () => terminal.written.includes('refunds'))
+      terminal.press('\x1f')
+      for (const char of 'what is going on') terminal.press(char)
+      terminal.press('\r')
+      await until('the orchestrator to be on a turn', () => turnsIn(terminal.written).size > 0)
+      const mark = terminal.written.length
+      const typing = setInterval(() => terminal.press('a'), 70)
+      try {
+        await until('a whole turn of the spinner, one glyph a frame', () => {
+          return evenRun(stepsIn(terminal.written.slice(mark))) >= SPINNER.length
+        })
+      } finally {
+        clearInterval(typing)
+      }
+    } finally {
+      stop()
+    }
+  })
+
   // The terminal as the one that cannot keep up. On POSIX a write to a TTY
   // blocks until the terminal has taken it, so a starved terminal emulator
   // puts its slowness on the window's own thread: a frame every thirty-three

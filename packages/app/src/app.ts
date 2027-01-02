@@ -387,7 +387,7 @@ export class App {
     this.window = new Window(this.wire, {
       setTitle: (title) => this.terminal.setTitle(title),
       stop: () => this.stop(),
-      news: () => this.news(),
+      turned: () => this.paint(),
       background: () => this.heart.background.endsWithTade(),
       machines: () => this.servers.machines(),
       waiting: () => this.heart.decisions.count(),

@@ -60,8 +60,8 @@ export interface WindowDeps {
   setTitle(title: string): void
   /** Close it. The answer to having asked, or to there being nothing to ask about. */
   stop(): Promise<void>
-  /** A frame for news (`TimedScreen.requestNews`): what the spinner's clock asks for. */
-  news(): void
+  /** A frame for what turned: what the spinner's clock asks for. */
+  turned(): void
   /** The background jobs a reload stops, named in its confirmation. */
   background?(): readonly ReloadJob[]
   /**
@@ -548,9 +548,10 @@ export class Window implements Subject {
    * frame to the boundary after the moment that frame was drawn for: a frame
    * drawn for anything else in between winds it again rather than adding one.
    *
-   * What it asks for is news, so it shares a frame with whatever else is news
-   * and is never drawn sooner than `NEWS_MS` after the last frame — ten a
-   * second, and a terminal slow to take them still paces them.
+   * Asked for as any frame is, and not as news: the boundaries are ten a
+   * second already, and a wait of `NEWS_MS` after the last frame put each turn
+   * up to a tenth of a second late behind every key typed while it turned. A
+   * terminal slow to take them still paces them.
    */
   drew(frame: Shown & Pick<Frame, 'now'>): void {
     this.shown = frame
@@ -595,7 +596,7 @@ export class Window implements Subject {
       if (now > from) this.wind(now)
       return
     }
-    if (turnedSince(this.wire.state, this.drawnAt, now, this.shown)) this.deps.news()
+    if (turnedSince(this.wire.state, this.drawnAt, now, this.shown)) this.deps.turned()
   }
 
   /** Where you are, as the title says it: the project and the agent in front. */

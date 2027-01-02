@@ -341,7 +341,7 @@ describe('the reload confirmation', () => {
     const window = new Window(wire, {
       setTitle: () => {},
       stop: async () => {},
-      news: () => {},
+      turned: () => {},
       background: () => jobs,
     })
 
@@ -369,7 +369,7 @@ describe('the rail the lanes are sized by', () => {
         now: () => 0,
         face: ON_THIS_MACHINE,
       } as unknown as Wiring,
-      { setTitle: () => {}, stop: async () => {}, news: () => {}, waiting: () => waiting },
+      { setTitle: () => {}, stop: async () => {}, turned: () => {}, waiting: () => waiting },
     )
 
   it('is there while anything waits on you, with no server linked, as the drawing has it', () => {
@@ -390,7 +390,7 @@ describe('how the window says a moment', () => {
     return new Window(wire, {
       setTitle: () => {},
       stop: async () => {},
-      news: () => {},
+      turned: () => {},
     })
   }
 
@@ -466,7 +466,11 @@ describe('answering where you are looking', () => {
 })
 
 describe('the frame the window owes', () => {
-  function windowOver(state: { now: AppState }, now: { at: number }): Window {
+  function windowOver(
+    state: { now: AppState },
+    now: { at: number },
+    turned: () => void = () => {},
+  ): Window {
     const wire = {
       opts: { config: ConfigSchema.parse({}), home: '/tmp/tade-home' },
       get state() {
@@ -478,7 +482,7 @@ describe('the frame the window owes', () => {
     return new Window(wire, {
       setTitle: () => {},
       stop: async () => {},
-      news: () => {},
+      turned,
     })
   }
 
@@ -546,7 +550,7 @@ describe("the window's title", () => {
     const window = new Window(wire, {
       setTitle: (title) => titles.push(title),
       stop: async () => {},
-      news: () => {},
+      turned: () => {},
       waiting: () => waiting,
     })
 
@@ -618,7 +622,7 @@ describe("the window's title", () => {
     const window = new Window(wire, {
       setTitle: (title) => titles.push(title),
       stop: async () => {},
-      news: () => {},
+      turned: () => {},
       machines: () => machines.now,
       waitingThere: (visible) => {
         visibleProjects = visible.remotes.flatMap((machine) =>
