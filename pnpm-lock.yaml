@@ -1231,6 +1231,19 @@ importers:
         specifier: ^8.18.2
         version: 8.18.2
 
+  packages/push-relay:
+    dependencies:
+      '@tade/protocol':
+        specifier: workspace:*
+        version: link:../protocol
+    devDependencies:
+      '@tade/core':
+        specifier: workspace:*
+        version: link:../core
+      '@tade/web':
+        specifier: workspace:*
+        version: link:../web
+
   packages/sandboxes/core:
     dependencies:
       '@lydell/node-pty':

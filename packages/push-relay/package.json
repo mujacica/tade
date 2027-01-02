@@ -1,0 +1,20 @@
+{
+  "name": "@tade/push-relay",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/worker.ts"
+  },
+  "scripts": {
+    "wrangler": "npx --yes wrangler@4.177.0"
+  },
+  "dependencies": {
+    "@tade/protocol": "workspace:*"
+  },
+  "devDependencies": {
+    "@tade/core": "workspace:*",
+    "@tade/web": "workspace:*"
+  }
+}

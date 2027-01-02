@@ -191,6 +191,9 @@ export const FLOOR: Record<string, number> = {
   // client's reconnecting under a socket that errors rather than closes.
   // 89 -> 92 when CI's merged reports read 93.0 on Linux and 93.1 on macOS.
   'packages/protocol': 92,
+  // The push relay. Not measured when it came in: no tests run on the machine it
+  // was written on. 96 is the one floor the ratchet takes at anything up to 100.
+  'packages/push-relay': 96,
   // 89 -> 92 at 93.3 once the conversation replication went with the machine
   // links (80a50ae3): its take/reload paths were the least-covered part.
   // 89 -> 91 when macOS runners read 93.0. Not 92: `askCwds` reads `/proc` on
