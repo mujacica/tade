@@ -792,8 +792,8 @@ export const ConfigSchema = z
         /**
          * Which of its harness's accounts it runs as, so a plan that has run out
          * is not the one you talk through: `default` is the harness's own sign-in,
-         * which is also what leaving it out means while there is no other
-         * (`accountUnsaid`). Read through `orchestratorAccount`.
+         * which is also what leaving it out means (`orchestratorUnsaid`).
+         * Read through `orchestratorAccount`.
          */
         account: ProjectAccount.optional(),
         /**
@@ -867,8 +867,7 @@ export const ConfigSchema = z
         /**
          * Which account new agents of each harness run as, in every project that
          * does not say: `default` is the harness's own sign-in, which is also what
-         * leaving it out means while there is no other account. Once there is,
-         * leaving it out is no answer and nothing starts on a guess (`accountUnsaid`).
+         * leaving it out means, unless that is turned off (`accountUnsaid`).
          */
         accounts: z.partialRecord(Harness, ProjectAccount).default({}),
         /**

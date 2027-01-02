@@ -82,6 +82,8 @@ export interface AccountsAnswer {
   own: boolean
   /** What the own sign-in is called, where somebody named it: shown on its card while it is off. */
   ownName: string | null
+  /** That what nobody named an account for runs as the own sign-in (`ownUsedSaid`); absent from an older Tade. */
+  ownUsed?: string | null
   /**
    * Who Tade's own conversation may run as (`tadeOffers`): each account, and why
    * not where it may not. `tade` is the one it runs as now; null for the own sign-in.

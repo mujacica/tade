@@ -12,6 +12,7 @@ import {
   ownSignInName as ownNameOf,
   ownSignInName,
   ownSignInOn,
+  ownUsedSaid,
   PROVIDERS,
   providerTitle,
   tadeOffers,
@@ -91,6 +92,7 @@ export class AccountsHere implements WebAccounts {
         views?.map((view) => withSpend(awayOf(view), this.wire.live?.apiKeySpend() ?? [])) ?? null,
       own: ownSignInOn(config),
       ownName,
+      ownUsed: ownUsedSaid(config),
       tade: {
         account: orchestratorAccount(config),
         offers: tadeOffers(config, ownName),

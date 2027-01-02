@@ -119,6 +119,7 @@ export function accountsPage(answer) {
     parts: [
       tadePart(answer, call),
       part('add', '', {
+        said: answer.ownUsed ?? '',
         presses: [
           ...(canAdd ? [addPress(harness, providers, off, call)] : []),
           ...(all.length > 0 ? [call('Refresh models', { do: 'models' })] : []),

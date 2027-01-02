@@ -1,4 +1,3 @@
-import { accountUnsaid } from './account-use.ts'
 import { OWN_SIGN_IN, signsInAs } from './borrows.ts'
 import { accountsOfCompany } from './companies.ts'
 import { type ChannelConfig, type Config, THREAD_ARCHIVE_DAYS } from './config.ts'
@@ -170,15 +169,7 @@ function accountOf(
     if (name === OWN_SIGN_IN || isOwnSignIn(config, signs, name)) return null
     if (isAccountOf(config, name, harness)) return name
   }
-  return machineOr(config, harness, size) ?? orchestratorAccount(config)
-}
-
-/** What the machine says new work of a size runs as, null for the own sign-in; undefined where nobody said. */
-function machineOr(config: Config, harness: string, size: TaskSize): string | null | undefined {
-  const said = config.workers.sizes[size]?.account
-  return accountUnsaid(config, null, said) === null
-    ? accountFor(config, null, harness, said)
-    : undefined
+  return accountFor(config, null, harness, config.workers.sizes[size]?.account)
 }
 
 /**
@@ -200,7 +191,7 @@ function accountOfOwner(
       : (config.groups[owner]?.orchestrator?.account ?? undefined)
   const all = [
     ...read.map(({ said }) => said.account || undefined),
-    machineOr(config, harness, size),
+    accountFor(config, null, harness, config.workers.sizes[size]?.account),
     own,
     ...(owner === TADE ? [] : accountsOfCompany(config, owner)),
   ].flatMap((name): (string | null)[] => {

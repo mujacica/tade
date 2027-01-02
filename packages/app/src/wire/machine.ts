@@ -7,6 +7,7 @@ import {
   orchestratorAccount,
   ownSignInName,
   ownSignInOn,
+  ownUsedSaid,
 } from '@tade/core'
 import type { AccountView } from '@tade/workbench'
 import type { Frame } from '../frame.ts'
@@ -92,7 +93,11 @@ export class Machine implements Subject {
   /** What the Accounts page says, when Settings is open. */
   panel(): Frame['panel'] {
     if (this.wire.state.panel?.kind !== 'settings') return {}
-    return { accounts: this.views, ownOff: this.ownOff() }
+    return {
+      accounts: this.views,
+      ownOff: this.ownOff(),
+      ownUsed: ownUsedSaid(this.wire.opts.config),
+    }
   }
 
   inputs() {

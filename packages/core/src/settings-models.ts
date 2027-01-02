@@ -143,7 +143,7 @@ function accountRows(config: Config): Setting[] {
         path: `workers.accounts.${harness.id}`,
         title: 'Agent account',
         means:
-          'which of your sign-ins new agents run as, unless a project says otherwise; with more than one and none chosen here, a project that does not say starts nothing; an agent already working stays on its own',
+          'which of your sign-ins new agents run as, unless a project says otherwise; an agent already working stays on its own',
         value: asChosen(
           config,
           harness.id,

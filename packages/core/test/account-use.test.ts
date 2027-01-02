@@ -9,13 +9,14 @@ import {
   orchestratorOn,
   orchestratorUnsaid,
   ownByName,
+  ownUsedSaid,
   parseConfig,
   rowsTaken,
   TADE,
 } from '../src/index.ts'
 
-// When an account is used is said and never worked out (`account-use.ts`): what starts nothing
-// until somebody says, what counts as having said, and where work may move by itself.
+// When an account is used (`account-use.ts`): the own sign-in where nobody says, what counts as
+// having said, what starts nothing with that off, and where work may move by itself.
 
 const config = (over: Record<string, unknown> = {}): Config => ConfigSchema.parse(over)
 const TWO = {
@@ -34,16 +35,45 @@ describe('whose account new work runs as', () => {
     expect(accountUnsaid(keyed, 'shop')).toBeNull()
   })
 
-  it('is refused with more than one and nothing said, with how to say it', () => {
-    const why = accountUnsaid(config({ accounts: TWO, projects: shop() }), 'shop')
-    expect(why).toContain('shop does not say which account')
+  it('is the own sign-in with more than one and nothing said, which refuses nothing', () => {
+    expect(accountUnsaid(config({ accounts: TWO, projects: shop() }), 'shop')).toBeNull()
+    expect(accountUnsaid(config({ accounts: TWO }), null)).toBeNull()
+  })
+
+  it('is refused only with the own sign-in off and nothing said, with how to say it', () => {
+    const off = { accounts: TWO, workers: { own_sign_in: false } }
+    const why = accountUnsaid(config({ ...off, projects: shop() }), 'shop')
+    expect(why).toContain('which is turned off, so nothing was started')
     expect(why).toContain('tade accounts use <account> --project shop')
-    expect(accountUnsaid(config({ accounts: TWO }), null)).toContain('nothing says')
+    expect(accountUnsaid(config(off), null)).toContain('new work would run as your own sign-in')
+  })
+
+  it('is said on the Accounts page where it is the own one and nobody named it', () => {
+    const said = (over: Record<string, unknown>) =>
+      ownUsedSaid(config({ accounts: TWO, ...over })) ?? ''
+    expect(said({})).toContain('new agents and the orchestrator run as your own sign-in')
+    expect(said({ workers: { default_names: { durable: 'main' } } })).toContain('run as main')
+    expect(said({ workers: { accounts: { durable: 'work' } } })).toContain(
+      'the orchestrator runs as your own sign-in',
+    )
+    const named = { orchestrator: { account: 'work' } }
+    expect(said({ ...named, workers: { accounts: { durable: 'work' } } })).toBe('')
+    expect(said({ workers: { own_sign_in: false } })).toBe('')
+    expect(ownUsedSaid(config())).toBeNull()
   })
 
   it('is said by the project, its group, its links, its size or the machine', () => {
     const said = (over: Record<string, unknown>, size?: string) =>
-      accountUnsaid(config({ accounts: TWO, projects: shop(), ...over }), 'shop', size)
+      accountUnsaid(
+        config({
+          accounts: TWO,
+          projects: shop(),
+          ...over,
+          workers: { own_sign_in: false, ...(over.workers as object) },
+        }),
+        'shop',
+        size,
+      )
     expect(said({ projects: shop({ accounts: { durable: 'work' } }) })).toBeNull()
     expect(said({ projects: shop({ links: [{ account: 'work' }] }) })).toBeNull()
     expect(
@@ -77,12 +107,12 @@ describe('the first account added', () => {
 })
 
 describe('an orchestrator', () => {
-  it('has an account said where there are several', () => {
+  it('runs as the own sign-in where nobody says, and is refused only with that off', () => {
     expect(orchestratorUnsaid(config())).toBeNull()
-    expect(orchestratorUnsaid(config({ accounts: TWO }))).toContain('tade accounts orchestrator')
-    expect(
-      orchestratorUnsaid(config({ accounts: TWO, orchestrator: { account: 'default' } })),
-    ).toBeNull()
+    expect(orchestratorUnsaid(config({ accounts: TWO }))).toBeNull()
+    const off = { accounts: TWO, workers: { own_sign_in: false } }
+    expect(orchestratorUnsaid(config(off))).toContain('which is turned off')
+    expect(orchestratorUnsaid(config({ ...off, orchestrator: { account: 'work' } }))).toBeNull()
   })
 
   it('goes on as another only while its own is full, and only as one named for it', () => {

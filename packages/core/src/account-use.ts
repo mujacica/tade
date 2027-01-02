@@ -7,18 +7,19 @@ import { accountSaid, hasLinks, type Sender, sendRefused } from './links.ts'
 import {
   holdsOf,
   orchestratorAt,
-  orchestratorName,
   orchestratorSettings,
   orchestratorUnset,
   TADE,
 } from './orchestrators.ts'
-import { ownSignInOn } from './own-sign-in.ts'
+import { ownOffSays, ownSignInOn } from './own-sign-in.ts'
 import { orchestratorAccount, signInChosen } from './project.ts'
 
 // **When an account is used is said, never worked out.** With one sign-in there
 // is nothing to say. With more, whatever would run has an account somebody
 // named for it — its project's, the machine's, its links, its orchestrator's —
-// or nothing starts, and the refusal says where to name one. And work moves to
+// or runs as the own sign-in, as it did before there was a second: nobody is
+// asked, and nothing stops (Amir, 2027-01-02). Only with the own sign-in off
+// does nothing start, and the refusal says where to name one. And work moves to
 // another account only where that one was named for it: a link by its `when`,
 // an orchestrator by its `when_full`, the rest by `workers.swap.to`.
 //
@@ -37,9 +38,8 @@ export function accountsToChoose(config: Pick<Config, 'accounts' | 'workers'>): 
   ]
 }
 
-/** Whether there is more than one account, so leaving it out says nothing. */
+/** Whether there is another account beside the own sign-in, so which one is used is worth saying. */
 function choiceOf(config: Pick<Config, 'accounts' | 'workers'>): boolean {
-  // Off, what would run on the own sign-in is refused by name already (`ownOffSays`).
   return ownSignInOn(config) && accountsToChoose(config).length > 1
 }
 
@@ -53,7 +53,7 @@ export function accountWritten(
 
 const RUNS_AS = /^(?:workers\.accounts\.[^.]+|orchestrator\.account)$/
 
-/** What a page writes for the own sign-in, which it says as empty: its name, where leaving it out is no answer. */
+/** What a page writes for the own sign-in, which it says as empty: its name, once there is another. */
 export function ownByName(
   config: Pick<Config, 'accounts' | 'workers'>,
   path: string,
@@ -65,8 +65,8 @@ export function ownByName(
 }
 
 /**
- * What adding an account writes beside it: the first besides the own sign-in makes leaving one
- * out no answer, so what ran on the own sign-in until now is written down as running there.
+ * What adding an account writes beside it: with the first besides the own sign-in there is a
+ * choice, so what ran on the own sign-in until now is written down as running there.
  */
 export function firstChoices(before: Config, kind: AccountKind): { key: string; value: string }[] {
   if (kind === 'api-key' || !ownSignInOn(before) || choiceOf(before)) return []
@@ -85,15 +85,16 @@ export const FIRST_CHOSEN =
   'New agents and the orchestrator stay on your own sign-in, now written down as such: say where this one is used with `tade accounts use`, `tade links` and `tade accounts orchestrator`'
 
 /**
- * Why new work of a project — of none, for null — has no account to run as, or null where
- * somebody said: its links, its own answer or its group's, its size's, or the machine's.
+ * Why new work of a project — of none, for null — has no account to run as, or null where it
+ * has: one its links, its own answer or its group's, its size's or the machine's names, else the
+ * own sign-in. So only with that turned off and nobody having named another.
  */
 export function accountUnsaid(
   config: Config,
   project: string | null,
   sizeAccount?: string,
 ): string | null {
-  if (!choiceOf(config)) return null
+  if (ownSignInOn(config)) return null
   if (project !== null && hasLinks(config, project)) return null
   const said =
     answersFor(config, project).accounts?.[HARNESS] ??
@@ -101,18 +102,42 @@ export function accountUnsaid(
     config.workers.accounts[HARNESS]
   if (said) return null
   const known = project !== null && Object.hasOwn(config.projects, project)
-  const names = accountsToChoose(config).map((one) => accountSaid(config, one))
-  return `${known ? `${project} does not say` : 'nothing says'} which account its work runs as, and there is more than one (${names.join(', ')}), so nothing was started. Say it ${
-    known ? `for ${project} with \`tade accounts use <account> --project ${project}\`, or ` : ''
-  }for every project that does not say with \`tade accounts use <account>\`: \`default\` is your own sign-in.`
+  return ownOffSays(
+    known ? `new work of ${project}` : 'new work',
+    null,
+    `choose an account with \`tade accounts use <account>${known ? ` --project ${project}` : ''}\``,
+  )
 }
 
-/** Why an orchestrator has no account to run as, or null where somebody said. */
+/**
+ * Why an orchestrator has no account to run as, or null where it has. Tade's own runs as the own
+ * sign-in where nobody named another, unless that is off; a company's must have its own.
+ */
 export function orchestratorUnsaid(config: Config, id: string = TADE): string | null {
   if (id !== TADE) return orchestratorUnset(config, id)
-  if (!choiceOf(config) || config.orchestrator.account) return null
-  const names = accountsToChoose(config).map((one) => accountSaid(config, one))
-  return `${orchestratorName(config, TADE)} has no account said to run as, and there is more than one (${names.join(', ')}). Choose it in Settings › Accounts, or with \`tade accounts orchestrator <account>\`: \`default\` is your own sign-in.`
+  if (ownSignInOn(config) || config.orchestrator.account) return null
+  return ownOffSays(
+    'the orchestrator',
+    null,
+    'choose its account in Settings › Accounts, “Use for the orchestrator”',
+  )
+}
+
+/**
+ * What the Accounts page says where there are several accounts and nobody named the one new
+ * agents or the orchestrator run as: that it is the own sign-in. Null where somebody did.
+ */
+export function ownUsedSaid(config: Config): string | null {
+  if (!choiceOf(config)) return null
+  const agents = config.workers.accounts[HARNESS] === undefined
+  const orchestrator = config.orchestrator.account === undefined
+  if (!agents && !orchestrator) return null
+  const who = [
+    ...(agents ? ['new agents'] : []),
+    ...(orchestrator ? ['the orchestrator'] : []),
+  ].join(' and ')
+  const own = accountSaid(config, null)
+  return `Where no account is named, ${who} ${agents ? 'run' : 'runs'} as ${own}. Change it with Agent account in Settings › Models, or Account in Settings › Talking to Tade.`
 }
 
 /** The accounts an orchestrator goes on as while its own plan is full, in order, null for the own sign-in. */

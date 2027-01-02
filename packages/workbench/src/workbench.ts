@@ -16,7 +16,6 @@ import {
   accountModelsDir,
   accountModelsFile,
   accountSaid,
-  accountUnsaid,
   accountWritten,
   afterGates,
   answersFor,
@@ -2917,12 +2916,12 @@ export class Workbench {
     const file = await readTaskFile(this.home, task)
     if (!file?.start || file.parked) return null
     const req = { task: task as TaskId, cwd }
-    const { harness, account, adapter, link, unsaid } = await this.launchSignIn({
+    const { harness, account, adapter, link } = await this.launchSignIn({
       ...req,
       ...(file.start.model ? { model: file.start.model } : {}),
     })
     if (!adapter.startCredential) return null
-    const unusable = unsaid ?? this.accountUnusable(task, account)
+    const unusable = this.accountUnusable(task, account)
     if (unusable) {
       const choice = { harness, account: account ?? null }
       return { choice, selected: { id: '' }, check: { kind: 'blocked', because: unusable } }
@@ -3799,9 +3798,8 @@ export class Workbench {
     if (link) {
       const account = link.row.account ?? undefined
       const adapter = this.adapterFor(harness, account)
-      return { harness, meant: account, account, adapter, link, unsaid: null }
+      return { harness, meant: account, account, adapter, link }
     }
-    const unsaid = req.account ? null : await this.accountNotSaid(req.task, harness, req.cwd)
     const named = req.account ? signInChosen(this.config, harness, req.account) : null
     const meant = req.account
       ? (named ?? undefined)
@@ -3810,23 +3808,7 @@ export class Workbench {
     // A swap takes a conversation only where its project links the model it is on.
     if (account !== meant && (await this.modelNotLinked(req.task, harness, account)))
       account = meant
-    return { harness, meant, account, adapter: this.adapterFor(harness, account), link, unsaid }
-  }
-
-  /**
-   * Why a task's agent has no account anybody named for it, or null: its own file names one, or it
-   * ran before and goes back where it ran, or the config says one (`accountUnsaid`).
-   */
-  private async accountNotSaid(task: string, harness: string, cwd: string): Promise<string | null> {
-    const why = accountUnsaid(
-      this.config,
-      task.split('/')[0] ?? null,
-      await this.sizeAccountOf(task),
-    )
-    if (why === null || (await this.taskAccount(task)) !== null) return null
-    if (this.registry.get(`${task}/agent` as LaneId)?.harness === harness) return null
-    if ((await this.keptOn(task, cwd, harness, undefined)) !== null) return null
-    return `${task} was not started: ${why}`
+    return { harness, meant, account, adapter: this.adapterFor(harness, account), link }
   }
 
   /** Why the model a task's conversation is on may not go on as an account its project links; null where it may. */
@@ -4023,8 +4005,8 @@ export class Workbench {
       // Two agents in one worktree is two agents editing the same files.
       throw new Error(`${req.task} already has an agent running: steer it or stop it first`)
     }
-    const { harness, meant, account, adapter, link, unsaid } = await this.launchSignIn(req)
-    const unusable = unsaid ?? this.accountUnusable(req.task, account)
+    const { harness, meant, account, adapter, link } = await this.launchSignIn(req)
+    const unusable = this.accountUnusable(req.task, account)
     if (unusable) throw new Error(unusable)
     const resuming = await this.bringConversation(req, harness, account)
     const notClaude = notClaudePlan(this.config, account ?? null)

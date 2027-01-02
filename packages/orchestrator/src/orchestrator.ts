@@ -31,7 +31,6 @@ import {
   onOwnSignIn,
   orchestratorAccount,
   orchestratorRoute,
-  orchestratorUnsaid,
   ownOffSays,
   ownSignInOn,
   readFreshStarts,
@@ -348,13 +347,10 @@ function runsAs(opts: Pick<OrchestratorOptions, 'config' | 'account'>): string |
  * Why it may not start as the sign-in it would, or null: the own one while that
  * is off, or a folder of the person's that is not there. Never another instead.
  */
-function accountUnusable(opts: Pick<OrchestratorOptions, 'config' | 'account' | 'home' | 'id'>) {
+function accountUnusable(opts: Pick<OrchestratorOptions, 'config' | 'account' | 'home'>) {
   const { config } = opts
   if (!config) return null
   const name = runsAs(opts)
-  // A company's is asked of the whole config, before this is ever reached (`orchestratorUnset`).
-  const unsaid = name === null && (opts.id ?? TADE) === TADE ? orchestratorUnsaid(config) : null
-  if (unsaid) return unsaid
   if (!ownSignInOn(config) && onOwnSignIn(config, name))
     return ownOffSays(
       'the orchestrator',

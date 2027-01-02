@@ -177,11 +177,12 @@ alone is every agent row's word; read through `orchestratorAccount`; cleared wit
 automates the same choice among the same accounts, and is laid over `accountFor` rather than
 writing it (`change-the-spend`).
 
-**When an account is used is said, never worked out** (`core/src/account-use.ts`). With more than one,
-new work with no account said for it does not start (`accountUnsaid`, `orchestratorUnsaid`), and the
-refusal says how to say it; leaving it out is an answer only with one sign-in, so the first account
-added writes `default` for what ran already (`firstChoices`), and a page writes `default` for the own
-sign-in (`ownByName`). A later link takes work only by its `when` (`always`, `full`, `asked`), a swap
+**When an account is used is said, never worked out** (`core/src/account-use.ts`). Where nobody said,
+new agents and the orchestrator run on the own sign-in, however many accounts there are, and the
+Accounts page says so (`ownUsedSaid`): never a refusal or a question. Only with `workers.own_sign_in`
+off does nothing start (`accountUnsaid`, `orchestratorUnsaid`). The first account added writes
+`default` for what ran already (`firstChoices`), and a page writes `default` for the own sign-in
+(`ownByName`). A later link takes work only by its `when` (`always`, `full`, `asked`), a swap
 goes only to `workers.swap.to`, and an orchestrator only to its `when_full`. Anything new that picks
 an account asks one of these, and moves nothing where none was said.
 

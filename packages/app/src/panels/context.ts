@@ -144,6 +144,8 @@ export interface PanelContext {
   accounts: readonly AccountShown[]
   /** The harness's own sign-in is turned off (`workers.own_sign_in`), so none of them is it. */
   ownOff?: boolean
+  /** That what nobody named an account for runs as the own sign-in (`ownUsedSaid`), or null. */
+  ownUsed?: string | null
   /**
    * What the Updates page knows: what is installed here and, once somebody
    * has asked, what is current. Null until the page has looked.

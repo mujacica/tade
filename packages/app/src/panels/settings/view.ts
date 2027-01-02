@@ -405,6 +405,11 @@ export function settings(panel: SettingsPanel, ctx: PanelContext): PanelDrawing 
         buttons(harness, one.name)
       }
       buttons(harness, undefined)
+      if (ctx.ownUsed) {
+        body.push(blank(form))
+        for (const line of wrapTo(ctx.ownUsed, form - 4, 6))
+          body.push(new Row(form, skin).space(3).text(line, skin.hint).build())
+      }
       const why = mine.find((one) => !one.canAdd)?.why
       if (why) {
         for (const line of wrapTo(`${why.charAt(0).toUpperCase()}${why.slice(1)}.`, form - 4, 2)) {

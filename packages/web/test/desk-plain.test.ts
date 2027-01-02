@@ -178,6 +178,14 @@ describe('accounts', () => {
     expect(AccountsCall.safeParse(ACCOUNTS_ASKED).success).toBe(true)
   })
 
+  it('say that the own sign-in is used where nobody named an account', () => {
+    const ownUsed = 'Where no account is named, new agents run as your own sign-in.'
+    const said = (answer: typeof ACCOUNTS) =>
+      accountsPage(answer).parts.map((one: { said: string }) => one.said)
+    expect(said({ ...ACCOUNTS, ownUsed })).toContain(ownUsed)
+    expect(said(ACCOUNTS)).not.toContain(ownUsed)
+  })
+
   it('never draw what is not known as nothing used', () => {
     // A plan that has said nothing of its windows says so; a key never has a bar at all.
     const silent = accountsPage({
