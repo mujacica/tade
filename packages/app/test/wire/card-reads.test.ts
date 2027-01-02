@@ -23,6 +23,7 @@ function answer(over: Partial<AccountsAnswer> = {}): AccountsAnswer {
         ownName: null,
         kind: 'subscription',
         endpoint: null,
+        model: null,
         provider: 'Claude',
         everyProject: false,
         company: null,

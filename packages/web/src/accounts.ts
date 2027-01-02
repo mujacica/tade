@@ -39,6 +39,8 @@ export interface AccountAway {
   kind: 'subscription' | 'api-key' | 'endpoint'
   /** Where a custom endpoint is; null for every other account. */
   endpoint: string | null
+  /** What it runs where nothing names one; null where it has one alone, and for every other account. */
+  model: string | null
   /** Whose account it is, as people call the provider: `Claude`, `DeepSeek`. */
   provider: string
   /** Marked as allowed to see every project. */

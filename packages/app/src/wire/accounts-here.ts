@@ -319,6 +319,7 @@ export function awayOf(view: AccountView): AccountAway {
     ownName: view.ownName,
     kind: view.kind,
     endpoint: view.endpoint,
+    model: view.model,
     provider: providerTitle(view.whose),
     everyProject: view.everyProject,
     company: view.company,

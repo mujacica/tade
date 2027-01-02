@@ -59,6 +59,8 @@ export interface AccountView {
   whose: string
   /** Where a custom endpoint is, as the config says it; null for every other account. */
   endpoint: string | null
+  /** What a custom endpoint runs where nothing names one; null where it has one alone, and for every other account. */
+  model: string | null
   /** Whether the person marked it as allowed to see every project. */
   everyProject: boolean
   /** The company it is, by its title; null where it is none's. */
@@ -475,6 +477,7 @@ export async function listAccounts(
       kind: name ? (config.accounts[name]?.kind ?? 'subscription') : 'subscription',
       whose: providerOf(name ? (config.accounts[name] ?? {}) : {}),
       endpoint: (name ? config.accounts[name]?.endpoint : undefined) ?? null,
+      model: (name ? config.accounts[name]?.model : undefined) ?? null,
       everyProject: seesEveryProject(config, name),
       company: companyTitle(config, name),
       carries: carriesSaid(config, name),

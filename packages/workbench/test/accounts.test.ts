@@ -459,6 +459,30 @@ describe('accounts', () => {
   })
 })
 
+describe('a custom endpoint on the Accounts page', () => {
+  it('says the model it runs where nothing names one', async () => {
+    const config = ConfigSchema.parse({
+      accounts: {
+        box: {
+          harness: 'durable',
+          kind: 'endpoint',
+          endpoint: 'https://llm.example.com/v1',
+          model: 'qwen3',
+        },
+      },
+    })
+    const views = await listAccounts(config, {
+      adapterFor: () => new FakeAdapter(),
+      env: { PATH: '' },
+      machine: { platform: 'linux', managers: [] },
+    })
+    expect(views.find((one) => one.name === 'box')).toMatchObject({
+      endpoint: 'https://llm.example.com/v1',
+      model: 'qwen3',
+    })
+  })
+})
+
 describe('a harness that is not installed, on the Accounts page', () => {
   // "Claude Code is not installed" with nothing beside it was what Settings ›
   // Accounts and `tade accounts` said: setup's harness lines had the install

@@ -320,7 +320,10 @@ function accountPart(one, call, coloured) {
           call(
             'Change',
             { do: 'endpoint', account: one.name },
-            { asks: [endpointAsk(one.endpoint ?? ''), modelAsk()], main: true },
+            {
+              asks: [endpointAsk(one.endpoint ?? ''), modelAsk(one.model ?? '')],
+              main: true,
+            },
           ),
         ]
       : []

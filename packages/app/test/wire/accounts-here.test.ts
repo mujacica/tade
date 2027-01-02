@@ -3,7 +3,7 @@ import { awaitAccount, requestAccount } from '@tade/workbench/account-requests'
 import { describe, expect, it } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
 import { type AppState, initialState } from '../../src/model.ts'
-import { AccountsHere } from '../../src/wire/accounts-here.ts'
+import { AccountsHere, awayOf } from '../../src/wire/accounts-here.ts'
 import type { Wiring } from '../../src/wire/context.ts'
 import { cardsOf, ProjectsHere } from '../../src/wire/projects-here.ts'
 
@@ -21,6 +21,8 @@ const VIEW = {
   ownName: null,
   kind: 'subscription' as const,
   whose: 'anthropic',
+  endpoint: null,
+  model: null,
   everyProject: true,
   company: null,
   carries: 'shop',
@@ -128,6 +130,8 @@ describe('this machine’s accounts, at its door', () => {
         name: 'work',
         ownName: null,
         kind: 'subscription',
+        endpoint: null,
+        model: null,
         provider: 'Claude',
         everyProject: true,
         company: null,
@@ -148,6 +152,16 @@ describe('this machine’s accounts, at its door', () => {
         install: null,
       },
     ])
+  })
+
+  it('puts a custom endpoint’s default model on the accounts door', () => {
+    const card = awayOf({
+      ...VIEW,
+      kind: 'endpoint',
+      endpoint: 'https://llm.example.com/v1',
+      model: 'qwen3',
+    })
+    expect(card).toMatchObject({ endpoint: 'https://llm.example.com/v1', model: 'qwen3' })
   })
 
   it('carries a press out with the workbench’s own act, the window following what it wrote, written down as the device’s', async () => {

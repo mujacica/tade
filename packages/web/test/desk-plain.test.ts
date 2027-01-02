@@ -268,6 +268,11 @@ describe('accounts', () => {
       'rename',
       'remove',
     ])
+    const change = mine.find((one) => one.post?.body?.do === 'endpoint')
+    expect(change?.asks).toMatchObject([
+      { name: 'endpoint', value: 'https://llm.example.com/v1' },
+      { name: 'model', value: 'qwen3' },
+    ])
   })
 
   it('say Tade has no account with the own sign-in off and none chosen, and offer one', () => {
