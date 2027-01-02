@@ -382,6 +382,28 @@ describe('EventIndex', () => {
     index.close()
   })
 
+  it('pages several types as one list, each line once and in order', () => {
+    const p = paths()
+    const index = EventIndex.open(p.indexPath)!
+    const types = ['usage', 'turn_done', 'said'] as const
+    index.insertMany(
+      Array.from({ length: 40 }, (_, i) => ({
+        ...event('routine', i + 1),
+        type: types[i % 7 === 0 ? 1 : i % 2 === 0 ? 0 : 2]!,
+      })),
+    )
+    const filter = { types: ['usage', 'turn_done'] as const, before: 38 }
+    const paged: TadeEvent[] = []
+    for (;;) {
+      const page = index.page({ ...filter, types: [...filter.types], since: paged.at(-1)?.seq }, 5)
+      paged.push(...page)
+      if (page.length < 5) break
+    }
+    expect(paged).toEqual(index.query({ ...filter, types: [...filter.types] }))
+    expect(paged.length).toBeGreaterThan(15)
+    index.close()
+  })
+
   it('pages forward from `since`, the oldest first, whatever the filter’s limit says', () => {
     const p = paths()
     const index = EventIndex.open(p.indexPath)!
