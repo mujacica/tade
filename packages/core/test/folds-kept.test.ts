@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { EventType, TadeEvent } from '../src/events.ts'
 import { leftoverListsIn } from '../src/leftovers.ts'
+import { placesFrom } from '../src/places.ts'
 import { proposalsIn } from '../src/proposals.ts'
 import { writtenOrder } from '../src/queue-order.ts'
 import { remindersIn } from '../src/todos.ts'
@@ -48,6 +49,7 @@ function journal(): TadeEvent[] {
     events.push(line('todo_added', null, { todo: `t${i}`, words: `do ${i}`, until: 1_000 + i }))
     events.push(line('queue_changed', null, { change: 'order', order: [`app/w${i}`] }))
     events.push(line('turn_started', `app/w${i}`, {}))
+    events.push(line('thread_seen', null, { thread: `task:app/w${i}`, line: i + 1 }))
   }
   return events
 }
@@ -60,6 +62,11 @@ const later = (): TadeEvent[] => [
   line('leftovers_reported', 'app/a5', { items: [item('more', 'src/a.ts:5')], finishing: true }),
   line('leftovers_reported', 'app/a9', { items: [item('same', 'src/a.ts:5')] }),
   line('todo_confirmed', null, { todo: 't7' }),
+  line('place_made', null, { place: 'channel:releases', name: 'releases' }),
+  line('place_pinned', null, { place: 'channel:releases' }),
+  line('thread_seen', null, { thread: 'task:app/w3', line: 900 }),
+  line('threads_seen', null, { id: 'a', line: 950 }),
+  line('threads_unseen', null, { id: 'a' }),
   line('todo_changed', null, { todo: 't8', until: 9_999 }),
   line('queue_changed', null, { change: 'order', order: ['app/w9', 'app/w8'] }),
 ]
@@ -70,6 +77,7 @@ describe('a fold of the whole journal asked at every look', () => {
     ['leftoverListsIn', leftoverListsIn],
     ['remindersIn', remindersIn],
     ['writtenOrder', writtenOrder],
+    ['placesFrom', placesFrom],
   ] as const)('%s reads each line once, and only the new ones as it grows', (_, fold) => {
     const plain = journal()
     const { events, reads } = counted(plain)
@@ -92,10 +100,12 @@ describe('a fold of the whole journal asked at every look', () => {
     const events = journal()
     const proposals = proposalsIn(events)
     const lists = leftoverListsIn(events)
-    const said = structuredClone({ proposals, lists })
+    const places = placesFrom(events)
+    const said = structuredClone({ proposals, lists, places })
     events.push(...later())
     proposalsIn(events)
     leftoverListsIn(events)
-    expect({ proposals, lists }).toEqual(said)
+    placesFrom(events)
+    expect({ proposals, lists, places }).toEqual(said)
   })
 })

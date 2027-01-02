@@ -1210,6 +1210,62 @@ export interface ThreadFold {
   threadOfAsked(id: string): ThreadKey | null
 }
 
+/** What a finish works every thread out by, and the threads it came to, newest first. */
+interface SettledBy {
+  places: Places
+  waitingIn: ReadonlyMap<string, number>
+  pins: ReadonlySet<string>
+  marked: ReturnType<typeof readMarks>
+  /** The channels with a follow rule. */
+  live: Places['channels']
+  now: number
+  threads: readonly Thread[]
+}
+
+const lastSeq = (thread: Thread): number => thread.lines.at(-1)?.seq ?? 0
+
+/**
+ * Newest first; two threads whose last lines share a millisecond (a schedule
+ * catching up missed runs) by their last line's seq, newest first, and by key
+ * only where even that ties (threads with no line).
+ */
+const newestFirst = (a: Thread, b: Thread): number =>
+  b.last - a.last || lastSeq(b) - lastSeq(a) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0)
+
+const olderAt = (thread: Thread, now: number): boolean =>
+  !thread.pinned && thread.waiting === 0 && now - thread.last > QUIET_MS
+
+const sameList = (a: readonly unknown[], b: readonly unknown[]): boolean =>
+  a.length === b.length && a.every((one, at) => one === b[at])
+
+/** Each channel that follows, and its rules: all of one that says what is linked into it. */
+const followedBy = (by: SettledBy): unknown[] => by.live.flatMap((one) => [one.key, one.follows])
+
+/** Where the threads last said in before `at` begin, in a list newest first. */
+function firstBefore(threads: readonly Thread[], at: number): number {
+  let low = 0
+  let high = threads.length
+  while (low < high) {
+    const middle = (low + high) >> 1
+    if ((threads[middle] as Thread).last < at) high = middle
+    else low = middle + 1
+  }
+  return low
+}
+
+/** Two lists newest first, as one. */
+function merged(rest: readonly Thread[], moved: readonly Thread[]): Thread[] {
+  const out: Thread[] = []
+  let at = 0
+  for (const one of moved) {
+    while (at < rest.length && newestFirst(rest[at] as Thread, one) < 0)
+      out.push(rest[at++] as Thread)
+    out.push(one)
+  }
+  while (at < rest.length) out.push(rest[at++] as Thread)
+  return out
+}
+
 /**
  * The fold kept as lines arrive: routed and added one at a time, and finished
  * — homed, linked, counted, titled — only when somebody looks (`finish`). A
@@ -1229,15 +1285,26 @@ export class ThreadFolder {
   private readonly stops: Stops = new Map()
   private places: Places
   private readonly schedules: ReadonlyMap<string, ScheduleHome>
+  private readonly homes: readonly ScheduleHome[]
   private readonly memory: RouteMemory
   private readonly all = new Map<string, Thread>()
   private readonly watches = new Map<string, string>()
+  /** The threads to work out again at the next finish: made, or given a line. */
+  private readonly touched = new Set<string>()
+  private readonly efforts = new Set<string>()
+  /** Whether a thread was folded into another since the last finish. */
+  private dropped = false
+  /** What the last finish was worked out by, so the next works out only what moved since. */
+  private settled: { by: SettledBy } | null = null
+  /** How many threads the last finish worked out. */
+  worked = 0
   /** The newest line added, by its seq: what a caller adds after. */
   seq = 0
 
   constructor(places: Places, schedules: readonly ScheduleHome[] = []) {
     this.places = places
     this.schedules = new Map(schedules.map((one) => [one.id, one]))
+    this.homes = [...this.schedules.values()]
     this.memory = routeMemory(places)
   }
 
@@ -1273,7 +1340,7 @@ export class ThreadFolder {
       older: false,
       channels: [],
       messages: 0,
-      automations: 0,
+      automations: automationsIn(key, this.homes).length,
       titled: 'first-words',
       agents: [],
       root: null,
@@ -1285,6 +1352,8 @@ export class ThreadFolder {
       wrote: false,
     }
     this.all.set(key, thread)
+    this.touched.add(key)
+    if (kind === 'effort') this.efforts.add(key)
     return thread
   }
 
@@ -1303,6 +1372,7 @@ export class ThreadFolder {
     const at = timeOf(event.ts)
     const all = this.all
     const thread = all.get(routed.thread) ?? this.make(routed.thread, routed, at)
+    this.touched.add(thread.key)
     // A task found to be a topic's or a finding's after its own lines began
     // (`conversation_attached`, a proposal's `watch_found`): its own thread so
     // far is folded into that one, so it is one conversation and not two.
@@ -1323,6 +1393,7 @@ export class ThreadFolder {
         thread.replies = own.replies === null ? null : thread.replies + own.replies
       thread.replied = Math.max(own.replied ?? 0, thread.replied ?? 0) || null
       all.delete(own.key)
+      this.dropped = true
     }
     if (event.task) noteAgent(thread, event.task)
     // A topic's own agent replying names it, though its reply's line names no task.
@@ -1420,6 +1491,7 @@ export class ThreadFolder {
     const found = event.task ? this.jobOf(event.task) : null
     if (found === null || !event.task) return
     const { thread, job } = found
+    this.touched.add(thread.key)
     const at = timeOf(event.ts)
     stopStep(this.stops, event)
     if (event.type === 'run_started') {
@@ -1460,8 +1532,9 @@ export class ThreadFolder {
   /**
    * Every thread as of the lines added: each open project's default thread,
    * topics told and never said in, what is linked where, what is unread and
-   * what waits. Worked out again whole each time, so it can be asked as often
-   * as anybody looks and never drifts from the lines.
+   * what waits. Asked at every line and every minute over tens of thousands of
+   * threads, so only those something moved since the last time are worked out
+   * again, each from its lines; the rest stand as they came out.
    */
   finish(input: Omit<ThreadInput, 'schedules' | 'places'> & { places?: Places }): ThreadFold {
     if (input.places) this.places = input.places
@@ -1476,6 +1549,7 @@ export class ThreadFolder {
       const thread =
         all.get(key) ?? this.make(key, homeOfKey(key, places, this.schedules, memory), chat.first)
       const fresh = thread.chat !== true
+      if (fresh || chat.last > thread.last || (!thread.title && chat.title)) this.touched.add(key)
       thread.chat = true
       // `finish` runs again as lines arrive: add the old record once, not per finish.
       if (fresh) {
@@ -1487,7 +1561,8 @@ export class ThreadFolder {
       thread.last = Math.max(thread.last, chat.last)
     }
     // Topics told and never said in, and threads linked by hand with no line yet, are threads too.
-    for (const [key, told] of places.threads) {
+    const again = this.dropped || this.settled?.by.places !== places
+    for (const [key, told] of again ? places.threads : []) {
       if (all.has(key) || threadKind(key) === null) continue
       if (!told.started && told.linked.length === 0) continue
       this.make(
@@ -1498,98 +1573,165 @@ export class ThreadFolder {
     }
     const ofTask = (task: string): ThreadKey => threadOfTask(task, memory)
     const ofAsked = (id: string): ThreadKey | null => memory.asked.get(id) ?? null
-    const waitingIn = new Map<string, number>()
-    for (const item of input.waiting ?? []) {
-      if (item.owner !== 'person') continue
-      const key = waitingThread(item, ofTask, ofAsked)
-      if (key !== null) waitingIn.set(key, (waitingIn.get(key) ?? 0) + 1)
+    const waitingIn = this.waitingIn(input.waiting ?? [])
+    const settled = this.settled
+    const by: SettledBy = {
+      places,
+      waitingIn,
+      pins: new Set(places.pinned),
+      marked: readMarks(places),
+      live: places.channels.filter((one) => one.follows.length > 0),
+      now: input.now,
+      threads: [],
     }
-    const pins = new Set(places.pinned)
-    const marked = readMarks(places)
-    const live = places.channels.filter((one) => one.follows.length > 0)
-    for (const thread of all.values()) {
-      const told: ThreadTold = toldOf(places, thread.key)
-      // Homed again from what is told now: a topic moved since its first line is where it was moved.
-      if (thread.kind === 'topic' || told.movedTo) {
-        const homed = homeOfKey(thread.key, places, this.schedules, memory)
-        thread.home = homed.home
-        thread.project = homed.project
-      }
-      thread.title = told.title ?? (thread.title || defaultTitle(thread))
-      thread.titled = titledOf(thread, told)
-      thread.automations = automationsIn(thread.key, [...this.schedules.values()]).length
-      if (told.model) thread.model = told.model
-      else delete thread.model
-      if (told.notify) thread.notify = told.notify
-      else delete thread.notify
-      const linked: PlaceKey[] = []
-      const link = (place: PlaceKey) => {
-        if (place !== thread.home && !linked.includes(place)) linked.push(place)
-      }
-      // An effort is linked into every project it spans, automatically.
-      if (thread.kind === 'effort')
-        for (const project of memory.effortProjects.get(threadName(thread.key)) ?? [])
-          link(homeOfProject(project))
-      for (const into of told.linked) link(into)
-      if (live.length > 0) {
-        const names = namesOf(thread, (key) => this.watches.get(key) ?? null)
-        for (const channel of live) {
-          if (linked.includes(channel.key) || channel.key === thread.home) continue
-          const follows = channel.follows.some(
-            (rule) =>
-              rule.kind === thread.kind &&
-              (rule.projects.length === 0 ||
-                (thread.project !== null && rule.projects.includes(thread.project))) &&
-              (rule.match === null || names.some((name) => globMatches(rule.match ?? '', name))),
-          )
-          if (follows) link(channel.key)
-        }
-      }
-      thread.linkedInto = linked
-      thread.channels = [
-        ...(thread.home.startsWith('channel:') ? [thread.home] : []),
-        ...linked.filter((one) => one.startsWith('channel:')),
-      ]
-      thread.subjects = told.subjects
-      thread.pinned = pins.has(thread.key)
-      const automation = automationOf(thread.key, told)
-      if (automation !== null) thread.automation = automation
-      thread.waiting = waitingIn.get(thread.key) ?? 0
-      // Unfollowed by hand wins over all of it, until it is followed again. An automation's is
-      // followed by itself only while it asks the person something, and once they answered (`wrote`).
-      // Work they asked for is followed where a channel shows it: a task's own has its agent's lane.
-      thread.followed =
-        told.followed ||
-        (told.unfollowed !== true &&
-          (thread.wrote ||
-            (thread.theirs && thread.channels.length > 0) ||
-            (thread.automation !== undefined && thread.waiting > 0)))
-      thread.muted = told.muted
-      // Archived by Tade for going quiet, and spoken in since: back, by any line (design addendum).
-      const quietSince = told.autoArchivedAt
-      const woke = quietSince !== undefined && thread.last > quietSince
-      thread.archived = told.archived && !woke
-      if (thread.archived && quietSince !== undefined) thread.autoArchived = true
-      else delete thread.autoArchived
-      // A question waiting on the person is new until it was seen, whoever's thread it is in.
-      const asks = (line: ThreadLine) => thread.waiting > 0 && line.type === 'question_asked'
-      const mark = marked(told)
-      thread.read = mark
-      thread.fresh = thread.lines.filter(
-        (line) => isNewTo(mark, line) && (countsUnread(line) || asks(line)),
+    const whole =
+      settled === null ||
+      !sameList(followedBy(settled.by), followedBy(by)) ||
+      !sameList(settled.by.places.seenAll, places.seenAll)
+    if (!whole) this.moved(settled.by, by)
+    const redo = whole
+      ? [...all.values()]
+      : [...this.touched].flatMap((key) => {
+          const thread = all.get(key)
+          return thread ? [thread] : []
+        })
+    for (const thread of redo) this.settle(thread, by)
+    this.worked = redo.length
+    redo.sort(newestFirst)
+    if (whole) by.threads = redo
+    else {
+      const rest = settled.by.threads.filter(
+        (one) => !this.touched.has(one.key) && all.get(one.key) === one,
       )
-      thread.unread = thread.fresh.length
-      thread.older = !thread.pinned && thread.waiting === 0 && input.now - thread.last > QUIET_MS
+      // What nothing was said about still turns old with the clock: those last said between the two.
+      const [from, to] = [settled.by.now - QUIET_MS, by.now - QUIET_MS].sort((a, b) => a - b)
+      for (let i = firstBefore(rest, to ?? 0); i < rest.length; i++) {
+        const one = rest[i] as Thread
+        if (one.last < (from ?? 0)) break
+        one.older = olderAt(one, by.now)
+      }
+      by.threads = merged(rest, redo)
     }
-    // Newest first; two threads whose last lines share a millisecond (a
-    // schedule catching up missed runs) by their last line's seq, newest first,
-    // and by key only where even that ties (threads with no line).
-    const lastSeq = (thread: Thread): number => thread.lines.at(-1)?.seq ?? 0
-    const threads = [...all.values()].sort(
-      (a, b) =>
-        b.last - a.last || lastSeq(b) - lastSeq(a) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0),
+    this.settled = { by }
+    this.touched.clear()
+    this.dropped = false
+    return {
+      // Its own list each time: a page may be drawing the last one.
+      threads: [...by.threads],
+      byKey: all,
+      threadOfTask: ofTask,
+      threadOfAsked: ofAsked,
+    }
+  }
+
+  /** How many of these wait on the person in each thread, by its key. */
+  waitingIn(items: readonly Waiting[]): Map<string, number> {
+    const { memory } = this
+    const out = new Map<string, number>()
+    for (const item of items) {
+      if (item.owner !== 'person') continue
+      const key = waitingThread(
+        item,
+        (task) => threadOfTask(task, memory),
+        (id) => memory.asked.get(id) ?? null,
+      )
+      if (key !== null) out.set(key, (out.get(key) ?? 0) + 1)
+    }
+    return out
+  }
+
+  /** Every thread something outside its own lines moved since the last finish: told, pinned, waiting. */
+  private moved(was: SettledBy, by: SettledBy): void {
+    const { touched } = this
+    // An effort spans what any line of its tasks said: there are few, so each is worked out again.
+    for (const key of this.efforts) touched.add(key)
+    for (const key of was.waitingIn.keys())
+      if (was.waitingIn.get(key) !== by.waitingIn.get(key)) touched.add(key)
+    for (const key of by.waitingIn.keys()) if (!was.waitingIn.has(key)) touched.add(key)
+    if (was.places === by.places) return
+    for (const key of was.pins) if (!by.pins.has(key)) touched.add(key)
+    for (const key of by.pins) if (!was.pins.has(key)) touched.add(key)
+    const before = was.places.threads
+    const after = by.places.threads
+    for (const [key, told] of after) if (before.get(key) !== told) touched.add(key)
+    for (const key of before.keys()) if (!after.has(key)) touched.add(key)
+  }
+
+  /** What one thread comes to, out of its own lines and what was told. */
+  private settle(thread: Thread, by: SettledBy): void {
+    const { places } = by
+    const { memory } = this
+    const told: ThreadTold = toldOf(places, thread.key)
+    // Homed again from what is told now: a topic moved since its first line is where it was moved.
+    if (thread.kind === 'topic' || told.movedTo) {
+      const homed = homeOfKey(thread.key, places, this.schedules, memory)
+      thread.home = homed.home
+      thread.project = homed.project
+    }
+    thread.title = told.title ?? (thread.title || defaultTitle(thread))
+    thread.titled = titledOf(thread, told)
+    if (told.model) thread.model = told.model
+    else delete thread.model
+    if (told.notify) thread.notify = told.notify
+    else delete thread.notify
+    const linked: PlaceKey[] = []
+    const link = (place: PlaceKey) => {
+      if (place !== thread.home && !linked.includes(place)) linked.push(place)
+    }
+    // An effort is linked into every project it spans, automatically.
+    if (thread.kind === 'effort')
+      for (const project of memory.effortProjects.get(threadName(thread.key)) ?? [])
+        link(homeOfProject(project))
+    for (const into of told.linked) link(into)
+    if (by.live.length > 0) {
+      const names = namesOf(thread, (key) => this.watches.get(key) ?? null)
+      for (const channel of by.live) {
+        if (linked.includes(channel.key) || channel.key === thread.home) continue
+        const follows = channel.follows.some(
+          (rule) =>
+            rule.kind === thread.kind &&
+            (rule.projects.length === 0 ||
+              (thread.project !== null && rule.projects.includes(thread.project))) &&
+            (rule.match === null || names.some((name) => globMatches(rule.match ?? '', name))),
+        )
+        if (follows) link(channel.key)
+      }
+    }
+    thread.linkedInto = linked
+    thread.channels = [
+      ...(thread.home.startsWith('channel:') ? [thread.home] : []),
+      ...linked.filter((one) => one.startsWith('channel:')),
+    ]
+    thread.subjects = told.subjects
+    thread.pinned = by.pins.has(thread.key)
+    const automation = automationOf(thread.key, told)
+    if (automation !== null) thread.automation = automation
+    thread.waiting = by.waitingIn.get(thread.key) ?? 0
+    // Unfollowed by hand wins over all of it, until it is followed again. An automation's is
+    // followed by itself only while it asks the person something, and once they answered (`wrote`).
+    // Work they asked for is followed where a channel shows it: a task's own has its agent's lane.
+    thread.followed =
+      told.followed ||
+      (told.unfollowed !== true &&
+        (thread.wrote ||
+          (thread.theirs && thread.channels.length > 0) ||
+          (thread.automation !== undefined && thread.waiting > 0)))
+    thread.muted = told.muted
+    // Archived by Tade for going quiet, and spoken in since: back, by any line (design addendum).
+    const quietSince = told.autoArchivedAt
+    const woke = quietSince !== undefined && thread.last > quietSince
+    thread.archived = told.archived && !woke
+    if (thread.archived && quietSince !== undefined) thread.autoArchived = true
+    else delete thread.autoArchived
+    // A question waiting on the person is new until it was seen, whoever's thread it is in.
+    const asks = (line: ThreadLine) => thread.waiting > 0 && line.type === 'question_asked'
+    const mark = by.marked(told)
+    thread.read = mark
+    thread.fresh = thread.lines.filter(
+      (line) => isNewTo(mark, line) && (countsUnread(line) || asks(line)),
     )
-    return { threads, byKey: all, threadOfTask: ofTask, threadOfAsked: ofAsked }
+    thread.unread = thread.fresh.length
+    thread.older = olderAt(thread, by.now)
   }
 }
 

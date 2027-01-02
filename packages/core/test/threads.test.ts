@@ -578,6 +578,38 @@ describe('ThreadFolder: the fold kept as lines arrive', () => {
     expect(shape(kept)).toEqual(shape(threads))
   })
 
+  it('works out only the threads something moved, and comes to what a whole fold does', () => {
+    const events = lines()
+    const soFar = events.slice(0, -4)
+    const folder = new ThreadFolder(placesFrom(soFar), SCHEDULES)
+    for (const event of soFar) folder.add(event)
+    const { waiting } = fold(events)
+    const step = (waits: typeof waiting, now: number) => {
+      const input = { places: placesFrom(soFar), waiting: waits, now }
+      const kept = folder.finish(input)
+      const { worked } = folder
+      expect(kept.threads).toEqual(threadsFrom(soFar, { ...input, schedules: SCHEDULES }).threads)
+      return worked
+    }
+    const all = step([], NOW)
+    const efforts = [
+      ...folder.finish({ places: placesFrom(soFar), now: NOW }).byKey.values(),
+    ].filter((one) => one.kind === 'effort').length
+    expect(all).toBeGreaterThan(efforts + 1)
+    // Asked again with nothing new, none but the efforts: what a look at every refresh costs.
+    expect(step([], NOW + 1)).toBe(efforts)
+    for (const event of events.slice(-4)) {
+      soFar.push(event)
+      folder.add(event)
+      expect(step([], NOW + 2)).toBeLessThanOrEqual(efforts + 2)
+    }
+    // What waits, and the clock alone: a month on, each quiet one is old without being worked out.
+    expect(step(waiting, NOW + 3)).toBeLessThan(all)
+    step([], NOW + 30 * 86_400_000)
+    expect(step([], NOW + 30 * 86_400_000)).toBe(efforts)
+    step(waiting, NOW)
+  })
+
   it('homes a topic where it was moved at the finish, without routing the journal again', () => {
     const events = lines()
     const folder = new ThreadFolder(placesFrom(events), SCHEDULES)

@@ -12,6 +12,7 @@ import {
   DEFAULT_PLACE,
   FOLLOW_KINDS,
   type FollowKind,
+  foldOf,
   GATE_READS,
   HERE,
   mayHearPlace,
@@ -45,7 +46,6 @@ import {
   threadArea,
   threadIs,
   threadKind,
-  threadsFrom,
   type Waiting,
   waitingThreads,
 } from '@tade/core'
@@ -174,6 +174,8 @@ const ROOTS_READ = 100
 
 /** A turn of the event loop, so a key or a frame is answered between two pages. */
 const aTurn = () => new Promise<void>((resolve) => setImmediate(resolve))
+/** How many of the history's lines are folded before keys and frames have their turn. */
+const FOLDED_A_TURN = 2_000
 
 /** Every kind of line the place reads, thread lines and place lines alike. */
 const READS: readonly string[] = [
@@ -325,8 +327,8 @@ export class Threads implements Subject {
   /** Every line read and heard, oldest first: what the places are folded from. */
   private lines: TadeEvent[] = []
   private folder: ThreadFolder | null = null
-  /** The schedules the kept folder was made with, for the archive's separate fold. */
-  private scheduleHomes: ScheduleHome[] = []
+  /** The lines heard while the history was being read and folded. */
+  private early: TadeEvent[] = []
   private places: Places | null = null
   /** How many place lines the places were last folded from. */
   private placeLines = -1
@@ -371,7 +373,11 @@ export class Threads implements Subject {
   /** A line heard from the journal as it is written: added when the history has been read. */
   heard(event: TadeEvent): void {
     if (!READ.has(event.type) || !this.mine(event)) return
-    if (this.folder === null) return
+    if (this.folder === null) {
+      // Written while the history is being folded: kept, and added once it has been.
+      if (this.reading !== null) this.early.push(event)
+      return
+    }
     if (RUNS.has(event.type) && !(event.task && this.folder.madeHere(event.task))) return
     // Heard twice where it was written here (`told`, then the subscription): held once, in order.
     const before = this.lines.findLastIndex((one) => one.seq <= event.seq)
@@ -445,6 +451,7 @@ export class Threads implements Subject {
           await aTurn()
         }
       } catch (err) {
+        this.early = []
         this.failed = `could not read the threads from the journal: ${why(err)}`
         this.failedAt = this.wire.now()
         this.reading = null
@@ -453,23 +460,24 @@ export class Threads implements Subject {
       }
       this.failed = null
       const said = this.wire.live?.afterGates(lines) ?? afterGates(lines, this.wire.now())
+      await aTurn()
       this.lines = said.events.filter((line) => READ.has(line.type))
       const places = placesFrom(this.lines)
-      this.scheduleHomes = this.schedules()
-      const folder = new ThreadFolder(places, this.scheduleHomes)
-      for (const line of this.lines) folder.add(line)
+      const folder = new ThreadFolder(places, this.schedules())
+      for (const [at, line] of this.lines.entries()) {
+        if (at % FOLDED_A_TURN === 0) await aTurn()
+        folder.add(line)
+      }
       this.places = places
       this.placeLines = this.countPlaceLines()
       this.folder = folder
+      for (const line of this.early.splice(0)) this.heard(line)
       this.wire.draw()
     })()
   }
 
   private countPlaceLines(): number {
-    let n = 0
-    for (const line of this.lines)
-      if (line.type !== 'conversation_attached' && isPlaceLine(line)) n++
-    return n
+    return placeLinesIn(this.lines).n
   }
 
   /**
@@ -645,9 +653,10 @@ export class Threads implements Subject {
 
   /**
    * The quiet threads for the hourly archive, as the core's rule reads them.
-   * A fresh fold over the lines already held leaves the kept fold a page may
-   * be drawing untouched; no area, Inbox links or figures are built, and what
-   * waits comes from decision records rather than the away view's collections.
+   * Out of the kept fold, with only what moved since worked out again; no
+   * area, Inbox links or figures are built, and what waits comes from decision
+   * records rather than the away view's collections, counted beside the fold so
+   * what a page draws as waiting is not changed by it.
    */
   forArchive(): QuietThread[] | null {
     this.read()
@@ -656,10 +665,11 @@ export class Threads implements Subject {
     const pins = new Set(places.pinned)
     // Only a channel pin protects its threads, as the area's pinned places did; a project pin does not.
     const pinned = new Set(places.channels.filter((one) => pins.has(one.key)).map((one) => one.key))
-    const fold = threadsFrom(this.lines, {
+    const asks = this.deps.archiveWaiting()
+    const waitingIn = this.folder.waitingIn(asks)
+    const fold = this.folder.finish({
       places,
-      schedules: this.scheduleHomes,
-      waiting: this.deps.archiveWaiting(),
+      waiting: this.kept?.waiting ?? asks,
       chats: this.chats,
       now: this.wire.now(),
     })
@@ -672,7 +682,7 @@ export class Threads implements Subject {
       last: one.last,
       pinned: one.pinned,
       archived: one.archived,
-      waiting: one.waiting,
+      waiting: waitingIn.get(one.key) ?? 0,
       channelPinned: pinned.has(one.home),
     }))
   }
@@ -2152,10 +2162,18 @@ function drawnThread(state: Pick<AppState, 'side' | 'threads'>): string | null {
   return state.side === 'threads' ? (state.threads.thread ?? cardInFront(state.threads)) : null
 }
 
-/** Whether a line is one of what the person told about places. */
-function isPlaceLine(line: TadeEvent): boolean {
-  return (PLACE_LINES as readonly string[]).includes(line.type)
-}
+/** The lines that are what the person told about places. */
+const TOLD_PLACES: ReadonlySet<string> = new Set(
+  PLACE_LINES.filter((one) => one !== 'conversation_attached'),
+)
+
+/** How many of them there are: asked at every look, so only what was added is counted. */
+const placeLinesIn = foldOf(
+  () => ({ n: 0 }),
+  (state, line) => {
+    if (TOLD_PLACES.has(line.type)) state.n++
+  },
+)
 
 /**
  * A follow rule as somebody typed it: a kind, the projects or `*` for every

@@ -1,4 +1,5 @@
 import type { TadeEvent } from './events.ts'
+import { foldOf } from './lines-index.ts'
 import { TADE } from './tade-id.ts'
 
 // Where threads live, folded out of what the person told Tade (THREADS.md §3.9).
@@ -332,12 +333,7 @@ const untold = (): ThreadTold => ({
   seenUpTo: 0,
 })
 
-/**
- * The places and what was told about threads, out of the journal's lines in
- * order. Reads `PLACE_LINES` and skips every other line, and any of those whose
- * detail does not say what it must.
- */
-export function placesFrom(events: readonly TadeEvent[]): Places {
+function noPlaces() {
   const channels = new Map<string, PlaceChannel>([
     [
       DEFAULT_CHANNEL,
@@ -362,6 +358,21 @@ export function placesFrom(events: readonly TadeEvent[]): Places {
   const attached = new Map<string, `${string}:${string}`>()
   const seenAll: { id: string; line: number | null }[] = []
   const allAt = new Map<string, number>()
+  return {
+    channels,
+    pinned,
+    mutedSections,
+    archivedSections,
+    threads,
+    attached,
+    seenAll,
+    allAt,
+  }
+}
+
+function placeStep(state: ReturnType<typeof noPlaces>, event: TadeEvent): void {
+  const { channels, pinned, mutedSections, archivedSections } = state
+  const { threads, attached, seenAll, allAt } = state
   const thread = (key: string): ThreadTold => {
     const was = threads.get(key)
     if (was) return was
@@ -377,263 +388,274 @@ export function placesFrom(events: readonly TadeEvent[]): Places {
   const setChannel = (one: PlaceChannel, change: Partial<PlaceChannel>) =>
     channels.set(one.id, { ...one, ...change })
 
-  for (const event of events) {
-    const detail = event.detail
-    const at = timeOf(event.ts)
-    const by = text(detail.by) || 'you'
-    switch (event.type) {
-      case 'place_made': {
-        const place = placeKey(detail.place)
-        const name = text(detail.name)
-        // A channel only, made once: a section is a project's and never made by hand.
-        if (place === null || !place.startsWith('channel:') || name === '') break
-        const id = place.slice('channel:'.length)
-        if (channels.has(id)) break
-        channels.set(id, {
-          key: place,
-          id,
-          name,
-          at,
-          by,
-          owner: ownerSaid(detail.owner),
-          archived: false,
-          muted: false,
-          follows: [],
-          bound: [],
-        })
-        break
-      }
-      case 'place_owned': {
-        const one = channelAt(placeKey(detail.place))
-        // `#general` is always Tade's: it is where what is nobody's lands.
-        if (one && one.id !== DEFAULT_CHANNEL) setChannel(one, { owner: ownerSaid(detail.owner) })
-        break
-      }
-      case 'place_renamed': {
-        const one = channelAt(placeKey(detail.place))
-        const name = text(detail.name)
-        if (one && name !== '') setChannel(one, { name })
-        break
-      }
-      case 'place_archived':
-      case 'place_restored': {
-        const place = placeKey(detail.place)
-        const archived = event.type === 'place_archived'
-        const one = channelAt(place)
-        // `#general` is renamed, never archived: it is where what is nobody's lands.
-        if (one && one.id !== DEFAULT_CHANNEL) setChannel(one, { archived })
-        const project = place ? projectOfPlace(place) : null
-        if (project !== null) {
-          if (archived) archivedSections.add(project)
-          else archivedSections.delete(project)
-        }
-        break
-      }
-      case 'place_pinned':
-      case 'place_unpinned': {
-        const key = placeKey(detail.place) ?? (text(detail.thread) || null)
-        if (key === null) break
-        const at = pinned.indexOf(key)
-        if (at >= 0) pinned.splice(at, 1)
-        if (event.type === 'place_pinned') pinned.push(key)
-        break
-      }
-      case 'place_muted':
-      case 'place_unmuted': {
-        const place = placeKey(detail.place)
-        const muted = event.type === 'place_muted'
-        const one = channelAt(place)
-        if (one) setChannel(one, { muted })
-        const project = place ? projectOfPlace(place) : null
-        if (project !== null) {
-          if (muted) mutedSections.add(project)
-          else mutedSections.delete(project)
-        }
-        break
-      }
-      case 'place_follows':
-      case 'place_unfollows': {
-        const one = channelAt(placeKey(detail.place))
-        const rule = ruleOf(detail.rule)
-        if (!one || rule === null) break
-        const rest = one.follows.filter((each) => !sameRule(each, rule))
-        setChannel(one, { follows: event.type === 'place_follows' ? [...rest, rule] : rest })
-        break
-      }
-      case 'place_bound':
-      case 'place_unbound': {
-        const one = channelAt(placeKey(detail.place))
-        const integration = text(detail.integration)
-        const external = text(detail.external)
-        if (!one || integration === '' || external === '') break
-        const rest = one.bound.filter(
-          (each) => each.integration !== integration || each.external !== external,
-        )
-        setChannel(one, {
-          bound: event.type === 'place_bound' ? [...rest, { integration, external }] : rest,
-        })
-        break
-      }
-      case 'thread_started': {
-        const key = text(detail.thread)
-        const home = placeKey(detail.home)
-        // A topic is the one thread a person starts: every other thread's subject made it.
-        if (!key.startsWith('topic:') || key === 'topic:' || home === null) break
-        if (thread(key).started) break
-        put(key, {
-          started: { home, title: text(detail.title), said: text(detail.said), by, at },
-        })
-        break
-      }
-      case 'thread_renamed': {
-        const key = text(detail.thread)
-        const title = text(detail.title)
-        if (key === '' || title === '') break
-        // Named by Tade's small model, it never replaces a title somebody chose: a person's
-        // rename, or the orchestrator naming the topic it started, stands (design §3.3).
-        if (detail.auto === true) {
-          const was = thread(key)
-          if (was.titled === 'person' || (was.started && startedNamed(was.started))) break
-          put(key, { title, titled: 'tade' })
-          break
-        }
-        put(key, { title, titled: 'person' })
-        break
-      }
-      case 'thread_moved': {
-        const key = text(detail.thread)
-        const into = placeKey(detail.into)
-        // Only a topic moves: a task's project is a fact of its task file, so it is linked instead.
-        if (key.startsWith('topic:') && into !== null) put(key, { movedTo: into })
-        break
-      }
-      case 'thread_linked':
-      case 'thread_unlinked': {
-        const key = text(detail.thread)
-        if (key === '') break
-        const told = thread(key)
-        const linking = event.type === 'thread_linked'
-        const into = placeKey(detail.into)
-        if (into !== null) {
-          const rest = told.linked.filter((one) => one !== into)
-          put(key, { linked: linking ? [...rest, into] : rest })
-        }
-        const subject = text(detail.subject)
-        if (subject !== '') {
-          const rest = told.subjects.filter((one) => one !== subject)
-          put(key, { subjects: linking ? [...rest, subject] : rest })
-        }
-        break
-      }
-      case 'thread_followed':
-      case 'thread_unfollowed': {
-        const key = text(detail.thread)
-        if (key === '') break
-        const { unfollowed: _was, ...rest } = thread(key)
-        const followed = event.type === 'thread_followed'
-        threads.set(key, { ...rest, followed, ...(followed ? {} : { unfollowed: true as const }) })
-        break
-      }
-      case 'thread_muted':
-      case 'thread_unmuted': {
-        const key = text(detail.thread)
-        if (key !== '') put(key, { muted: event.type === 'thread_muted' })
-        break
-      }
-      case 'thread_archived':
-      case 'thread_restored': {
-        const key = text(detail.thread)
-        if (key === '') break
-        // Archived by Tade for going quiet: any line newer than it brings the thread back (the fold).
-        const auto = event.type === 'thread_archived' && detail.auto === true
-        put(key, {
-          archived: event.type === 'thread_archived',
-          autoArchivedAt: auto ? timeOf(event.ts) : undefined,
-        })
-        break
-      }
-      case 'thread_seen': {
-        const key = text(detail.thread)
-        const { upTo } = detail
-        const line = lineIn(detail.line)
-        if (key === '') break
-        // Seen only ever moves forward: an older look from another surface takes nothing back.
-        const was = thread(key)
-        const at = typeof upTo === 'number' && Number.isFinite(upTo) ? upTo : 0
-        put(key, {
-          ...(at > (was.lookedAt ?? 0) ? { lookedAt: at } : {}),
-          ...(line === null
-            ? { seenUpTo: Math.max(at, was.seenUpTo) }
-            : { seenLine: Math.max(line, was.seenLine ?? 0) }),
-        })
-        break
-      }
-      case 'thread_unseen': {
-        // Put back to unread from a line on, by the person's own press: the one way back.
-        const key = text(detail.thread)
-        const line = lineIn(detail.line)
-        if (key === '' || line === null) break
-        put(key, { seenLine: line - 1, seenUpTo: 0, pastAll: seenAll.length })
-        break
-      }
-      case 'threads_seen': {
-        const id = text(detail.id)
-        const line = lineIn(detail.line)
-        if (id === '' || line === null || allAt.has(id)) break
-        allAt.set(id, seenAll.length)
-        seenAll.push({ id, line })
-        break
-      }
-      case 'threads_unseen': {
-        const id = text(detail.id)
-        const at = allAt.get(id)
-        if (at !== undefined) seenAll[at] = { id, line: null }
-        break
-      }
-      case 'thread_summary': {
-        const key = text(detail.thread)
-        const upTo = detail.upTo
-        const n = detail.n
-        if (key === '' || typeof upTo !== 'number' || typeof n !== 'number') break
-        put(key, { summary: { upTo, n } })
-        break
-      }
-      case 'thread_model': {
-        const key = text(detail.thread)
-        if (key === '') break
-        // Each of the three as told, `''` as its channel: a line says all three, so it replaces.
-        const model = toldModel(detail)
-        const { model: _was, ...rest } = thread(key)
-        threads.set(key, model === null ? rest : { ...rest, model })
-        break
-      }
-      case 'thread_notify': {
-        const key = text(detail.thread)
-        if (key === '') break
-        const notify = THREAD_NOTIFY.find((one) => one === text(detail.notify))
-        const { notify: _was, ...rest } = thread(key)
-        threads.set(key, notify === undefined ? rest : { ...rest, notify })
-        break
-      }
-      case 'conversation_attached': {
-        // Local Tade's own threads: a task made in a topic is that topic's from then on.
-        const key = text(detail.thread)
-        if (detail.integration === 'tade' && event.task && key.includes(':'))
-          attached.set(event.task, key as `${string}:${string}`)
-        break
-      }
-      default:
-        break
+  const detail = event.detail
+  const at = timeOf(event.ts)
+  const by = text(detail.by) || 'you'
+  switch (event.type) {
+    case 'place_made': {
+      const place = placeKey(detail.place)
+      const name = text(detail.name)
+      // A channel only, made once: a section is a project's and never made by hand.
+      if (place === null || !place.startsWith('channel:') || name === '') break
+      const id = place.slice('channel:'.length)
+      if (channels.has(id)) break
+      channels.set(id, {
+        key: place,
+        id,
+        name,
+        at,
+        by,
+        owner: ownerSaid(detail.owner),
+        archived: false,
+        muted: false,
+        follows: [],
+        bound: [],
+      })
+      break
     }
+    case 'place_owned': {
+      const one = channelAt(placeKey(detail.place))
+      // `#general` is always Tade's: it is where what is nobody's lands.
+      if (one && one.id !== DEFAULT_CHANNEL) setChannel(one, { owner: ownerSaid(detail.owner) })
+      break
+    }
+    case 'place_renamed': {
+      const one = channelAt(placeKey(detail.place))
+      const name = text(detail.name)
+      if (one && name !== '') setChannel(one, { name })
+      break
+    }
+    case 'place_archived':
+    case 'place_restored': {
+      const place = placeKey(detail.place)
+      const archived = event.type === 'place_archived'
+      const one = channelAt(place)
+      // `#general` is renamed, never archived: it is where what is nobody's lands.
+      if (one && one.id !== DEFAULT_CHANNEL) setChannel(one, { archived })
+      const project = place ? projectOfPlace(place) : null
+      if (project !== null) {
+        if (archived) archivedSections.add(project)
+        else archivedSections.delete(project)
+      }
+      break
+    }
+    case 'place_pinned':
+    case 'place_unpinned': {
+      const key = placeKey(detail.place) ?? (text(detail.thread) || null)
+      if (key === null) break
+      const at = pinned.indexOf(key)
+      if (at >= 0) pinned.splice(at, 1)
+      if (event.type === 'place_pinned') pinned.push(key)
+      break
+    }
+    case 'place_muted':
+    case 'place_unmuted': {
+      const place = placeKey(detail.place)
+      const muted = event.type === 'place_muted'
+      const one = channelAt(place)
+      if (one) setChannel(one, { muted })
+      const project = place ? projectOfPlace(place) : null
+      if (project !== null) {
+        if (muted) mutedSections.add(project)
+        else mutedSections.delete(project)
+      }
+      break
+    }
+    case 'place_follows':
+    case 'place_unfollows': {
+      const one = channelAt(placeKey(detail.place))
+      const rule = ruleOf(detail.rule)
+      if (!one || rule === null) break
+      const rest = one.follows.filter((each) => !sameRule(each, rule))
+      setChannel(one, { follows: event.type === 'place_follows' ? [...rest, rule] : rest })
+      break
+    }
+    case 'place_bound':
+    case 'place_unbound': {
+      const one = channelAt(placeKey(detail.place))
+      const integration = text(detail.integration)
+      const external = text(detail.external)
+      if (!one || integration === '' || external === '') break
+      const rest = one.bound.filter(
+        (each) => each.integration !== integration || each.external !== external,
+      )
+      setChannel(one, {
+        bound: event.type === 'place_bound' ? [...rest, { integration, external }] : rest,
+      })
+      break
+    }
+    case 'thread_started': {
+      const key = text(detail.thread)
+      const home = placeKey(detail.home)
+      // A topic is the one thread a person starts: every other thread's subject made it.
+      if (!key.startsWith('topic:') || key === 'topic:' || home === null) break
+      if (thread(key).started) break
+      put(key, {
+        started: { home, title: text(detail.title), said: text(detail.said), by, at },
+      })
+      break
+    }
+    case 'thread_renamed': {
+      const key = text(detail.thread)
+      const title = text(detail.title)
+      if (key === '' || title === '') break
+      // Named by Tade's small model, it never replaces a title somebody chose: a person's
+      // rename, or the orchestrator naming the topic it started, stands (design §3.3).
+      if (detail.auto === true) {
+        const was = thread(key)
+        if (was.titled === 'person' || (was.started && startedNamed(was.started))) break
+        put(key, { title, titled: 'tade' })
+        break
+      }
+      put(key, { title, titled: 'person' })
+      break
+    }
+    case 'thread_moved': {
+      const key = text(detail.thread)
+      const into = placeKey(detail.into)
+      // Only a topic moves: a task's project is a fact of its task file, so it is linked instead.
+      if (key.startsWith('topic:') && into !== null) put(key, { movedTo: into })
+      break
+    }
+    case 'thread_linked':
+    case 'thread_unlinked': {
+      const key = text(detail.thread)
+      if (key === '') break
+      const told = thread(key)
+      const linking = event.type === 'thread_linked'
+      const into = placeKey(detail.into)
+      if (into !== null) {
+        const rest = told.linked.filter((one) => one !== into)
+        put(key, { linked: linking ? [...rest, into] : rest })
+      }
+      const subject = text(detail.subject)
+      if (subject !== '') {
+        const rest = told.subjects.filter((one) => one !== subject)
+        put(key, { subjects: linking ? [...rest, subject] : rest })
+      }
+      break
+    }
+    case 'thread_followed':
+    case 'thread_unfollowed': {
+      const key = text(detail.thread)
+      if (key === '') break
+      const { unfollowed: _was, ...rest } = thread(key)
+      const followed = event.type === 'thread_followed'
+      threads.set(key, { ...rest, followed, ...(followed ? {} : { unfollowed: true as const }) })
+      break
+    }
+    case 'thread_muted':
+    case 'thread_unmuted': {
+      const key = text(detail.thread)
+      if (key !== '') put(key, { muted: event.type === 'thread_muted' })
+      break
+    }
+    case 'thread_archived':
+    case 'thread_restored': {
+      const key = text(detail.thread)
+      if (key === '') break
+      // Archived by Tade for going quiet: any line newer than it brings the thread back (the fold).
+      const auto = event.type === 'thread_archived' && detail.auto === true
+      put(key, {
+        archived: event.type === 'thread_archived',
+        autoArchivedAt: auto ? timeOf(event.ts) : undefined,
+      })
+      break
+    }
+    case 'thread_seen': {
+      const key = text(detail.thread)
+      const { upTo } = detail
+      const line = lineIn(detail.line)
+      if (key === '') break
+      // Seen only ever moves forward: an older look from another surface takes nothing back.
+      const was = thread(key)
+      const at = typeof upTo === 'number' && Number.isFinite(upTo) ? upTo : 0
+      put(key, {
+        ...(at > (was.lookedAt ?? 0) ? { lookedAt: at } : {}),
+        ...(line === null
+          ? { seenUpTo: Math.max(at, was.seenUpTo) }
+          : { seenLine: Math.max(line, was.seenLine ?? 0) }),
+      })
+      break
+    }
+    case 'thread_unseen': {
+      // Put back to unread from a line on, by the person's own press: the one way back.
+      const key = text(detail.thread)
+      const line = lineIn(detail.line)
+      if (key === '' || line === null) break
+      put(key, { seenLine: line - 1, seenUpTo: 0, pastAll: seenAll.length })
+      break
+    }
+    case 'threads_seen': {
+      const id = text(detail.id)
+      const line = lineIn(detail.line)
+      if (id === '' || line === null || allAt.has(id)) break
+      allAt.set(id, seenAll.length)
+      seenAll.push({ id, line })
+      break
+    }
+    case 'threads_unseen': {
+      const id = text(detail.id)
+      const at = allAt.get(id)
+      if (at !== undefined) seenAll[at] = { id, line: null }
+      break
+    }
+    case 'thread_summary': {
+      const key = text(detail.thread)
+      const upTo = detail.upTo
+      const n = detail.n
+      if (key === '' || typeof upTo !== 'number' || typeof n !== 'number') break
+      put(key, { summary: { upTo, n } })
+      break
+    }
+    case 'thread_model': {
+      const key = text(detail.thread)
+      if (key === '') break
+      // Each of the three as told, `''` as its channel: a line says all three, so it replaces.
+      const model = toldModel(detail)
+      const { model: _was, ...rest } = thread(key)
+      threads.set(key, model === null ? rest : { ...rest, model })
+      break
+    }
+    case 'thread_notify': {
+      const key = text(detail.thread)
+      if (key === '') break
+      const notify = THREAD_NOTIFY.find((one) => one === text(detail.notify))
+      const { notify: _was, ...rest } = thread(key)
+      threads.set(key, notify === undefined ? rest : { ...rest, notify })
+      break
+    }
+    case 'conversation_attached': {
+      // Local Tade's own threads: a task made in a topic is that topic's from then on.
+      const key = text(detail.thread)
+      if (detail.integration === 'tade' && event.task && key.includes(':'))
+        attached.set(event.task, key as `${string}:${string}`)
+      break
+    }
+    default:
+      break
   }
+}
+
+const placesOf = foldOf(noPlaces, placeStep)
+
+/**
+ * The places and what was told about threads, out of the journal's lines in
+ * order. Reads `PLACE_LINES` and skips every other line, and any of those whose
+ * detail does not say what it must.
+ * The same array asked again after it grew reads only what is new. What is handed out is a copy,
+ * and what was told about a thread is another object once it changes, and only then.
+ */
+export function placesFrom(events: readonly TadeEvent[]): Places {
+  const told = placesOf(events)
   return {
-    channels: [...channels.values()],
-    pinned,
-    mutedSections,
-    archivedSections,
-    threads,
-    seenAll,
-    attached,
+    channels: [...told.channels.values()],
+    pinned: [...told.pinned],
+    mutedSections: new Set(told.mutedSections),
+    archivedSections: new Set(told.archivedSections),
+    threads: new Map(told.threads),
+    seenAll: [...told.seenAll],
+    attached: new Map(told.attached),
   }
 }
 
