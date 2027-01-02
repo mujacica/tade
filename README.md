@@ -195,8 +195,9 @@ never wrote down can stay in an environment variable, which always wins over the
 
 ## Install
 
-One npm package, `tade-sh`; the command is `tade`. macOS and Linux (**not Windows yet**), Node ≥ 22.19
-and git.
+One npm package, `tade-sh`; the command is `tade`. It runs on macOS and Linux, and needs Node ≥ 22.19
+and git. Windows has an app of its own, [Tade for Windows](https://github.com/mujacica/tade-windows),
+which has no release yet.
 
 ```sh
 npx tade-sh                                  # try it: straight into setup, nothing installed
