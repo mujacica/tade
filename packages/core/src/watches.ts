@@ -20,7 +20,7 @@ import type { WatchOffered } from './schedule.ts'
 // anybody anything.
 
 /**
- * Whether the first minute should offer the watches at all.
+ * Whether going through the rest of setting up should offer the watches at all.
  *
  * Only where it is deciding the extensions, which is the whole of how this
  * avoids becoming the step people learn to skip: the extensions step is

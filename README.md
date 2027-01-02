@@ -211,7 +211,9 @@ tade                                         # the window; the first time, a sho
 `npm install -g tade-sh`, `pnpm add -g tade-sh` or `bun add -g --ignore-scripts tade-sh` (bun would
 otherwise compile a module that comes ready-built). Nothing is compiled: both native modules arrive
 ready-built for macOS and for Linux with glibc 2.28 or newer, on x64 and arm64 (not Alpine).
-`tade setup --check` looks at the machine again whenever you like. Optional: Claude Code (Claude on
+The first run asks for programs that are missing, a project and a model; `tade setup` goes through
+the rest — extensions, what to watch, a second opinion — and `--check` looks at the machine again
+whenever you like. Optional: Claude Code (Claude on
 your plan), `gh`. Any modern terminal runs it; it works best in
 [Ghostty](https://ghostty.org).
 

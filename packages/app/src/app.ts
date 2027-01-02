@@ -72,6 +72,7 @@ import { Search } from './wire/search.ts'
 import type { ServerTools } from './wire/server-tools.ts'
 import type { Servers } from './wire/servers.ts'
 import type { Settings, SettingTools } from './wire/settings.ts'
+import { SetupRest } from './wire/setup-rest.ts'
 import { SlashSkills, skillsAt } from './wire/slash-skills.ts'
 import { Spend } from './wire/spend.ts'
 import { talkWire } from './wire/talk-wire.ts'
@@ -178,6 +179,8 @@ export class App {
   private readonly servers: Servers
   /** The anti-sleep hold, while Tade is open and no longer. */
   private readonly awake: Awake
+  /** What the first run left out, offered once in the window. */
+  private readonly setupRest: SetupRest
   /** Pictures, and the clipboard they usually arrive on. */
   private readonly images: Images
   /** The Settings page, and the one path a setting is written by. */
@@ -423,6 +426,10 @@ export class App {
       { keep: (on) => this.settings.writeKey('agents.keep_awake', on || undefined, String(!on)) },
       opts.hold ?? caffeineHold(),
     )
+    this.setupRest = new SetupRest(this.wire, {
+      run: (action) => this.router.run(action),
+      openSettings: (page) => this.settings.open(page),
+    })
     this.images = new Images(this.wire, {
       soonTick: () => this.looks.soonTick(),
       answering: (id) => this.orchestrators.of(id).attached(),
@@ -667,6 +674,7 @@ export class App {
       }),
       this.projects,
       this.awake,
+      this.setupRest,
       this.images,
       this.away,
       this.heart.decisions,
@@ -896,6 +904,7 @@ export class App {
 
   private async begin(): Promise<void> {
     this.window.restoreView()
+    this.setupRest.recall()
     // Read once, in the background: nothing waits on the catalog but the list.
     void this.machine.loadAccounts()
     // What the last window found about updates, so the strip says it at once.

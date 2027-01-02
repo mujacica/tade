@@ -171,6 +171,7 @@ const STAYS: Record<string, string> = {
   'lanes.json': 'lanes in this machine’s tmux; the server’s agents run in boxes on its nodes',
   models: 'which models each account said it has: the server asks its own',
   'window.json': 'this machine’s window',
+  'setup-later': 'whether this machine’s window still offers the rest of setting up',
   'tade.lock': 'whoever held the old home',
   runs: 'sockets and run folders of the old window',
   'inventory.json': 'what this machine has installed; the server’s is read on the server',

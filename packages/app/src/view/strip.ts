@@ -1,7 +1,7 @@
 import { printable } from '@tade/core/pure'
 import { isAction } from '../commands.ts'
 import type { Frame } from '../frame.ts'
-import { type Hit, rowHit, sameTarget, shift } from '../hits.ts'
+import { type Hit, rowHit, sameTarget, shift, type Target } from '../hits.ts'
 import { type AppState, activeTerminal } from '../model.ts'
 import { BAR } from '../scrollbar.ts'
 import type { Regions } from '../selection.ts'
@@ -56,7 +56,12 @@ export function renderStrip(
   const hits: Hit[] = tabs.hits
   if (height <= 1) return { rows: rows.slice(0, height), hits }
   // A row of room under the tabs, so what is below them is not pressed against them.
-  rows.push(' '.repeat(width))
+  // What the first run left out is offered in that row, so it moves nothing.
+  if (frame.setupRest === true && !terminal) {
+    const line = setupRest(width, skin, pointer)
+    hits.push(...shift(line.hits, rows.length))
+    rows.push(line.text)
+  } else rows.push(' '.repeat(width))
   const room = height - 2
   if (room <= 0) return { rows: rows.slice(0, height), hits }
 
@@ -237,6 +242,20 @@ export function renderStrip(
   hits.push(...shift(box.hits, rows.length))
   rows.push(...box.rows)
   return { rows: rows.slice(0, height), hits, regions: region }
+}
+
+/** The one line that offers the rest of setting up: a press opens it, and `×` puts it away for good. */
+function setupRest(width: number, skin: Skin, pointer: Pointer): { text: string; hits: Hit[] } {
+  const open: Target = { kind: 'action', name: 'setup-rest' }
+  const said =
+    width >= 72
+      ? 'Set up the rest: extensions, what to watch, a second opinion'
+      : width >= 24
+        ? 'Set up the rest'
+        : 'Setup'
+  const row = new Row(width, skin, pointer)
+  row.space().text(said, sameTarget(pointer.hover, open) ? skin.link : skin.hint, open)
+  return row.space().icon('×', { kind: 'action', name: 'setup-rest-away' }).build()
 }
 
 /**

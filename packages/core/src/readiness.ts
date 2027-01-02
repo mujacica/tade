@@ -304,6 +304,17 @@ export function worksStep(proof: LaneProof | null): Step {
   }
 }
 
+/**
+ * What the first run asks about: what no agent can work without, and nothing
+ * else. `native` is never a question, only a trouble said where there is one.
+ * The rest is offered by `tade setup` by hand, and by one line in the window.
+ */
+export const FIRST_RUN: readonly StepId[] = ['native', 'programs', 'project', 'model']
+
+export function isFirstRun(id: StepId): boolean {
+  return FIRST_RUN.includes(id)
+}
+
 /** Ready enough to be useful. Voice is a convenience and never blocks. */
 export function isReady(steps: readonly Step[]): boolean {
   return steps.every((step) => step.done || !step.required)

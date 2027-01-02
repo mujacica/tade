@@ -42,6 +42,8 @@ export type MenuSubject =
   | { kind: 'team'; orchestrator: string }
   /** The documents agents wrote (`wire/documents.ts`), over whose: a scope's id, `p:` and a project, or ''. */
   | { kind: 'documents'; of: string }
+  /** What the first run did not ask about (`wire/setup-rest.ts`). */
+  | { kind: 'setup-rest' }
   /**
    * A project's link being made or changed on Settings › Projects, one choice at a time
    * (`wire/project-links.ts`): `step` is what this menu asks, `chosen` what was asked before.

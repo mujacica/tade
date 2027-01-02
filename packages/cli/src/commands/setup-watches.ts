@@ -13,7 +13,7 @@ import {
 import { loadExtensions } from '@tade/orchestrator'
 import { Schedules } from '@tade/workbench/schedules'
 
-// Which watches to turn on, asked once, in the first minute.
+// Which watches to turn on, asked once, by `tade setup` past the first run.
 //
 // Nothing is watched until somebody says so and nothing suggests one, so
 // without this a person has to find out that watches exist before they can

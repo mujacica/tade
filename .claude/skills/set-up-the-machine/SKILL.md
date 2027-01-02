@@ -19,7 +19,9 @@ and setting up ends by actually opening a lane — because every other check is 
 | `packages/workbench/src/programs.ts` | the I/O half: `programsNeeded`, `whereIs`, `lookAtPrograms`, `askWhatIsCurrent`, `lookAtTade`, `lookAtUpdates`, `ProgramLook`, `TadeLook`, `UpdateLook`, `tadeRoot` |
 | `packages/workbench/src/machine.ts` | `installersHere`, `missingFrom`, `nativeProblems`, `NativeProblem`, `lookAtHarnesses`, `HarnessHere` |
 | `packages/workbench/src/prove.ts` | `proveALane`, `ProveOptions` — the one act |
-| `packages/cli/src/commands/setup.ts` | the wizard: `ORDER`, `CHANGES_MACHINE`, `doStep`, `--check`, the closing proof |
+| `packages/cli/src/commands/setup.ts` | the wizard: `CHANGES_MACHINE`, `doStep`, `--check`, the closing proof |
+| `packages/cli/src/commands/setup-steps.ts` | which steps a run asks: `walkSteps`, `checklist`. `tade`'s own first run (`--first-run`) asks `FIRST_RUN` alone — programs, project, model; a new step goes in `REST`, which `tade setup` by hand offers, unless no agent can work without it |
+| `packages/workbench/src/setup-later.ts` · `packages/app/src/wire/setup-rest.ts` | the one line in the window that offers the rest once an agent works, owed only by a home set up from nothing and put away for good; `/setup` opens the same menu |
 | `packages/cli/src/commands/setup-facts.ts` | `lookHere`, `gather`, `nativeTroubles`, `Look` — the two depths |
 | `packages/cli/src/commands/setup-machine.ts` | `setUpPrograms`, `offerInstall`, `sayNativeTrouble`, `signInSomewhere`, `harnessLines`, `setUpKeys` |
 | `packages/cli/src/commands/host.ts` | `tade host service`: the command, and asking in a terminal |
@@ -691,7 +693,7 @@ machine rather than reading it.
 
 **The two native modules come first for the same reason the proof comes last.** Every question in
 between is answered by running something — a sign-in, an installer, a download — and node-pty is what
-runs it. So `native` is the first step in `ORDER` and in `readiness()`, and a blocking one stops the
+runs it. So `native` is the first step in `FIRST_RUN` and in `readiness()`, and a blocking one stops the
 wizard with "Nothing else can be set up until that is fixed: all of it runs in a lane." Which is also
 why the fix for a helper whose permission bit is wrong is **said and never run**: the fix would have
 to be spawned through the thing that is broken, so `sayNativeTrouble` hands over two commands and
@@ -761,8 +763,8 @@ install.
 
 **A new readiness step.** `StepId` and one builder in `core/src/readiness.ts` (pure, and the order
 in that array is the order), the fact it reads on `ReadinessFacts` — optional, so that the cheap
-`gather()` can leave it absent and every step reads absent as nothing to do — then `ORDER` and
-`doStep` in `setup.ts`, and `CHANGES_MACHINE` if answering it changes the machine rather than the
+`gather()` can leave it absent and every step reads absent as nothing to do — then `REST` in
+`setup-steps.ts` (or `FIRST_RUN`, where no agent can work without it), `doStep` in `setup.ts`, and `CHANGES_MACHINE` if answering it changes the machine rather than the
 config. Do not make it an act: if it has to *run* something, it belongs where `worksStep` is.
 
 **A new native dependency.** `NATIVE` in `packages/cli/src/native.ts` so a load failure is a

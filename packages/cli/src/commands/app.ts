@@ -52,10 +52,10 @@ import { threadDrafters } from '../thread-drafter.ts'
 import { serverHomeRefused } from '../with-workbench.ts'
 import { gather, serverDeclared } from './setup-facts.ts'
 
-/** Run the wizard attached to this terminal, and report how it went. */
+/** Run the short wizard attached to this terminal, and report how it went. */
 async function runSetup(): Promise<number> {
   const bin = fileURLToPath(new URL('../bin.ts', import.meta.url))
-  const child = spawn(process.execPath, [bin, 'setup'], { stdio: 'inherit' })
+  const child = spawn(process.execPath, [bin, 'setup', '--first-run'], { stdio: 'inherit' })
   return new Promise((done) => child.once('exit', (code) => done(code ?? 1)))
 }
 

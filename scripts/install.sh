@@ -116,8 +116,8 @@ report() {
   if have "$COMMAND"; then
     say "Done. \`$COMMAND\` on your PATH is $("$COMMAND" --version), at $(command -v "$COMMAND")."
     say ''
-    say "Run \`$COMMAND\`. The first run is a short setup: it looks at the machine, offers"
-    say 'the exact command for anything missing, and ends by opening a terminal to prove it.'
+    say "Run \`$COMMAND\`. The first run is a short setup: programs that are missing, a"
+    say 'project and a model. It ends by opening a terminal to prove it.'
     return 0
   fi
   case "$1" in

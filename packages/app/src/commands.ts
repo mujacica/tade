@@ -248,6 +248,7 @@ function windowActions(
     },
     { name: '/project', about: 'add a git repository Tade can work in', ready: true },
     { name: '/settings', about: 'see and change what Tade has been told', ready: true },
+    { name: '/setup', about: 'what the first run did not ask about', ready: true },
     {
       // The orchestrator's harness runs headless, where its own commands never
       // arrive: this is its sign-in, here (`Machine.logIn`). A linked server's

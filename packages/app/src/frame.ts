@@ -635,6 +635,8 @@ export interface Frame {
    * on its own — and draws as not held, which is what it is by default.
    */
   awake?: { held: boolean; problem: string | null }
+  /** What the first run left out is still to be offered, and an agent has worked: one line says so. */
+  setupRest?: boolean
   /**
    * The away view, for the strip's chip: whether anything is listening, and how
    * many paired devices have a page open on it. Read off the listener and its

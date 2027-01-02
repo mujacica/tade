@@ -277,6 +277,7 @@ export const FROM_AWAY: Readonly<Record<string, string>> = {
   '/project':
     'A repository is added from here under Find, Open or close a project. At the machine, type /project on Tade’s own line.',
   '/settings': 'Settings are here: open Find and choose Settings.',
+  '/setup': 'The rest of setting up is in Settings here: open Find and choose Settings.',
   '/login': LOG_IN_IS_HERE,
   '/away':
     'The devices let in are here: open Find and choose Devices. A new one is paired from there too.',

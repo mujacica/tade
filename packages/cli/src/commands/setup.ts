@@ -4,7 +4,6 @@ import { basename, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { Ui } from '@tade/app/screen'
 import {
-  askAboutWatches,
   defaultConfigPath,
   isReady,
   type LaneProof,
@@ -21,7 +20,8 @@ import {
 import { usableModels } from '@tade/harnesses-durable/pi-models'
 import { makeJudge } from '@tade/workbench'
 import { proveALane } from '@tade/workbench/prove'
-import type { Command } from 'commander'
+import { oweSetup, putSetupAway } from '@tade/workbench/setup-later'
+import { type Command, Option } from 'commander'
 import { writeFromShell } from '../config-write.ts'
 import { Exit, type Io } from '../io.ts'
 import { setUpUnattended } from './host-service.ts'
@@ -36,6 +36,7 @@ import {
   setUpWorkspace,
   signInSomewhere,
 } from './setup-machine.ts'
+import { checklist, type Walked, walkSteps } from './setup-steps.ts'
 import { setUpWatches } from './setup-watches.ts'
 
 // The first minute.
@@ -44,6 +45,8 @@ import { setUpWatches } from './setup-watches.ts'
 // programs Tade shells out to. What decides whether somebody keeps this tool
 // is whether that first minute sets them up or shows them an empty screen, so
 // `tade app` runs this when it has to and nothing else has to be read first.
+// It runs it short (`--first-run`): programs that are missing, a project, a
+// model. Typed by hand it offers the rest too (`walkSteps`).
 //
 // The shape of it: what is still to do is a pure fold over facts
 // (`readiness`), the facts come from `setup-facts.ts`, and each step's
@@ -53,19 +56,6 @@ import { setUpWatches } from './setup-watches.ts'
 // opening a lane, running a command in it and closing it, because a wizard
 // that says "all set" without ever starting a process is how `posix_spawnp
 // failed.` reaches a user.
-
-/** The order the steps are done in, which is `readiness`'s own. */
-const ORDER: StepId[] = [
-  'native',
-  'programs',
-  'project',
-  'model',
-  'workspace',
-  'judge',
-  'extensions',
-  'keys',
-  'unattended',
-]
 
 /**
  * Steps whose answers change what is installed or signed in, and so are
@@ -92,10 +82,13 @@ function render(steps: readonly Step[]): string[] {
 export function registerSetup(program: Command, io: Io, setExit: (code: number) => void): void {
   program
     .command('setup')
-    .description('Set Tade up: the programs it runs, a project, a model, somewhere to run agents')
+    .description(
+      'Set Tade up: programs, a project, a model; then extensions, watches, a second opinion',
+    )
     .option('--check', 'report what is missing and exit, asking nothing')
     .option('--json', 'the same as data')
-    .action(async (opts: { check?: boolean; json?: boolean }) => {
+    .addOption(new Option('--first-run', 'ask only what Tade cannot run without').hideHelp())
+    .action(async (opts: { check?: boolean; json?: boolean; firstRun?: boolean }) => {
       const home = tadeHome()
       const cwd = process.cwd()
       let look = await lookHere(home)
@@ -141,53 +134,63 @@ export function registerSetup(program: Command, io: Io, setExit: (code: number) 
       }
 
       const stuck: string[] = []
-      // Read before anything is answered, because answering the extensions
-      // step is what makes it done: `askAboutWatches` says the watches are
-      // worth offering only where this run is deciding the extensions.
-      const offerWatches = askAboutWatches(readiness(facts))
-      const todo = readiness(facts).some((step) => !step.done)
-      const context = () => render([...readiness(facts), worksStep(proof)])
+      const firstRun = opts.firstRun === true
+      // Owed only where there was no config: somebody who set up before is
+      // offered nothing new. Before the questions, so leaving half way and
+      // coming back to a config still owes it.
+      if (!existsSync(defaultConfigPath())) oweSetup(home)
+      const todo = checklist(readiness(facts), firstRun).some((step) => !step.done)
+      // Short until the rest is being gone through, so what is not asked now
+      // is not on the screen as though it were.
+      let short = true
+      const context = () => render([...checklist(readiness(facts), short), worksStep(proof)])
+      let walked = 'later' as Walked
       // Loaded here rather than imported, as `config.ts` does: the screen is
       // pi-tui and the window's drawing, which `tade --help` would load too.
       const { runScreen, ScreenCancelled } = await import('@tade/app/screen')
       const flow = runScreen({ title: 'Setting up', context: context() }, async (ui) => {
-        for (const id of ORDER) {
-          const step = readiness(facts).find((one) => one.id === id)
-          if (!step || step.done) continue
-          try {
-            await doStep(ui, id, facts, look, async () => {
-              look = await lookHere(home)
-              return look
-            })
-          } catch (err) {
-            // One step that cannot be finished is not a reason to abandon the
-            // others: somebody who has to go and export an API key should
-            // still come back to a configured project and a chosen driver.
-            stuck.push(`${step.title}: ${message(err)}`)
-            ui.say(`  ${step.title}: ${message(err)}`)
-          }
-          if (CHANGES_MACHINE.has(id)) look = await lookHere(home)
-          facts = await gather(cwd, look)
-          // The checklist is the point of the screen: it has to move as the
-          // answers land, or it is a picture of the machine you arrived with.
-          ui.context(context())
-          if (id === 'native' && stillBlocked(facts)) {
-            ui.say('Nothing else can be set up until that is fixed: all of it runs in a lane.')
-            return
-          }
-        }
-        // Which watches should look, after the keys rather than with the
-        // extensions: what a watch can do turns on whether its extension has
-        // what it needs, and the step above is where a key gets pasted.
-        if (offerWatches) {
-          ui.say('')
-          try {
-            await setUpWatches(ui)
-          } catch (err) {
-            stuck.push(`Watches: ${message(err)}`)
-            ui.say(`  watches: ${message(err)}`)
-          }
-        }
+        walked = await walkSteps(ui, firstRun, {
+          steps: () => readiness(facts),
+          ask: async (id) => {
+            try {
+              await doStep(ui, id, facts, look, async () => {
+                look = await lookHere(home)
+                return look
+              })
+            } catch (err) {
+              // One step that cannot be finished is not a reason to abandon the
+              // others: somebody who has to go and export an API key should
+              // still come back to a configured project and a chosen driver.
+              const title = readiness(facts).find((one) => one.id === id)?.title ?? id
+              stuck.push(`${title}: ${message(err)}`)
+              ui.say(`  ${title}: ${message(err)}`)
+            }
+            if (CHANGES_MACHINE.has(id)) look = await lookHere(home)
+            facts = await gather(cwd, look)
+            // The checklist is the point of the screen: it has to move as the
+            // answers land, or it is a picture of the machine you arrived with.
+            ui.context(context())
+            if (id === 'native' && stillBlocked(facts)) {
+              ui.say('Nothing else can be set up until that is fixed: all of it runs in a lane.')
+              return 'stop'
+            }
+            return undefined
+          },
+          watches: async () => {
+            ui.say('')
+            try {
+              await setUpWatches(ui)
+            } catch (err) {
+              stuck.push(`Watches: ${message(err)}`)
+              ui.say(`  watches: ${message(err)}`)
+            }
+          },
+          resting: () => {
+            short = false
+            ui.context(context())
+          },
+        })
+        if (walked === 'stopped') return
         // The closing check, always, whether anything was asked or not: it is
         // the only part of this that proves the machine rather than reading it.
         ui.say('')
@@ -206,9 +209,11 @@ export function registerSetup(program: Command, io: Io, setExit: (code: number) 
         return
       }
 
+      // Gone through here, so the window has nothing left to offer.
+      if (walked === 'all') putSetupAway(home)
       for (const problem of stuck) io.err(`  ${problem}`)
       const after = [...readiness(await gather(cwd, look)), worksStep(proof)]
-      for (const line of render(after)) io.out(line)
+      for (const line of render(checklist(after, firstRun))) io.out(line)
       io.out('')
       // On a server the next thing is the service, never a window: a `tade`
       // run there would hold the home the service is about to need.
