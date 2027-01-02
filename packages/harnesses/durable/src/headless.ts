@@ -16,21 +16,23 @@ import {
 import { NodeExecutionEnv } from '@earendil-works/pi-durable/env/node'
 import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite/node'
 import { createCodingTools } from '@earendil-works/pi-durable/tools'
-import { MUST_CARRY, TADE, withMainPush } from '@tade/core'
+import { LinkCheck, MUST_CARRY, TADE, withMainPush } from '@tade/core'
 import { WORKER_ENV, type WorkerCommand } from '@tade/harnesses-core'
 import { ownProcessor, pictureProcessor } from '@tade/harnesses-core/fit'
 import { closeClaudeProcesses } from '../vendor/pi-claude-code/claude-cli.ts'
-import { AccountGate, gated } from './account-gate.ts'
+import { AccountGate, gated, homeOfStore } from './account-gate.ts'
 import { AccountList } from './account-list.ts'
 import { BoxEnvServer } from './box-env.ts'
 import { boxedFallback, boxedModel, boxedOf, boxedTools, lentModels } from './boxed.ts'
 import { reread } from './catalog.ts'
 import { claudeProvider } from './claude-models.ts'
+import { endpointModels } from './endpoint-models.ts'
 import { healingExtension, statusFaults, toolNames } from './heal.ts'
 import { readLaunch } from './launch.ts'
 import { CLAUDE_CODE, type ModelRef, refName, refusalMove, wanted } from './models.ts'
 import { loadModules, modulesExtension } from './modules.ts'
 import { PlainRequests, plainModels } from './plain.ts'
+import { projectBash } from './project-bash.ts'
 import { folderTold, ownGuideText, skillsIn, skillsText, withSkills } from './prompt.ts'
 import { openLaunchRoot } from './resume.ts'
 import type { Said } from './said.ts'
@@ -140,7 +142,9 @@ const gate = boxed
       orchestrator: launch.orchestrator ?? TADE,
       env: process.env,
     })
-let models: Models = boxed ? lentModels(boxed) : claudeOnly()
+/** Where its account is a custom endpoint, the one thing it reaches. */
+const endpoint = boxed ? null : endpointModels(launch, homeOfStore(launch.store))
+let models: Models = boxed ? lentModels(boxed) : (endpoint?.models ?? claudeOnly())
 let everything: Promise<Models> | null = null
 
 /** Claude through the Claude Code sign-in, and nothing else: all an orchestrator on Claude needs. */
@@ -167,6 +171,7 @@ function allModels(): Promise<Models> {
 }
 
 async function reach(model: ModelRef): Promise<void> {
+  if (endpoint) return endpoint.reach(model)
   if (boxed || model.provider === CLAUDE_CODE) return
   models = await allModels()
   // A model pi's catalog gained since this process read it (`catalog.ts`), read off disk again.
@@ -393,6 +398,19 @@ async function open(): Promise<void> {
     registry.install(boxedTools(await pictureProcessor()))
   } else if (!launch.withoutOwnTools) {
     registry.install(createCodingTools({ images: await pictureProcessor() }))
+    const links = new LinkCheck({ home: dirname(dirname(dirname(launch.store))) })
+    registry.install(
+      defineExtension({
+        name: 'tade-project-bash',
+        tools: [
+          projectBash({
+            config: () => links.config(),
+            orchestrator: launch.orchestrator ?? TADE,
+            env: process.env,
+          }),
+        ],
+      }),
+    )
     registry.install(
       healingExtension({ cwd, processor: ownProcessor, tools: () => toolNames(registry) }),
     )

@@ -26,6 +26,8 @@ export async function modelOnRoute(
   const offered =
     adapter.provider === null && providerInDoubt(route) ? (await modelsOffered(adapter)).models : []
   const { model, disagrees } = startingModel(route, offered)
+  // The route was chosen for the machine's work, on accounts that have its model.
+  if (adapter.ownModelsOnly && model && adapter.carriedElsewhere?.(model)) return undefined
   if (disagrees && model) {
     const at = `workers.routes.${resolved.name}${harness === resolved.harness ? '' : `.harnesses.${harness}`}`
     const key = `${at}=${route.provider}/${route.model}`

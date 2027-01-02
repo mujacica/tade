@@ -403,7 +403,14 @@ export interface SignIn {
   account: string | null
   /** Null for the harness's own, which is wherever Tade's environment says. */
   folder: string | null
+  /** What it runs on where that is not a Claude plan: `an API key` (`notClaudePlan`). */
+  notClaude?: string
+  /** Asked about a project linked to accounts: whether this is one of them. */
+  linked?: boolean
 }
+
+/** Who a model about to be told something runs as, where whoever starts it says (`SignIn`). */
+export type RunsAs = Pick<SignIn, 'account' | 'notClaude'>
 
 export interface ExtensionWorkbench {
   /**
@@ -1055,7 +1062,7 @@ export interface TadeExtension {
   workflow?: readonly string[]
   /**
    * One of Tade's own that is off until somebody turns it on, as one of yours
-   * is: for one that spends the person's plan or money each time it runs.
+   * is: for one that spends the person's plan or money each time it runs. None does today.
    */
   offByDefault?: boolean
   /** Its own folder, for the harness pieces it ships. */
@@ -1073,12 +1080,17 @@ export interface TadeExtension {
    */
   install?(ctx: ExtensionContext): ExtensionInstall | null
   /**
-   * The connections its tools reach, by name, for one that holds each call to
-   * those a project allows (`ctx.linked.connection`) instead of being a single
+   * The connections its tools reach, by name, for one that holds its own calls
+   * to what a project allows (`ctx.linked.connection`) instead of being a single
    * `connection` itself: what a person may then allow by name. What is known
    * now, read from its own files and never the network.
    */
   connections?(ctx: ExtensionContext): readonly string[]
+  /**
+   * Whether a linked project's agents read those before one is allowed by name, as the account
+   * they run on: allowing one then lets them change things through it. Said to the person.
+   */
+  readsUnallowed?(ctx: ExtensionContext): boolean
   tools?: readonly ExtensionTool[]
   actions?: readonly ExtensionAction[]
   /** Work it can watch for, on a clock. Offered; nothing is watched until someone turns one on. */
@@ -1125,14 +1137,19 @@ export interface TadeExtension {
   readings?(ctx: ExtensionContext): Promise<readonly JudgeReading[]>
   /** What belongs in the brief, when anything does. */
   brief?(ctx: ExtensionContext): Promise<readonly BriefItem[]>
-  /** Told to the orchestrator: when to reach for this, and how. */
-  orchestrator?(ctx: ExtensionContext): string
+  /** Told to the orchestrator: when to reach for this, and how. `as` is who it runs as, where that is known. */
+  orchestrator?(ctx: ExtensionContext, as?: RunsAs): string
   /**
    * Told to every agent working in a project: what it has, and how to use it
    * there. `agent.boxed` is an agent in a box, whose checkout is not one of
    * the project's here, so a tool that reads or writes its files refuses it.
+   * `agent.as` is who it runs as, where that is known.
    */
-  agents?(ctx: ExtensionContext, project: ProjectRef, agent: { boxed: boolean }): string | null
+  agents?(
+    ctx: ExtensionContext,
+    project: ProjectRef,
+    agent: { boxed: boolean; as?: RunsAs },
+  ): string | null
   /**
    * Told to one agent, once, when it first writes a file this has something to
    * say about: for a line only some work needs, which `agents` would put in

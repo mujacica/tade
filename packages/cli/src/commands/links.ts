@@ -3,14 +3,17 @@ import {
   accountSaid,
   configRefused,
   defaultConfigPath,
+  LINK_WHEN,
   linkRows,
   loadConfig,
   OTHER_FOLDERS,
   ProjectLink,
   rowSaid,
+  rowsTaken,
   seesEveryProject,
   TASK_SIZES,
   THINKING_LEVELS,
+  whenSaid,
   workWord,
 } from '@tade/core'
 import type { LinkChange } from '@tade/workbench/linking'
@@ -96,7 +99,14 @@ export function registerLinks(program: Command, io: Io, setExit: (code: number) 
           io.out(`${project.padEnd(24)} ${none}`)
           continue
         }
-        for (const [index, row] of rows.entries())
+        for (const [index, row] of rows.entries()) {
+          const whens = new Set(
+            row.for.flatMap((size) =>
+              rowsTaken(config, project, size)
+                .filter((one) => one.row.at === row.at)
+                .map(({ when }) => whenSaid(when)),
+            ),
+          )
           io.out(
             [
               (index === 0 ? project : '').padEnd(24),
@@ -106,8 +116,10 @@ export function registerLinks(program: Command, io: Io, setExit: (code: number) 
                 ? []
                 : [`for ${row.for.map(workWord).join(' and ')} work`]),
               ...(row.thinking ? [`thinks: ${row.thinking}`] : []),
+              `· ${[...whens].join(', or ')}`,
             ].join(' '),
           )
+        }
         if (share === 'evenly') io.out(`${''.padEnd(24)} shared evenly among links of one model`)
       }
       if (every.length > 0) io.out(`may see every project: ${every.map(named).join(', ')}`)
@@ -126,18 +138,23 @@ export function registerLinks(program: Command, io: Io, setExit: (code: number) 
       `the work it is for: ${TASK_SIZES.join(', ')}; all of it where left out`,
     )
     .option('--thinking <level>', `how hard it thinks: ${THINKING_LEVELS.join(', ')}`)
+    .option(
+      '--when <when>',
+      'when it takes work: `always`; `full`, only while every link before it has used up its plan; `asked`, only when somebody names it. The first link always does where left out, and a later one never does by itself',
+    )
     .option('--first', 'try it before the project’s other links, rather than after them')
     .action(
       async (
         project: string,
         account: string,
-        opts: { model?: string; for?: string; thinking?: string; first?: boolean },
+        opts: { model?: string; for?: string; thinking?: string; when?: string; first?: boolean },
       ) => {
         const said = ProjectLink.safeParse({
           account,
           ...(opts.model ? { model: opts.model } : {}),
           ...(opts.for ? { for: opts.for.split(',').map((one) => sizeNamed(one.trim())) } : {}),
           ...(opts.thinking ? { thinking: opts.thinking } : {}),
+          ...(opts.when ? { when: opts.when } : {}),
         })
         if (!said.success) {
           io.err(
@@ -166,6 +183,25 @@ export function registerLinks(program: Command, io: Io, setExit: (code: number) 
         ...(opts.model ? { model: opts.model } : {}),
       }),
     )
+  links
+    .command('when <project> <link> <when>')
+    .description(
+      'When one of a project’s links takes work, by its number in `tade links`: `always`, `full` (only while every link before it has used up its plan) or `asked` (only when somebody names it)',
+    )
+    .action(async (project: string, link: string, when: string) => {
+      const chosen = LINK_WHEN.find((one) => one === when)
+      const row = Number(link)
+      if (!chosen || !Number.isInteger(row) || row < 1) {
+        io.err(
+          chosen
+            ? `${link} is not the number of a link: \`tade links\` shows them`
+            : `${when} is not one of ${LINK_WHEN.join(', ')}`,
+        )
+        setExit(Exit.invalidInput)
+        return
+      }
+      await linking(io, setExit, { do: 'when', project, row, when: chosen })
+    })
   links
     .command('given <project>')
     .description('What a project’s agents are given of this machine’s, and what they are not')

@@ -2,6 +2,8 @@
 // it: the providers Add offers, and the sentences a key account and Tade's line
 // carry. Pure, with no `node:` import (`pure.ts`): the window draws these.
 
+import { type AccountKind, ENDPOINT } from './endpoint.ts'
+
 /** A provider an account can be of, as Add offers it, with the kinds of paying it has. */
 export interface ProviderKind {
   id: string
@@ -24,13 +26,25 @@ export const PROVIDERS: readonly ProviderKind[] = [
   { id: 'openrouter', title: 'OpenRouter', pays: ['api-key'] },
 ]
 
+/** What an account on a server of the person's own is called, in Add and on its card (`endpoint.ts`). */
+export const CUSTOM = 'Custom endpoint'
+
+/** What Add says under it. */
+export const CUSTOM_SAYS =
+  'Any OpenAI-compatible server: its address, and the headers and key it wants.'
+
 /** An account's provider: what it says, or Claude, which every account was before it could say. */
-export function providerOf(account: { provider?: string | undefined }): string {
+export function providerOf(account: {
+  kind?: AccountKind | undefined
+  provider?: string | undefined
+}): string {
+  if (account.kind === ENDPOINT) return ENDPOINT
   return account.provider ?? 'anthropic'
 }
 
-/** A provider as people call it. */
+/** A provider as people call it, or a custom endpoint as one. */
 export function providerTitle(id: string): string {
+  if (id === ENDPOINT) return CUSTOM
   return PROVIDERS.find((one) => one.id === id)?.title ?? id
 }
 

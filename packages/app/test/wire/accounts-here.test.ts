@@ -290,7 +290,16 @@ describe('this machine’s projects, at its door', () => {
     )
     expect(atlas?.runsOn).toBe('work (linked)')
     expect(atlas?.work[0]?.rows).toEqual([
-      { at: 1, row: 1, account: 'work', model: 'opus', thinking: '', off: '' },
+      {
+        at: 1,
+        row: 1,
+        account: 'work',
+        model: 'opus',
+        thinking: '',
+        when: 'always',
+        takes: 'always',
+        off: '',
+      },
     ])
     expect(atlas?.uses).toEqual([{ account: 'work', models: [] }])
     expect(atlas?.offers).toEqual([

@@ -1449,6 +1449,7 @@ describe('the Accounts page', () => {
       'account:add:durable:',
       'account:add-folder:durable:',
       'account:add-key:durable:',
+      'account:add-endpoint:durable:',
       'account:models:durable:',
       // A harness with one account: signing in to it is all there is.
       'account:sign-in:solo:',
@@ -1523,6 +1524,7 @@ describe('the Accounts page', () => {
       'account:add:durable:',
       'account:add-folder:durable:',
       'account:own-on:durable:',
+      'account:add-endpoint:durable:',
     ])
     expect(accountActions([])).toEqual([])
   })

@@ -101,6 +101,8 @@ export class OutsideDoor {
     let account: Carrier
     if ('service' in to) account = { provider: to.service, service: true }
     else {
+      if (to.claude !== null && config.accounts[to.claude]?.kind === 'endpoint')
+        return `${to.claude} is a custom endpoint, and this runs Claude Code, which does not. Choose a Claude account that is signed in.`
       if (to.claude !== null && config.accounts[to.claude]?.kind === 'api-key')
         return `${to.claude} is paid for with an API key, and nothing runs on its key yet. Choose a Claude account that is signed in.`
       const over = CLAUDE_OVERRIDES.find((name) => to.env[name])

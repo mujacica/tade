@@ -1,4 +1,4 @@
-import { writeFileSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context'
 import type { Conversation, Harness, TaskId } from '@earendil-works/pi-durable'
@@ -97,6 +97,39 @@ describe('what a durable agent’s commands run under', () => {
     // A file that does not load now is taken as it last did.
     write('projects: [links')
     expect(agent.commandEnv().TIDES_KEY).toBe('k')
+  })
+
+  it('has its project’s own variables over them, linked or not, as the file is now', () => {
+    const root = tmp('tade-agent-project-')
+    mkdirSync(join(root, '.claude'))
+    const sets = (text: string) => writeFileSync(join(root, '.claude', 'settings.local.json'), text)
+    sets(JSON.stringify({ env: { TIDES_KEY: 'made-up', TADE_HOME: '/made-up' } }))
+    for (const yaml of [linked(), 'projects:\n  ledger: { root: /src/ledger }\n']) {
+      const { agent } = given(yaml.replace('/src/ledger', root))
+      const said: HostToLane[] = []
+      ;(agent as unknown as Agent).view = { send: (one) => said.push(one) }
+      expect(agent.commandEnv().TIDES_KEY).toBe('made-up')
+      expect(agent.shellEnv().TIDES_KEY).toBe('made-up')
+      expect(agent.commandEnv().TADE_HOME).toBeUndefined()
+      // What is not given is said by name, once however many commands run.
+      expect(JSON.stringify(said).match(/sets TADE_HOME/g)).toHaveLength(1)
+      expect(JSON.stringify(said)).not.toContain('made-up')
+    }
+    const { agent } = given(linked().replace('/src/ledger', root))
+    sets(JSON.stringify({ env: { TIDES_KEY: 'edited' } }))
+    expect(agent.commandEnv().TIDES_KEY).toBe('edited')
+    sets('{ "env": made-up')
+    expect('TIDES_KEY' in agent.commandEnv()).toBe(false)
+  })
+
+  it('has none of another project’s', () => {
+    const other = tmp('tade-agent-other-')
+    mkdirSync(join(other, '.claude'))
+    writeFileSync(join(other, '.claude', 'settings.local.json'), '{"env":{"SHOP_KEY":"made-up"}}')
+    const { agent } = given(
+      `projects:\n  ledger: { root: /src/ledger }\n  shop: { root: ${other} }\n`,
+    )
+    expect('SHOP_KEY' in agent.commandEnv()).toBe(false)
   })
 })
 

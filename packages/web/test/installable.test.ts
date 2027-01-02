@@ -402,6 +402,7 @@ describe('the real folder', () => {
       // Adding a to-do, the one opened and their words, read with the list of them (`todos.js`).
       'next/todo-form.js',
       'next/todo-page.js',
+      'next/todo-sift.js',
       'next/todo-words.js',
       // What was asked for, read when a list of it is first opened.
       'next/todos.js',

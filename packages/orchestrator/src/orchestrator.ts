@@ -31,6 +31,7 @@ import {
   onOwnSignIn,
   orchestratorAccount,
   orchestratorRoute,
+  orchestratorUnsaid,
   ownOffSays,
   ownSignInOn,
   readFreshStarts,
@@ -347,10 +348,13 @@ function runsAs(opts: Pick<OrchestratorOptions, 'config' | 'account'>): string |
  * Why it may not start as the sign-in it would, or null: the own one while that
  * is off, or a folder of the person's that is not there. Never another instead.
  */
-function accountUnusable(opts: Pick<OrchestratorOptions, 'config' | 'account' | 'home'>) {
+function accountUnusable(opts: Pick<OrchestratorOptions, 'config' | 'account' | 'home' | 'id'>) {
   const { config } = opts
   if (!config) return null
   const name = runsAs(opts)
+  // A company's is asked of the whole config, before this is ever reached (`orchestratorUnset`).
+  const unsaid = name === null && (opts.id ?? TADE) === TADE ? orchestratorUnsaid(config) : null
+  if (unsaid) return unsaid
   if (!ownSignInOn(config) && onOwnSignIn(config, name))
     return ownOffSays(
       'the orchestrator',
@@ -814,7 +818,12 @@ export class Orchestrator {
     // harness offers: a name it cannot place makes it exit before it reads a
     // word, which looked like an orchestrator that never answered.
     const named = modelNamed(route)
-    const found = opts.model || !named ? null : await adapter.resolveModel(named)
+    const placed = opts.model || !named ? null : await adapter.resolveModel(named)
+    // A model said for another account is none of a custom endpoint's: it runs what that one says.
+    const found =
+      adapter.ownModelsOnly && placed && !placed.ok
+        ? { ok: false as const, reason: placed.reason }
+        : placed
     const starting = startingModel(opts.model, named, found, harness)
     if (starting.warning) opts.onWarning?.(starting.warning)
     const model = starting.model

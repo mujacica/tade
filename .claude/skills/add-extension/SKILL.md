@@ -27,8 +27,8 @@ tools registered by Tade's own pi extensions, which call back to Tade. What only
   the first comment line of its file, and nothing in it runs. Turning one on takes effect the next
   time Tade starts (`tade extensions enable <name>`, Extensions, or the setup wizard's last
   question); the host says so rather than loading it mid-session. One of Tade's own that spends
-  the person's plan or money every time it runs says `offByDefault: true` and is off until turned
-  on, as one of yours is (`connectors`; the done-gate is on, and says what a run costs). `extensionEnabled` in
+  the person's plan or money every time it runs may say `offByDefault: true` and is then off until
+  turned on, as one of yours is (none does; the done-gate is on, and says what a run costs). `extensionEnabled` in
   `packages/core` is the one rule, and `--safe` overrides all of it.
 - **One of yours calls itself what its folder is called**, or it is listed as broken: the folder is
   what is turned on and what `extensions.<name>` configures, so two names would mean setting it up
@@ -50,11 +50,15 @@ tools registered by Tade's own pi extensions, which call back to Tade. What only
   none of its tools until the person turns it on for that project. A tool that can tell reads
   `ctx.linked` and leaves out what `knows` says no to. What the orchestrator hands a tool that an
   agent later reads goes in `TOOLS_CARRY` (`orchestrator/src/host-words.ts`). One that reaches
-  several connections of an account (`connectors`) is no `connection` itself: it holds each call to
-  `ctx.linked.connection(name)` and says the names it knows in `connections()`, which is what lets
-  a person allow one by name.
+  several connections of an account (`connectors`) is no `connection` itself: it holds its own calls
+  to `ctx.linked.connection(name)` and says the names it knows in `connections()`, which is what lets
+  a person allow one by name. `connectors` holds only what *changes* something to that, and reads as
+  any account the project links (`signIn`'s `linked`), since linking it was the person's own act; an
+  extension that does says so in `readsUnallowed`, or `tade links given` tells the person otherwise.
 - **Something done as whoever asked asks whose sign-in that is** (`ctx.tade.signIn`): the account the
-  agent runs as, not the one the config names today. Never look it up in the config yourself: an
+  agent runs as, not the one the config names today. `notClaude` says it is no Claude plan: refuse
+  plainly rather than use another account. `agents()` and `orchestrator()` are told it too (`as`),
+  and never say what one account has to another's. Never look it up in the config yourself: an
   agent's call is handed no routing. It throws where the sign-in cannot be used from here.
 - **claude.ai's connectors are called with `connectors_*`, never with `claude -p "…"`.** The second is
   a whole conversation on the person's plan, with every connector's tools in it and in none of Tade's

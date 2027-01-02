@@ -239,6 +239,8 @@ export interface PromptPanel {
     | 'account-folder'
     /** An account to add in a folder the person has, `name folder`: `target` is the harness. */
     | 'account-in-folder'
+    /** A custom endpoint to add, `name address`: `target` is the harness. */
+    | 'account-endpoint'
     /** The folder the own sign-in's label moves to, `name folder` where it has none: `target` is the harness. */
     | 'account-move-own'
     /** What a harness's own sign-in is called: `target` is the harness. */
@@ -689,7 +691,9 @@ function savePrompt(panel: PromptPanel): PanelOutcome {
             ? 'Type the command first.'
             : panel.purpose === 'account-move-own' || panel.purpose === 'account-in-folder'
               ? 'Say the folder.'
-              : 'Give it a name.'
+              : panel.purpose === 'account-endpoint'
+                ? 'Say its name and its address.'
+                : 'Give it a name.'
     return stay({ ...panel, error: said })
   }
   return { panel: { ...panel, busy: true, error: null }, submit: true, choice: 'save' }

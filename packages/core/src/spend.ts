@@ -1,3 +1,4 @@
+import type { AccountKind } from './endpoint.ts'
 import type { TadeEvent } from './events.ts'
 import { estimateUsd, type PriceTable, priceFor, type Tokens } from './prices.ts'
 
@@ -349,7 +350,7 @@ export const HARNESS_FACTS: Readonly<Record<string, HarnessFacts>> = {
  * person wrote down, and nothing else — the same answer the PLAN list reads
  * (`paysFor` in the workbench).
  */
-export type AccountKinds = Readonly<Record<string, { kind: 'subscription' | 'api-key' }>>
+export type AccountKinds = Readonly<Record<string, { kind: AccountKind }>>
 
 /**
  * Whether these dollars are money somebody is billed.

@@ -52,6 +52,7 @@ function world(opts: {
     current: () => ({ swaps: swapsFrom(lines), homes: swapHomesFrom(lines) }),
     exists: () => true,
     refused: () => null,
+    mayMove: () => true,
     signedIn: async () => true,
     ownName: () => null,
     write: async (input: EventInput) => {
@@ -202,7 +203,7 @@ describe('workers.swap over a real workbench', () => {
     const home = tmp('tade-swap-')
     writeFileSync(
       join(home, 'config.yaml'),
-      `projects:\n  app:\n    root: ${repo.root}\nworkers:\n  swap:\n    enabled: true\n`,
+      `accounts:\n  work: { harness: durable }\n  personal: { harness: durable }\nprojects:\n  app:\n    root: ${repo.root}\nworkers:\n  swap:\n    enabled: true\n    to: [personal]\n`,
     )
     const make = HARNESS_ADAPTERS.durable
     if (!make) throw new Error('no durable in the registry')
@@ -227,8 +228,6 @@ describe('workers.swap over a real workbench', () => {
         },
       })
     client = await open()
-    await client.addAccount({ name: 'work', harness: 'durable' })
-    await client.addAccount({ name: 'personal', harness: 'durable' })
     await client.useAccount('durable', 'work')
     const task = await client.createTask({ project: 'app', slug: 'refunds', intent: 'fix it' })
     expect((await client.agentHarness(task.id)).account).toBe('work')
@@ -280,8 +279,10 @@ describe('workers.swap over a real workbench', () => {
       harnesses: {
         durable: (opts) => {
           const adapter = make(opts)
-          const reading = heard[opts.account?.name ?? '']
-          adapter.limits = () => (reading ? { at: now - 1_000, windows: [reading] } : null)
+          adapter.limits = () => {
+            const reading = heard[opts.account?.name ?? '']
+            return reading ? { at: Date.now(), windows: [reading] } : null
+          }
           adapter.account = async () => ownSaid
           return adapter
         },
@@ -299,15 +300,20 @@ describe('workers.swap over a real workbench', () => {
       },
     }
     expect(client.orchestratorSignIn()).toBe('work')
-
+    // Nothing says where it may go on, so it stays, whatever `workers.swap` says of agents.
     await client.balanceAccounts(now)
-    const swapped = (await client.log.read({ types: ['account_swapped'] })) as AccountLine[]
-    expect(swapped.map((one) => [one.detail.from, one.detail.to])).toEqual([['work', 'personal']])
+    expect(client.orchestratorSignIn()).toBe('work')
+
+    client.config = {
+      ...client.config,
+      orchestrator: { ...client.config.orchestrator, when_full: ['personal'] },
+    }
     expect(client.orchestratorSignIn()).toBe('personal')
     // The setting still says what the person wrote.
     expect(client.config.orchestrator.account).toBe('work')
 
-    await client.balanceAccounts(now + HOUR + 1_000)
+    // Its plan has room again.
+    heard.work = { minutes: 300, used: 3, resetsAt: now + 5 * HOUR }
     expect(client.orchestratorSignIn()).toBe('work')
   })
 
@@ -320,7 +326,7 @@ describe('workers.swap over a real workbench', () => {
     const home = tmp('tade-swap-own-')
     writeFileSync(
       join(home, 'config.yaml'),
-      `projects:\n  app:\n    root: ${repo.root}\nworkers:\n  swap:\n    enabled: true\n`,
+      `projects:\n  app:\n    root: ${repo.root}\nworkers:\n  swap:\n    enabled: true\n    to: [default]\n`,
     )
     const make = HARNESS_ADAPTERS.durable
     if (!make) throw new Error('no durable in the registry')
@@ -371,7 +377,7 @@ describe('workers.swap over a real workbench', () => {
     const home = tmp('tade-swap-own-key-')
     writeFileSync(
       join(home, 'config.yaml'),
-      `projects:\n  app:\n    root: ${repo.root}\nworkers:\n  swap:\n    enabled: true\n`,
+      `projects:\n  app:\n    root: ${repo.root}\nworkers:\n  swap:\n    enabled: true\n    to: [default]\n`,
     )
     const make = HARNESS_ADAPTERS.durable
     if (!make) throw new Error('no durable in the registry')
@@ -404,7 +410,7 @@ describe('workers.swap over a real workbench', () => {
     const home = tmp('tade-swap-own-warning-')
     writeFileSync(
       join(home, 'config.yaml'),
-      `projects:\n  app:\n    root: ${repo.root}\nworkers:\n  swap:\n    enabled: true\n`,
+      `projects:\n  app:\n    root: ${repo.root}\nworkers:\n  swap:\n    enabled: true\n    to: [default]\n`,
     )
     const make = HARNESS_ADAPTERS.durable
     if (!make) throw new Error('no durable in the registry')

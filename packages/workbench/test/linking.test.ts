@@ -57,6 +57,8 @@ else echo '{"loggedIn":false}'; exit 1; fi
       '  northwind: { harness: durable }',
       '  bluefin-team: { harness: durable }',
       '  bluefin-pro: { harness: durable }',
+      'workers: { accounts: { durable: default } }',
+      'orchestrator: { account: default }',
       '',
     ].join('\n'),
   )
@@ -342,6 +344,34 @@ describe('what a linked project’s agents are given', () => {
     expect(config().projects.ledger.allow).toEqual({ env: ['TIDES_TEST_KEY'] })
     await change({ do: 'clear', project: 'ledger' })
     expect(config().projects.ledger.allow).toBeUndefined()
+  })
+
+  it('is not said to lack a connection it reads already, only to change things through it', async () => {
+    await client.close()
+    client = await Workbench.open({
+      home,
+      version: '9.9.9',
+      harnessHome: tmp('tade-linking-own-'),
+      extensions: {
+        extras: () => undefined,
+        call: async () => '',
+        caution: async () => ({ caution: null, problems: [] }),
+        connections: () => ['linear', 'Tickets'],
+        connectionsRead: () => ['Tickets'],
+      },
+    })
+    await link('ledger', 'northwind')
+    const said = await client.givenSays('ledger')
+    expect(said).toContain('connections, each of which reads all its sign-in can: linear\n')
+    expect(said).toContain('changing anything through Tickets: they read each as the account')
+    const means = await client.linkingSays(allow('connections', 'Tickets'))
+    expect(means).toContain('can change things through Tickets, as the account they run on')
+    expect(means).not.toContain('everything its sign-in can read')
+    await change(allow('connections', 'Tickets'))
+    expect(await client.givenSays('ledger')).not.toContain('changing anything')
+    expect(
+      await client.linkingSays({ ...allow('connections', 'Tickets'), do: 'disallow' }),
+    ).toContain('They still read it')
   })
 
   it('can read other folders until the person blocks them, and is said to', async () => {

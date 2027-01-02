@@ -1,6 +1,7 @@
 import {
   accountSaid,
   type Config,
+  carriedOn,
   duration,
   folderTrouble,
   isLine,
@@ -15,10 +16,14 @@ import {
   rowModel,
   rowNotTheirs,
   rowSaid,
+  rowsTaken,
   sendRefused,
+  TASK_SIZES,
+  type Taken,
   type TaskSize,
   type ThinkingLevel,
   UNSIZED,
+  whenCommand,
   workSaid,
   workWord,
 } from '@tade/core'
@@ -35,13 +40,17 @@ import {
 // Which of a project's links a new agent starts on (`core/src/link-rows.ts`),
 // and what a list of its models offers.
 //
-// **In order, for the size of the work**: the first row that can run. One that
-// cannot is passed over with why, and where none can nothing starts and every
-// row says why. Never another account or model in their place.
+// **In order, for the size of the work, and each only when it says** (`when`):
+// the first row that takes the work now and can run it. One that does not is
+// passed over with why, and where none does nothing starts and every row says
+// why. Never another account or model in their place, and never a row further
+// down because one above it could not run: only a full plan hands work on, and
+// only to a row that says so.
 //
 // **A model or an account somebody named reaches every row that covers it**,
 // those for the size of the work first: naming one is the choice a size stands
-// in for. Never a row that is not there.
+// in for. Never a row that is not there. A model alone chooses the first row
+// that has it, and the rest still say when they take over.
 //
 // Whether a row can run is asked of the harness and of what the plans last
 // said. A plan nobody has read is not a full one. What else can stop a row — a
@@ -118,9 +127,18 @@ export async function pickRow(on: RowHost, ask: RowAsk): Promise<RowPicked> {
       ? forSize
       : [...forSize, ...linkRows(config, project).filter((row) => !row.for.includes(size))]
   const skipped: string[] = []
+  const onlyAsked: string[] = []
   const resets: number[] = []
   const ready: { row: LinkRow; model?: WorkerModel; thinking?: ThinkingLevel; used: number }[] = []
   const evenly = config.projects[project]?.share === 'evenly'
+  const taken = new Map(
+    TASK_SIZES.flatMap((one) =>
+      rowsTaken(config, project, one).map(({ row, when }) => [`${one} ${row.at}`, when] as const),
+    ),
+  )
+  // Whether everything so far that takes work by itself was passed over for a full plan alone.
+  let allFull = true
+  let before = 0
 
   for (const row of rows) {
     if (ask.account !== undefined && row.account !== ask.account) continue
@@ -134,8 +152,19 @@ export async function pickRow(on: RowHost, ask: RowAsk): Promise<RowPicked> {
       ? [ask.model.id, ...(wanted?.ok && wanted.model ? [wanted.model.id] : [])]
       : []
     if (ask.model && !covers(row, names)) continue
+    const when =
+      taken.get(`${row.for.includes(size) ? size : (row.for[0] ?? size)} ${row.at}`) ?? 'unsaid'
+    const not = notNow(row, when)
+    if (not !== null) {
+      // One nobody asked for is not news, unless nothing else could run.
+      if (when === 'asked') onlyAsked.push(`${rowSaid(config, row, ask.model?.id)}: ${not}`)
+      else skipped.push(`${rowSaid(config, row, ask.model?.id)}: ${not}`)
+      continue
+    }
     const trouble = await whyNot(row, adapter)
+    before += 1
     if (trouble.why !== null) {
+      allFull &&= trouble.full === true
       skipped.push(`${rowSaid(config, row, ask.model?.id)}: ${trouble.why}`)
       continue
     }
@@ -145,18 +174,31 @@ export async function pickRow(on: RowHost, ask: RowAsk): Promise<RowPicked> {
   const [picked] = ready.sort((a, b) => a.used - b.used || a.row.at - b.row.at)
   if (!picked)
     throw new NoLinkRuns(
-      noneSaid(config, ask, size, skipped),
+      noneSaid(config, ask, size, [...skipped, ...onlyAsked]),
       resets.length > 0 ? Math.min(...resets) : null,
     )
   const { used: _used, ...runs } = picked
   return { ...runs, skipped }
+
+  /** Why a row does not take this work now, by when it says it does; null where it does. */
+  function notNow(row: LinkRow, when: Taken): string | null {
+    // Named, by its account or as the first with the model somebody named: that is the asking.
+    if (ask.account !== undefined || (ask.model !== undefined && before === 0)) return null
+    if (when === 'always') return null
+    if (when === 'asked') return 'only when somebody asks for it by name'
+    if (when === 'unsaid')
+      return `its link does not say when it takes work: \`${whenCommand(project, row.at)}\` has it take over when the plans before it are full`
+    return allFull
+      ? null
+      : 'only when the plans of the links before it are full, and that is not why they cannot run'
+  }
 
   /** Why a row cannot run now, or what it runs and how full its plan is. */
   async function whyNot(
     row: LinkRow,
     adapter: WorkerAdapter,
   ): Promise<
-    | { why: string }
+    | { why: string; full?: true }
     | { why: null; used: number; runs: { model?: WorkerModel; thinking?: ThinkingLevel } }
   > {
     const { account } = row
@@ -176,7 +218,7 @@ export async function pickRow(on: RowHost, ask: RowAsk): Promise<RowPicked> {
     if (worst) {
       if (worst.resetsAt > 0) resets.push(worst.resetsAt)
       const back = worst.resetsAt > 0 ? `, back in ${duration(worst.resetsAt - on.now())}` : ''
-      return { why: `${worst.label} plan ${Math.round(worst.used)}% used${back}` }
+      return { why: `${worst.label} plan ${Math.round(worst.used)}% used${back}`, full: true }
     }
     let status: AccountStatus
     try {
@@ -198,12 +240,13 @@ export async function pickRow(on: RowHost, ask: RowAsk): Promise<RowPicked> {
       return {
         why: `signed in as somebody else than when it was linked; \`${linkCommand(project, account)}\` confirms who it is now`,
       }
+    const provider = carriedOn(config, account)
     const route = row.model === undefined ? await on.onRoute(adapter) : {}
     // One model of a line that is linked whole, or of an account that is; else the row's own.
     const named =
       ask.model && (row.model === undefined || (isLine(row.model) && !isLine(ask.model.id)))
     const found = await adapter.settleModel?.(
-      named ? ask.model : row.model === undefined ? route.model : rowModel(row.model),
+      named ? ask.model : row.model === undefined ? route.model : rowModel(row.model, provider),
     )
     if (found && !found.ok) return { why: found.reason }
     const model = found ? found.model : named ? ask.model : route.model
@@ -271,7 +314,9 @@ export async function linkedModelSaid(
     } else if (!found.ok) why ??= found.reason
     // `opus`, where the one Opus it links is not the newest.
     if (row.model !== undefined && isLine(said) && nameCovers(said, row.model)) {
-      const settled = await adapter.settleModel?.(rowModel(row.model))
+      const settled = await adapter.settleModel?.(
+        rowModel(row.model, carriedOn(on.config, row.account)),
+      )
       if (settled?.ok && settled.model?.provider)
         return { provider: settled.model.provider, id: settled.model.id }
     }
@@ -313,12 +358,18 @@ export async function linkedModels(
     if (row.model === undefined) {
       has.push(...own.filter((one) => one.provider !== 'family'))
     } else {
-      const wanted = rowModel(row.model)
+      const wanted = rowModel(row.model, carriedOn(config, row.account))
       const found = await adapter.settleModel?.(wanted)
       const id = found?.ok ? (found.model?.id ?? wanted.id) : wanted.id
       if (found && !found.ok) gone = found.reason
       const listed = own.find((one) => one.provider !== 'family' && nameCovers(id, one.id))
-      has.push(listed ?? { id: rowModel(id).id, provider: wanted.provider, name: row.model })
+      has.push(
+        listed ?? {
+          id: rowModel(id, wanted.provider).id,
+          provider: wanted.provider,
+          name: row.model,
+        },
+      )
     }
     const models = byAccount.get(row.account) ?? new Map<string, HarnessModel>()
     byAccount.set(row.account, models)

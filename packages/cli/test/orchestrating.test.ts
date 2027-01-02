@@ -688,7 +688,8 @@ describe('an orchestrator for each company', () => {
         'bf-team': { harness: 'durable', company: 'bluefin' },
       },
       workers: { own_every_project: true },
-      orchestrator: { per_company: over.per_company ?? true },
+      // Several accounts, so which one Tade's own runs as is said: nothing picks it.
+      orchestrator: { account: 'default', per_company: over.per_company ?? true },
     }
     const collector = makeCollector('here')
     opened.push(() => collector.close())

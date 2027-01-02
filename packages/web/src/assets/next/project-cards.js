@@ -106,7 +106,7 @@ function projectParts(one, marks, own, asking, levels) {
         links.length === 0
           ? one.runsOn
           : links.length > 1
-            ? 'Tried from the top: the next is used when one has run out.'
+            ? 'Tried from the top, and each takes work only when it says.'
             : '',
       rows: [
         ...links.map((each) => usedRow(one, each, marks, links.length === 1, levels)),
@@ -138,6 +138,7 @@ function projectParts(one, marks, own, asking, levels) {
             ...(asking.was ? { was: asking.was } : {}),
             ...(asking.model ? { model: asking.model } : {}),
             ...(asking.thinking ? { thinking: asking.thinking } : {}),
+            ...(asking.when ? { when: asking.when } : {}),
           })
         : sayingPart(`Add ${asking.account} to ${one.name}?`, asking, 'Add it', {
             do: 'link',
@@ -146,6 +147,7 @@ function projectParts(one, marks, own, asking, levels) {
             ...(asking.model ? { model: asking.model } : {}),
             ...(asking.for ? { for: asking.for } : {}),
             ...(asking.thinking ? { thinking: asking.thinking } : {}),
+            ...(asking.when ? { when: asking.when } : {}),
           }),
     part('rest', '', {
       rows: [
@@ -173,7 +175,9 @@ function usedRow(one, each, marks, only, levels) {
       each.model === '' ? 'any model' : each.model,
       ...(each.thinking ? [`thinking ${each.thinking}`] : []),
       workSaid(each.sizes),
+      ...(each.takes ? [each.takes] : []),
     ].join(' · '),
+    tone: each.when === 'unsaid' ? 'warn' : '',
     facts: each.off === '' ? [] : [fact('Not used', each.off, 'bad')],
     presses: [
       changePress(one, each, levels),
@@ -254,6 +258,31 @@ function thinkingPick(models, levels, now = '', model = '') {
   )
 }
 
+/** When it takes work: nothing moves to an account that does not say. */
+function whenPick(now) {
+  return pick(
+    'when',
+    'Takes work',
+    [
+      ...(now === 'unsaid'
+        ? [{ value: '', words: 'Not said yet', note: 'Nothing starts on it by itself.' }]
+        : []),
+      {
+        value: 'always',
+        words: 'Always',
+        note: 'Whenever it can run it, in its place in the list.',
+      },
+      {
+        value: 'full',
+        words: 'When the plans before it are full',
+        note: 'Never because one before it could not run for another reason.',
+      },
+      { value: 'asked', words: 'Only when asked for', note: 'You or Tade name it for a task.' },
+    ],
+    now === 'unsaid' ? '' : now,
+  )
+}
+
 /** Its model and thinking changed where it stands: what it is for and its place stay. */
 function changePress(one, each, levels) {
   const models = (one.uses ?? []).find((use) => use.account === each.account)?.models ?? []
@@ -271,6 +300,7 @@ function changePress(one, each, levels) {
       asks: [
         modelPick(models, each.model),
         thinkingPick(models, levels, each.thinking, each.model),
+        whenPick(each.when),
       ],
     },
   )
@@ -291,6 +321,8 @@ function addPress(one, each, levels) {
           { value: 'medium', words: 'Normal work', note: '' },
           { value: 'small', words: 'Easy work', note: '' },
         ]),
+        // The first always does; one beside others hands nothing over unless it says so.
+        whenPick(one.linked ? 'full' : 'always'),
       ],
     },
   )

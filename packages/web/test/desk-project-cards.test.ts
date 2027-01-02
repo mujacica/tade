@@ -106,6 +106,30 @@ describe('one project’s page', () => {
     ])
   })
 
+  it('says when each link takes work, and changes it with the rest', () => {
+    const second = { ...link(2, 'home'), when: 'unsaid', takes: 'never by itself: say when' }
+    const first = { ...link(1, 'work'), when: 'always', takes: 'always' }
+    const both = [
+      [first, second],
+      [first, second],
+      [first, second],
+    ]
+    const [, row] = rowsOf(projectCardsPage(answer(both), 'ledger'), 'uses')
+    expect(row?.said).toContain('never by itself')
+    const when = row?.presses[0].asks.at(-1)
+    expect([when.name, when.value]).toEqual(['when', ''])
+    expect(when.options.map((one: any) => one.value)).toEqual(['', 'always', 'full', 'asked'])
+    const page = projectCardsPage(answer(both), 'ledger', {
+      account: 'home',
+      row: 2,
+      when: 'full',
+      said: 'It will.',
+      seen: 'IT WILL',
+    })
+    const part = page.parts.find((one: { key: string }) => one.key === 'asking')
+    expect(part.presses[0].post.body).toMatchObject({ do: 'relink', row: 2, when: 'full' })
+  })
+
   it('keeps a model its account no longer lists among the choices', () => {
     const [row] = rowsOf(projectCardsPage(answer(every(link(1, 'work', 'old'))), 'ledger'), 'uses')
     const [model, thinking] = row?.presses[0].asks ?? []

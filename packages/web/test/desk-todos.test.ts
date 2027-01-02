@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { StillDocument, type StillElement, StillEvent } from '../scripts/still-dom.ts'
 import { agentsSideOf, agentsView } from '../src/assets/next/agents.js'
+import { onMachine } from '../src/assets/next/machine-at.js'
 import { HOME, pathOf, placeOf } from '../src/assets/next/place.js'
+import { everyTodoCount } from '../src/assets/next/todo-read.js'
+import { leftSaid, siftTodos } from '../src/assets/next/todo-sift.js'
 import { backAt, standsSaid, wordsSplit } from '../src/assets/next/todo-words.js'
 import { projectsOfTalk, todoList, todosFor, todosScreen } from '../src/assets/next/todos.js'
 import { emptyStore } from '../src/assets/store.js'
@@ -237,6 +240,163 @@ describe('the list', () => {
     expect(words(list.node)).toEqual([])
     expect((list.node as StillElement).textContent).toContain('is read on it')
     expect(asked).toEqual([])
+  })
+})
+
+describe('every to-do on this machine', () => {
+  const EVERY = { view: 'todos', at: '*' }
+  const own = { projects: [], project: '', part: 'yours' as const, marks: ['yours'] }
+  const MIXED = [
+    ...TODOS,
+    item('notebook/index', { asked: 'Index the pages', part: 'look', marks: ['finished'] }),
+    item('todo:milk', { ...own, asked: 'Buy milk' }),
+    item('todo:call', { ...own, asked: 'Call the bank', with: 'northwind' }),
+  ]
+  const ids = (sift: object | null, talks = TALKS) =>
+    siftTodos(MIXED, sift, talks, now).map((one) => one.task)
+
+  it('has an address no orchestrator has, which keeps its filter with one open or none', () => {
+    const sift = { q: 'pay twice', project: 'ledger', part: 'open', whose: '@tade' }
+    for (const open of [null, 'ledger/refunds']) {
+      const at = { ...HOME, ...EVERY, sift, item: open }
+      expect(placeOf(pathOf(at).slice(1))).toEqual(at)
+    }
+    expect(pathOf({ ...HOME, ...EVERY })).toBe('/?v=todos&at=*')
+    expect(placeOf('?v=todos&at=*')).not.toHaveProperty('sift')
+  })
+
+  it('leaves every other list’s address as it was, a filter in it read by none', () => {
+    const was = '/?v=todos&at=p:api&i=api/alert-keys-removal-query'
+    const place = placeOf(was.slice(1))
+    expect(place).toMatchObject({ at: 'p:api', item: 'api/alert-keys-removal-query' })
+    expect(pathOf(place)).toBe(was)
+    expect(placeOf('?v=todos&at=p:api&q=x')).not.toHaveProperty('sift')
+  })
+
+  it('is this machine’s, whichever one it is opened from', () => {
+    const there = { ...HOME, view: 'agents', machine: 'build-box' }
+    expect(onMachine({ ...HOME, ...EVERY }, there).machine).toBe('here')
+    expect(onMachine({ ...HOME, view: 'todos', at: 'p:ledger' }, there).machine).toBe('build-box')
+  })
+
+  it('is narrowed by words, project, where it stands and whose it is', () => {
+    expect(ids(null)).toHaveLength(MIXED.length)
+    expect(ids({ q: 'PAGES index' })).toEqual(['notebook/index'])
+    expect(ids({ q: 'ledger' })).toEqual(['ledger/refunds', 'ledger/old'])
+    expect(ids({ project: 'ledger', part: 'open' })).toEqual(['ledger/refunds'])
+    expect(ids({ project: '@none' })).toEqual(['todo:milk', 'todo:call'])
+    expect(ids({ part: 'look' })).toEqual(['notebook/index'])
+    expect(ids({ whose: 'northwind' })).toEqual(['ledger/refunds', 'ledger/old', 'todo:call'])
+    expect(ids({ whose: '@tade' })).toEqual(['notebook/index', 'todo:milk'])
+    // A link from a machine with several, read on one with a single orchestrator.
+    expect(ids({ whose: 'northwind' }, [])).toHaveLength(MIXED.length)
+    expect(ids({ whose: 'gone' })).toEqual([])
+  })
+
+  async function shown(over: object, answer: object = {}, todos = MIXED) {
+    // Later than the last answer stands, so each is read anew.
+    now += 60_000
+    const at = { ...EVERY, ...over }
+    const { ctx } = page('here', at, todos, undefined, answer)
+    const go = vi.fn()
+    Object.assign(ctx, { go })
+    const made = screenOf(ctx, at)
+    made.screen.update(made.view)
+    await settled()
+    made.screen.update(made.view)
+    return { ...made, go, node: made.screen.node as StillElement }
+  }
+
+  it('lists them all, and opening one keeps the filter', async () => {
+    const all = await shown({})
+    expect(all.shell.sub.textContent).toBe('5 open')
+    expect(all.node.querySelector('.td-found')?.hidden).toBe(true)
+    const { node } = await shown({ sift: { q: 'refunds' } })
+    expect(words(node)).toEqual(['do ledger/refunds'])
+    expect(node.querySelector('.td-found')?.textContent).toContain('1 found')
+    const href = node.querySelector('.todo-w')?.getAttribute('href') ?? ''
+    expect(placeOf(href.slice(1))).toMatchObject({
+      at: '*',
+      item: 'ledger/refunds',
+      sift: { q: 'refunds' },
+    })
+  })
+
+  it('offers whose list only where there are several orchestrators', async () => {
+    const { node, screen, view } = await shown({})
+    const whose = node.querySelector('.td-sift [aria-label="Orchestrator"]') as StillElement
+    expect(whose.hidden).toBe(false)
+    expect(whose.children.map((one) => one.getAttribute('value'))).toEqual([
+      '',
+      '@tade',
+      'northwind',
+    ])
+    screen.update({ ...view, store: { ...view.store, you: { talks: [] } } })
+    expect(whose.hidden).toBe(true)
+  })
+
+  it('opens what is done where a filter found it there', async () => {
+    const { node } = await shown({ sift: { part: 'done' } })
+    expect(words(node)).toEqual(['do ledger/old'])
+  })
+
+  it('says nothing matches, and clears the filter', async () => {
+    const { node, go } = await shown({ sift: { q: 'nowhere', project: 'ledger' } })
+    expect(words(node)).toEqual([])
+    const found = node.querySelector('.td-found') as StillElement
+    expect(found.textContent).toContain('Nothing on this list matches.')
+    found.querySelector('button')?.dispatchEvent(new StillEvent('click'))
+    expect(go).toHaveBeenCalledWith(expect.objectContaining({ at: '*', sift: null }), 'replace')
+  })
+
+  it('puts what is picked in the address at once, and what is typed once it rests', async () => {
+    const { node, go } = await shown({ sift: { part: 'open' } })
+    const project = node.querySelector('.td-sift [aria-label="Project"]') as StillElement
+    project.value = 'ledger'
+    project.dispatchEvent(new StillEvent('change'))
+    expect(go).toHaveBeenLastCalledWith(
+      expect.objectContaining({ sift: { part: 'open', project: 'ledger' } }),
+      'replace',
+    )
+    const typed = node.querySelector('.td-sift input') as StillElement
+    typed.value = 'refund'
+    typed.dispatchEvent(new StillEvent('input'))
+    expect(go).toHaveBeenCalledTimes(1)
+    await expect.poll(() => go.mock.calls.length).toBe(2)
+    expect(go.mock.lastCall?.[0]).toMatchObject({ sift: { q: 'refund', part: 'open' } })
+  })
+
+  it('never says it looked through what was not sent', async () => {
+    const { node } = await shown({ sift: { q: 'nowhere' } }, { left: 40 })
+    expect(node.textContent).toContain('40 more are not on this page and were not')
+    expect(leftSaid(1, null)).toBe('1 more is not on this page.')
+    expect(leftSaid(0, null)).toBe('')
+    // Cut off among the open ones, the count is the least there are.
+    const open = MIXED.filter((one) => one.open)
+    const cut = await shown({}, { left: 40 }, open)
+    expect(cut.shell.sub.textContent).toBe('≥5 open')
+  })
+
+  it('has no filter on a project’s or an orchestrator’s list', async () => {
+    const { node } = await shown({ at: 'p:ledger' })
+    expect(node.querySelector('.td-sift')?.hidden).toBe(true)
+  })
+
+  it('is counted beside its name over every project, and not where that is a guess', async () => {
+    const counted = async (todos: typeof TODOS, over = {}, machine = 'here') => {
+      now += 60_000
+      const { ctx } = page(machine, {}, todos, undefined, over)
+      everyTodoCount(ctx)
+      await settled()
+      return everyTodoCount(ctx)
+    }
+    const open = MIXED.filter((one) => one.open)
+    expect(await counted(MIXED)).toBe(5)
+    expect(await counted(MIXED, { left: 9 })).toBe(5)
+    expect(await counted(open, { left: 9 })).toBeNull()
+    expect(await counted(MIXED, { status: 500 })).toBeNull()
+    expect(await counted(MIXED, { why: 'off' })).toBeNull()
+    expect(await counted(MIXED, {}, 'build-box')).toBeNull()
   })
 })
 

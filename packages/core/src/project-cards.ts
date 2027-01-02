@@ -1,7 +1,7 @@
 import { carriesSaid } from './account-cards.ts'
 import type { Config } from './config.ts'
 import { companyOf, groupTitle } from './groups.ts'
-import { linkRows, linksWith, rowNotTheirs, workWord } from './link-rows.ts'
+import { linksWith, rowNotTheirs, rowsTaken, type Taken, whenSaid, workWord } from './link-rows.ts'
 import {
   companyOfCarrier,
   hasLinks,
@@ -68,6 +68,10 @@ export interface LinkRowShown {
   model: string
   /** How hard it thinks, or empty where the link does not say. */
   thinking: string
+  /** When it takes work of this kind: `always`, `full`, `asked`, or `unsaid` for one nobody said it of. */
+  when: Taken
+  /** And in words. */
+  takes: string
   /** Why its account is none this project may use, or empty. */
   off: string
 }
@@ -80,12 +84,14 @@ export function linksByWork(
   return [...TASK_SIZES].reverse().map((size) => ({
     size,
     work: workWord(size),
-    rows: linkRows(config, project, size).map((row, at) => ({
+    rows: rowsTaken(config, project, size).map(({ row, when }, at) => ({
       at: at + 1,
       row: row.at,
       account: row.account,
       model: row.model ?? '',
       thinking: row.thinking ?? '',
+      when,
+      takes: whenSaid(when),
       off: rowNotTheirs(config, project, row.account) ?? '',
     })),
   }))

@@ -83,6 +83,10 @@ export function renamedConfig(config: Config, from: string, to: string): RenameW
     if (chosen === from) writes.push({ key: `workers.accounts.${harness}`, value: name })
   if (config.orchestrator.account === from)
     writes.push({ key: 'orchestrator.account', value: name })
+  const { when_full: after } = config.orchestrator
+  if (after?.includes(from)) writes.push({ key: 'orchestrator.when_full', value: after.map(swap) })
+  const { to: moves } = config.workers.swap
+  if (moves.includes(from)) writes.push({ key: 'workers.swap.to', value: moves.map(swap) })
   for (const [size, one] of Object.entries(config.workers.sizes ?? {}))
     if (typeof one === 'object' && one !== null && 'account' in one && one.account === from)
       writes.push({ key: `workers.sizes.${size}.account`, value: name })
@@ -103,6 +107,9 @@ export function renamedConfig(config: Config, from: string, to: string): RenameW
       if (chosen === from) writes.push({ key: `groups.${group}.accounts.${harness}`, value: name })
     if (one.orchestrator?.account === from)
       writes.push({ key: `groups.${group}.orchestrator.account`, value: name })
+    const then = one.orchestrator?.when_full
+    if (then?.includes(from))
+      writes.push({ key: `groups.${group}.orchestrator.when_full`, value: then.map(swap) })
   }
   return writes
 }

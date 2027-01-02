@@ -52,6 +52,7 @@ import {
   Orchestrator,
   type OrchestratorOptions,
   orchestratorExtensions,
+  runsAs,
   scopedTade,
   statusFor,
   ToolHost,
@@ -681,8 +682,8 @@ async function seat(o: OrchestratingOptions, id: string): Promise<Seat> {
     // Counted from everything the person says, so it is for one that hears of everything.
     if (!apart) await learnYou(config)
     const tells = (line: string) => !namesUnheard(whole, id, line)
-    // The sign-in it runs as: `orchestrator.account`, or where a plan that
-    // ran low sent that one's work (`workers.swap`).
+    // The sign-in it runs as: the one chosen for it, or where it was told to go
+    // on while that one's plan is full (`when_full`).
     const account = client.orchestratorSignIn(id)
     return {
       home,
@@ -758,6 +759,7 @@ async function seat(o: OrchestratingOptions, id: string): Promise<Seat> {
         home,
         config.orchestrator.harness,
         apart ? { id, projects: heardOf(whole, id), tells } : undefined,
+        runsAs(whole, account),
       ),
       // What its conversation was told before, read for that alone: it may be
       // older than the briefing's two thousand lines.

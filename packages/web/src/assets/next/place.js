@@ -70,6 +70,32 @@ export const threadsUp = (place) =>
     ? { ...place, at: '' }
     : { ...place, of: '', at: '', list: true }
 
+/**
+ * Every to-do on this machine, whoever's it is: an address no orchestrator has, as its id is a
+ * group's name. An empty one is Tade's own list where there are several, and `p:` a project's.
+ */
+export const EVERY_TODO = '*'
+export const onEveryTodo = (place) => place.view === 'todos' && place.at === EVERY_TODO
+/** What that page is narrowed by (`todo-sift.js`), each by its name in the address. */
+const SIFTS = { q: 'q', project: 'in', part: 'part', whose: 'whose' }
+
+/** A filter with its empty parts left out, or null where nothing is left: every to-do. */
+export function siftOf(said) {
+  const kept = Object.keys(SIFTS).flatMap((key) => {
+    const value = (said?.[key] ?? '').slice(0, 200)
+    return value.trim() === '' ? [] : [[key, value]]
+  })
+  return kept.length === 0 ? null : Object.fromEntries(kept)
+}
+
+/** The filter an address has, where it is the page that has one. */
+function siftIn(query) {
+  if (query.get('v') !== 'todos' || query.get('at') !== EVERY_TODO) return null
+  return siftOf(
+    Object.fromEntries(Object.entries(SIFTS).map(([key, name]) => [key, query.get(name) ?? ''])),
+  )
+}
+
 /** Whether a place is one of the plain screens (`plain.js`), which have one thing open or none. */
 export const onPlain = (place) => PLAIN_VIEWS.includes(place.view)
 
@@ -159,6 +185,7 @@ export function placeOf(search) {
   const carded = !task || (view === 'you' && docOf(task) !== null)
   const item = (view === 'you' || view === 'todos') && carded ? query.get('i') : null
   const section = agents && SECTIONS.includes(query.get('s')) ? query.get('s') : null
+  const sift = siftIn(query)
   const known = [VIEWS, TREE_VIEWS, PLAIN_VIEWS, MOVED_VIEWS].some((all) => all.includes(view))
   return moved({
     view: known ? view : 'you',
@@ -183,6 +210,7 @@ export function placeOf(search) {
     // The whole machine's list, with the project it was opened from kept only as New terminal's default;
     // and Threads' channels, where a narrow screen asked for them rather than what was open last.
     ...((shells || threads) && query.get('list') === '1' ? { list: true } : {}),
+    ...(sift === null ? {} : { sift }),
   })
 }
 
@@ -254,6 +282,9 @@ export function pathOf(place) {
     place.at !== ''
   )
     query.set('at', place.at)
+  if (onEveryTodo(place))
+    for (const [key, value] of Object.entries(siftOf(place.sift) ?? {}))
+      query.set(SIFTS[key], value)
   for (const one of uniq(place.projects)) query.append('p', one)
   if (place.byProject) query.set('by', 'project')
   if (place.task !== null) query.set('t', place.task)

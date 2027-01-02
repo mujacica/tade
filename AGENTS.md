@@ -150,8 +150,9 @@ attached to the decision it governs. Load the matching one rather than working f
   (the default) is every agent in the project's checkout; `worktree` is a worktree and branch each,
   prepared as the project says (`prepare.ts`). **Nothing that runs git on a task's directory may
   assume the directory is the task's alone — ask `task.workspace`.**
-- **Links say which accounts and models may carry a project** (`core/src/links.ts`), never another
-  company's: asked at every send (`account-gate.ts`, `outside-door.ts`), refused where unknown.
+- **Links say which accounts and models may carry a project** (`links.ts`), never another
+  company's: asked at every send (`account-gate.ts`), refused if unknown. **When one is used is
+  said** (`account-use.ts`).
 - **Nothing Tade writes is inside a project** (`core/src/home.ts`, held by `test/own-files.test.ts`):
   task files, context, attachments, check runs and locks live under `<TADE_HOME>/projects/<name>/`, so
   no project needs a `.gitignore` line and none is written; `removeOwnIgnore` takes back one an older
@@ -267,7 +268,7 @@ attached to the decision it governs. Load the matching one rather than working f
   harness's own records asks its adapter.
 - **An agent is a lane viewing a durable agent**, named `<task>/agent`, on a store whose name never
   changes. **A model is resolved by the harness** (`resolveModel`), and only **new** agents start on
-  it. **An account is a sign-in the harness borrows** (Claude Code's, pi's for the rest): a
+  it. **An account is a sign-in the harness borrows** (Claude Code's, pi's): a
   subscription token never passes through Tade.
 - **An opening instruction is said once** (`LaunchSpec.opening`), never written into the lane's spec,
   so a relaunch or a reopen is silent. **Opening the window starts nothing new, and brings back what

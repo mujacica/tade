@@ -51,10 +51,9 @@ export function extensionPath(root: string, name: string): string | null {
  * until a human turns it on. That is the rail that used to be a directory
  * nobody loaded from.
  *
- * One of Tade's own that reaches somewhere the person has to decide about
- * — claude.ai's connectors, which reach whatever their account does — declares
- * `offByDefault` (`TadeExtension.offByDefault`), and is then off until
- * somebody turns it on, exactly as one of yours is.
+ * One of Tade's own may declare `offByDefault` (`TadeExtension.offByDefault`),
+ * and is then off until somebody turns it on, exactly as one of yours is. None
+ * does today.
  */
 export function extensionEnabled(
   settings: Readonly<Record<string, unknown>> | undefined,

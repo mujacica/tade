@@ -8,9 +8,12 @@ import {
   extensionEnabled,
   extensionsRoot,
   folderTrouble,
+  hasLinks,
+  linkedTo,
   loadable,
   loadConfig,
   noAttributionFor,
+  notClaudePlan,
   onOwnSignIn,
   orchestratorAccount,
   ownOffSays,
@@ -39,6 +42,7 @@ import {
   type Audience,
   ExtensionHost,
   type ExtensionWorkbench,
+  type RunsAs,
   type TadeExtension,
 } from '@tade/extensions-core'
 import type { WorkerExtras } from '@tade/harnesses-core'
@@ -388,19 +392,27 @@ export function orchestratorExtensions(
   harness: string,
   /** Which orchestrator, and what it hears of, where that is not everything. */
   only?: { id: string; projects: readonly string[]; tells: (line: string) => boolean },
+  /** Who it runs as (`runsAs`). */
+  as?: RunsAs,
 ): { prompt: string; extras: WorkerExtras } {
   // A module of an extension's own runs with nothing holding it, so one that hears of some
   // projects alone is given none, nor the skills of what reads everybody's.
   const pieces = only ? { extensions: [] } : host.harness(harness)
   const skills = only ? [] : skillsFor(host, harness)
   return {
-    prompt: host.orchestratorPrompt(only),
+    prompt: host.orchestratorPrompt(only, as),
     extras: {
       tools: writeToolList(host, 'orchestrator', home, undefined, only),
       ...(skills.length > 0 ? { skills } : {}),
       ...(pieces.extensions.length > 0 ? { extensions: pieces.extensions } : {}),
     },
   }
+}
+
+/** Who a model is about to run as, as an extension is told of it. */
+export function runsAs(config: Pick<Config, 'accounts'>, account: string | null): RunsAs {
+  const notClaude = notClaudePlan(config, account)
+  return { account, ...(notClaude ? { notClaude } : {}) }
 }
 
 /**
@@ -473,15 +485,22 @@ export function extensionWorkbench(
         : project
           ? accountFor(config, project, 'durable')
           : orchestratorAccount(config)
+      const { notClaude } = runsAs(config, account)
+      const more = {
+        ...(notClaude ? { notClaude } : {}),
+        ...(project && hasLinks(config, project)
+          ? { linked: linkedTo(config, project).includes(account) }
+          : {}),
+      }
       if (onOwnSignIn(config, account)) {
         if (!ownSignInOn(config))
           throw new Error(ownOffSays('this', account, 'choose an account for it'))
-        return { account: null, folder: null }
+        return { account: null, folder: null, ...more }
       }
       const name = account as string
       const trouble = folderTrouble(config, home, name)
       if (trouble) throw new Error(trouble)
-      return { account: name, folder: accountDir(home, name, config.accounts[name]) }
+      return { account: name, folder: accountDir(home, name, config.accounts[name]), ...more }
     },
     wrote: () => tade.workers.wrote(),
     async letThrough(task, said) {
@@ -657,14 +676,17 @@ export function workbenchExtensions(
   window: () => ExtensionWorkbench | null,
 ): WorkbenchExtensions {
   return {
-    extras: ({ project, cwd, harness, boxed }) => {
+    extras: ({ project, cwd, harness, boxed, as }) => {
       // Written for each agent as it starts, so an extension turned on or off
       // since the window opened is what the next agent gets.
       const all = host.specs('agent').length === host.specs('agent', project).length
       const tools = writeToolList(host, 'agent', home, all ? undefined : project)
       const pieces = host.harness(harness, project)
       const skills = skillsFor(host, harness, pieces.skills, project)
-      const instructions = host.agentPrompt({ name: project, root: cwd }, { boxed: !!boxed })
+      const instructions = host.agentPrompt(
+        { name: project, root: cwd },
+        { boxed: !!boxed, ...(as ? { as } : {}) },
+      )
       return {
         tools,
         ...(instructions ? { instructions } : {}),
@@ -683,6 +705,7 @@ export function workbenchExtensions(
       ).text,
     useWork: (freely) => host.useWork(freely),
     connections: () => host.connections(),
+    connectionsRead: () => host.connectionsRead(),
     // Asked with an agent held at the command, so it goes straight to the
     // extensions rather than through a tool call: nothing about this is the
     // agent's, and an agent judged at this gate does not get to answer it.

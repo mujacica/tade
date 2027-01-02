@@ -28,6 +28,8 @@ export interface ToGive {
   env: Readonly<Record<string, string | undefined>>
   /** The connections there are here, by name; null where nothing loaded them to say. */
   connections: readonly string[] | null
+  /** Those of them its agents read already, as the account they run on (`TadeExtension.readsUnallowed`). */
+  read?: readonly string[]
   notes: readonly Note[]
   /** What agents reached for outside their projects (`folder_reached`), oldest first. */
   reached?: readonly TadeEvent[]
@@ -48,9 +50,9 @@ export function heldBack(from: ToGive, project: string): string[] {
   const { config } = from
   if (!hasLinks(config, project)) return []
   const env = envGiven(config, project, from.env).held
-  const connections = (from.connections ?? []).filter(
-    (one) => !connectionGiven(config, project, one),
-  )
+  const off = (from.connections ?? []).filter((one) => !connectionGiven(config, project, one))
+  const read = off.filter((one) => from.read?.includes(one))
+  const connections = off.filter((one) => !read.includes(one))
   const notes = notesGiven(
     config,
     project,
@@ -63,6 +65,11 @@ export function heldBack(from: ToGive, project: string): string[] {
       : from.connections === null
         ? ['  - any MCP server, Notion or Confluence: which there are is known where Tade is open']
         : []),
+    ...(read.length > 0
+      ? [
+          `  - changing anything through ${read.join(', ')}: they read each as the account they run on, where it has it`,
+        ]
+      : []),
     ...(notes.length > 0 ? ['  - notes about everything:', ...notes.map(noteLine)] : []),
   ]
 }

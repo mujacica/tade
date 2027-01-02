@@ -80,6 +80,7 @@ const HAS_DESK = new Set([
   '.rail',
   '.rail-inbox',
   '.rail-threads',
+  '.rail-todos',
   '.rail-rule',
   '.rail-brand',
   '.has-rail',
@@ -468,6 +469,7 @@ describe('one navigation model', () => {
       expect(lastOf(desk, '.rail-inbox', 'display')).toBe('grid')
       // Threads too: with the screens down the right hidden, the rail is its way in.
       expect(lastOf(desk, '.rail-threads', 'display')).toBe('grid')
+      expect(lastOf(desk, '.rail-todos', 'display')).toBe('grid')
       expect(lastOf(desk, '.rail-rule', 'display')).toBe('block')
       // With one machine as well as several: the Inbox's tile is the way to it.
       expect(lastOf(desk, '.still-body:not(.has-rail) .rail', 'display')).toBe('flex')
@@ -491,6 +493,7 @@ describe('one navigation model', () => {
       expect(lastOf(sheet, '.still-body > .tabs', 'display')).toBe('flex')
       expect(lastOf(sheet, '.rail-inbox', 'display')).toBe('none')
       expect(lastOf(sheet, '.rail-threads', 'display')).toBe('none')
+      expect(lastOf(sheet, '.rail-todos', 'display')).toBe('none')
     }
   })
 

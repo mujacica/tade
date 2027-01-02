@@ -1,12 +1,16 @@
 import { spawn } from 'node:child_process'
 import { dirname, join, resolve } from 'node:path'
 import {
+  type AccountKind,
   accountModelsDir,
   type Config,
   configRefused,
   defaultConfigPath,
+  FIRST_CHOSEN,
+  firstChoices,
   goneSaid,
   HARNESS_IDS,
+  headersIn,
   loadConfig,
   modelListSaid,
   orchestratorAccount,
@@ -223,9 +227,11 @@ export function registerAccounts(program: Command, io: Io, setExit: (code: numbe
       for (const view of views) {
         // By the account alone, never the harness: there is one, and it is Tade's business.
         const name = view.name ?? view.ownName ?? 'own sign-in'
-        const who = view.status.signedIn
-          ? `signed in${view.status.who ? ` as ${view.status.who}` : ''}${view.status.plan ? ` (${view.status.plan})` : ''}`
-          : (view.status.problem ?? 'not signed in')
+        const who = view.endpoint
+          ? `custom endpoint at ${view.endpoint}`
+          : view.status.signedIn
+            ? `signed in${view.status.who ? ` as ${view.status.who}` : ''}${view.status.plan ? ` (${view.status.plan})` : ''}`
+            : (view.status.problem ?? 'not signed in')
         const shortest = view.limits?.windows[0]
         const used = shortest ? ` · ${windowUsed(shortest)}` : ''
         io.out(`${view.forNewAgents ? '▸' : ' '} ${name.padEnd(24)} ${who}${used}`)
@@ -282,7 +288,9 @@ export function registerAccounts(program: Command, io: Io, setExit: (code: numbe
           const signing = adapter.signIn()
           if (!signing) {
             io.err(
-              `${name ?? 'your own sign-in'} is paid for with an API key: set it in Settings, Accounts`,
+              cfg.config.accounts[name ?? '']?.kind === 'endpoint'
+                ? `${name} is a custom endpoint, which nobody signs in to: its key and headers are set with \`tade accounts endpoint ${name}\``
+                : `${name ?? 'your own sign-in'} is paid for with an API key: set it in Settings, Accounts`,
             )
             setExit(Exit.invalidInput)
             return
@@ -311,6 +319,22 @@ export function registerAccounts(program: Command, io: Io, setExit: (code: numbe
       '--api-key',
       'paid for with the provider’s API key rather than a plan: set it in Settings',
     )
+    .option(
+      '--endpoint <url>',
+      'an OpenAI-compatible server of your own instead: where it is, usually ending in /v1, like http://localhost:11434/v1',
+    )
+    .option(
+      '--header <line>',
+      'with --endpoint: a header sent with every request, as `Name: value`; say it again for another',
+      (line: string, had: string[]) => [...had, line],
+      [] as string[],
+    )
+    .option('--key-stdin', 'with --endpoint: its API key, read from standard input')
+    .option('--model <model>', 'with --endpoint: what runs where nothing names a model')
+    .option(
+      '--models <models>',
+      'with --endpoint: what it has, separated by commas, for one that does not list its models',
+    )
     .option('--bare', 'start it without your own settings, skills and plugins')
     .option(
       '--folder <path>',
@@ -320,11 +344,26 @@ export function registerAccounts(program: Command, io: Io, setExit: (code: numbe
       async (
         first: string,
         more: string | undefined,
-        opts: { apiKey?: boolean; bare?: boolean; folder?: string; provider?: string },
+        opts: EndpointOpts & {
+          apiKey?: boolean
+          bare?: boolean
+          folder?: string
+          provider?: string
+          endpoint?: string
+        },
       ) => {
         const { harness, rest } = harnessOff([first, more])
         const name = rest[0] ?? first
         let named = name.trim().toLowerCase()
+        if (opts.endpoint !== undefined || endpointSaid(opts)) {
+          await addEndpoint(io, setExit, harness, name, opts)
+          return
+        }
+        const chosen = await choosesFirst(
+          opts.apiKey || (opts.provider !== undefined && !paysByPlan(opts.provider))
+            ? 'api-key'
+            : 'subscription',
+        )
         const added = await acting(
           io,
           setExit,
@@ -346,6 +385,7 @@ export function registerAccounts(program: Command, io: Io, setExit: (code: numbe
           },
         )
         if (!added) return
+        if (chosen) io.out(`${FIRST_CHOSEN}.`)
         if (opts.apiKey || (opts.provider !== undefined && !paysByPlan(opts.provider))) {
           io.out(`added ${named}: set its key in Settings › Accounts`)
           return
@@ -375,6 +415,85 @@ export function registerAccounts(program: Command, io: Io, setExit: (code: numbe
         const code = await runHere(signing.launch, io.err)
         if (code === Exit.ok) await adapter.refreshModels?.()
         setExit(code)
+      },
+    )
+
+  accounts
+    .command('endpoint <name> [url]')
+    .description(
+      'Change where a custom endpoint is, or what is sent there: `tade accounts endpoint local http://localhost:8000/v1`. What is left out stays as it is',
+    )
+    .option(
+      '--header <line>',
+      'a header sent with every request, as `Name: value`, in place of the ones it had; say it again for another',
+      (line: string, had: string[]) => [...had, line],
+      [] as string[],
+    )
+    .option('--no-headers', 'send none')
+    .option('--key-stdin', 'its API key, read from standard input; nothing there takes it away')
+    .option('--model <model>', 'what runs where nothing names a model; empty for its only one')
+    .option('--models <models>', 'what it has, separated by commas; empty to ask the server itself')
+    .action(
+      async (name: string, url: string | undefined, opts: EndpointOpts & { headers?: boolean }) => {
+        try {
+          const { headers, key, model, models } = await endpointOpts(opts)
+          await acting(
+            io,
+            setExit,
+            {
+              do: 'endpoint',
+              name,
+              ...(url === undefined ? {} : { endpoint: url }),
+              ...(opts.headers === false ? { headers: null } : headers ? { headers } : {}),
+              ...(key === undefined ? {} : { key: key || null }),
+              ...(model === undefined ? {} : { model: model || null }),
+              ...(models === undefined ? {} : { models: models.length > 0 ? models : null }),
+            },
+            (said) => io.out(said ?? ''),
+          )
+        } catch (err) {
+          io.err((err as Error).message)
+          setExit(Exit.invalidInput)
+        }
+      },
+    )
+
+  accounts
+    .command('orchestrator [account]')
+    .description(
+      'Which account the orchestrator runs as — `default` for your own sign-in — and which it goes on as while that one’s plan is full',
+    )
+    .option(
+      '--when-full <accounts>',
+      'the accounts it goes on as, in order, separated by commas, and back once there is room',
+    )
+    .option('--no-when-full', 'stay on its own when its plan is full')
+    .option(
+      '--company <group>',
+      'a company’s own orchestrator; its account is `tade companies orchestrator`',
+    )
+    .action(
+      async (
+        account: string | undefined,
+        opts: { whenFull?: string | boolean; company?: string },
+      ) => {
+        const next = opts.whenFull === false ? null : listOf(opts.whenFull)
+        if (account === undefined && next === undefined) {
+          io.err('say the account, or --when-full and the ones for when its plan is full')
+          setExit(Exit.invalidInput)
+          return
+        }
+        await acting(
+          io,
+          setExit,
+          {
+            do: 'orchestrator',
+            ...(account === undefined ? {} : { account }),
+            ...(next === undefined ? {} : { whenFull: next && next.length > 0 ? next : null }),
+            ...(opts.company === undefined ? {} : { company: opts.company }),
+          },
+          (said) => io.out(said ?? ''),
+        )
       },
     )
 
@@ -586,6 +705,109 @@ export function registerAccounts(program: Command, io: Io, setExit: (code: numbe
   signing('sign-out').description(
     'Sign an account out — your own sign-in where none is named: `tade accounts sign-out work`',
   )
+}
+
+/** What is said of a custom endpoint beside its address. */
+interface EndpointOpts {
+  header?: string[]
+  keyStdin?: boolean
+  model?: string
+  models?: string
+}
+
+/** Names separated by commas; undefined where nothing was said. */
+function listOf(said: string | boolean | undefined): string[] | undefined {
+  return typeof said === 'string'
+    ? said
+        .split(',')
+        .map((one) => one.trim())
+        .filter((one) => one !== '')
+    : undefined
+}
+
+const endpointSaid = (opts: EndpointOpts): boolean =>
+  (opts.header ?? []).length > 0 ||
+  opts.keyStdin === true ||
+  opts.model !== undefined ||
+  opts.models !== undefined
+
+/** What was said of an endpoint, read: a key never as an argument, which every process here can see. */
+async function endpointOpts(opts: EndpointOpts) {
+  const lines = opts.header ?? []
+  let key: string | undefined
+  if (opts.keyStdin) {
+    const { text } = await import('node:stream/consumers')
+    key = (await text(process.stdin)).trim()
+  }
+  return {
+    headers: lines.length > 0 ? headersIn(lines) : undefined,
+    key,
+    model: opts.model?.trim(),
+    models: listOf(opts.models),
+  }
+}
+
+/** Add a custom endpoint, and ask it for its models, which says at once whether it answers. */
+/** Whether adding an account of this kind writes down who runs on the own sign-in (`firstChoices`). */
+async function choosesFirst(kind: AccountKind): Promise<boolean> {
+  const cfg = await loadConfig(defaultConfigPath())
+  return cfg.ok && firstChoices(cfg.config, kind).length > 0
+}
+
+async function addEndpoint(
+  io: Io,
+  setExit: (code: number) => void,
+  harness: string,
+  name: string,
+  opts: EndpointOpts & {
+    endpoint?: string
+    apiKey?: boolean
+    folder?: string
+    provider?: string
+  },
+): Promise<void> {
+  const refuse = (why: string) => {
+    io.err(why)
+    setExit(Exit.invalidInput)
+  }
+  if (opts.endpoint === undefined) return refuse('say where the endpoint is, with --endpoint <url>')
+  if (opts.apiKey || opts.folder || opts.provider)
+    return refuse('a custom endpoint has no provider, folder or --api-key: its key is --key-stdin')
+  try {
+    const { headers, key, model, models } = await endpointOpts(opts)
+    let named = name.trim().toLowerCase()
+    const chosen = await choosesFirst('endpoint')
+    const added = await acting(
+      io,
+      setExit,
+      {
+        do: 'add',
+        harness,
+        name,
+        kind: 'endpoint',
+        share: false,
+        endpoint: opts.endpoint,
+        ...(headers ? { headers } : {}),
+        ...(key ? { key } : {}),
+        ...(model ? { model } : {}),
+        ...(models && models.length > 0 ? { models } : {}),
+      },
+      (came) => {
+        named = came ?? named
+      },
+    )
+    if (!added) return
+    if (chosen) io.out(`${FIRST_CHOSEN}.`)
+    io.out(
+      `added ${named}. Nothing runs on it until you say so: \`tade links add <project> ${named}\`, \`tade accounts use ${named}\` or \`tade accounts orchestrator ${named}\``,
+    )
+    const cfg = await loadConfig(defaultConfigPath())
+    if (!cfg.ok) return
+    const list = await adapterFor(cfg.config, tadeHome(), harness, named).refreshModels?.()
+    if (list) io.out(`${named}: ${modelListSaid(list, Date.now())}`)
+  } catch (err) {
+    refuse((err as Error).message)
+  }
 }
 
 /** Whether a provider can be paid for with a plan here: Claude, today. An unknown one is refused by the add itself. */

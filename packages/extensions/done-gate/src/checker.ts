@@ -198,6 +198,8 @@ export function accountTrouble(
     return ownOffSays('the done-gate', name, 'choose an account on its page in Extensions')
   if (name && !accounts[name])
     return `the done-gate would run as ${name}, which is no account: choose one on its page in Extensions`
+  if (name && accounts[name]?.kind === 'endpoint')
+    return `the done-gate would run as ${name}, a custom endpoint, and it looks through Claude Code: choose another account on its page in Extensions`
   return name ? folderTrouble({ accounts }, ctx.home, name) : null
 }
 

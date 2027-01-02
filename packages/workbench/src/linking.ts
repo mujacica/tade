@@ -9,6 +9,7 @@ import {
   type Config,
   companyOf,
   companyOfAccount,
+  endpointHost,
   extensionEnabled,
   findSecret,
   foldersSaid,
@@ -19,12 +20,14 @@ import {
   holdsOf,
   isOwnSignIn,
   type LinkEdit,
+  type LinkWhen,
   linkedBy,
   linkedTo,
   linkedWho,
   linkRows,
   linksEdited,
   linksInUse,
+  linksTaken,
   linksWith,
   linksWithout,
   mayHaveHeard,
@@ -42,6 +45,7 @@ import {
   perCompany,
   reachSays,
   rowSaid,
+  rowsTaken,
   type Sender,
   seesEveryProject,
   sendRefused,
@@ -51,6 +55,7 @@ import {
   type TaskSize,
   type ThinkingLevel,
   tadeHeld,
+  whenSaid,
   workSaid,
   workWord,
 } from '@tade/core'
@@ -79,11 +84,14 @@ export type LinkChange =
       model?: string | undefined
       for?: TaskSize[] | undefined
       thinking?: ThinkingLevel | undefined
+      when?: LinkWhen | undefined
       /** Tried before the others. */
       first?: boolean | undefined
     }
   /** The model and thinking of one link, where it stands (`linksEdited`). */
   | ({ do: 'relink'; project: string } & LinkEdit)
+  /** When one link takes work, by its place in the list (`rowsTaken`). */
+  | { do: 'when'; project: string; row: number; when: LinkWhen }
   /** An account, or one model of it. */
   | { do: 'unlink'; project: string; account: string; model?: string | undefined }
   /** Every link of a project: it goes to any account nobody links again. */
@@ -137,6 +145,8 @@ export interface LinkHost {
   held(after: Config, project: string): string[]
   /** Why there is nothing of that name here to allow, or null. */
   missing(what: Allowable, name: string): string | null
+  /** Whether a linked project's agents read a connection without it being allowed (`ToGive.read`). */
+  reads?(name: string): boolean
   /** The machine agents run on. */
   platform?: NodeJS.Platform
   /** Who an account is signed in as, asked now. */
@@ -244,6 +254,11 @@ function changed(
     project.links = links
     return { after, writes: [{ key, value: links }] }
   }
+  if (change.do === 'when') {
+    const links = linksTaken(config, change.project, change.row, change.when)
+    project.links = links
+    return { after, writes: [{ key, value: links }] }
+  }
   const name = accountOf(config, change.account) ?? 'default'
   if (change.do === 'link') {
     const owner = companyOfAccount(config, name === 'default' ? null : name)
@@ -265,6 +280,7 @@ function changed(
             ...(change.model ? { model: change.model } : {}),
             ...(change.for ? { for: change.for } : {}),
             ...(change.thinking ? { thinking: change.thinking } : {}),
+            ...(change.when ? { when: change.when } : {}),
             ...(change.first ? { first: true } : {}),
           },
           who,
@@ -539,7 +555,7 @@ export async function linkingSays(on: LinkHost, change: LinkChange): Promise<str
   if (change.do === 'allow' || change.do === 'disallow') {
     const why = change.do === 'allow' ? on.missing(change.what, change.name) : null
     if (why) throw new Error(why)
-    return allowMeans(change)
+    return allowMeans(change, on.reads?.(change.name) === true)
   }
   if (change.do === 'folders') return foldersMean(on, after, change)
   if ((change.do === 'link' || change.do === 'relink') && change.model) {
@@ -627,20 +643,13 @@ function meansOf(
   }
   if (change.do === 'clear')
     return `${change.project} will have no linked accounts: ${companyOf(config, change.project) === null ? 'it may go to any account no project links' : `it is ${groupTitle(config, companyOf(config, change.project) ?? '')}'s, so nothing of it runs until it links one again`}.${linksInUse(after) ? '' : ' No project links one after this, so nothing is held to links any more.'}`
+  if (change.do === 'when') return `${takesMean(after, change)} ${orderSaid(after, change.project)}`
   const name = accountSaid(config, accountOf(config, change.account))
   if (change.do === 'every')
     return change.on
       ? `Your orchestrator and chats may run as ${name} with any project in them, so every project's content may be sent to it. An agent still runs as it only where its project links it.`
       : `${name} will carry only what the projects linked to it allow.`
-  const order = `${change.project}’s links, in the order they are tried: ${linkRows(
-    after,
-    change.project,
-  )
-    .map(
-      (row, index) =>
-        `${index + 1}. ${rowSaid(after, row)}${row.for.length === TASK_SIZES.length ? '' : ` for ${row.for.map(workWord).join(' and ')} work`}${row.thinking ? `, thinking ${row.thinking}` : ''}`,
-    )
-    .join('; ')}.`
+  const order = orderSaid(after, change.project)
   if (change.do === 'unlink')
     return change.model &&
       linkedTo(after, change.project).includes(accountOf(config, change.account))
@@ -651,7 +660,7 @@ function meansOf(
   const first = config.projects[change.project]?.links === undefined
   const owner = companyOfAccount(config, accountOf(config, change.account))
   return [
-    `The code of ${change.project} will be sent to Anthropic, on ${name}.`,
+    `The code of ${change.project} will be sent to ${sentTo(config, accountOf(config, change.account))}, on ${name}.`,
     owner === null
       ? `From now on ${name} carries only the projects linked to it.`
       : companyOf(config, change.project) === owner
@@ -662,23 +671,70 @@ function meansOf(
   ].join(' ')
 }
 
-/** What a changed link says now: `claude-opus-5-6, thinking high`. */
-const editSaid = ({ model, thinking }: LinkEdit): string =>
-  `${model ? bareModel(model) : 'any model it has'}${thinking ? `, thinking ${thinking}` : ''}`
+/** Who receives what an account sends, by the name a person knows them by. */
+function sentTo(config: Config, account: string | null): string {
+  const endpoint = account === null ? undefined : config.accounts[account]?.endpoint
+  return endpoint === undefined ? 'Anthropic' : endpointHost(endpoint)
+}
 
-function allowMeans({
-  do: how,
-  project,
-  what,
-  name,
-}: Extract<LinkChange, { do: 'allow' | 'disallow' }>): string {
-  if (how === 'disallow') return `${project}'s agents are no longer given ${name}.`
+/** A project's links in the order they are tried, with when each takes work where that is not always. */
+function orderSaid(after: Config, project: string): string {
+  const rows = linkRows(after, project).map((row, index) => {
+    const whens = new Set(
+      row.for.flatMap((size) =>
+        rowsTaken(after, project, size)
+          .filter((one) => one.row.at === row.at)
+          .map(({ when }) => when),
+      ),
+    )
+    const [when] = whens
+    return [
+      `${index + 1}. ${rowSaid(after, row)}`,
+      ...(row.for.length === TASK_SIZES.length
+        ? []
+        : [` for ${row.for.map(workWord).join(' and ')} work`]),
+      ...(row.thinking ? [`, thinking ${row.thinking}`] : []),
+      ...(whens.size === 1 && when && when !== 'always' ? [`, ${whenSaid(when)}`] : []),
+    ].join('')
+  })
+  return `${project}’s links, in the order they are tried: ${rows.join('; ')}.`
+}
+
+/** What a link taking work at another time means. */
+function takesMean(
+  after: Config,
+  { project, row, when }: Extract<LinkChange, { do: 'when' }>,
+): string {
+  const one = linkRows(after, project)[row - 1]
+  const said = one ? rowSaid(after, one) : `link ${row}`
+  if (when === 'always')
+    return `New agents of ${project} start on ${said} whenever it can run them and nothing before it took them.`
+  return when === 'full'
+    ? `New agents of ${project} start on ${said} while every link before it has used up its plan, and working ones may be moved there then.`
+    : `Nothing of ${project} starts on ${said} by itself: only what somebody names it for.`
+}
+
+/** What a changed link says now: `claude-opus-5-6, thinking high`. */
+const editSaid = ({ model, thinking, when }: LinkEdit): string =>
+  `${model ? bareModel(model) : 'any model it has'}${thinking ? `, thinking ${thinking}` : ''}${when ? `, ${whenSaid(when)}` : ''}`
+
+function allowMeans(
+  { do: how, project, what, name }: Extract<LinkChange, { do: 'allow' | 'disallow' }>,
+  reads: boolean,
+): string {
+  const changes = what === 'connections' && reads
+  if (how === 'disallow')
+    return changes
+      ? `${project}'s agents can no longer change anything through ${name}. They still read it, as the account they run on.`
+      : `${project}'s agents are no longer given ${name}.`
   if (what === 'env')
     return `${project}'s agents get the variable ${name}, with its value, at their next command. It goes to ${project}'s accounts wherever an agent prints it.`
   if (what === 'notes')
     return `${project}'s new agents are told the note about everything taken at ${name}.`
   if (what === 'folders')
     return `${project}'s agents can read and change what is in ${name}, from their next command. What they read there goes to ${project}'s accounts.`
+  if (changes)
+    return `${project}'s agents can change things through ${name}, as the account they run on, once agents may at all (\`extensions.connectors.agents_write\`). They read it already.`
   return `${project}'s agents can use ${name}, and read everything its sign-in can read: other projects' things too, which then go to ${project}'s accounts. Tade cannot narrow what it answers. An agent working now is offered it when it is started again.`
 }
 
@@ -728,6 +784,8 @@ export async function linkNow(
   if (change.do === 'folders')
     return foldersSaid(after, change.project, on.platform ?? process.platform)
   if (change.do === 'disallow') return `${change.name} is not allowed for ${change.project}.`
+  if (change.do === 'when')
+    return `Link ${change.row} of ${change.project} takes work ${whenSaid(change.when)}.`
   const name = accountSaid(after, accountOf(after, change.account))
   if (change.do === 'every')
     return change.on ? `${name} may see every project.` : `${name} may not see every project.`

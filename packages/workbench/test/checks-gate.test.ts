@@ -5,7 +5,7 @@ import { ConfigSchema, recordsDir, type TadeEvent, taskDir } from '@tade/core'
 import { describe, expect, it } from 'vitest'
 import { mkrepo, tmp } from '../../../test/fixtures/mkrepo.ts'
 import { CI_WORKFLOW, ciWorkflow } from '../../../test/fixtures/workflow.ts'
-import { checksAt, checksGate, pushOrCommit } from '../src/checks.ts'
+import { checksAt, checksGate, pushOrCommit, runProjectChecks } from '../src/checks.ts'
 
 // The rule about pushing without a green run, and what it can honestly do.
 
@@ -336,4 +336,38 @@ describe('how a project stands', () => {
     expect(stood.at.map((run) => run.check)).toEqual(['format'])
     expect(stood.rule.before).toBe('push')
   })
+})
+
+describe('what a check runs under', () => {
+  it('is its project’s own variables too, linked or not, and never the value written down', async () => {
+    const repo = mkrepo()
+    mkdirSync(join(repo.root, '.claude'))
+    writeFileSync(
+      join(repo.root, '.claude', 'settings.local.json'),
+      '{"env":{"SHOP_TOKEN":"made-up-token"}}',
+    )
+    for (const links of [undefined, [{ account: 'team' }]]) {
+      const home = tmp('tade-checks-home-')
+      const runs = await runProjectChecks({
+        config: config({
+          accounts: { team: { harness: 'durable' } },
+          projects: {
+            shop: {
+              root: repo.root,
+              test_command: '[ -n "$SHOP_TOKEN" ] && echo it has one',
+              ...(links ? { links } : {}),
+            },
+          },
+        }),
+        project: 'shop',
+        worktree: repo.root,
+        commit: repo.git('rev-parse', 'HEAD').trim(),
+        by: 'shop/refunds',
+        home,
+        tadeHome: home,
+      })
+      expect(runs.map((one) => [one.state, one.tail.trim()])).toEqual([['passed', 'it has one']])
+      expect(JSON.stringify(runs)).not.toContain('made-up')
+    }
+  }, 30_000)
 })

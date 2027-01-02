@@ -47,8 +47,9 @@ export interface ConfigChange {
   by: string
 }
 
-/** A leaf whose value is a credential, wherever it is: an extension's key, a session. */
-export const CREDENTIAL = /(?:^|[._])(?:key|token|secret|password|session|csrf)$/
+/** A leaf whose value is a credential, wherever it is: an extension's key, a session, a custom endpoint's headers. */
+export const CREDENTIAL =
+  /(?:^|[._])(?:key|token|secret|password|session|csrf)$|^accounts\.[^.]+\.headers(?:\.|$)/
 
 /**
  * What the file at `path` holds now, as data: what a line will say a key

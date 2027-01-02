@@ -1,4 +1,4 @@
-import type { AccountModels } from '@tade/core/pure'
+import type { AccountKind, AccountModels } from '@tade/core/pure'
 import type { PanelOutcome } from '../outcome.ts'
 import { stay } from '../outcome.ts'
 import type { SettingsPanel } from './state.ts'
@@ -32,7 +32,9 @@ export interface AccountShown {
   name: string | null
   /** What its own sign-in is called, on that row, where somebody named it (`workers.default_names`). */
   ownName?: string | null
-  kind: 'subscription' | 'api-key'
+  kind: AccountKind
+  /** Where a custom endpoint is. */
+  endpoint?: string | null
   /** Whose it is, as the harness names the provider (`providerOf`). */
   whose?: string
   /** Which projects it may carry, in words worked out from the rules (`carriesSaid`). */
@@ -85,6 +87,8 @@ export function accountActions(
           harness,
           account: at,
         })
+      } else if (one.kind === 'endpoint') {
+        actions.push({ id: id('key', harness, at), label: 'Set its key…', harness, account: at })
       } else if (one.canSignIn) {
         actions.push({
           id: id('sign-in', harness, at),
@@ -165,6 +169,11 @@ export function accountActions(
           label: 'Add an API-key account…',
           harness,
         })
+      actions.push({
+        id: id('add-endpoint', harness, null),
+        label: 'Add a custom endpoint…',
+        harness,
+      })
       if (mine.length > 0)
         actions.push({ id: id('models', harness, null), label: 'Refresh models', harness })
     }

@@ -2,7 +2,7 @@
    down the left, the project tabs along the top, the agents sidebar (or, on
    the Inbox, its list), the pane, the orchestrator's strip and the foot bar —
    each edge a grip (`sizes.js`) whose size is a variable on `<body>` — and the
-   four screens down the right (`.tabs`), in the body's own right padding so no
+   five screens down the right (`.tabs`), in the body's own right padding so no
    grid has to make room for them. One set of rules from a phone's 360px to 1920. */
 /* Only a region inside the frame scrolls. In particular, iOS cannot scroll the
    document to reveal a focused composer and leave the top bar pushed down. */
@@ -347,11 +347,12 @@ body.on-inbox .grip-side {
 .rail > .rail-tile {
   width: calc(100% - var(--s1));
 }
-.rail > .rail-threads {
+.rail > :is(.rail-threads, .rail-todos) {
   padding-bottom: var(--s1);
 }
 .rail .rail-letter,
-.rail-threads > .ic {
+.rail-threads > .ic,
+.rail-todos > .ic {
   position: relative;
   display: grid;
   place-items: center;
@@ -362,7 +363,8 @@ body.on-inbox .grip-side {
   background: var(--tile, var(--m-off));
   color: var(--main-ink);
 }
-.rail-threads > .ic {
+.rail-threads > .ic,
+.rail-todos > .ic {
   padding: var(--s2);
   color: inherit;
 }
@@ -551,12 +553,15 @@ body.on-inbox .grip-side {
 .mood-seen {
   --tile: var(--inbox-seen);
 }
-/* Threads under the Inbox: a quiet tile with its icon, lit as a machine is. */
-.rail-threads {
+/* Threads and To-do under the Inbox: quiet tiles with their icons, lit as a machine is. */
+.rail-threads,
+.rail-todos {
   color: var(--dim);
 }
 .rail-threads.on,
-.rail-threads:hover {
+.rail-threads:hover,
+.rail-todos.on,
+.rail-todos:hover {
   color: var(--ink);
 }
 /* Fainter where it is only what was last said: the square, never the words under it. */
@@ -577,6 +582,11 @@ body.on-inbox .grip-side {
   font: 700 var(--fs1) / 18px var(--ui);
   text-align: center;
   box-shadow: 0 0 0 2px var(--rail);
+}
+/* How many there are, where nothing of it waits on you. */
+.rail-badge.is-quiet {
+  background: var(--sel);
+  color: var(--dim);
 }
 .rail-badge.is-dot {
   min-width: 10px;

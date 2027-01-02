@@ -74,7 +74,7 @@ describe('tade links', () => {
     )
     const said = (await tade('links')).out
     expect(said).toMatch(
-      /ledger +1\. northwind · claude-opus-5-6 for heavy work thinks: high\n +2\. northwind · sonnet\n +shared evenly/,
+      /ledger +1\. northwind · claude-opus-5-6 for heavy work thinks: high · always\n +2\. northwind · sonnet · always\n +shared evenly/,
     )
     const bad = await tade('links', 'add', 'tides', 'spare', '--for', 'huge')
     expect(bad.code).toBe(2)

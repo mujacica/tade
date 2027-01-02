@@ -177,6 +177,21 @@ alone is every agent row's word; read through `orchestratorAccount`; cleared wit
 automates the same choice among the same accounts, and is laid over `accountFor` rather than
 writing it (`change-the-spend`).
 
+**When an account is used is said, never worked out** (`core/src/account-use.ts`). With more than one,
+new work with no account said for it does not start (`accountUnsaid`, `orchestratorUnsaid`), and the
+refusal says how to say it; leaving it out is an answer only with one sign-in, so the first account
+added writes `default` for what ran already (`firstChoices`), and a page writes `default` for the own
+sign-in (`ownByName`). A later link takes work only by its `when` (`always`, `full`, `asked`), a swap
+goes only to `workers.swap.to`, and an orchestrator only to its `when_full`. Anything new that picks
+an account asks one of these, and moves nothing where none was said.
+
+**An account may be an OpenAI-compatible server** (`accounts.<name>.kind: endpoint`, with `endpoint`,
+`headers`, `key`, `model`, `models`; `core/src/endpoint.ts`). Its key and every header are
+credentials (`credentialAt`), its address is `never`, and all three are read from the config at each
+request (`endpointAccount`) and are in no launch file, spec, environment, line or error. What runs on
+one reaches only its own models (`WorkerAdapter.ownModelsOnly`), and its cost is never known. A
+caller that runs Claude Code itself refuses one rather than run as the own sign-in (the done-gate).
+
 **An account may be a folder the person already has** (`accounts.<name>.folder`), and the own sign-in
 may be no account at all (`workers.own_sign_in`). Both are `asked` with a sentence, and both are acts
 rather than writes (`ACTED`, `app/src/settings.ts`): `workbench/src/own-folders.ts` starts agents
@@ -203,7 +218,7 @@ agent: there, what the orchestrator writes goes through unless it names another 
 and a test for each says so.
 
 A link may name a model, sizes and thinking, and **the rows are read in `core/src/link-rows.ts` alone**.
-A new agent takes the first row for its size that can run (`pickRow`, `workbench/src/link-start.ts`);
+A new agent takes the first row for its size that can run and whose `when` lets it (`pickRow`, `workbench/src/link-start.ts`);
 another reason a row cannot run is a line in its `whyNot`. Where none can, `NoLinkRuns` says each row's
 reason: a caller shows its words, and the queue waits and tries again (`linkWait`). A list of models
 for a linked project is `linkedModels`, never an account's own.
@@ -232,6 +247,13 @@ machine's asks it: `envGiven` before a command runs (the agent host, a worktree'
 `connectionGiven` before a tool is offered or called, `notesGiven` before a prompt is composed,
 `mayKnowOf` before one project is told of another. A new variable every program needs goes in its
 fixed list; one that holds a key never does. `tade links given <project>` says what is kept back.
+claude.ai's connectors are read without being allowed, as the account the agent runs on, and allowed
+only to change something (`extensions.connectors.reads_by_name` asks it for reading too).
+
+**A project's own variables are its own, links or not**: the `env` of its `.claude/settings.local.json`,
+which `core/src/project-env.ts` alone reads, at every command. What runs a project's commands asks
+`commandsEnv`, which lays them over `envGiven`. Only names are ever told or written down; a name that
+steers Tade, the harness, git or the loader is refused in `steers`, and said.
 
 **What becomes of a linked project's agents reaching outside it is `never` as well**
 (`projects.<name>.other_folders`, and `allow.folders` for one let through). `core/src/folders.ts` says

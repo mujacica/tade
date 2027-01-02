@@ -25,6 +25,7 @@ const PROVIDER_NAMES: Readonly<Record<string, string>> = {
   ollama: 'Ollama',
   'claude-code': 'Claude',
   'openai-codex': 'ChatGPT',
+  endpoint: 'Custom endpoint',
   family: 'Families',
 }
 

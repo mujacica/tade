@@ -1394,15 +1394,15 @@ async function footCard(page: Page): Promise<void> {
 async function ruleRoom(page: Page, where: string): Promise<void> {
   const room = (await page.evaluate(`(() => {
     const rule = document.querySelector('.rail-rule').getBoundingClientRect()
-    const threads = document.querySelector('.rail-threads .rail-tip').getBoundingClientRect()
+    const todos = document.querySelector('.rail-todos .rail-tip').getBoundingClientRect()
     const box = document.querySelector('.rail-tiles .machine').getBoundingClientRect()
-    return { above: rule.top - threads.bottom, below: box.top - rule.bottom }
+    return { above: rule.top - todos.bottom, below: box.top - rule.bottom }
   })()`)) as { above: number; below: number }
   note(
     'rule room',
     where,
     Math.abs(room.above - room.below) < 0.1,
-    `${room.above.toFixed(1)} px from Threads to the rule, ${room.below.toFixed(1)} px from the rule to the machine’s box`,
+    `${room.above.toFixed(1)} px from To-do to the rule, ${room.below.toFixed(1)} px from the rule to the machine’s box`,
   )
 }
 

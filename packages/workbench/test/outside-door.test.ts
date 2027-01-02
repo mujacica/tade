@@ -82,7 +82,7 @@ describe('once a project is linked', () => {
     const any = { projects: [], every: true }
     expect(await one.door.why({ ...any, to: one.claude('spare') })).toBeNull()
     expect(await one.door.why({ ...any, to: one.claude('northwind') })).toContain('not marked')
-    expect(await one.door.why({ ...any, to: SERVICE })).toContain('only Claude accounts')
+    expect(await one.door.why({ ...any, to: SERVICE })).toContain('only an account can')
   })
 
   it('sends a service nothing of a linked project, and the rest as before', async () => {

@@ -841,6 +841,7 @@ const account = (over: Partial<AccountAway> & Pick<AccountAway, 'name'>): Accoun
   title: 'Accounts',
   ownName: null,
   kind: 'subscription',
+  endpoint: null,
   provider: 'Claude',
   everyProject: false,
   company: null,
@@ -875,12 +876,14 @@ export const ACCOUNTS: AccountsAnswer = {
       { account: 'side', words: 'side', off: 'not allowed to see every project' },
       { account: 'deepseek', words: 'deepseek', off: 'can’t yet: a key account' },
     ],
+    next: ['side'],
   },
   machine: [{ provider: 'OpenRouter', where: 'OPENROUTER_API_KEY' }],
   providers: [
     { id: 'anthropic', title: 'Claude', pays: ['subscription', 'api-key'] },
     { id: 'deepseek', title: 'DeepSeek', pays: ['api-key'] },
     { id: 'openrouter', title: 'OpenRouter', pays: ['api-key'] },
+    { id: 'endpoint', title: 'Custom endpoint', pays: ['endpoint'] },
   ],
   accounts: [
     account({
@@ -906,6 +909,15 @@ export const ACCOUNTS: AccountsAnswer = {
       carries: 'atlas-docs (it links nothing)',
       models: 'models never read',
       windows: [{ label: '5h', minutes: 300, used: 8 }],
+    }),
+    account({
+      name: 'gpu-box',
+      kind: 'endpoint',
+      endpoint: 'https://llm.example.com/v1',
+      provider: 'Custom endpoint',
+      carries: 'parcel-api',
+      canSignIn: false,
+      models: '2 models, read 5m ago',
     }),
     account({
       name: 'deepseek',

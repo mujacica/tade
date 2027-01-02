@@ -240,7 +240,7 @@ describe('accounts', () => {
     // Chosen by it: written as the own sign-in, so a later name strands nothing.
     await client.useAccount('durable', 'personal')
     await client.useAccount('durable', 'sentry')
-    expect(config().workers.accounts?.['durable']).toBeUndefined()
+    expect(config().workers.accounts?.['durable']).toBe('default')
     await client.useAccount('durable', 'sentry', 'app')
     expect(config().projects.app.accounts['durable']).toBe('default')
     const task = await client.createTask({ project: 'app', slug: 'named', intent: 'fix it' })

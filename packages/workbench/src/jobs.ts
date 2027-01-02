@@ -21,6 +21,7 @@ import {
   jobsShown,
   jobsWithTade,
   lastLineOf,
+  projectEnvOf,
   runProgram,
   shellRun,
   type TadeEvent,
@@ -553,7 +554,12 @@ export class Jobs {
         cwd,
         deadline: minutes === null ? null : Date.now() + minutes * 60_000,
       },
-      { ...this.env(), ...run.env },
+      {
+        ...this.env(),
+        // A task's own command has its project's variables, as its `bash` has (`project-env.ts`).
+        ...(task === null ? {} : projectEnvOf(this.host.config, task.split('/')[0] ?? '').env),
+        ...run.env,
+      },
     )
     // Its keeper's pid written, so a stop straight after this has something to stop.
     const until = Date.now() + STOP_MS

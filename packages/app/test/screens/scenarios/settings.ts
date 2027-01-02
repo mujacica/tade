@@ -335,6 +335,7 @@ function linkFacts() {
           model: 'claude-opus-5-6',
           thinking: 'high',
           work: 'Heavy work',
+          takes: 'always',
           off: '',
         },
         {
@@ -343,6 +344,7 @@ function linkFacts() {
           model: '',
           thinking: '',
           work: 'every kind of work',
+          takes: 'when the plans before it are full',
           off: '',
         },
       ],

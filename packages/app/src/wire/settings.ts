@@ -30,6 +30,7 @@ import {
   openedGroup,
   orchestratorAccount,
   orchestratorsRefused,
+  ownByName,
   ownSignInName,
   parseSetting,
   projectsMoved,
@@ -1064,6 +1065,7 @@ export class Settings implements Subject {
    */
   async write(path: string, value: string, by = 'window', said = ''): Promise<string> {
     if (ACTED.test(path)) return this.acted(path, value, by, said)
+    value = ownByName(this.wire.opts.config, path, value)
     if (path.endsWith('.thinking') && value.trim() !== '') {
       await this.ensureModelLevels(path)
     }

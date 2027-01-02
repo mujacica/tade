@@ -6,24 +6,24 @@
   ▄▄│                             │  push never · approvals bypass · checks before push · red hold · wakes 8 · …   │    
    #│▌ Agents                    ▕│                                                                                │    
   ▀▀│▌   push never · approvals… ▕│                                                                               ▕│    
-────│▌                           ▕│ THREADS                                                                       ▕│    
-▖ ▄▄│  Talking to Tade           ▕│ EVERY THREAD                                                                  ▕│    
-▌  M│    Tade on its default · … ▕│ Model for threads                medium — Default model               ▾       ▕│    
-▘ ▀▀│                            ▕│                                                                               ▕│    
-    │  Away & notifications    ● ▕│ Thinking for threads             as medium tasks (the harness decide… ▾       ▕│    
-    │    away off · reach loopb… ▕│                                                                               █│    
-    │                            ▕│ Account for threads              as medium tasks (own sign-in)        ▾       █│    
-    │  Projects              ▲ 1 ▕│                                                                               ▕│    
-    │    2 differ from machine   ▕│ Name new threads with            small — Default model                ▾       ▕│    
-────│                            ▕│                                                                               ▕│    
-    │  Project groups            ▕│ Archive quiet threads after       ‹   14   ›                                  ▕│╮   
-   ▦│    none yet                ▕│                                                                               ▕││   
-   ≡│                            ▕│ Tell me when a thread replies    all, in threads you started or wrot… ▾       ▕││   
-   ○│  This machine            ● ▕│                                                                               ▕│╯   
-    │    laptop · awake          ▕│ IN #GENERAL                                                                   ▕│    
-━   │                            ▕│▌Model in #general                as every thread (medium — Default m… ▾       ▕│   ━
-    │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│▌                                what a new thread’s agent in #general starts  ▕│    
-    │  Tade itself               ▕│▌                                on: a size, a route or a model; empty is as … ▕│   ▕
+────│▌                           ▕│ Swap accounts to                 none: nothing moves                          ▕│    
+▖ ▄▄│  Talking to Tade           ▕│                                                                               ▕│    
+▌  M│    Tade on its default · … ▕│                                                                               ▕│    
+▘ ▀▀│                            ▕│ THREADS                                                                       ▕│    
+    │  Away & notifications    ● ▕│ EVERY THREAD                                                                  ▕│    
+    │    away off · reach loopb… ▕│ Model for threads                medium — Default model               ▾       █│    
+    │                            ▕│                                                                               █│    
+    │  Projects              ▲ 1 ▕│ Thinking for threads             as medium tasks (the harness decide… ▾       ▕│    
+    │    2 differ from machine   ▕│                                                                               ▕│    
+────│                            ▕│ Account for threads              as medium tasks (own sign-in)        ▾       ▕│    
+    │  Project groups            ▕│                                                                               ▕│╮   
+   ▦│    none yet                ▕│ Name new threads with            small — Default model                ▾       ▕││   
+   ≡│                            ▕│                                                                               ▕││   
+   ○│  This machine            ● ▕│ Archive quiet threads after       ‹   14   ›                                  ▕│╯   
+    │    laptop · awake          ▕│                                                                               ▕│    
+━   │                            ▕│▌Tell me when a thread replies    all, in threads you started or wrot… ▾       ▕│   ━
+    │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│▌                                when a reply in a thread tells you, while you ▕│    
+    │  Tade itself               ▕│▌                                are away from every screen: all, asks or non… ▕│   ▕
     │    telemetry · extensions… ▕│▌                                                                              ▕│   ▕
     │                            ▕│ ● not default · enter edit · ? meaning · / search · c changed                  │   ▕
     │                            ▕│                                                   Open config.yaml     Done    │   ▕

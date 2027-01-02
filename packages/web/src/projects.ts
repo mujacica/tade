@@ -1,5 +1,5 @@
 import type { IncomingMessage } from 'node:http'
-import { type GroupCard, THINKING_LEVELS } from '@tade/core'
+import { type GroupCard, LINK_WHEN, THINKING_LEVELS } from '@tade/core'
 import { z } from 'zod'
 import type { Device } from './devices.ts'
 import { type Refusal, refuse } from './errors.ts'
@@ -19,6 +19,8 @@ const Name = z.string().min(1).max(NAME_MAX)
 const Model = z.string().max(200)
 const Size = z.enum(['small', 'medium', 'large'])
 const Thinking = z.enum(THINKING_LEVELS)
+/** When a link takes work; left out of a change, as it was. */
+const When = z.enum(LINK_WHEN)
 
 /** One model an account last said it has: `id` as a link writes it, `levels` empty where it did not say. */
 export interface LinkModel {
@@ -50,6 +52,9 @@ export interface ProjectCard {
       account: string | null
       model: string
       thinking: string
+      /** When it takes that work: `always`, `full`, `asked`, or `unsaid`, and in words. */
+      when: string
+      takes: string
       off: string
     }[]
   }[]
@@ -101,6 +106,7 @@ const Relink = {
   was: Model.optional(),
   model: Model.optional(),
   thinking: Thinking.optional(),
+  when: When.optional(),
 }
 
 /** What a call asks: a look, what a link would do, or one press. Nothing else is read. */
@@ -113,6 +119,7 @@ export const ProjectsCall = z.discriminatedUnion('do', [
     model: Model.optional(),
     for: z.array(Size).max(3).optional(),
     thinking: Thinking.optional(),
+    when: When.optional(),
   }),
   z.strictObject({
     do: z.literal('link'),
@@ -121,6 +128,7 @@ export const ProjectsCall = z.discriminatedUnion('do', [
     model: Model.optional(),
     for: z.array(Size).max(3).optional(),
     thinking: Thinking.optional(),
+    when: When.optional(),
     /** What `says` answered, which must still be true. */
     seen: z.string().max(8000),
   }),

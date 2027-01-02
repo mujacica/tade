@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { type Caller, ExtensionHost, type ExtensionWorkbench } from '@tade/extensions-core'
 import { extensionConformance } from '@tade/extensions-core/conformance'
@@ -85,6 +85,8 @@ async function world(
     has?: object
     settings?: Record<string, unknown>
     projects?: Record<string, { root: string; links?: { account: string }[]; allow?: object }>
+    /** What the account runs on, where that is no Claude plan. */
+    notClaude?: string
   } = {},
 ) {
   const { path } = program()
@@ -119,9 +121,15 @@ async function world(
     lanes: () => [],
     agents: () => [],
     startAgent: async () => ({ task: '', worktree: '' }),
-    signIn: async (about: object) => {
+    signIn: async (about: { project?: string }) => {
       signedInFor.push(about)
-      return { account: 'team', folder }
+      const links = projects[about.project ?? '']?.links
+      return {
+        account: 'team',
+        folder,
+        ...(opts.notClaude ? { notClaude: opts.notClaude } : {}),
+        ...(links ? { linked: links.some((one) => one.account === 'team') } : {}),
+      }
     },
   } as unknown as ExtensionWorkbench
   const call = async (name: string, input: object = {}, caller: Caller = AGENT) =>
@@ -138,6 +146,25 @@ extensionConformance(() => connectorsExtension(), {
 describe('the extension', () => {
   it('is called Claude.ai without changing its id', () => {
     expect(connectorsExtension()).toMatchObject({ name: 'connectors', title: 'Claude.ai' })
+  })
+
+  it('is on where nobody said, and off once they do', async () => {
+    const state = async (said: object) =>
+      (
+        await ExtensionHost.load({
+          builtin: [connectorsExtension()],
+          config: { extensions: said, projects: {} } as never,
+          home: tmp('tade-connectors-'),
+          env: { PATH: starter.path },
+        })
+      ).list()[0]?.state
+    expect(await state({})).toBe('ready')
+    expect(await state({ connectors: { enabled: false } })).toBe('off')
+  })
+
+  it('keeps what loosens a linked project out of the orchestrator’s reach', () => {
+    const one = connectorsExtension().settings?.find((each) => each.key === 'reads_by_name')
+    expect(one).toMatchObject({ unset: false, reach: { reach: 'never' } })
   })
 })
 
@@ -240,13 +267,55 @@ describe('a call', () => {
 })
 
 describe('a project linked to accounts', () => {
-  it('reaches only the connectors it allows, by name', async () => {
-    const root = tmp('tade-shop-')
-    const { call } = await world({
-      projects: {
-        shop: { root, links: [{ account: 'team' }], allow: { connections: ['Tickets'] } },
-      },
+  const shop = (allow: object = {}) => ({
+    shop: { root: tmp('tade-shop-'), links: [{ account: 'team' }], ...allow },
+  })
+  const TICKETS = { allow: { connections: ['Tickets'] } }
+
+  it('reads every connector of the account it runs as, and changes only through one it allows', async () => {
+    const settings = { agents_write: true }
+    const { call, host } = await world({ projects: shop(), settings })
+    const said = await call('connectors_list')
+    expect(said).toContain('- Tickets: 2 tools')
+    expect(said).toContain('- Chat (2): 1 tools')
+    expect(said).not.toContain('tade links allow')
+    expect(await call('connectors_read', { connector: 'Chat (2)', tool: 'readThread' })).toContain(
+      'heard',
+    )
+    const move = { connector: 'Tickets', tool: 'moveTicket' }
+    await expect(call('connectors_write', move)).rejects.toThrow(
+      'not turned on for this project but to read: only the person can turn it on, with `tade links allow shop "Tickets"`',
+    )
+    expect(host.connectionsRead()).toEqual(['Chat (2)', 'Tickets'])
+    const open = await world({ projects: shop(TICKETS), settings })
+    expect(await open.call('connectors_write', move)).toContain('heard')
+    // Allowed by name is not agents_write: that is asked for as well.
+    const shut = await world({ projects: shop(TICKETS) })
+    await expect(shut.call('connectors_write', move)).rejects.toThrow('agents may only read')
+  })
+
+  it('is refused on an account the window does not say it links', async () => {
+    const { host, asked } = await world({ projects: shop() })
+    for (const linked of [false, undefined]) {
+      const tade = {
+        pid: 1,
+        signIn: async () => ({
+          account: 'team',
+          folder: tmp('tade-account-'),
+          ...(linked === undefined ? {} : { linked }),
+        }),
+      } as unknown as ExtensionWorkbench
+      await expect(host.call('connectors_list', {}, { caller: AGENT, tade })).rejects.toThrow()
+    }
+    expect(asked()).toEqual([])
+  })
+
+  it('reaches only the connectors it allows, by name, where the person asks for that', async () => {
+    const { call, host } = await world({
+      projects: shop(TICKETS),
+      settings: { reads_by_name: true },
     })
+    expect(host.connectionsRead()).toEqual([])
     const said = await call('connectors_list')
     expect(said).toContain('- Tickets: 2 tools')
     expect(said).toContain('tade links allow shop "Chat (2)"')
@@ -270,7 +339,51 @@ describe('a project linked to accounts', () => {
     await expect(any.call('connectors_list', {}, { kind: 'orchestrator' })).rejects.toThrow(
       'Not sent.',
     )
-    expect(await any.call('connectors_list')).toContain('not turned on')
+    expect(await any.call('connectors_list')).toContain('- Tickets')
+  })
+})
+
+describe('what a model is told', () => {
+  const agent = (host: ExtensionHost, as?: { account: string | null; notClaude?: string }) =>
+    host.agentPrompt({ name: 'shop', root: '/' }, { boxed: false, ...(as ? { as } : {}) })
+
+  it('is to look before it says it has no access, and what its own account has', async () => {
+    const { host, call } = await world()
+    expect(agent(host, { account: 'team' })).toContain('before connectors_list has said so')
+    expect(agent(host, { account: 'team' })).not.toContain('This account has')
+    await call('connectors_list')
+    expect(agent(host, { account: 'team' })).toContain('This account has Chat (2), Tickets.')
+    expect(host.orchestratorPrompt(undefined, { account: 'team' })).toContain(
+      'This account has Chat (2), Tickets.',
+    )
+    // Never another account's, nor anybody's where whose they are was not said.
+    for (const as of [{ account: 'other' }, { account: null }, undefined]) {
+      expect(agent(host, as)).not.toContain('Tickets')
+      expect(host.orchestratorPrompt(undefined, as)).not.toContain('Tickets')
+    }
+    expect(host.agentPrompt({ name: 'shop', root: '/' }, { boxed: true })).toBe('')
+  })
+
+  it('is that there are none on what is no Claude plan, and a call says the same', async () => {
+    const notClaude = 'an API key'
+    const { host, call, asked } = await world({ notClaude })
+    expect(agent(host, { account: 'team', notClaude })).toContain('team, which is an API key')
+    expect(agent(host, { account: 'team', notClaude })).not.toContain('connectors_read')
+    await expect(call('connectors_list')).rejects.toThrow('it has none, and no other account')
+    expect(asked()).toEqual([])
+  })
+
+  it('names nobody’s from before they were kept by account, and lets one be allowed', async () => {
+    const { host, home, call } = await world()
+    mkdirSync(join(home, 'connectors'))
+    writeFileSync(join(home, 'connectors', 'known.json'), '["Old", "Tickets"]')
+    expect(host.connections()).toEqual(['Old', 'Tickets'])
+    expect(agent(host, { account: 'team' })).not.toContain('Tickets')
+    await call('connectors_list')
+    expect(JSON.parse(readFileSync(join(home, 'connectors', 'known.json'), 'utf8'))).toEqual({
+      '?': ['Old'],
+      team: ['Chat (2)', 'Tickets'],
+    })
   })
 })
 

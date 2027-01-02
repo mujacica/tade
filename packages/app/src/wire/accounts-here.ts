@@ -1,10 +1,14 @@
 import type { Config, KeyReading, KeySpend } from '@tade/core'
 import {
+  CUSTOM,
+  ENDPOINT,
   goneSaid,
+  headersIn,
   KEYS_AND_AGENTS,
   modelListSaid,
   modelsAsked,
   orchestratorAccount,
+  orchestratorNext,
   ownSignInName as ownNameOf,
   ownSignInName,
   ownSignInOn,
@@ -90,9 +94,13 @@ export class AccountsHere implements WebAccounts {
       tade: {
         account: orchestratorAccount(config),
         offers: tadeOffers(config, ownName),
+        next: orchestratorNext(config).map((one) => one ?? ownName ?? 'your own sign-in'),
       },
       machine: machineKeys(this.wire.live?.keyReadingsHeld() ?? [], config),
-      providers: PROVIDERS.map((one) => ({ ...one, pays: [...one.pays] })),
+      providers: [
+        ...PROVIDERS.map((one) => ({ ...one, pays: [...one.pays] })),
+        { id: ENDPOINT, title: CUSTOM, pays: [ENDPOINT] },
+      ],
       said,
       trouble,
       keys: KEYS_AND_AGENTS,
@@ -171,19 +179,50 @@ export class AccountsHere implements WebAccounts {
           return `${this.whoOf(call.harness, call.account)} is signed out.`
         case 'add': {
           const folder = call.folder?.trim()
-          await client.addAccount({
+          const custom = call.kind === ENDPOINT
+          const headers = headersIn((call.headers ?? '').split('\n'))
+          const wrote = await client.addAccount({
             name: call.name,
             harness: call.harness,
             kind: call.kind,
-            ...(folder ? { folder } : {}),
-            ...(call.provider ? { provider: call.provider } : {}),
+            ...(folder && !custom ? { folder } : {}),
+            ...(call.provider && !custom ? { provider: call.provider } : {}),
+            ...(custom
+              ? {
+                  endpoint: call.endpoint ?? '',
+                  headers,
+                  ...(call.key?.trim() ? { key: call.key } : {}),
+                  ...(call.model?.trim() ? { model: call.model } : {}),
+                }
+              : {}),
           })
           const name = call.name.trim().toLowerCase()
-          if (folder) return `${name} is added, in ${folder}.`
-          return call.kind === 'api-key'
-            ? `${name} is added: set its key.`
-            : `${name} is added: sign it in.`
+          const did = custom
+            ? `${name} is added, and is asked for its models. Nothing runs on it until you say so: link it to a project, or move Tade to it.`
+            : folder
+              ? `${name} is added, in ${folder}.`
+              : call.kind === 'api-key'
+                ? `${name} is added: set its key.`
+                : `${name} is added: sign it in.`
+          return wrote ? `${did} ${wrote}.` : did
         }
+        case 'endpoint':
+          return await client.setEndpoint(call.account, {
+            endpoint: call.endpoint,
+            model: call.model.trim() || null,
+          })
+        case 'headers': {
+          const headers = headersIn(call.headers.split('\n'))
+          const count = Object.keys(headers).length
+          await client.setEndpoint(call.account, { headers })
+          return count === 0
+            ? `${call.account} is sent no headers of yours.`
+            : `${call.account} is sent ${count === 1 ? '1 header' : `${count} headers`} of yours with every request.`
+        }
+        case 'tade-next':
+          return await client.orchestratorRunsAs({
+            whenFull: call.account === '' ? null : [call.account],
+          })
         case 'folder': {
           const thinks = client.orchestratorSignIn() === call.account
           const told = await client.setAccountFolder(call.account, call.folder.trim() || null)
@@ -277,6 +316,7 @@ export function awayOf(view: AccountView): AccountAway {
     name: view.name,
     ownName: view.ownName,
     kind: view.kind,
+    endpoint: view.endpoint,
     provider: providerTitle(view.whose),
     everyProject: view.everyProject,
     company: view.company,

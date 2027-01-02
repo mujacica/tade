@@ -294,7 +294,7 @@ describe('the own sign-in as an account', () => {
           ? [[row.path, row.type.options.join(',')]]
           : [],
       )
-    expect(choices(true)).toContainEqual(['workers.accounts.durable', ',work,ci'])
+    expect(choices(true)).toContainEqual(['workers.accounts.durable', 'default,work,ci'])
     expect(choices(false)).toEqual([
       ['workers.sizes.small.account', ',work'],
       ['workers.sizes.medium.account', ',work'],
@@ -435,7 +435,7 @@ describe('links between projects and accounts', () => {
       expect(mayRunOn(c, 'gone', 'spare')).toBe(false)
       expect(sendRefused(c, agent('gone'), 'spare')).toContain('Open gone again')
       expect(sendRefused(c, agent('ledger'), { provider: 'openai-codex' })).toContain(
-        'only Claude accounts can be linked',
+        'only Claude accounts and custom endpoints can be linked',
       )
       // Nobody links it, so a project with none runs there as it did.
       expect(sendRefused(c, agent('notebook'), { provider: 'openai-codex' })).toBeNull()
@@ -693,7 +693,7 @@ describe('links between projects and accounts', () => {
   describe('links that name models', () => {
     const LINKS = [
       { account: 'bluefin-team', model: 'claude-opus-5-6', for: ['large'], thinking: 'high' },
-      { account: 'bluefin-pro', model: 'opus', for: ['large'] },
+      { account: 'bluefin-pro', model: 'opus', for: ['large'], when: 'full' },
       { account: 'bluefin-team', model: 'claude-code/claude-sonnet-5-6', for: ['medium', 'small'] },
     ]
     const c = config({ projects: { tides: { root: '/t', links: LINKS }, plain: { root: '/p' } } })
@@ -710,7 +710,7 @@ describe('links between projects and accounts', () => {
 
     it('say what each size starts on, in order, and nothing of a project with none', () => {
       expect(sizeSaid(c, 'tides', 'large')).toBe(
-        'bluefin-team · claude-opus-5-6, then bluefin-pro · opus',
+        'bluefin-team · claude-opus-5-6, then bluefin-pro · opus when the plans before it are full',
       )
       expect(sizeSaid(c, 'plain', 'large')).toBeNull()
       const heavy = config({ projects: { tides: { root: '/t', links: LINKS.slice(0, 1) } } })
@@ -1206,7 +1206,7 @@ describe('companies, and the accounts that are their own', () => {
       // Its links decide, so a choice beside them is drawn only where one was made.
       expect(options('projects.ledger.accounts.durable')).toBeNull()
       expect(options('groups.bluefin.accounts.durable')).toEqual(['', 'bf-team'])
-      expect(options('orchestrator.account')).toEqual(['', 'mine', 'loose'])
+      expect(options('orchestrator.account')).toEqual(['default', 'mine', 'loose'])
     })
 
     it('sends nothing of its projects to a service, and says whose they are', () => {
@@ -1833,7 +1833,16 @@ describe('what the Projects page says, from the rules', () => {
     const rows = linksByWork(P, 'atlas')
     expect(rows.map((one) => one.work)).toEqual(['heavy', 'normal', 'easy'])
     expect(rows[0]?.rows).toEqual([
-      { at: 1, row: 1, account: 'work', model: 'opus', thinking: '', off: '' },
+      {
+        at: 1,
+        row: 1,
+        account: 'work',
+        model: 'opus',
+        thinking: '',
+        when: 'always',
+        takes: 'always',
+        off: '',
+      },
     ])
     expect(rows[2]?.rows).toEqual([])
   })

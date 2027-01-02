@@ -221,6 +221,52 @@ describe('accounts', () => {
     })
   })
 
+  it('add a custom endpoint by its address, its key and its headers, and ask those of nothing else', () => {
+    const add = pressesOf(accountsPage(ACCOUNTS)).find((one) => one.post?.body?.do === 'add')
+    const asks = (add?.asks ?? []) as { name: string; kind: string; when?: { is: string[] } }[]
+    for (const name of ['endpoint', 'key', 'headers', 'model'])
+      expect(asks.find((one) => one.name === name)?.when, name).toEqual({
+        ask: 'provider',
+        is: ['endpoint'],
+      })
+    expect(asks.find((one) => one.name === 'key')?.kind).toBe('secret')
+    const call = {
+      ...add?.post?.body,
+      name: 'gpu-box',
+      kind: 'endpoint',
+      provider: 'endpoint',
+      endpoint: 'https://llm.example.com/v1',
+      headers: 'X-Team: a\nX-Org: b',
+      key: '',
+      model: '',
+    }
+    expect(AccountsCall.safeParse(call).success).toBe(true)
+  })
+
+  it('say where a custom endpoint is, never a bar or a sign-in, and change it there', () => {
+    const made = accountsPage(ACCOUNTS)
+    type Part = { title: string; rows: { facts: { name: string; words: string }[] }[] }
+    const card = (made.parts as Part[]).find((part) => part.title === 'gpu-box')
+    const facts = card?.rows[0]?.facts ?? []
+    expect(facts).toContainEqual(
+      expect.objectContaining({ name: 'At', words: 'https://llm.example.com/v1' }),
+    )
+    expect(facts.map((one) => one.name)).not.toContain('Used')
+    const mine = pressesOf(made).filter((one) => one.post?.body?.account === 'gpu-box')
+    expect(mine.map((one) => one.post?.body?.do)).toEqual([
+      'endpoint',
+      'key',
+      'headers',
+      'rename',
+      'remove',
+    ])
+  })
+
+  it('say where Tade goes on when its plan is full, and change it', () => {
+    const made = accountsPage(ACCOUNTS)
+    expect(JSON.stringify(made.parts[0])).toContain('it goes on as side')
+  })
+
   it('send a key as a secret field, and hold none', () => {
     const key = pressesOf(accountsPage(ACCOUNTS)).find((one) => one.post?.body?.do === 'key')
     expect(key?.asks).toMatchObject([{ kind: 'secret', value: '' }])

@@ -15,7 +15,7 @@
     │                            ▕│                                                                               ▕│    
     │  Projects              ▲ 1 ▕│     Add an account…     Add one in a folder you have…                         ▕│    
     │    2 differ from machine   ▕│                                                                               ▕│    
-────│                            ▕│     Add an API-key account…     Refresh models                                ▕│    
+────│                            ▕│     Add an API-key account…     Add a custom endpoint…     Refresh models     ▕│    
     │  Project groups            ▕│                                                                               ▕│╮   
    ▦│    none yet                ▕│ Kept in config.yaml as you typed it, so you can read it back — and any        ▕││   
    ≡│                            ▕│ agent you run can read it too: agents run as you, and nothing sandboxes       ▕││   

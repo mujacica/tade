@@ -36,7 +36,9 @@ export interface AccountAway {
   name: string | null
   /** What its own sign-in is called, on that row (`workers.default_names`). */
   ownName: string | null
-  kind: 'subscription' | 'api-key'
+  kind: 'subscription' | 'api-key' | 'endpoint'
+  /** Where a custom endpoint is; null for every other account. */
+  endpoint: string | null
   /** Whose account it is, as people call the provider: `Claude`, `DeepSeek`. */
   provider: string
   /** Marked as allowed to see every project. */
@@ -84,11 +86,16 @@ export interface AccountsAnswer {
    * Who Tade's own conversation may run as (`tadeOffers`): each account, and why
    * not where it may not. `tade` is the one it runs as now; null for the own sign-in.
    */
-  tade: { account: string | null; offers: { account: string | null; words: string; off: string }[] }
+  tade: {
+    account: string | null
+    offers: { account: string | null; words: string; off: string }[]
+    /** The ones it goes on as while that one's plan is full, in order (`orchestrator.when_full`). */
+    next: string[]
+  }
   /** Keys this machine pays with that are no account (environment, pi's `auth.json`): provider and where, never the key. */
   machine: { provider: string; where: string }[]
   /** The providers Add offers, each with how it may be paid for. */
-  providers: { id: string; title: string; pays: ('subscription' | 'api-key')[] }[]
+  providers: { id: string; title: string; pays: ('subscription' | 'api-key' | 'endpoint')[] }[]
   /** What a press did or why it did not, or why there is nothing to show. */
   said: string | null
   /** Whether `said` is trouble rather than news. */
@@ -103,6 +110,8 @@ export interface AccountsAnswer {
 /** The most a folder's path may be on the wire. */
 const FOLDER_MAX = 1024
 const Folder = z.string().max(FOLDER_MAX)
+/** Headers as somebody writes them, `Name: value` a line (`headersIn`). */
+const Headers = z.string().max(4 * KEY_MAX)
 const Name = z.string().min(1).max(NAME_MAX)
 
 /** What a call asks: a look, or one press. Nothing else is read. */
@@ -124,10 +133,23 @@ export const AccountsCall = z.discriminatedUnion('do', [
     do: z.literal('add'),
     harness: Name,
     name: Name,
-    kind: z.enum(['subscription', 'api-key']),
+    kind: z.enum(['subscription', 'api-key', 'endpoint']),
     folder: Folder.optional(),
     provider: z.string().max(NAME_MAX).optional(),
+    endpoint: z.string().max(FOLDER_MAX).optional(),
+    headers: Headers.optional(),
+    key: z.string().max(KEY_MAX).optional(),
+    model: z.string().max(FOLDER_MAX).optional(),
   }),
+  // A custom endpoint's address and what it runs by itself; an empty model is its only one.
+  z.strictObject({
+    do: z.literal('endpoint'),
+    account: Name,
+    endpoint: z.string().min(1).max(FOLDER_MAX),
+    model: z.string().max(FOLDER_MAX),
+  }),
+  // And what is sent with every request to it, in place of what was: none where empty.
+  z.strictObject({ do: z.literal('headers'), account: Name, headers: Headers }),
   // An empty folder is the one Tade makes.
   z.strictObject({ do: z.literal('folder'), account: Name, folder: Folder }),
   // The own sign-in's label to an account in a folder; the name where it has none.
@@ -139,6 +161,8 @@ export const AccountsCall = z.discriminatedUnion('do', [
   z.strictObject({ do: z.literal('own'), on: z.boolean() }),
   // Tade's own conversation to another account (`orchestrator.account`): empty is the own sign-in.
   z.strictObject({ do: z.literal('tade'), account: z.string().max(NAME_MAX) }),
+  // Where it goes on while that account's plan is full: empty is nowhere.
+  z.strictObject({ do: z.literal('tade-next'), account: z.string().max(NAME_MAX) }),
   z.strictObject({ do: z.literal('remove'), account: Name }),
   // An added account given another name, everywhere the config names it.
   z.strictObject({ do: z.literal('rename'), account: Name, name: Name }),

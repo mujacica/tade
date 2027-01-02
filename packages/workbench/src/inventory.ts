@@ -214,8 +214,9 @@ function secrets(opts: InventoryOpts): InventoryItem[] {
     )
   }
   for (const [name, account] of Object.entries(opts.config.accounts)) {
-    if (account.kind !== 'api-key') continue
     const value = typeof account.key === 'string' ? account.key.trim() : ''
+    // An endpoint may want none, so one without is not one that is missing.
+    if (account.kind !== 'api-key' && (account.kind !== 'endpoint' || !value)) continue
     out.push(
       item({
         id: `secret:accounts.${name}.key`,

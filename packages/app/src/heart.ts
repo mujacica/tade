@@ -958,7 +958,9 @@ export class Heart {
     this.saidReading = opts.said ?? saidThrough(this.wire, opts.work)
     // The workbench answers agents' tools and the orchestrator's: it searches through this.
     opts.client.useSaid?.(this.saidReading?.search ?? null)
-    this.swaps = new AccountSwaps(this.wire, () => this.orchestrator.followSwap())
+    this.swaps = new AccountSwaps(this.wire, () => {
+      for (const one of this.orchestrators.all()) one.followSwap()
+    })
     this.modelLists = new ModelLists(this.wire, () => {
       void face.settings.refreshModels().then(() => this.draw())
     })

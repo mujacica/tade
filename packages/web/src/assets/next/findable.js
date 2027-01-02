@@ -230,6 +230,13 @@ export function findableOf(ctx, { opened, chosen, pane, screens, talk }) {
         does: () => ctx.screen('you'),
       },
       {
+        key: 'go:todos',
+        name: 'To-do',
+        said: 'Everything asked for on this machine, in every project, with a filter',
+        group: 'Screen',
+        does: () => ctx.screen('todos'),
+      },
+      {
         key: 'go:projects',
         name: 'Projects',
         said: 'Each project, what needs you in it and its queue',
