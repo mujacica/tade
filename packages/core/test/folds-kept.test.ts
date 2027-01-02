@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { conflictsToTell } from '../src/conflicts.ts'
 import type { EventType, TadeEvent } from '../src/events.ts'
+import { intakeFrom } from '../src/intake-journal.ts'
 import { leftoverListsIn } from '../src/leftovers.ts'
 import { placesFrom } from '../src/places.ts'
 import { proposalsIn } from '../src/proposals.ts'
@@ -111,6 +113,29 @@ describe('a fold of the whole journal asked at every look', () => {
     for (let i = 0; i < 20; i++) fold(events)
     expect(reads() - first).toBeLessThanOrEqual(20 * 2)
     for (const one of later()) {
+      events.push(one)
+      const before = reads()
+      const grown = fold(events)
+      expect(reads() - before).toBeLessThanOrEqual(4)
+      expect(grown).toEqual(fold([...plain]))
+    }
+  })
+
+  it.each([
+    ['intakeFrom', (events: TadeEvent[]) => intakeFrom(events)],
+    ['conflictsToTell', (events: TadeEvent[]) => conflictsToTell('app', [], events)],
+  ] as const)('%s, asked at every pass of the queue, reads only what is new', (_, fold) => {
+    const plain = journal()
+    const { events, reads } = counted(plain)
+    fold(events)
+    const first = reads()
+    for (let i = 0; i < 20; i++) fold(events)
+    expect(reads() - first).toBeLessThanOrEqual(20 * 2)
+    const received = { item: 'cli:1', source: 'cli', external_id: '1', revision: '1' }
+    for (const one of [
+      line('intake_received', null, { ...received, project: 'app', requester: 'kim' }),
+      line('conflict_forecast', null, { project: 'app', kind: 'base', tasks: ['app/w1'] }),
+    ]) {
       events.push(one)
       const before = reads()
       const grown = fold(events)
