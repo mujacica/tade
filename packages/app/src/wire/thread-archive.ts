@@ -33,10 +33,26 @@ export class ThreadArchive {
     this.deps = deps
   }
 
-  /** The beat: a sweep where one is due and the threads have been read. Returns at once. */
+  /**
+   * The beat: a sweep where one is due and the threads have been read. Returns at once, and
+   * looks in a turn of its own: what waits on every thread was 65 ms of the first beat.
+   */
   beat(): void {
+    if (this.busy || this.deps.now() - this.sweptAt < ARCHIVE_EVERY_MS) return
+    this.busy = true
+    setImmediate(() => {
+      this.busy = false
+      try {
+        this.look()
+      } catch (err) {
+        const why = err instanceof Error ? err.message : String(err)
+        this.deps.trouble(`which threads went quiet could not be worked out: ${why}`)
+      }
+    })
+  }
+
+  private look(): void {
     const now = this.deps.now()
-    if (this.busy || now - this.sweptAt < ARCHIVE_EVERY_MS) return
     // Not read yet is not swept: the first beat after the fold is, which is the open's.
     const quiet = this.deps.threads.forArchive()
     if (quiet === null) return

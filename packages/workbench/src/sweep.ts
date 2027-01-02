@@ -115,6 +115,9 @@ const MOST_READ = 1024 * 1024
 /** How long a git step of looking at or removing a worktree may take. */
 const GIT_MS = 60_000
 
+/** What else the thread has to do, done first. */
+const aTurn = () => new Promise<void>((resolve) => setImmediate(resolve))
+
 const DAY = 86_400_000
 
 export interface SweepDeps {
@@ -198,7 +201,9 @@ export async function sweepDisk(
       pass.trouble.push('Tade closed before the sweep was done')
       break
     }
-    await Promise.resolve()
+    // Each in a turn of its own, as is each whole read of the journal's lines in one: a sweep runs
+    // in the window, and its steps end to end held the keys for a quarter of a second.
+    await aTurn()
       .then(step)
       .catch((err: unknown) => pass.troubled(`the ${kind} sweep stopped`, err))
   }
@@ -334,7 +339,8 @@ class Pass {
   async documents(events: readonly TadeEvent[]): Promise<void> {
     const keep = this.deps.config().documents.keep_days * DAY
     const produced = documentsIn(events)
-    for (const { task } of documentFoldersToPrune(events, this.now, keep)) {
+    await aTurn()
+    for (const { task } of documentFoldersToPrune(events, this.now, keep, produced)) {
       if (this.ask.signal.aborted) return
       const folder = taskDocumentsDir(this.deps.home, task)
       // Its versions are no picture beside it: they stay while it does, and go once it is gone.

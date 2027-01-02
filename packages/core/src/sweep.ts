@@ -2,7 +2,7 @@ import { bytesSaid } from './backup.ts'
 import { CHATS, HERE } from './chat.ts'
 import type { TadeEvent } from './events.ts'
 import { CONVERSATION_NAME } from './fresh.ts'
-import { documentsIn, documentsToCompact } from './produces.ts'
+import { type Document, documentsIn, documentsToCompact } from './produces.ts'
 
 // What the disk sweep may take, as rules: the journal and a listing in, what
 // goes and why out. The file work is `@tade/workbench`'s `sweep.ts`.
@@ -73,6 +73,8 @@ export function documentFoldersToPrune(
   events: readonly TadeEvent[],
   now: number,
   keep: number,
+  /** What `documentsIn` says of the same events, where the caller has it. */
+  produced: readonly Document[] = documentsIn(events),
 ): SweepTaken[] {
   const compactable = new Set(
     documentsToCompact(events, now, keep).map(
@@ -91,8 +93,8 @@ export function documentFoldersToPrune(
     }
   }
   const finished = (task: string) => last.get(task) !== 'run_started' && last.has(task)
-  const byTask = new Map<string, ReturnType<typeof documentsIn>>()
-  for (const one of documentsIn(events)) {
+  const byTask = new Map<string, Document[]>()
+  for (const one of produced) {
     byTask.set(one.task, [...(byTask.get(one.task) ?? []), one])
   }
   const out: SweepTaken[] = []

@@ -446,9 +446,11 @@ export async function cleanupDocuments(
   const now = (deps.now?.() ?? new Date()).getTime()
   // Work queued off one has not finished while a gate holds it.
   const read = await deps.log.read({ types: [...new Set([...DOCUMENT_EVENTS, ...GATE_READS])] })
+  const { events } = afterGates(read, now)
+  await new Promise((resolve) => setImmediate(resolve)) // it runs in the window, as it opens
   const taken = await withVersions(
     deps.home,
-    documentsToCompact(afterGates(read, now).events, now, req.keepDays * 86_400_000),
+    documentsToCompact(events, now, req.keepDays * 86_400_000),
   )
   if (!req.apply) return taken
   for (const { document, because } of taken) {

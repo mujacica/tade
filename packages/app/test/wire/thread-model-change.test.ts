@@ -104,6 +104,7 @@ describe('the archive sweep', () => {
       trouble: () => {},
     })
     sweep.beat()
+    await new Promise((resolve) => setImmediate(resolve))
     expect(told).toEqual([])
     quiet = [
       thread('topic:old', now - 15 * DAY),
