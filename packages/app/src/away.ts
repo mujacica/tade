@@ -3,6 +3,7 @@ import {
   conflictsOn,
   devServerPorts,
   type Finished,
+  foldOf,
   gateSaid,
   markOf,
   modelIn,
@@ -358,19 +359,18 @@ export function nothingRecorded(): RanOn {
  * projection spells *nobody said* — `@tade/web` turns that into `null` and the
  * page draws an em dash.
  */
-export function ranOn(events: readonly TadeEvent[]): Map<string, RanOn> {
-  const out = new Map<string, RanOn>()
-  for (const event of events) {
-    if (event.type !== 'run_started' || !event.task) continue
+export const ranOn: (events: readonly TadeEvent[]) => ReadonlyMap<string, RanOn> = foldOf(
+  () => new Map<string, RanOn>(),
+  (out, event) => {
+    if (event.type !== 'run_started' || !event.task) return
     const facts = runFactsOf(event)
     out.set(event.task, {
       harness: said(facts.harness),
       model: said(modelIn(event).name),
       account: said(facts.account ?? ''),
     })
-  }
-  return out
-}
+  },
+)
 
 /** One project, once its root is not in it. */
 export function projectIn(

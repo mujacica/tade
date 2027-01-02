@@ -6,6 +6,7 @@ import {
   openLeftovers,
   whereFile,
 } from './leftovers.ts'
+import { foldOf } from './lines-index.ts'
 import { taskOrigin } from './model.ts'
 import { agentStarted, joined, sameOrInside } from './queue.ts'
 import { duration } from './runtime.ts'
@@ -401,14 +402,22 @@ export function isProposal(event: TadeEvent): boolean {
  * it decide something already done.
  */
 export function proposalsIn(events: readonly TadeEvent[]): ProposalStanding[] {
-  const all = new Map<string, ProposalStanding>()
-  // Decided ones, whose record is the decision: carrying one out lifts the
-  // park or starts a run a moment before the line saying it was decided, and
-  // what settled it is the decision, not the door it went through.
-  const decided = new Set<string>()
-  for (const event of events) {
+  return [...proposalsHeld(events).all.values()]
+}
+
+/** The fold `proposalsIn` answers from: a standing is replaced as it changes, never changed in place. */
+const proposalsHeld = foldOf(
+  () => ({
+    all: new Map<string, ProposalStanding>(),
+    // Decided ones, whose record is the decision: carrying one out lifts the
+    // park or starts a run a moment before the line saying it was decided, and
+    // what settled it is the decision, not the door it went through.
+    decided: new Set<string>(),
+  }),
+  ({ all, decided }, event) => {
     const task = event.task
-    if (!task) continue
+    if (!task) return
+    const settle = (one: ProposalStanding, settled: string) => all.set(task, { ...one, settled })
     // One line per report, one proposal per item, each by the task it was made into.
     for (const item of leftoversIn(event)) {
       decided.delete(item.task)
@@ -440,26 +449,25 @@ export function proposalsIn(events: readonly TadeEvent[]): ProposalStanding[] {
         },
         settled: null,
       })
-      continue
+      return
     }
     const one = all.get(task)
-    if (!one || decided.has(task)) continue
+    if (!one || decided.has(task)) return
     if (event.type === 'proposal_decided') {
       const by = event.detail.by === 'you' ? 'the person' : 'you'
-      one.settled = `${by} decided: ${String(event.detail.decision ?? 'something')}`
+      settle(one, `${by} decided: ${String(event.detail.decision ?? 'something')}`)
       decided.add(task)
-    } else if (one.settled !== null) continue
-    else if (event.type === 'task_removed') one.settled = 'it was removed'
+    } else if (one.settled !== null) return
+    else if (event.type === 'task_removed') settle(one, 'it was removed')
     // Marked finished without a decision: nothing is left to start or drop.
-    else if (event.type === 'task_done') one.settled = 'it was marked finished'
+    else if (event.type === 'task_done') settle(one, 'it was marked finished')
     // A box on a server's node is its start there (`AGENT_STARTS`).
-    else if (agentStarted(event)) one.settled = 'it has started'
+    else if (agentStarted(event)) settle(one, 'it has started')
     else if (event.type === 'state_change' && event.detail.state === 'resumed') {
-      one.settled = `${event.detail.by === 'orchestrator' ? 'you' : 'the person'} picked it up`
+      settle(one, `${event.detail.by === 'orchestrator' ? 'you' : 'the person'} picked it up`)
     }
-  }
-  return [...all.values()]
-}
+  },
+)
 
 /** The proposals nobody has decided about yet, oldest first. */
 export function undecidedProposals(events: readonly TadeEvent[]): ProposalStanding['proposal'][] {

@@ -1,4 +1,5 @@
 import type { TadeEvent } from './events.ts'
+import { foldOf } from './lines-index.ts'
 
 // What an agent found and did not fix, reported to Tade instead of only said.
 //
@@ -262,17 +263,25 @@ export function openLeftovers(list: Pick<LeftoverList, 'items'>): ListedLeftover
  * is passed over, as a decision about something already settled.
  */
 export function leftoverListsIn(events: readonly TadeEvent[]): LeftoverList[] {
-  const lists = new Map<string, LeftoverList>()
-  // Per project, the item at each `where` that holds it: whether it still
-  // does — undecided — is asked when the next one arrives.
-  const placed = new Map<string, Map<string, { from: string; item: ListedLeftover }>>()
-  for (const event of events) {
+  return [...listsHeld(events).lists.values()]
+}
+
+/** The fold `leftoverListsIn` answers from: a list and its items are replaced as they change, never changed in place. */
+const listsHeld = foldOf(
+  () => ({
+    lists: new Map<string, LeftoverList>(),
+    // Per project, the item at each `where` that holds it: whether it still
+    // does — undecided — is asked when the next one arrives.
+    placed: new Map<string, Map<string, { from: string; n: number }>>(),
+  }),
+  ({ lists, placed }, event) => {
     const from = event.task
-    if (!from) continue
+    if (!from) return
     if (event.type === 'leftovers_reported' && Array.isArray(event.detail.items)) {
       const project = from.slice(0, Math.max(0, from.indexOf('/')))
-      const list = lists.get(from) ?? { from, project, items: [], seq: 0, finishing: false }
-      const places = placed.get(project) ?? new Map()
+      const was = lists.get(from)
+      const items = [...(was?.items ?? [])]
+      const places = placed.get(project) ?? new Map<string, { from: string; n: number }>()
       placed.set(project, places)
       let added = false
       for (const raw of event.detail.items) {
@@ -290,45 +299,49 @@ export function leftoverListsIn(events: readonly TadeEvent[]): LeftoverList[] {
         if (!item.title) continue
         const key = whereKey(item.where)
         const there = key ? places.get(key) : undefined
-        const as = there?.item.standing.is === 'open' ? `${there.from} #${there.item.n}` : null
+        const holds =
+          there && (there.from === from ? items : lists.get(there.from)?.items)?.[there.n - 1]
+        const as = there && holds?.standing.is === 'open' ? `${there.from} #${there.n}` : null
         const listed: ListedLeftover = {
           ...item,
-          n: list.items.length + 1,
+          n: items.length + 1,
           at: Date.parse(event.ts),
           standing: leftByRule(item) ? { is: 'rule' } : as ? { is: 'same', as } : { is: 'open' },
         }
-        if (listed.standing.is === 'open' && key) places.set(key, { from, item: listed })
-        list.items.push(listed)
+        if (listed.standing.is === 'open' && key) places.set(key, { from, n: listed.n })
+        items.push(listed)
         added = true
       }
-      if (!added) continue
-      list.seq = event.seq
-      if (event.detail.finishing === true) list.finishing = true
-      lists.set(from, list)
+      if (!added) return
+      lists.set(from, {
+        from,
+        project,
+        items,
+        seq: event.seq,
+        finishing: was?.finishing === true || event.detail.finishing === true,
+      })
     } else if (event.type === 'leftovers_decided') {
       const list = lists.get(from)
-      if (!list) continue
-      const open = (n: unknown) =>
-        list.items.find((one) => one.n === n && one.standing.is === 'open')
+      if (!list) return
+      const items = [...list.items]
+      const settle = (n: unknown, standing: ListedLeftover['standing']) => {
+        const at = items.findIndex((one) => one.n === n && one.standing.is === 'open')
+        if (at >= 0) items[at] = { ...(items[at] as ListedLeftover), standing }
+      }
       const each = (value: unknown) => (Array.isArray(value) ? value : [])
       for (const raw of each(event.detail.start)) {
         const one = (raw ?? {}) as Record<string, unknown>
-        const item = open(one.item)
-        if (item && typeof one.task === 'string') item.standing = { is: 'started', task: one.task }
+        if (typeof one.task === 'string') settle(one.item, { is: 'started', task: one.task })
       }
       for (const raw of each(event.detail.fold)) {
         const one = (raw ?? {}) as Record<string, unknown>
-        const item = open(one.item)
-        if (item && typeof one.into === 'string') item.standing = { is: 'folded', into: one.into }
+        if (typeof one.into === 'string') settle(one.item, { is: 'folded', into: one.into })
       }
-      for (const n of each(event.detail.leave)) {
-        const item = open(n)
-        if (item) item.standing = { is: 'left' }
-      }
+      for (const n of each(event.detail.leave)) settle(n, { is: 'left' })
+      lists.set(from, { ...list, items })
     }
-  }
-  return [...lists.values()]
-}
+  },
+)
 
 /** One item as a list says it, in Tade's words around the agent's. */
 export function leftoverLine(item: ListedLeftover): string {

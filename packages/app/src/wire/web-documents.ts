@@ -5,6 +5,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 import { Readable } from 'node:stream'
 import {
   type Config,
+  DOCUMENT_EVENTS,
   type Document,
   documentsDir,
   documentsIn,
@@ -85,11 +86,18 @@ export interface DocumentsHeld {
 
 /** The folds kept, by the list they were made from: it is read on every beat and by every page. */
 const FOLDED = new WeakMap<readonly TadeEvent[], { size: number; all: Document[] }>()
+const DOCUMENT_LINES: ReadonlySet<string> = new Set(DOCUMENT_EVENTS)
 
 /** Every document, as the journal's lines say, folded once for one list of them. */
 export function documentsHeld(events: readonly TadeEvent[]): Document[] {
   const kept = FOLDED.get(events)
-  if (kept?.size === events.length) return kept.all
+  if (kept && kept.size <= events.length) {
+    // Most of what the queue hears says nothing of a document.
+    let at = kept.size
+    while (at < events.length && !DOCUMENT_LINES.has(events[at]?.type ?? '')) at++
+    kept.size = at
+    if (at === events.length) return kept.all
+  }
   const all = documentsIn(events)
   FOLDED.set(events, { size: events.length, all })
   return all

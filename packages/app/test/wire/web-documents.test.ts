@@ -103,6 +103,20 @@ async function whole(name: string) {
 }
 
 describe('which there are', () => {
+  it('are folded again only for a line that says something of a document', async () => {
+    await wrote('a.md', 'a')
+    const held = documentsHeld(lines)
+    say('queue_changed', TASK, { change: 'order', order: [] })
+    expect(documentsHeld(lines)).toBe(held)
+    await wrote('b.md', 'b')
+    expect(documentsHeld(lines)).toHaveLength(2)
+    // One folded by a line that says nothing of it is the same list still.
+    const both = documentsHeld(lines)
+    say('state_change', TASK, { state: 'resumed' })
+    expect(documentsHeld(lines)).toBe(both)
+    expect(documentsHeld([...lines])).toEqual(both)
+  })
+
   it('are told undecided first, newest first, with what was asked and decided', async () => {
     const first = await wrote('a.md', 'a')
     await wrote('b.md', 'b', TASK, { asked: 'Which? s3cret-key-value-1234 in /home/somebody/x' })

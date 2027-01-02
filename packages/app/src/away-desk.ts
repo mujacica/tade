@@ -54,9 +54,12 @@ export function desksIn(held: DeskHeld): Map<string, DeskIn> {
   const since = startOfToday(held.now)
   const documents = waitingIn(held)
   const done = new Map<string, { task: string; at: number; by: string }[]>()
+  // Out of the whole journal, so nearly all of it is another day's: told by its
+  // words, with a day to spare for a time zone, before a date is read from any.
+  const before = new Date(since - 86_400_000).toISOString()
   for (const [task, one] of held.finished) {
+    if (one.at < before) continue
     const at = Date.parse(one.at)
-    // Out of the whole journal, so nearly all of it is another day's.
     if (!(at >= since)) continue
     const project = task.slice(0, Math.max(0, task.indexOf('/')))
     const list = done.get(project) ?? []

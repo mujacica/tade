@@ -12,6 +12,7 @@ import type {
   Workspace,
 } from '@tade/core'
 import {
+  foldOf,
   markOf,
   nextCallLine,
   overridesFrom,
@@ -693,14 +694,13 @@ export function nothingHandedOver(): FactoryHeld {
  * which point the honest answer is "as many as the journal still remembers",
  * which is what a fold says and a counter would hide.
  */
-export function startsOf(events: readonly TadeEvent[]): Map<string, number> {
-  const starts = new Map<string, number>()
-  for (const event of events) {
-    if (event.type !== 'run_started' || !event.task) continue
+export const startsOf: (events: readonly TadeEvent[]) => ReadonlyMap<string, number> = foldOf(
+  () => new Map<string, number>(),
+  (starts, event) => {
+    if (event.type !== 'run_started' || !event.task) return
     starts.set(event.task, (starts.get(event.task) ?? 0) + 1)
-  }
-  return starts
-}
+  },
+)
 
 /**
  * The tasks whose agent was told something, by the workbench's own rule
@@ -709,11 +709,12 @@ export function startsOf(events: readonly TadeEvent[]): Map<string, number> {
  * act's own look at the journal (`Agents.tellReopening`) — a control the page
  * leaves off, never one the act then refuses.
  */
-export function toldOf(events: readonly TadeEvent[]): Set<string> {
-  const told = new Set<string>()
-  for (const event of events) if (event.task && toldAnything([event])) told.add(event.task)
-  return told
-}
+export const toldOf: (events: readonly TadeEvent[]) => ReadonlySet<string> = foldOf(
+  () => new Set<string>(),
+  (told, event) => {
+    if (event.task && toldAnything([event])) told.add(event.task)
+  },
+)
 
 /**
  * Every task that names an effort, at the narrowness `runsIn` asks for.

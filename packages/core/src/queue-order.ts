@@ -1,4 +1,5 @@
 import type { TadeEvent } from './events.ts'
+import { foldOf } from './lines-index.ts'
 import type { Queued } from './queue.ts'
 
 // The order written for queued work, which is only ever a preference among
@@ -12,15 +13,18 @@ import type { Queued } from './queue.ts'
  * and why — never a score that recomputes, so the last line written wins and
  * nothing can be starved by something newer looking better.
  */
-export function writtenOrder(events: readonly TadeEvent[]): string[] {
-  let order: string[] = []
-  for (const event of events) {
-    if (event.type !== 'queue_changed' || event.detail.change !== 'order') continue
-    const said = event.detail.order
-    if (Array.isArray(said)) order = said.map(String).filter((task) => task !== '')
-  }
-  return order
+export function writtenOrder(events: readonly TadeEvent[]): readonly string[] {
+  return orderHeld(events).order
 }
+
+const orderHeld = foldOf<{ order: readonly string[] }>(
+  () => ({ order: [] }),
+  (held, event) => {
+    if (event.type !== 'queue_changed' || event.detail.change !== 'order') return
+    const said = event.detail.order
+    if (Array.isArray(said)) held.order = said.map(String).filter((task) => task !== '')
+  },
+)
 
 /**
  * Ready work in the order last written for it; anything unnamed keeps its

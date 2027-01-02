@@ -1,6 +1,7 @@
 import type { TadeEvent } from './events.ts'
 import { GATE_READS } from './gate.ts'
 import { type KeptWork, keptOf } from './kept.ts'
+import { foldOf } from './lines-index.ts'
 import { taskOrigin } from './model.ts'
 import { AGENT_STARTS, agentStarted } from './queue.ts'
 import { THEIR_WORDS_TYPES, theirWords } from './reach.ts'
@@ -672,18 +673,28 @@ export interface Reminder {
  * (`REMINDER_READS`): each carries its item's words, so nothing else has to be read.
  */
 export function remindersIn(events: readonly TadeEvent[]): Reminder[] {
-  const out = new Map<string, Omit<Reminder, 'until'> & { until: number | null }>()
-  for (const event of events) {
+  return [...remindersHeld(events).values()].flatMap((one) =>
+    one.until === null ? [] : [{ ...one, until: one.until }],
+  )
+}
+
+const remindersHeld = foldOf(
+  () => new Map<string, Omit<Reminder, 'until'> & { until: number | null }>(),
+  (out, event) => {
+    if (
+      event.type !== 'todo_added' &&
+      event.type !== 'todo_changed' &&
+      event.type !== 'todo_confirmed'
+    )
+      return
     const { detail } = event
     const id = text(detail.todo)
-    if (!id) continue
-    if (event.type === 'todo_confirmed') {
-      const one = out.get(id)
-      if (one && detail.confirmed !== false) one.until = null
-      continue
-    }
-    if (event.type !== 'todo_added' && event.type !== 'todo_changed') continue
+    if (!id) return
     const was = out.get(id)
+    if (event.type === 'todo_confirmed') {
+      if (was && detail.confirmed !== false) out.set(id, { ...was, until: null })
+      return
+    }
     const whose = text(detail.with) || was?.with
     out.set(id, {
       id,
@@ -692,8 +703,5 @@ export function remindersIn(events: readonly TadeEvent[]): Reminder[] {
       until: detail.until === undefined ? (was?.until ?? null) : untilOf(detail.until),
       ...(whose ? { with: whose } : {}),
     })
-  }
-  return [...out.values()].flatMap((one) =>
-    one.until === null ? [] : [{ ...one, until: one.until }],
-  )
-}
+  },
+)

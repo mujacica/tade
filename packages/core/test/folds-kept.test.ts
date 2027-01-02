@@ -1,0 +1,101 @@
+import { describe, expect, it } from 'vitest'
+import type { EventType, TadeEvent } from '../src/events.ts'
+import { leftoverListsIn } from '../src/leftovers.ts'
+import { proposalsIn } from '../src/proposals.ts'
+import { writtenOrder } from '../src/queue-order.ts'
+import { remindersIn } from '../src/todos.ts'
+
+// What the window asks of the whole journal at every look: each is folded once and then only
+// stepped by what was written since. Counted in lines read, never timed: a whole fold on a refresh
+// held the thread a typed letter waits for.
+
+let seq = 0
+const line = (
+  type: EventType,
+  task: string | null,
+  detail: Record<string, unknown>,
+): TadeEvent => ({
+  seq: ++seq,
+  ts: new Date(Date.UTC(2027, 0, 2) + seq * 1000).toISOString(),
+  type,
+  urgency: 'notable',
+  task,
+  lane: null,
+  run: null,
+  detail,
+})
+
+function counted(events: TadeEvent[]): { events: TadeEvent[]; reads: () => number } {
+  let reads = 0
+  const proxy = new Proxy(events, {
+    get(target, key, receiver) {
+      if (typeof key === 'string' && /^\d+$/.test(key)) reads++
+      return Reflect.get(target, key, receiver)
+    },
+  })
+  return { events: proxy, reads: () => reads }
+}
+
+const item = (title: string, where: string) => ({ title, where, why: 'not mine', sure: 'certain' })
+
+function journal(): TadeEvent[] {
+  const events: TadeEvent[] = []
+  for (let i = 0; i < 200; i++) {
+    events.push(line('watch_found', `app/w${i}`, { proposed: true, title: `w${i}`, key: `k${i}` }))
+    events.push(
+      line('leftovers_reported', `app/a${i}`, { items: [item(`one ${i}`, `src/a.ts:${i % 40}`)] }),
+    )
+    events.push(line('todo_added', null, { todo: `t${i}`, words: `do ${i}`, until: 1_000 + i }))
+    events.push(line('queue_changed', null, { change: 'order', order: [`app/w${i}`] }))
+    events.push(line('turn_started', `app/w${i}`, {}))
+  }
+  return events
+}
+
+const later = (): TadeEvent[] => [
+  line('proposal_decided', 'app/w3', { by: 'orchestrator', decision: 'leave' }),
+  line('task_removed', 'app/w4', {}),
+  line('watch_found', 'app/w3', { proposed: true, title: 'again' }),
+  line('leftovers_decided', 'app/a5', { leave: [1] }),
+  line('leftovers_reported', 'app/a5', { items: [item('more', 'src/a.ts:5')], finishing: true }),
+  line('leftovers_reported', 'app/a9', { items: [item('same', 'src/a.ts:5')] }),
+  line('todo_confirmed', null, { todo: 't7' }),
+  line('todo_changed', null, { todo: 't8', until: 9_999 }),
+  line('queue_changed', null, { change: 'order', order: ['app/w9', 'app/w8'] }),
+]
+
+describe('a fold of the whole journal asked at every look', () => {
+  it.each([
+    ['proposalsIn', proposalsIn],
+    ['leftoverListsIn', leftoverListsIn],
+    ['remindersIn', remindersIn],
+    ['writtenOrder', writtenOrder],
+  ] as const)('%s reads each line once, and only the new ones as it grows', (_, fold) => {
+    const plain = journal()
+    const { events, reads } = counted(plain)
+    fold(events)
+    // A read a line, and a few to see that the array is still the one folded.
+    expect(reads()).toBeLessThanOrEqual(plain.length + 4)
+    const first = reads()
+    for (let i = 0; i < 20; i++) fold(events)
+    expect(reads() - first).toBeLessThanOrEqual(20 * 2)
+    for (const one of later()) {
+      events.push(one)
+      const before = reads()
+      const grown = fold(events)
+      expect(reads() - before).toBeLessThanOrEqual(4)
+      expect(grown).toEqual(fold([...plain]))
+    }
+  })
+
+  it('never changes an answer it gave before', () => {
+    const events = journal()
+    const proposals = proposalsIn(events)
+    const lists = leftoverListsIn(events)
+    const said = structuredClone({ proposals, lists })
+    events.push(...later())
+    proposalsIn(events)
+    leftoverListsIn(events)
+    expect({ proposals, lists }).toEqual(said)
+  })
+})
