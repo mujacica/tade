@@ -653,7 +653,7 @@ describe('what each verb will and will not read', () => {
     const relink = { project: 'tade', row: 1, account: 'work', thinking: 'low' }
     const read = projects?.read({ ...MACHINE, press: { do: 'relink', ...relink, seen: 'it said' } })
     expect(read?.ok).toBe(true)
-    expect(read?.ok && read.asked.said).toBe('changed a link’s model or thinking')
+    expect(read?.ok && read.asked.said).toBe('changed what a link says')
     // What it would do is a read (`says=`), never a verb.
     expect(projects?.read({ ...MACHINE, press: { do: 'says-relink', ...relink } }).ok).toBe(false)
     expect(projects?.read({ ...MACHINE, press: { do: 'relink', ...relink } }).ok).toBe(false)

@@ -18,7 +18,7 @@ const config = ConfigSchema.parse({
       root: '/linked',
       links: [
         { account: 'default', model: 'opus', for: ['large'] },
-        { account: 'default', model: 'sonnet' },
+        { account: 'default', model: 'sonnet', when: 'full' },
       ],
     },
   },
@@ -46,7 +46,7 @@ describe('what a start size will run on', () => {
     expect(startSizes(config, { project: 'linked', role: 'act' }).map((one) => one.model)).toEqual([
       `${own} · sonnet`,
       `${own} · sonnet`,
-      `${own} · opus, then ${own} · sonnet`,
+      `${own} · opus, then ${own} · sonnet when the plans before it are full`,
     ])
   })
 })

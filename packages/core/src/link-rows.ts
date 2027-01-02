@@ -214,8 +214,9 @@ export function sizeSaid(
   const rows = rowsTaken(config, project, size)
     .filter(({ when }) => when === 'always' || when === 'full')
     .map(
-      ({ row, when }) =>
-        `${rowSaid(config, row, otherwise)}${when === 'full' ? ` ${whenSaid(when)}` : ''}`,
+      // The first of them has no plan before it to wait for, whatever it says.
+      ({ row, when }, at) =>
+        `${rowSaid(config, row, otherwise)}${when === 'full' && at > 0 ? ` ${whenSaid(when)}` : ''}`,
     )
   return rows.length === 0 ? 'nothing is linked for it' : rows.join(', then ')
 }

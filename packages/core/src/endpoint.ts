@@ -21,12 +21,8 @@ export type AccountKind = (typeof ACCOUNT_KINDS)[number]
 /** Why an address is none an account can be of, or null. */
 export function endpointRefused(said: string): string | null {
   const text = said.trim()
-  let url: URL
-  try {
-    url = new URL(text)
-  } catch {
-    return 'an endpoint is a whole address, like https://llm.example.com/v1'
-  }
+  if (!URL.canParse(text)) return 'an endpoint is a whole address, like https://llm.example.com/v1'
+  const url = new URL(text)
   if (url.protocol !== 'https:' && url.protocol !== 'http:')
     return 'an endpoint starts with https:// or http://'
   if (url.username || url.password)
@@ -84,11 +80,7 @@ export function headersIn(lines: readonly string[]): Record<string, string> {
 
 /** Where one is, as a person is told: its host and port, never its path's secrets or its headers. */
 export function endpointHost(endpoint: string): string {
-  try {
-    return new URL(endpoint).host
-  } catch {
-    return endpoint
-  }
+  return URL.canParse(endpoint) ? new URL(endpoint).host : endpoint
 }
 
 /** What an account of each kind is, in a word or two. */

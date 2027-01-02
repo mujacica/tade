@@ -334,6 +334,9 @@ it('starts each task size with its own model, thinking, provider and account whi
       '  work:',
       '    harness: durable',
       'workers:',
+      // With more than one account, what a size does not say has to be said for all of them.
+      '  accounts:',
+      '    durable: default',
       '  routes:',
       '    default:',
       '      harness: durable',

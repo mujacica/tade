@@ -444,7 +444,7 @@ const FOLDER_SAID: Partial<Record<PromptPanel['purpose'], string>> = {
   'account-in-folder':
     'Its name, then a Claude Code folder you already have: work ~/.claude-work. Tade changes nothing of yours in it.',
   'account-endpoint':
-    'Its name, then where an OpenAI-compatible server is, up to what comes before /chat/completions: local http://localhost:11434/v1. Its key is set beside it after; headers, from Away or with `tade accounts endpoint`.',
+    'Its name, then where an OpenAI-compatible server is, usually ending in /v1: local http://localhost:11434/v1. Its key is set beside it after; headers, from Away or with `tade accounts endpoint`.',
   'account-move-own':
     'A signed-in Claude Code folder. Everything that runs as your own sign-in runs as this account instead; ~/.claude is left as it is. With no name yet, say one first: work ~/.claude-work.',
 }

@@ -321,7 +321,7 @@ export function registerAccounts(program: Command, io: Io, setExit: (code: numbe
     )
     .option(
       '--endpoint <url>',
-      'an OpenAI-compatible server of your own instead: where it is, up to what comes before /chat/completions, like http://localhost:11434/v1',
+      'an OpenAI-compatible server of your own instead: where it is, usually ending in /v1, like http://localhost:11434/v1',
     )
     .option(
       '--header <line>',

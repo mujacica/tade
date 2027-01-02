@@ -236,6 +236,8 @@ const ALLOWED: Record<string, number> = {
   'packages/core/src/persona-store.ts': 1,
   'packages/core/src/policy.ts': 1,
   'packages/core/src/prepare.ts': 1,
+  // Text that is not JSON answers null, and `projectEnvAt` says so to whoever asked, by its path.
+  'packages/core/src/project-env.ts': 1,
   'packages/core/src/run.ts': 2,
   'packages/core/src/schedule.ts': 1,
   'packages/core/src/task-file-read.ts': 1,
