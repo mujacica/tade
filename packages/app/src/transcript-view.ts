@@ -12,7 +12,7 @@ import {
   SUGGESTION_ASKS,
   thinkingSaid,
 } from '@tade/core/talk-words'
-import type { Hit, Said, Target } from './hits.ts'
+import { type Hit, type Said, sameTarget, type Target } from './hits.ts'
 import { type Linker, linkedRow } from './links.ts'
 import { spinner } from './model.ts'
 import { fileName } from './paths.ts'
@@ -83,13 +83,47 @@ function wrapped(
   return out
 }
 
+/** One list, so a drawing told of none is told of the same none. */
+const NO_LINKERS: readonly Linker[] = []
+
+/** What one thing said was drawn as, and everything but itself it was drawn from. */
+interface EntryDrawn {
+  width: number
+  linkers: readonly Linker[]
+  there: string | undefined
+  here: boolean | undefined
+  /** Whether it is still being written, its time and its turn as they are said. */
+  streaming: boolean
+  figure: string
+  turn: string
+  rows: readonly Line[]
+}
+
+/**
+ * Each thing said, as it was last drawn in one set of colours. A mark that turns draws this pane
+ * ten times a second, and only the thing it turns on has moved: an entry is replaced when it
+ * changes, never written in, so the same one at the same width is the same rows.
+ */
+const entriesDrawn = new WeakMap<Skin, WeakMap<Entry, EntryDrawn>>()
+
+/** How many entries were laid out rather than handed back, since the module was loaded. */
+export const laidOut = { entries: 0 }
+
+/** Whether the pointer is on something in these rows, which then draw it lit. */
+function lit(rows: readonly Line[], pointer: Pointer): boolean {
+  for (const on of [pointer.hover, pointer.pressed, pointer.busy ?? null])
+    if (on !== null && rows.some((row) => row.hits.some((hit) => sameTarget(on, hit.target))))
+      return true
+  return false
+}
+
 export function transcriptLines(
   transcript: Transcript,
   width: number,
   skin: Skin,
   pointer: Pointer,
   now: number,
-  linkers: readonly Linker[] = [],
+  linkers: readonly Linker[] = NO_LINKERS,
   /**
    * Escape stops the turn, as its harness declares it can. Said beside the
    * spinner and nowhere else: the one moment the key does anything is the one
@@ -109,6 +143,8 @@ export function transcriptLines(
   turned = now,
 ): Line[] {
   const lines: Line[] = []
+  const kept = entriesDrawn.get(skin) ?? new WeakMap<Entry, EntryDrawn>()
+  entriesDrawn.set(skin, kept)
   const plainText = (text: string) => lines.push({ text: fit(text, width), hits: [] })
   const linked = (text: string) => lines.push(linkedRow(text, width, skin, pointer, linkers, said))
   // A figure at the right of a row the words left room for, dim, as a row's
@@ -150,6 +186,32 @@ export function transcriptLines(
       entry.kind === 'said' && entry.streaming && transcript.writing
         ? { ...entry, streaming: false }
         : entry
+    // A call's duration and a line's time, on the first row it drew.
+    const took = times !== undefined && entry.kind === 'tool' ? toolTook(entry, now) : ''
+    const shown = times?.every || beginsStretch(transcript.entries, index)
+    const figure = [took, times !== undefined && shown ? times.clock(entry.at) : '']
+      .filter((one) => one !== '')
+      .join(' · ')
+    const turn = times === undefined ? '' : turnTook(turnOf(transcript, entry))
+    const streaming = drawn.kind === 'said' && drawn.streaming === true
+    // One still running turns, and is drawn as it turns.
+    const keeps = entry.kind !== 'tool' || entry.state !== 'running'
+    const was = keeps ? kept.get(entry) : undefined
+    if (
+      was !== undefined &&
+      was.width === width &&
+      was.linkers === linkers &&
+      was.here === said.here &&
+      was.there === said.there &&
+      was.streaming === streaming &&
+      was.figure === figure &&
+      was.turn === turn &&
+      !lit(was.rows, pointer)
+    ) {
+      for (const row of was.rows) lines.push(row)
+      return
+    }
+    laidOut.entries++
     for (const line of entryLines(drawn, width, skin, turned)) {
       if (line.linkable) linked(line.text)
       else if (line.opens) {
@@ -164,16 +226,22 @@ export function transcriptLines(
         lines.push({ text: built.text, hits: built.hits })
       } else plainText(line.text)
     }
-    if (times === undefined || lines.length === first) return
-    // A call's duration and a line's time, on the first row it drew.
-    const took = entry.kind === 'tool' ? toolTook(entry, now) : ''
-    const shown = times.every || beginsStretch(transcript.entries, index)
-    margin(
-      first,
-      [took, shown ? times.clock(entry.at) : ''].filter((one) => one !== '').join(' · '),
-    )
-    const turn = turnTook(turnOf(transcript, entry))
-    if (turn !== '') plainText(`  ${skin.hint(`─ ${turn}`)}`)
+    if (lines.length > first) {
+      margin(first, figure)
+      if (turn !== '') plainText(`  ${skin.hint(`─ ${turn}`)}`)
+    }
+    const rows = lines.slice(first)
+    if (keeps && !lit(rows, pointer))
+      kept.set(entry, {
+        width,
+        linkers,
+        here: said.here,
+        there: said.there,
+        streaming,
+        figure,
+        turn,
+        rows,
+      })
   })
 
   const last = transcript.entries.at(-1)
