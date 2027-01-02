@@ -251,6 +251,14 @@ async function setupPage() {
         { class: 'why' },
         'It signs you in here and approves every device you link. This link works once.',
       ),
+      // A passkey is held to the name it is made at, and a quick tunnel's goes when it starts again.
+      location.hostname.endsWith('.trycloudflare.com')
+        ? h(
+            'p',
+            { class: 'why' },
+            'This address is temporary. A passkey works only at the address it is made at, so you will make another once your server has a lasting name. To make only one, set the name first: run the installer again with --origin https://your.name --caddy.',
+          )
+        : null,
       secret
         ? button
         : h(
