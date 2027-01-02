@@ -79,10 +79,11 @@ export function talkScreen(ctx, of = { id: null }) {
   })
   jobsHead.hidden = true
   jobsHead.addEventListener('click', () => openJobs(ctx))
-  // One line, as the window's `orchestrator  +` row: the chosen orchestrator's tab (`talks.js`
-  // fills `tabsAt`), then any terminals, the newest line said where the box is folded away, and
-  // its presses — Stop only while a turn runs and the box is not there to hold it, ▾ to fold, ⤢
-  // the whole page.
+  // One line, as the window's `orchestrator  +` row: on a desk or tablet, docked or folded, a tab
+  // per orchestrator; on the whole page or in a compact layout, only the chosen one (`talks.js` fills
+  // `tabsAt`; the whole page's top bar switches). Then any terminals, the newest line said where the
+  // box is folded away, and its presses — Stop
+  // only while a turn runs and the box is not there to hold it, ▾ to fold, ⤢ the whole page.
   const tabsAt = el('div', { class: 'talk-tabs-at' })
   const newest = el('span', { class: 'talk-newest' })
   const hstop = button('', {

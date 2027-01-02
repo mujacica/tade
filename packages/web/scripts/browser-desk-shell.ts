@@ -571,7 +571,8 @@ async function boxyTiles(page: Page, where: string): Promise<void> {
   )
 }
 
-/** One switcher: no duplicate row or expand path in the drawer; one chosen tab beside terminals. */
+/** One switcher: no duplicate row or expand path in the drawer; the one orchestrator's tab beside
+ * terminals. This fixture has one orchestrator; `browser-desk-team.ts` covers several. */
 async function oneSwitcher(page: Page, where: string): Promise<void> {
   const beside = onDesk(where)
   if (beside)

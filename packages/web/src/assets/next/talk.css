@@ -30,9 +30,10 @@ body {
   border-top: 1px solid var(--line);
   background: var(--side);
 }
-/* Its head is one line, as the window's `orchestrator  +` row: the chosen orchestrator's tab,
-   the newest line said where it is folded, then ⧗ jobs, Stop while a turn runs, ▾ fold and ⤢ the whole page.
-   28px drawn; a press keeps a 44px reach on touch by its margin, never by being drawn bigger. */
+/* Its head is one line, as the window's `orchestrator  +` row: on a desk or tablet, docked or
+   folded, a tab per orchestrator; on the whole page or in a compact layout, only the chosen one.
+   Then the newest line said where it is folded, ⧗ jobs, Stop while a turn runs, ▾ fold and ⤢ the
+   whole page. 28px drawn; a press keeps a 44px reach on touch by its margin, never drawn bigger. */
 .tade .mh {
   flex-wrap: nowrap;
   gap: var(--s2);
@@ -151,7 +152,7 @@ body {
 }
 /* No percentage cap: a docked row can be wide while this flex item is narrow. The terminal
    strip's larger shrink factor makes it yield and scroll first; its 20px floor keeps `+` in view.
-   Only after that does the chosen name shrink and scroll, rather than clipping the row. */
+   The orchestrator strip scrolls after that, with every name whole and every tab reachable. */
 .talk-tabs:has(+ .talk-terms) {
   flex: 0 1 auto;
 }

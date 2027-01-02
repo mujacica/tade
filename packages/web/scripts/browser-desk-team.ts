@@ -261,9 +261,12 @@ async function opened(
   return { context, page, noise, fold, cdp }
 }
 
-// The conversation keeps its chosen tab on a desk. The top bar has every orchestrator as the
-// project tabs' own component; the rail and the drawer list each once, under its machine.
+// Docked or folded, the conversation has a tab per orchestrator. On its whole page the head keeps
+// only the chosen one and the top bar has every orchestrator as the project tabs' own component;
+// the rail and the drawer list each once, under its machine.
 const NAMES = `[...document.querySelectorAll('.talk-tabs > .talk-tab-h')].filter((one) => one.checkVisibility()).map((one) => one.firstChild.children[1].textContent).join(', ')`
+const CHOSEN = `document.querySelector('.talk-tabs > .talk-tab-h.on')?.firstChild.children[1].textContent ?? ''`
+const ALL_TABS = 'Tade, Northwind, Bluefin'
 const UNDER = `['.rail .rail-tades > .rail-tade', '.phone-drawer .drawer-tade'].map((one) => document.querySelectorAll(one).length).join()`
 const BOXES = `[...document.querySelectorAll('.team-agent .ag-1 > b')].map((one) => one.textContent).join(', ')`
 const SELECTED = '.team-talks .ptab.on'
@@ -334,6 +337,8 @@ function noteFind(at: FindLayout | null, where: string, required = true): void {
 }
 const teamPressed = (name: string) =>
   `(() => { const one = [...document.querySelectorAll('.team-talks .ptab, .team-talk-menu .ptab')].filter((x) => x.checkVisibility()).find((x) => x.querySelector('.ptab-name')?.textContent === '${name}'); one?.click(); return one !== undefined })()`
+const talkPressed = (name: string) =>
+  `(() => { const one = [...document.querySelectorAll('.talk-tabs > .talk-tab-h')].filter((x) => x.checkVisibility()).find((x) => x.firstChild.children[1].textContent === '${name}'); one?.click(); return one !== undefined })()`
 
 /** Every visible orchestrator identity letter wears the shared small tile's 6px corner. */
 async function boxyTiles(page: Page, where: string): Promise<void> {
@@ -383,13 +388,18 @@ async function looked(made: Engine, origin: string, state: object): Promise<void
       if (direct) {
         await shot(page, `talk-${size.name}-${dark ? 'dark' : 'light'}`)
       } else {
-        // A desk keeps one chosen orchestrator tab; the top bar chooses the others.
+        // Docked, the head itself has every orchestrator; the whole page leaves switching to the top bar.
         const names = await page.evaluate(NAMES)
-        note('named', where, names === 'Tade', String(names))
+        note('named', where, names === ALL_TABS, String(names))
         if (size.width > 1100) await boxyTiles(page, where)
         await shot(page, `project-${size.name}-${dark ? 'dark' : 'light'}`)
         // ⤢ gives the conversation the page, where who works for it is.
-        if (size.width > 1100) await page.click('.tade .talk-full')
+        if (size.width > 1100) {
+          await page.click('.tade .talk-full')
+          await until(page, `${NAMES} === 'Tade'`)
+          const whole = String(await page.evaluate(NAMES))
+          note('one head tab on the whole page', where, whole === 'Tade', whole)
+        }
       }
       await until(page, `document.querySelector('${SELECTED}')?.checkVisibility() === true`)
       if (!direct) {
@@ -466,6 +476,55 @@ async function looked(made: Engine, origin: string, state: object): Promise<void
     }
   }
   await Promise.all([some(), some(), some()])
+}
+
+/** Three orchestrators with the panel docked, folded and on the whole page. A head-tab press puts
+ * that conversation in front and opens a folded panel without navigating away from the work. */
+async function panelTabs(made: Engine, origin: string, state: object): Promise<void> {
+  world()
+  const { context, page, noise } = await opened(made, origin, state, DESK, '/?v=agents&j=lumen-cli')
+  const where = 'three orchestrators'
+  await until(page, `${NAMES} === ${JSON.stringify(ALL_TABS)}`)
+  const docked = String(await page.evaluate(NAMES))
+  note('docked has a tab for each', where, docked === ALL_TABS, docked)
+  const behind = page.url()
+  await page.click('.tade .talk-fold')
+  await until(
+    page,
+    `document.body.classList.contains('tade-folded') && ${NAMES} === ${JSON.stringify(ALL_TABS)}`,
+  )
+  const folded = String(await page.evaluate(NAMES))
+  note('folded has a tab for each', where, folded === ALL_TABS, folded)
+  note(
+    'the folded head press is found',
+    where,
+    (await page.evaluate(talkPressed('Northwind'))) === true,
+    'Northwind',
+  )
+  await until(
+    page,
+    `document.querySelector('.tade')?.getAttribute('aria-label') === 'Northwind' && !document.body.classList.contains('tade-folded') && ${CHOSEN} === 'Northwind'`,
+  )
+  note(
+    'a press keeps the page behind',
+    where,
+    page.url() === behind && (await page.evaluate(CHOSEN)) === 'Northwind',
+    `${page.url()} · ${await page.evaluate(CHOSEN)}`,
+  )
+  const unfolded = String(await page.evaluate(NAMES))
+  note('unfolded still has a tab for each', where, unfolded === ALL_TABS, unfolded)
+  await page.click('.tade .talk-full')
+  await until(page, `document.body.classList.contains('on-talk') && ${NAMES} === 'Northwind'`)
+  const whole = String(await page.evaluate(NAMES))
+  note('the whole page has only the chosen head tab', where, whole === 'Northwind', whole)
+  const top = String(await page.evaluate(TEAM_NAMES))
+  note('the whole page top bar has every orchestrator', where, top === ALL_TABS, top)
+  await page.evaluate(teamPressed('Bluefin'))
+  await until(page, `${NAMES} === 'Bluefin' && ${CHOSEN} === 'Bluefin'`)
+  const chosen = String(await page.evaluate(NAMES))
+  note('the whole page still has only its chosen head tab', where, chosen === 'Bluefin', chosen)
+  note('quiet', where, noise.length === 0, noise.join('; ') || 'nothing thrown')
+  await context.close()
 }
 
 /** One flow on a desk: the panel at its selected tab, a row's menu over it, and a row opening its agent. */
@@ -893,8 +952,9 @@ async function main(): Promise<void> {
   const { server, origin, tickets } = await serve(home)
   try {
     const state = await paired(made, origin, tickets)
-    // One flow alone, for its pictures: `--find`, `--panel[=size,…]`, `--switch`.
+    // One flow alone, for its pictures: `--find`, `--panel[=size,…]`, `--switch`, `--tabs`.
     if (process.argv.includes('--find')) return await findRight(made, origin, state)
+    if (process.argv.includes('--tabs')) return await panelTabs(made, origin, state)
     if (process.argv.some((one) => one === '--panel' || one.startsWith('--panel=')))
       return await panel(made, origin, state)
     if (process.argv.includes('--switch')) return await switched(made, origin, state)
@@ -902,6 +962,7 @@ async function main(): Promise<void> {
     if (!process.argv.includes('--sizes')) {
       await played(made, origin, state)
       await switched(made, origin, state)
+      await panelTabs(made, origin, state)
     }
     if (!process.argv.includes('--flow')) await looked(made, origin, state)
   } finally {
