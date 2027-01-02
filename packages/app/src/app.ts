@@ -36,7 +36,7 @@ import {
   type Wiring,
   type WorkerImageFile,
 } from './wire/context.ts'
-import { Documents, elsewhere } from './wire/documents.ts'
+import { Documents } from './wire/documents.ts'
 import type { Earlier } from './wire/earlier.ts'
 import { Extensions } from './wire/extensions.ts'
 import { FaceScreen } from './wire/face-screen.ts'
@@ -360,10 +360,7 @@ export class App {
     this.projects = this.heart.projects
     this.plans = new Plans(this.wire, { from: () => this.intake.factory().runFrom })
     // `o` on a document's card, and a press on a file of it, opens it as Documents does.
-    this.heart.decisions.reads = (path) => {
-      if (elsewhere(path) !== '') void this.files.showInApp(path)
-      else this.files.openFile(path)
-    }
+    this.heart.decisions.reads = (path) => this.files.openDocument(path)
     // A file said with words in a thread, pressed: as Documents opens one, a picture in its own app.
     this.heart.threads.opensFile = async (id) => {
       const path = await keptFiles(this.opts.home).path(id)
@@ -373,7 +370,7 @@ export class App {
     this.search = new Search(this.wire, {
       settings: () => this.settings.rows(),
       copyLink: (of, server) => this.heart.links.copy(of, server),
-      openFile: (path, line) => this.files.openFile(path, line),
+      openFile: (path, line) => this.files.openFound(path, line),
       openFind: (id, query, index) => this.lanes.openFind(id, query, index),
       clicked: (target) => this.mouse.clicked(target),
       stopAgent: (task) => this.agents.stopAgent(task),
@@ -585,6 +582,7 @@ export class App {
       selectedInFile: () => this.mouse.fileSelectionText(),
       copySelection: (text) => copySpanSaying(this.wire, text, (data) => this.terminal.write(data)),
       comment: (panel, choice) => this.comments.submit(panel, choice),
+      linkTo: (task, name) => this.heart.links.here({ kind: 'document', task, name }),
       share: (task, document) => this.heart.links.share({ task, document, changes: false }),
     })
     this.comments = new Comments(this.wire, {
@@ -634,6 +632,7 @@ export class App {
       copySelection: (text) => copySpanSaying(this.wire, text, (data) => this.terminal.write(data)),
       resolvePath: (path) => this.files.resolvePath(path),
       openFile: (path, line) => this.files.openFile(path, line),
+      openDocument: (path, line) => this.files.openDocument(path, line),
       openLink: (url) => void this.files.openLink(url),
       openChange: (task, path) => void this.files.openChange(task, path),
       openNote: (note) => this.notes.open(note),

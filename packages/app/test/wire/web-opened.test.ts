@@ -148,3 +148,16 @@ describe('which file opens', () => {
     expect(troubles).toEqual([])
   })
 })
+
+describe('an HTML file as its page', () => {
+  it('is answered whole with its keys taken out, and nothing else is a page', async () => {
+    await writeFile(join(project, 'a.html'), '<p>sk-ant-abcdefghijklmnopqrstuvwx</p>')
+    await writeFile(join(home, 'elsewhere', 'b.html'), '<p>nope</p>')
+    const half = openedFor(held())
+    const got = await half.page({ path: '~/code/app/a.html' })
+    expect(got).toContain('<p>')
+    expect(got).not.toContain('sk-ant-abcdefghijklmnopqrstuvwx')
+    expect(await half.page({ path: '~/code/app/README.md' })).toBeNull()
+    expect(await half.page({ path: '~/elsewhere/b.html' })).toBeNull()
+  })
+})

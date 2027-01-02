@@ -296,6 +296,8 @@ export interface AppOptions {
    * runs on, and one that opens Finder is worse than one that opens a socket.
    */
   open?: Open
+  /** Whether a browser opened here would be in front of the person (`signInHere`), unless given. */
+  browser?: () => boolean
   /**
    * How sleep is held off, for the same reason `open` and `clipboard` are
    * given: a suite may not ask the machine it runs on to stay awake, and could

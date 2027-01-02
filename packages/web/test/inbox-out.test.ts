@@ -98,6 +98,15 @@ describe('what waits, on the snapshot', () => {
     })
   })
 
+  it('carries what an HTML page calls itself, and nothing where there is none', () => {
+    const out = inboxOut(
+      inbox({ waiting: [waiting({ kind: 'document', pageTitle: 'The mock' }), waiting()] }),
+      { text: 100 },
+    )
+    expect(out.waiting[0]?.pageTitle).toEqual({ words: 'The mock', more: false })
+    expect(out.waiting[1]).not.toHaveProperty('pageTitle')
+  })
+
   it('carries the person’s answers before Tade’s own, and counts what did not fit', () => {
     const one = inbox().answered[0]!
     const tade = Array.from({ length: INBOX_MOST.answered + 3 }, (_, at) => ({

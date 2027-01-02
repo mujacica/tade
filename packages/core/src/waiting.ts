@@ -1,4 +1,4 @@
-import { decisionBrief } from './decision-brief.ts'
+import { decisionBrief, isPage, pageTitle } from './decision-brief.ts'
 import type { TadeEvent } from './events.ts'
 import { type SetChange, setsOf } from './inbox-sets.ts'
 import { type LeftoverList, openLeftovers } from './leftovers.ts'
@@ -159,6 +159,8 @@ export interface Waiting {
    * about, what proposed work follows, or what its own agent handed over. Absent where none is known.
    */
   aboutDocument?: { task: string; path: string }
+  /** What the HTML page it is, or is about, calls itself: what its card names it by. Absent where unknown. */
+  pageTitle?: string
 }
 
 /** What the fold needs of one task: values every surface already holds. */
@@ -704,7 +706,9 @@ export function waitingItems(input: {
       since: timeOf(doc.at) || null,
       says: doc.answered
         ? `you answered: ${doc.answered.words}`
-        : doc.asked.trim() || goneSays(doc) || 'read and decide',
+        : doc.asked.trim() ||
+          goneSays(doc) ||
+          (isPage(doc.path) ? 'open it and decide' : 'read and decide'),
       options: [],
       recommended: null,
     })
@@ -949,26 +953,38 @@ export function waitingItems(input: {
       const brief =
         document === undefined
           ? (guestBriefs.get(item.key) ?? null)
-          : decisionBrief(
-              {
-                executive:
-                  asked?.executive && asked.executive.at >= (item.since ?? 0)
-                    ? asked.executive.words
-                    : null,
-                documentSummary: document.documentSummary ?? null,
-                text: input.documentText?.get(item.key),
-                summary: document.summary,
-              },
-              whole.options,
-            )
+          : // A page is opened, never quoted: no summary, and nothing said about one missing.
+            isPage(document.path)
+            ? null
+            : decisionBrief(
+                {
+                  executive:
+                    asked?.executive && asked.executive.at >= (item.since ?? 0)
+                      ? asked.executive.words
+                      : null,
+                  documentSummary: document.documentSummary ?? null,
+                  text: input.documentText?.get(item.key),
+                  summary: document.summary,
+                },
+                whole.options,
+              )
       const on = documentAbout(
         item,
         input.documents ?? [],
         (input.asked ?? []).find((one) => one.id === askedId)?.about ?? null,
       )
+      const shown =
+        document ??
+        (input.documents ?? []).findLast((one) => one.task === on?.task && one.path === on?.path)
+      const page =
+        shown !== undefined && isPage(shown.path)
+          ? (shown.documentTitle ??
+            pageTitle(input.documentText?.get(`doc:${shown.task}:${shown.path}`) ?? ''))
+          : null
       return {
         ...whole,
         ...(on === null ? {} : { aboutDocument: on }),
+        ...(page ? { pageTitle: page } : {}),
         brief,
         owner: holder,
         group: questioned && holder === 'person' ? 'asks' : groupOf(item.kind, holder),

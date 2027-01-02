@@ -19,7 +19,7 @@ import { SPLIT } from './aside.js'
 import { channelStream } from './channel-stream.js'
 import { dropOn } from './drop.js'
 import { askInTime, readSaid } from './in-time.js'
-import { itemIdOf } from './inbox.js'
+import { docSaid, itemIdOf } from './inbox.js'
 import { cardActsOf } from './inbox-press.js'
 import { button, markIn as groupIn, markOf, onPocket, topHeading } from './make.js'
 import { sheetRead } from './pane-later.js'
@@ -1267,7 +1267,7 @@ export function threadsScreen(ctx, shell) {
     also.setAttribute('href', pathOf(row === null ? HOME : { ...HOME, item: card.waiting }))
     // What it is about opens rendered, its answers with it, and Back is its card in the Inbox.
     const about = row?.kind === 'doc' ? row.doc : (row?.waiting?.about ?? null)
-    const reads = el('a', { text: about === null ? '' : `¶ ${about.name}` })
+    const reads = el('a', { text: about === null ? '' : `¶ ${docSaid(row, about).name}` })
     if (about !== null)
       reads.setAttribute(
         'href',

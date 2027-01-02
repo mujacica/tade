@@ -334,6 +334,12 @@ describe('composeAgentPrompt', () => {
     expect(composeAgentPrompt(base)).not.toContain('What this task produces')
   })
 
+  it('asks an HTML page for a title and no Summary', () => {
+    const told = composeAgentPrompt({ ...base, produces: '/h/documents/refunds/plan.html' })
+    expect(told).toContain('give it a <title>')
+    expect(told).not.toContain('## Summary')
+  })
+
   it('tells an agent writing a document how to hand it to the person and wait, where it can', () => {
     const produces = '/h/.tade/projects/shop/documents/refunds/plan.md'
     const told = composeAgentPrompt({ ...base, produces, canSayDone: true })

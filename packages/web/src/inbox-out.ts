@@ -94,6 +94,8 @@ export const WaitingRowSchema = z.strictObject({
     .optional(),
   /** Tade's short read of a document and what its answers do. */
   brief: SaidSchema.nullable().optional(),
+  /** What the HTML page it is, or is about, calls itself: what its card names it by. */
+  pageTitle: SaidSchema.nullable().optional(),
   seen: z.boolean(),
   /** Handed to Tade and not settled: when, and the person's words (`Waiting.handed`). */
   handed: z.object({ at: z.number(), said: SaidSchema.nullable() }).nullable().optional(),
@@ -278,6 +280,7 @@ export function inboxOut(inbox: InboxIn, budget: Pick<Budget, 'text'>): InboxOut
           }
         : {}),
       ...(one.brief ? { brief: textOf(one.brief, budget.text) } : {}),
+      ...(one.pageTitle ? { pageTitle: textOf(one.pageTitle, budget.text) } : {}),
       seen: one.seen,
       handed: one.handed
         ? { at: one.handed.at, said: one.handed.said ? textOf(one.handed.said, budget.text) : null }

@@ -22,7 +22,8 @@ export type Target =
   /** A project's tab on another machine: standing in it (`goElsewhere`). */
   | { kind: 'remote-project'; machine: string; project: string }
   | { kind: 'orchestrator' }
-  | { kind: 'file'; path: string }
+  /** `page`: a document's own press, which opens an HTML one as a page; the tree's shows its source. */
+  | { kind: 'file'; path: string; page?: true }
   /** A folder in the FILES tree: clicking it opens or closes it. */
   | { kind: 'folder'; path: string }
   /** A tab of the bottom panel: `orchestrator`, or a terminal's lane id. */

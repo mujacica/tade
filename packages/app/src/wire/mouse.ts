@@ -1,5 +1,5 @@
 import type { Component } from '@earendil-works/pi-tui'
-import type { LaneId } from '@tade/core'
+import { isPage, type LaneId } from '@tade/core'
 import { textOf } from '@tade/input'
 import type { Frame } from '../frame.ts'
 import {
@@ -152,6 +152,8 @@ export interface MouseDeps {
   /** Where the things you click on lead. */
   resolvePath(path: string): string
   openFile(path: string, line?: number | null): void
+  /** A document opened as what it is: an HTML page in the browser (`Files.openDocument`). */
+  openDocument(path: string, line?: number | null): void
   openLink(url: string): void
   openChange(task: string | null, path: string): void
   openNote(note: { at: string; text: string }): void
@@ -788,13 +790,16 @@ export class Mouse {
         break
       }
       case 'file':
-      case 'place':
+      case 'place': {
+        const path = this.deps.resolvePath(target.path)
+        const line = 'line' in target ? (target.line ?? null) : null
+        // A page named in a conversation or on a card is opened; the tree's is its source.
+        if (isPage(path) && (target.kind === 'place' || target.page))
+          this.deps.openDocument(path, line)
         // Read here first; the viewer has the button for your editor.
-        this.deps.openFile(
-          this.deps.resolvePath(target.path),
-          'line' in target ? (target.line ?? null) : null,
-        )
+        else this.deps.openFile(path, line)
         return
+      }
       case 'link':
         this.deps.openLink(target.url)
         return

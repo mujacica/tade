@@ -693,6 +693,15 @@ describe('menus beside the agents', () => {
     expect(items.find((item) => item.id === 'reveal')?.label).toBe('Reveal in Finder')
   })
 
+  it('offer an HTML file as its page and as its source, each said', () => {
+    const on = { folder: false, open: false, changed: false, agent: false, platform: 'darwin' }
+    const items = fileMenuItems({ ...on, page: true })
+    expect(items.slice(0, 2).map((item) => [item.id, item.label])).toEqual([
+      ['page', 'Open the page'],
+      ['open', 'View source'],
+    ])
+  })
+
   it('offer a folder a search inside it', () => {
     const items = fileMenuItems({
       folder: true,

@@ -65,6 +65,9 @@ function pressed(
     openFile: (path) => {
       opened.push(path)
     },
+    openDocument: (path) => {
+      opened.push(`page ${path}`)
+    },
     resolvePath: (path) => `/here/${path}`,
     openMenu: () => {
       ran.push('menu')
@@ -128,5 +131,15 @@ describe('a path in this machine’s own conversation, standing on another machi
       opened: [],
       notice: 'packages/app/src/links.ts is on vps: stand in one of its projects to open it',
     })
+  })
+})
+
+describe('an HTML page pressed', () => {
+  it('opens as a page from a conversation and a card, and as its source from the file tree', () => {
+    const state = { ...standing(), elsewhere: null }
+    const on = (target: Target) => pressed(state, target).opened
+    expect(on({ kind: 'place', path: 'mock.html' })).toEqual(['page /here/mock.html'])
+    expect(on({ kind: 'file', path: 'mock.html', page: true })).toEqual(['page /here/mock.html'])
+    expect(on({ kind: 'file', path: 'mock.html' })).toEqual(['/here/mock.html'])
   })
 })

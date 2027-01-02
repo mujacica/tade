@@ -122,20 +122,13 @@ describe('a document handed over by its agent', () => {
     expect(lines[0]?.detail.documentSummary).toBe(REPORTED_SUMMARY)
   })
 
-  it('accepts an HTML Summary after more styling than the Markdown head read holds', async () => {
+  it('takes an HTML page with no Summary, and names it by its title', async () => {
     task('app/plan', 'plan.html')
-    const summary = 'The cache is stale.\nRecommend B to avoid downtime.\nDecide A or B.'
-    write(
-      'app/plan',
-      'plan.html',
-      `<!doctype html><html><head><style>${'p{color:red}'.repeat(9_000)}</style></head><body><header><h1>HTML plan</h1><h2 id="summary">Summary</h2><p>The cache is stale.</p><p>Recommend B to avoid downtime.</p><p>Decide A or B.</p></header><section>Later detail.</section></body></html>`,
-    )
+    write('app/plan', 'plan.html', '<!doctype html><title>HTML plan</title><p>Look.</p>')
     await documentReady({ home, log }, call('app/plan', { ask: 'A or B?' }))
     expect(lines).toHaveLength(1)
-    expect(lines[0]?.detail).toMatchObject({
-      documentSummary: summary,
-      documentTitle: 'HTML plan',
-    })
+    expect(lines[0]?.detail).toMatchObject({ documentTitle: 'HTML plan', asked: 'A or B?' })
+    expect(lines[0]?.detail).not.toHaveProperty('documentSummary')
   })
 
   it('is worth knowing rather than a wait on anybody when the agent carries on', async () => {

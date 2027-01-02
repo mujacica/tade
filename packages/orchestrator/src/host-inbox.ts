@@ -8,6 +8,7 @@ import {
   documentOf,
   documentsIn,
   EXECUTIVE_SUMMARY_MOST,
+  isPage,
   overrunQuestion,
   proposalsIn,
   REMINDER_READS,
@@ -110,8 +111,15 @@ function recommendedOf(
     : {}
 }
 
-/** Required only for a decision about a document, not for other questions. */
-function executiveSummary(p: Record<string, unknown>): { executiveSummary: string } {
+/**
+ * Required only for a decision about a document, not for other questions, and
+ * never for an HTML page: its item opens the page, and shows no summary of it.
+ */
+function executiveSummary(
+  p: Record<string, unknown>,
+  item: Waiting | undefined,
+): { executiveSummary?: string } {
+  if (!summarised(item)) return {}
   const words = typeof p.summary === 'string' ? p.summary.trim() : ''
   if (!words || words.length > EXECUTIVE_SUMMARY_MOST) {
     throw new Error(
@@ -119,6 +127,12 @@ function executiveSummary(p: Record<string, unknown>): { executiveSummary: strin
     )
   }
   return { executiveSummary: words }
+}
+
+/** Whether an item is about a document somebody reads a summary of: any but an HTML page. */
+const summarised = (item: Waiting | undefined): boolean => {
+  const on = item === undefined ? null : (documentOf(item) ?? item.aboutDocument ?? null)
+  return on !== null && !isPage(on.path)
 }
 
 const SUMMARISE = ' Give them the executive summary as well as the question now.'
@@ -174,11 +188,11 @@ export function inboxMethods(
         to: 'person',
         by: 'orchestrator',
         about: target.key,
-        ...executiveSummary(p),
+        ...executiveSummary(p, target),
         ...(why ? { passing: why } : {}),
       },
     })
-    return `Its agent’s question is the person’s now, as ${id}, on the document in their Inbox with your options and summary: one item. Their answer decides the document and comes back to you.${SUMMARISE}`
+    return `Its agent’s question is the person’s now, as ${id}, on the document in their Inbox with your options${summarised(target) ? ' and summary' : ''}: one item. Their answer decides the document and comes back to you.${summarised(target) ? SUMMARISE : ' Tell them in a sentence now.'}`
   }
   return {
     'inbox/ask': async (p) => {
@@ -200,8 +214,8 @@ export function inboxMethods(
         if (one.to === 'person') throw new Error(`${pass} is the person’s already`)
         const document =
           one.about !== null || (one.by === 'agent' && one.task !== null)
-            ? (await waiting()).some((item) => item.kind === 'document' && item.asked === pass)
-            : false
+            ? (await waiting()).find((item) => item.kind === 'document' && item.asked === pass)
+            : undefined
         await tade.log.append({
           type: 'question_asked',
           task: one.task,
@@ -210,11 +224,11 @@ export function inboxMethods(
             id: one.id,
             to: 'person',
             by: 'orchestrator',
-            ...(document ? executiveSummary(p) : {}),
+            ...executiveSummary(p, document),
             ...(question ? { passing: question } : {}),
           },
         })
-        return `The question is the person’s now, in their Inbox with your reason. Their answer comes back to you, and to the agent that asked.${document ? SUMMARISE : ' Tell them in a sentence now.'}`
+        return `The question is the person’s now, in their Inbox with your reason. Their answer comes back to you, and to the agent that asked.${summarised(document) ? SUMMARISE : ' Tell them in a sentence now.'}`
       }
       if (!question)
         throw new Error('say the question: a question with no words cannot be answered')
@@ -234,7 +248,7 @@ export function inboxMethods(
           `${target.key} has a question on it already, ${target.asked}: pass that one with pass, or answer it with tade_answer, rather than asking again`,
         )
       }
-      const document = target?.kind === 'document'
+      const document = target?.kind === 'document' ? target : undefined
       const id = randomUUID().slice(0, 8)
       await tade.log.append({
         type: 'question_asked',
@@ -250,14 +264,14 @@ export function inboxMethods(
           to: 'person',
           by: 'orchestrator',
           ...(target ? { about: target.key } : {}),
-          ...(document ? executiveSummary(p) : {}),
+          ...executiveSummary(p, document),
         },
       })
       const applies =
         sets === null
           ? ''
           : ' Each option shows the settings it changes, and pressing it applies exactly those as theirs: do not change them again when they answer.'
-      return `Asked, as ${id}${target ? `, about ${target.key}` : ''}: it waits in the person’s Inbox until they answer, and their answer comes back to you as a message.${applies}${document ? SUMMARISE : ' Say the question to them in a sentence now.'}`
+      return `Asked, as ${id}${target ? `, about ${target.key}` : ''}: it waits in the person’s Inbox until they answer, and their answer comes back to you as a message.${applies}${summarised(document) ? SUMMARISE : ' Say the question to them in a sentence now.'}`
     },
     'inbox/answer': async (p) => {
       const id = String(p.id ?? '').trim()

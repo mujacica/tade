@@ -11,6 +11,7 @@ import { dialogOf } from './over.js'
 import { docIdOf, HOME } from './place.js'
 import { plainPath } from './plain.js'
 import { whereOn } from './rail-there.js'
+import { isPage } from './words.js'
 
 export { dateSaid }
 
@@ -120,8 +121,8 @@ export function settingsFound(page) {
 export function documentsFound(page) {
   return (page?.documents ?? []).map((doc) => ({
     key: `doc:${doc.task}:${doc.name}`,
-    name: doc.name,
-    said: doc.task,
+    name: (isPage(doc.name) && doc.title?.words) || doc.name,
+    said: isPage(doc.name) && doc.title?.words ? `${doc.task} · ${doc.name}` : doc.task,
     where: doc.task.slice(0, doc.task.indexOf('/')),
     group: 'Document',
     id: docIdOf(doc.task, doc.name),

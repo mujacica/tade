@@ -19,6 +19,7 @@ import {
   agentOf,
   askedOf,
   briefOf,
+  docSaid,
   itemIdOf,
   kindOf,
   LATER_CHOICES,
@@ -544,7 +545,8 @@ export function inboxCardOf(ctx, opts) {
     doc.hidden = about === null || drawn !== null
     if (about !== null) {
       const id = itemIdOf(row)
-      textIn(doc, `¶ ${about.name} · read it`)
+      const is = docSaid(row, about)
+      textIn(doc, `¶ ${is.name} · ${is.press}`)
       const href = pathOf({ ...HOME, item: id, task: docIdOf(about.task, about.name) })
       if (doc.getAttribute('href') !== href) doc.setAttribute('href', href)
       const of = { task: about.task, name: about.name, row: row.kind === 'doc' ? about : null }

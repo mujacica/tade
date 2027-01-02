@@ -240,6 +240,13 @@ describe('what a question is about', () => {
   const fold = () => waitingItems({ tasks: [], ...folded(lines), now: NOW })
   const summary = 'A is faster to ship; B avoids more outages. Choose B.'
 
+  it('asks no executive summary for an HTML page, and keeps none', async () => {
+    line('document_ready', 'app/plan', { produces: '/h/plan.html', waits: true, asked: 'A or B?' })
+    await methods['inbox/ask']!({ question: 'yours', pass: 'doc:app/plan', options: ['A', 'B'] })
+    expect(lines.at(-1)?.detail).not.toHaveProperty('executiveSummary')
+    expect(fold()[0]?.brief ?? null).toBeNull()
+  })
+
   it('carries the task of the document it names, by whatever name, as one item', async () => {
     handed()
     for (const about of ['document:app/plan', 'app/plan']) {

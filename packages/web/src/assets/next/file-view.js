@@ -2,7 +2,8 @@
 // first time one is pressed. A Tade document the machine knows of opens in the
 // Desk's own document view, where it can be decided about; a picture in the
 // picture viewer (`picture-view.js`); anything else read-only over the page, a
-// markdown file drawn as markdown, in pieces as a document is. Closed by its
+// markdown file drawn as markdown and an HTML one as its page, walled off, in
+// pieces as a document is. Closed by its
 // button, Escape or a tap on the ground. Nothing here writes anything. Code is drawn as the TUI's
 // viewer draws it: numbered down the side, in the colours the machine sent with it (`spans`,
 // `code-colour.js`, read with this file).
@@ -12,6 +13,7 @@ import { paintCode } from './code-colour.js'
 import { docPage } from './doc-page.js'
 import { button } from './make.js'
 import { docIdOf, HOME } from './place.js'
+import { isPage } from './words.js'
 
 /** What the page says where there is nothing to show: `opened.ts`'s `OPENED_WHYS`. */
 const WHYS = {
@@ -32,6 +34,9 @@ export const piecePath = (path, from = 0, file = '') =>
   `/api/open/read?${query({ path, from: String(from), file })}`
 /** Where a picture is: the page's own route, so the viewer draws it as an image. */
 export const picturePath = (path) => `/api/open/picture?${query({ path })}`
+
+/** Where an HTML file is as a page: for the closed frame, never for the page itself. */
+export const htmlPath = (path) => `/api/open/page?${query({ path })}`
 
 /** Its sheet and a document's, each linked once and waited for. */
 const styled = () => Promise.all([linked('file-view'), linked('doc-page')])
@@ -58,7 +63,9 @@ function viewer() {
   const title = el('h2', { class: 'file-view-path' })
   const close = button('', { kind: 'bare', icon: 'close', label: 'Close the file' })
   close.addEventListener('click', () => node.close())
-  into(head, title, close)
+  // A page's other way: its source, or the file itself.
+  const other = el('span', { class: 'file-view-other' })
+  into(head, title, other, close)
   const body = el('div', {
     class: 'file-view-body scrolls',
     attrs: { tabindex: '0', role: 'region', 'aria-label': 'The file' },
@@ -73,12 +80,41 @@ function viewer() {
     body.replaceChildren()
     node.remove()
   })
-  made = { node, title, body, said, more }
+  made = { node, title, other, body, said, more }
   return made
 }
 
-/** Open the file at `path`, as the machine answers about it. */
-export async function openFile(ctx, path, from = null) {
+/** The viewer, over the place it was opened from, for the file `name`. */
+function shownFor(name, from, page) {
+  const all = viewer()
+  const home = from?.closest?.('.place-work') ?? document.body
+  if (all.node.parentNode !== home) home.append(all.node)
+  textIn(all.title, name)
+  all.node.classList.toggle('is-page', page)
+  all.other.replaceChildren()
+  return all
+}
+
+/** An HTML file as its page, full size: it runs nothing and reaches nothing, by its answer's policy. */
+function drawPage({ node, body, said, more }, src, name) {
+  body.replaceChildren(
+    el('iframe', { class: 'file-view-frame', attrs: { sandbox: '', title: name, src } }),
+  )
+  said.hidden = true
+  more.hidden = true
+  if (!node.open) node.showModal()
+}
+
+/** Open an HTML file said with a message, at `src`, as its page; saving the file is beside it. */
+export async function openPage(src, name, from = null) {
+  await styled()
+  const all = shownFor(name, from, true)
+  all.other.append(el('a', { class: 'btn', text: 'Save', attrs: { href: src, download: name } }))
+  drawPage(all, `${src}?page=1`, name)
+}
+
+/** Open the file at `path`, as the machine answers about it; `source` is an HTML one's, asked for. */
+export async function openFile(ctx, path, from = null, source = false) {
   const answer = await ctx.ask('GET', piecePath(path))
   const got = answer.status === 200 ? answer.body : null
   if (got?.doc) {
@@ -91,10 +127,17 @@ export async function openFile(ctx, path, from = null) {
     return
   }
   await styled()
-  const { node, title, body, said, more } = viewer()
-  const home = from?.closest?.('.place-work') ?? document.body
-  if (node.parentNode !== home) home.append(node)
-  textIn(title, path)
+  // One whose first line is too long to read as words is still a page.
+  const page = isPage(path) && !source && (got?.why === null || got?.why === 'long line')
+  const all = shownFor(path, from, page)
+  if (page) {
+    const words = button('View source')
+    words.addEventListener('click', () => void openFile(ctx, path, from, true))
+    all.other.append(words)
+    drawPage(all, htmlPath(path), path)
+    return
+  }
+  const { node, body, said, more } = all
   const pages = el('div', { class: 'doc-pages' })
   const doc = docPage(pages)
   body.replaceChildren(doc.node)

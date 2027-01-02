@@ -6,6 +6,7 @@ import {
   documentsDir,
   isBelow,
   isFullPath,
+  isPage,
   taskDocumentsDir,
   under,
   withTilde,
@@ -13,6 +14,7 @@ import {
 import {
   cleanPiece,
   DOCUMENT_ASIDE,
+  DOCUMENT_HTML,
   DOCUMENT_PICTURE,
   DOCUMENT_PIECE,
   homeShortened,
@@ -182,6 +184,23 @@ export function openedFor(held: OpenedHeld): WebOpened {
       } catch (err) {
         if (isGone(err)) return noOpened(path, 'none')
         return unread(path, err)
+      }
+    },
+
+    async page({ path }): Promise<string | null> {
+      const real = await allowedPath(held, path).catch((err: unknown) => {
+        unread(path, err)
+        return null
+      })
+      if (real === null || !isPage(real)) return null
+      try {
+        const read = await readWhole(real, DOCUMENT_HTML)
+        if (read === null) return null
+        const all = { before: '', piece: read.toString('utf8'), after: '' }
+        return homeShortened(cleanPiece(all, held.known()).text, held.home)
+      } catch (err) {
+        if (!isGone(err)) unread(path, err)
+        return null
       }
     },
 

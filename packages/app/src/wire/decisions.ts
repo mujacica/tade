@@ -772,6 +772,7 @@ export class Decisions implements Subject {
           says: clean(one.says),
           options: one.options.map(clean),
           ...(one.brief ? { brief: clean(one.brief) } : {}),
+          ...(one.pageTitle ? { pageTitle: clean(one.pageTitle) } : {}),
           doc: doc ? documentName(this.wire.opts.home, doc) : null,
           ...(about
             ? { about: { task: about.task, name: documentName(this.wire.opts.home, about) } }

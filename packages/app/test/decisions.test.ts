@@ -362,6 +362,30 @@ describe('the main pane', () => {
     })
   })
 
+  it('names an HTML page by its title and who made it, to open rather than read', () => {
+    const path = '/h/.tade/projects/unsampled/documents/cheaper/mock.html'
+    const doc: Waiting = {
+      ...asked,
+      key: `doc:unsampled/cheaper:${path}`,
+      kind: 'document',
+      task: 'unsampled/cheaper',
+      project: 'unsampled',
+      pageTitle: 'Three ways to draw it',
+    }
+    const drawn = renderDecision(frameOf([doc]), doc, 90, 30, COLOUR, NO_POINTER)
+    const text = drawn.rows.map(plain)
+    const at = text.findIndex((row) => row.includes('¶ Three ways to draw it  open it'))
+    expect(at).toBeGreaterThanOrEqual(0)
+    expect(text[at + 1]).toContain('mock.html · by cheaper')
+    expect(text.join('\n')).toContain('Open it')
+    expect(text.join('\n')).not.toMatch(/read it|summary/i)
+    expect(drawn.hits.find((hit) => hit.row === at && hit.target.kind === 'file')?.target).toEqual({
+      kind: 'file',
+      path,
+      page: true,
+    })
+  })
+
   it('draws a box for their own words under the answers, one row while nothing is typed', () => {
     const drawn = renderDecision(frameOf([asked]), asked, 90, 24, COLOUR, NO_POINTER)
     const text = drawn.rows.map(plain)

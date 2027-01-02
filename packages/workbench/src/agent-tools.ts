@@ -148,7 +148,7 @@ export interface ReadyCall {
  * agent needs them to decide, and say back what happens next.
  *
  * Refused — thrown, so the agent reads why — where there is no readable
- * document or it lacks the opening summary. The Inbox can offer the decision
+ * document, or a Markdown one lacks the opening summary. The Inbox can offer the decision
  * as soon as this line lands, before the orchestrator has read the file.
  */
 export async function documentReady(
@@ -177,7 +177,7 @@ export async function documentReady(
   const documentSummary = checked.summary
   // As it is handed over, so it can be read again and compared once it is written over.
   const { version } = await handedOver(deps, call.task, kept)
-  // Its `# title`, read with the summary: what a phone's Inbox card names it by.
+  // Its `# title`, or an HTML page's own, read with the summary: what a phone's Inbox card names it by.
   const documentTitle = checked.title
   await deps.log.append({
     type: 'document_ready',
@@ -188,7 +188,7 @@ export async function documentReady(
     urgency: waits ? 'blocking' : 'notable',
     detail: {
       produces: made.produces,
-      documentSummary,
+      ...(documentSummary === null ? {} : { documentSummary }),
       ...(documentTitle === null ? {} : { documentTitle }),
       ...(made.bytes === undefined ? {} : { bytes: made.bytes }),
       ...(asked ? { asked } : {}),

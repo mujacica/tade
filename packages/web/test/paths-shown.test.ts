@@ -138,6 +138,7 @@ describe('the routes', () => {
       return { ...noOpened(wanted.path, 'none'), why: null, kind: 'markdown', words: '# A' }
     },
     picture: async () => null,
+    page: async ({ path }) => (path.endsWith('.html') ? '<h1>Hi</h1><script>1</script>' : null),
   })
   const read = (answer: { text: string }) => JSON.parse(answer.text)
 
@@ -154,6 +155,23 @@ describe('the routes', () => {
       expect((await ask(one, path, { headers })).status, path).toBe(400)
     }
     expect(asked).toEqual([{ path: '~/tade/a.md', from: 0, file: '' }])
+  })
+
+  it('answer an HTML file as its page, in a frame that runs nothing and loads nothing', async () => {
+    const one = await start({}, { pathsShown: HOME, opened: half([]) })
+    expect((await ask(one, '/api/open/page?path=~/tade/a.html')).status).toBe(401)
+    const { cookie } = await pair(one)
+    const headers = { cookie }
+    const got = await ask(one, '/api/open/page?path=~/tade/a.html', { headers })
+    expect(got.status).toBe(200)
+    expect(got.headers['content-type']).toContain('text/html')
+    expect(got.text).toContain('<h1>Hi</h1>')
+    const policy = String(got.headers['content-security-policy'])
+    expect(policy).toContain('sandbox')
+    expect(policy).not.toContain('allow-scripts')
+    expect(policy).toContain("default-src 'none'")
+    const none = await ask(one, '/api/open/page?path=~/tade/a.md', { headers })
+    expect(none.text).toContain('nothing to show')
   })
 
   it('open nothing where paths are hidden, whatever half was handed over', async () => {

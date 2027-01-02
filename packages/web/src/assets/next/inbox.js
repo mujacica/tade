@@ -16,7 +16,7 @@
 
 import { byText } from '../store.js'
 import { docIdOf, inFilter } from './place.js'
-import { laneAsked } from './words.js'
+import { isPage, laneAsked } from './words.js'
 
 /** The groups, in the order they are answered: core's `WAITING_GROUPS`. Only `tade` is not counted. */
 export const INBOX = [
@@ -631,7 +631,12 @@ export function kindOf(row) {
     return { ...was, said: `↺ back from later · ${was.said}` }
   }
   if (row.kind === 'reminder') return { glyph: '◷', tone: 'need', said: 'your reminder' }
-  if (group === 'decide') return { glyph: '¶', tone: 'work', said: 'document to read and decide' }
+  if (group === 'decide')
+    return {
+      glyph: '¶',
+      tone: 'work',
+      said: pageOf(row) ? 'page to open and decide' : 'document to read and decide',
+    }
   if (row.kind === 'doc') return { glyph: '?', tone: 'need', said: 'asks you about a document' }
   if (group === 'proposed') {
     if (row.kind === 'review') return { glyph: '◇', tone: 'work', said: 'review to read' }
@@ -665,6 +670,8 @@ export function askedOf(row) {
   if (row.kind === 'doc' && row.doc) {
     // The brief carries the completion summary when there is one; do not
     // draw the same words twice as the question and as Tade's read.
+    // A page is opened, never summed up.
+    if (isPage(row.doc.name)) return row.doc.asked?.words ?? 'Open it and decide'
     if (row.waiting?.brief?.words) return row.doc.asked?.words ?? 'Read and decide'
     return row.doc.asked?.words ?? row.doc.summary?.words ?? ''
   }
@@ -678,6 +685,18 @@ export function askedOf(row) {
 /** Tade's short read of a document, a reader's comments, or '': the fold sends no other. */
 export function briefOf(row) {
   return row.waiting?.brief?.words ?? ''
+}
+
+/** Whether what an item is, or is about, is an HTML page. */
+const pageOf = (row) => isPage((row.kind === 'doc' ? row.doc : row.waiting?.about)?.name)
+
+/** What an item's document is called, and the press on it: a page by its own title, opened and not read. */
+export function docSaid(row, about) {
+  if (!isPage(about.name)) return { name: about.name, press: 'read it' }
+  return {
+    name: row.waiting?.pageTitle?.words || about.title?.words || about.name,
+    press: 'open it',
+  }
 }
 
 /** What the empty Inbox says: nothing waits, as of when the machine last said so. */

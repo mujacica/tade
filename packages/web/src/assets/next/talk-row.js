@@ -24,6 +24,7 @@ import { lostSaid } from './outbox.js'
 import { opensPicture } from './picture-open.js'
 import { HOME, pathOf } from './place.js'
 import { daySaid, detailOf, fromSaid, refsIn, threadSaid, timesNow } from './talk-items.js'
+import { isPage } from './words.js'
 
 /** Words longer than this fold, with a press that shows them all. */
 const YOURS_FOLDS = 1_400
@@ -200,14 +201,18 @@ function pictureOf(one, all) {
 }
 
 /** A file by its name; `save` is one this machine hands back, which a press saves. */
-const nameOf = ({ save, src, name }) =>
-  into(
-    save
-      ? el('a', { class: 'file', attrs: { href: src, download: name } })
-      : el('span', { class: 'file' }),
-    icon('file'),
-    el('span'),
-  )
+const nameOf = ({ save, src, name }) => {
+  const node = save
+    ? el('a', { class: 'file', attrs: { href: src, download: name } })
+    : el('span', { class: 'file' })
+  // A page is opened as one, with the file itself a press away in its viewer.
+  if (save && isPage(name))
+    node.addEventListener('click', (event) => {
+      event.preventDefault()
+      void import('./file-view.js').then((made) => made.openPage(src, name, node))
+    })
+  return into(node, icon('file'), el('span'))
+}
 
 // ── an answer, and the agents it names ──────────────────────────────────────
 

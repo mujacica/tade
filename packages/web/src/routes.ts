@@ -518,6 +518,8 @@ export const ROUTES: readonly Route[] = [
     needs: 'read',
     mutates: false,
   },
+  // An HTML file opened by its path, as the page it is, for the viewer's closed frame.
+  { method: 'GET', path: '/api/open/page', name: 'open page', needs: 'read', mutates: false },
   // What a project's work has come to: changes, commits, checks and their logs,
   // reviews and files (`trees.ts`). Every kind is a read, and none is an act.
   { method: 'GET', path: '/api/tree/:kind', name: 'tree', needs: 'read', mutates: false },

@@ -1728,6 +1728,10 @@ declare module '*/assets/next/inbox.js' {
   export const NEW_MS: number
   export type Seen = Map<string, { n: number; at: number | null }>
   export function inboxGroupOf(row: Row): string | null
+  export function docSaid(
+    row: Row,
+    about: { name: string; title?: { words: string } | null },
+  ): { name: string; press: string }
   export function seenIn(seen: Seen, rows: readonly Row[], now: number): Seen
   export function inboxOf(
     rows: readonly Row[],

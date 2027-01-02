@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { IncomingMessage, Server, ServerResponse } from 'node:http'
 import { networkInterfaces } from 'node:os'
 import type { Duplex } from 'node:stream'
-import { AWAY_REQUEST_SAID, addressPath, publicSocket, routesOf } from '@tade/core'
+import { AWAY_REQUEST_SAID, addressPath, isPage, publicSocket, routesOf } from '@tade/core'
 import { accountsHere } from './accounts.ts'
 import { carryOut, type Did } from './acted.ts'
 import { activityHere, activityWanted } from './activity.ts'
@@ -27,6 +27,7 @@ import {
 import { DocumentOrigins } from './document-origin.ts'
 import { runningAround, runningHtml } from './document-run.ts'
 import {
+  DOCUMENT_HTML,
   DOCUMENT_WHYS,
   type DocumentScripts,
   type DocumentsKind,
@@ -839,6 +840,11 @@ export function webServer(opts: ServerOptions): WebServer {
         if (wanted === null) return answer(res, refuse('malformed'))
         return pictured(res, (await opened()?.picture(wanted)) ?? null)
       }
+      case 'open page': {
+        const wanted = openedWanted('page', queryOf(req.url ?? '/'))
+        if (wanted === null) return answer(res, refuse('malformed'))
+        return framed(res, (await opened()?.page(wanted)) ?? null)
+      }
       case 'tree':
         return treeOf(req, res, found.params)
       case 'plain':
@@ -944,6 +950,9 @@ export function webServer(opts: ServerOptions): WebServer {
         const picture = await pictureHere(id, opts.saidPicture)
         const file = picture === null ? await fileHere(id, opts.saidFile) : null
         if (file === null) return pictured(res, await smallIf(req, picture))
+        // An HTML one asked for as a page is drawn walled off, as a document is, rather than saved.
+        if (queryOf(req.url ?? '/').get('page') === '1' && isPage(file.name))
+          return framed(res, file.bytes.length > DOCUMENT_HTML ? null : file.bytes.toString('utf8'))
         res.writeHead(200, savedAs(file.name, file.bytes.length))
         return void res.end(file.bytes)
       }
@@ -1612,6 +1621,12 @@ export function webServer(opts: ServerOptions): WebServer {
     }
     const got = await read[kind]()
     return got === null ? answer(res, refuse('malformed')) : json(res, got)
+  }
+
+  /** An HTML file as the page it is, in a closed frame: it runs nothing and loads nothing. */
+  function framed(res: Res, html: string | null): void {
+    res.writeHead(200, framedHeaders())
+    res.end(html === null ? '<p>There is nothing to show here.</p>' : framedHtml(html))
   }
 
   /** An `.html` document as the page it is, for the Desk's frame: why not, said in it, where there is none. */

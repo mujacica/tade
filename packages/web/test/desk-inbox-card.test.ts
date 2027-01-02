@@ -11,6 +11,7 @@ import {
   askedOf,
   cardIn,
   cardQueue,
+  docSaid,
   foldedRows,
   inboxOf,
   itemIdOf,
@@ -381,6 +382,18 @@ describe('document answers on the card', () => {
         says: { words: 'A or B?' },
       },
     })
+
+  it('names an HTML page by its title, to open, and a document by its file, to read', () => {
+    const page = { ...documentRow(), waiting: { pageTitle: { words: 'The mock', more: false } } }
+    expect(docSaid(page as never, { name: 'mock.html' } as never)).toEqual({
+      name: 'The mock',
+      press: 'open it',
+    })
+    expect(docSaid(documentRow(), { name: 'plan.md' } as never)).toEqual({
+      name: 'plan.md',
+      press: 'read it',
+    })
+  })
 
   it('offers Accept and Reject, and sends Accept through document approval', async () => {
     const { cardActsOf } = await import('../src/assets/next/inbox-press.js')

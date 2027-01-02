@@ -93,6 +93,7 @@ const PictureWanted = z.strictObject({ path: Asked })
 export interface OpenedWanted {
   piece: { path: string; from: number; file: string }
   picture: { path: string }
+  page: { path: string }
 }
 
 /** What a request's query asks for, or null where it is not the shape of one. */
@@ -111,6 +112,8 @@ export interface WebOpened {
   roots(): OpenRoots
   piece(wanted: OpenedWanted['piece']): Promise<OpenedPiece>
   picture(wanted: OpenedWanted['picture']): Promise<SaidPicture | null>
+  /** An HTML file whole, as it is drawn walled off; null where it is not one that opens. */
+  page(wanted: OpenedWanted['page']): Promise<string | null>
 }
 
 /**

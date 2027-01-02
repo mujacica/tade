@@ -663,3 +663,41 @@ describe('a document handed over before its task finished', () => {
       expect(approvesDocument(no), no).toBe(false)
   })
 })
+
+describe('a document its agent asked about before it finished', () => {
+  const path = '/h/.tade/projects/app/documents/mock/side.html'
+  const ask = (question = `Open ${path}. A or B?`) =>
+    event('question_asked', 'app/mock', { id: 'q1', by: 'agent', question }, 1)
+  const answer = (by = 'you', words = 'A: one list') =>
+    event('question_answered', 'app/mock', { id: 'q1', by, answer: words }, 2)
+  const done = (minute = 3) =>
+    event('task_done', 'app/mock', { by: 'agent', produces: path }, minute)
+  const triaged = (...events: TadeEvent[]) => documentsIn(events)[0]?.triaged ?? null
+
+  it('is settled by the person’s one answer, in their words', () => {
+    expect(triaged(ask(), answer(), done())).toMatchObject({
+      by: 'person',
+      decided: 'A: one list',
+      approved: false,
+    })
+    expect(triaged(ask(), answer('device phone', 'Yes'), done())).toMatchObject({ approved: true })
+    // The path as the agent may write it, from the home folder.
+    const short = '~/.tade/projects/app/documents/mock/side.html'
+    expect(triaged(ask(`See ${short}`), answer(), done())).not.toBeNull()
+  })
+
+  it('still waits where the question was not about it, or nobody but Tade answered', () => {
+    expect(triaged(ask('A or B?'), answer(), done())).toBeNull()
+    expect(triaged(ask('Is side.html right?'), answer(), done())).toBeNull()
+    expect(triaged(ask(`See ${path}.old`), answer(), done())).toBeNull()
+    expect(triaged(ask(), answer('orchestrator'), done())).toBeNull()
+    expect(triaged(ask(), done())).toBeNull()
+  })
+
+  it('is asked again when it is handed over again, or after new work', () => {
+    expect(triaged(ask(), answer(), done(), done(4))).toBeNull()
+    const told = (minute: number) => event('run_started', 'app/mock', { told: true }, minute)
+    expect(triaged(ask(), answer(), told(3), done(4))).not.toBeNull()
+    expect(triaged(ask(), answer(), told(3), told(4), done(5))).toBeNull()
+  })
+})

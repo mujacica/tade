@@ -209,6 +209,9 @@ export const DOCUMENT_EVENTS = [
   'document_deleted',
   'document_gone',
   'document_answered',
+  // An agent's own question about what it wrote, and the person's answer to it.
+  'question_asked',
+  'question_answered',
 ] as const satisfies readonly EventType[]
 
 /**
@@ -246,10 +249,50 @@ export function documentsIn(events: readonly TadeEvent[]): Document[] {
    * lines read, and what somebody decided is never asked of them again.
    */
   const verdicts = new Map<string, Triage>()
+  /**
+   * Each question a task's agent put with `tade_ask`, by its id, with the
+   * person's answer once there is one. One whose words name the document it
+   * wrote is that document's own question: an agent asks it, is answered, and
+   * only then finishes, which is the first line to name the document.
+   */
+  const questions = new Map<
+    string,
+    { task: string; words: string; answer: Triage | null; told: boolean }
+  >()
+  const forget = (task: string, path: string): void => {
+    for (const [id, one] of questions)
+      if (one.task === task && names(one.words, path)) questions.delete(id)
+  }
   for (const event of events) {
     const task = event.task
     if (!task) continue
     const mine = byTask.get(task) ?? []
+    if (event.type === 'question_asked') {
+      // Passed on to the person is the same question again, in the orchestrator's words.
+      const id = said(event.detail.id)
+      if (id && event.detail.by === 'agent' && !questions.has(id))
+        questions.set(id, { task, words: said(event.detail.question), answer: null, told: false })
+      continue
+    }
+    if (event.type === 'question_answered') {
+      const one = questions.get(said(event.detail.id))
+      const by = said(event.detail.by)
+      const words = said(event.detail.answer)
+      // The orchestrator answering for itself is nobody having seen the document.
+      const person = by === 'you' || by === 'person' || by.startsWith('device ')
+      if (!one || one.answer || one.task !== task || !person || !words) continue
+      // Approved only where their words approve it, as an answer to a document's item is.
+      one.answer = {
+        by: 'person',
+        decided: words,
+        at: event.ts,
+        approved: approvesDocument(words),
+      }
+      for (const doc of mine) {
+        if (!doc.triaged && names(one.words, doc.path)) doc.triaged = one.answer
+      }
+      continue
+    }
     if (event.type === 'task_removed') {
       // `kept` is what a removal says now: the documents folder is not the
       // task's, so nothing it wrote went with it. A removal from before that
@@ -332,6 +375,14 @@ export function documentsIn(events: readonly TadeEvent[]): Document[] {
       continue
     }
     if (event.type === 'run_started') {
+      // The first start with words after an answer is how the answer reaches an agent that had
+      // stopped; one after that is something new, which the answer was not about.
+      if (event.detail.told === true)
+        for (const [id, one] of questions) {
+          if (one.task !== task) continue
+          if (one.answer && !one.told) one.told = true
+          else questions.delete(id)
+        }
       for (const one of mine) {
         one.reused = true
         // Started again with words for it is somebody setting it to carry on;
@@ -346,6 +397,7 @@ export function documentsIn(events: readonly TadeEvent[]): Document[] {
       if (!path) continue
       const was = mine.find((one) => one.path === path)
       const missing = event.detail.missing === true
+      forget(task, path)
       // Handed over again is asked again: whatever was decided about what it
       // said before is not a decision about this, so the triage starts empty.
       // What was queued off it, and its agent having been started again, are
@@ -443,8 +495,16 @@ export function documentsIn(events: readonly TadeEvent[]): Document[] {
     const saidAt = said(event.detail.said_at)
     const before = verdicts.get(keyOf(task, path))
     const meanwhile = saidAt && before && when(before.at) >= when(saidAt) ? before : null
+    // Its own question about it, answered by the person before it finished: one answer is enough.
+    const asked = [...questions.values()].findLast(
+      (one) => one.task === task && one.answer !== null && names(one.words, path),
+    )
+    const answer = asked?.answer ?? null
+    if (answer) forget(task, path)
+    const title = said(event.detail.documentTitle)
     keep({
       ...fresh(task, path, event.ts),
+      ...(title ? { documentTitle: title } : {}),
       state: missing ? 'missing' : 'written',
       summary: said(event.detail.summary),
       asked: carried?.asked ?? '',
@@ -452,11 +512,25 @@ export function documentsIn(events: readonly TadeEvent[]): Document[] {
       bytes: typeof event.detail.bytes === 'number' ? event.detail.bytes : null,
       followed: carried?.followed ?? [],
       reused: carried?.reused ?? false,
-      triaged: carried?.triaged ?? meanwhile,
+      triaged: carried?.triaged ?? meanwhile ?? answer,
       ...(carried?.answered ? { answered: carried.answered } : {}),
     })
   }
   return [...out.values()]
+}
+
+/**
+ * Whether an agent's words name this document by where it is: its whole path, or the end of it
+ * from Tade's documents folder, as `~/…` leaves it. A file's name alone is not enough.
+ */
+function names(words: string, path: string): boolean {
+  const folder = Math.max(path.lastIndexOf('/documents/'), path.lastIndexOf('\\documents\\'))
+  const end = folder < 0 ? path : path.slice(folder)
+  for (let at = words.indexOf(end); at >= 0; at = words.indexOf(end, at + 1)) {
+    // `plan.md` is not named by `plan.md.old`, nor by `plan.md/x`; a full stop ends a sentence.
+    if (!/^(?:[\w\\/-]|\.\w)/.test(words.slice(at + end.length))) return true
+  }
+  return false
 }
 
 /** Words an answer that approves begins with. */

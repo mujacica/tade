@@ -442,6 +442,8 @@ export function fileMenuItems(file: {
   /** An agent is in front of you, so there is someone to ask and a change to show. */
   agent: boolean
   platform: string
+  /** An HTML page: opened as one, or its source viewed, each said. */
+  page?: boolean
 }): MenuItem[] {
   const reveal = file.platform === 'darwin' ? 'Reveal in Finder' : 'Show in its folder'
   if (file.folder) {
@@ -455,7 +457,12 @@ export function fileMenuItems(file: {
     ]
   }
   return [
-    { id: 'open', label: 'Open', note: 'click' },
+    ...(file.page
+      ? [
+          { id: 'page', label: 'Open the page' },
+          { id: 'open', label: 'View source' },
+        ]
+      : [{ id: 'open', label: 'Open', note: 'click' }]),
     { id: 'editor', label: 'Open in editor' },
     {
       id: 'changes',

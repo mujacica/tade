@@ -164,6 +164,21 @@ describe('a file said in a thread', () => {
     expect((await ask(one, `/api/talk/file/${id}`)).status).toBe(401)
   })
 
+  it('is drawn as its page where a page is asked for, walled off and run by nothing', async () => {
+    const one = await start(
+      { talking: true },
+      { owned: { saidPicture: async () => null, saidFile: async () => file } },
+    )
+    const { cookie } = await pair(one)
+    const answer = await ask(one, `/api/talk/file/${id}?page=1`, { headers: { cookie } })
+    expect(answer.status).toBe(200)
+    expect(answer.headers['content-type']).toContain('text/html')
+    expect(answer.headers['content-disposition']).toBeUndefined()
+    const policy = String(answer.headers['content-security-policy'])
+    expect(policy).toContain('sandbox')
+    expect(policy).not.toContain('allow-scripts')
+  })
+
   it('has its picture read by the id a thread names it by, and a file only by that', async () => {
     const png = { type: 'image/png', bytes: Buffer.from('png') }
     expect(await pictureHere(id, async () => png)).toBe(png)

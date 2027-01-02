@@ -427,6 +427,8 @@ export function windowUnderTest(bind?: (wired: Wired) => void): Wired {
         open: async (opener) => {
           opened.push({ command: opener.command, args: opener.args })
         },
+        // As on somebody's own machine, whatever this one has for a screen.
+        browser: () => true,
         // Nor the machine's own sleep: what would have been held is recorded,
         // and nothing spawns.
         hold: {

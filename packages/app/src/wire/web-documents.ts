@@ -362,7 +362,10 @@ export async function readDocumentBrief(
 ): Promise<string | null> {
   if (one.state !== 'written') return null
   if (!(await isOwn(home, one))) return null
-  const got = await pieceOf(one.path, 0, '')
+  // A page is read for its title alone, however long its first line is.
+  const got = HTML.test(one.path)
+    ? { before: '', piece: (await startOf(one.path, PAGE_READS[0] as number)).text, after: '' }
+    : await pieceOf(one.path, 0, '')
   if (typeof got === 'string') return null
   const { text } = cleanPiece(got, known)
   return shortenPaths(text, { work: null, tade: home, home: homedir() })

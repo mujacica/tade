@@ -1,12 +1,15 @@
 import { basename, isAbsolute, relative, resolve } from 'node:path'
 import {
   branchOfTask,
+  documentsDir,
   expandHome,
+  isPage,
   type LaneId,
   noAttributionFor,
   slashed,
   TASK_BRANCH_PREFIX,
 } from '@tade/core'
+import { signInHere } from '@tade/harnesses-core'
 import { agentBranch, discardIn, renameIn } from '../checkout-write.ts'
 import { type ParsedDiff, parseDiff } from '../diff.ts'
 import {
@@ -20,6 +23,7 @@ import {
 import { cannot } from '../faces.ts'
 import { acknowledge } from '../flash.ts'
 import type { Frame } from '../frame.ts'
+import { NO_LINK } from '../link-at.ts'
 import { selectAgent } from '../machines.ts'
 import { atOffset, shownName, toggleFolder, viewLane } from '../model.ts'
 import { twoSides } from '../panels/diff/sides.ts'
@@ -53,7 +57,8 @@ import {
   type Wiring,
   why,
 } from './context.ts'
-import { onlyItsAppShows } from './file-read.ts'
+import { elsewhere } from './documents.ts'
+import { onlyItsAppShows, readForView } from './file-read.ts'
 import { Here } from './here.ts'
 import { launch } from './launch.ts'
 import { shellBeside } from './shell-lane.ts'
@@ -95,6 +100,8 @@ export interface FilesDeps {
   copySelection(text: string): Promise<void>
   /** A comment kept, or every comment sent: the comments' own (`wire/comments.ts`). */
   comment(panel: FilePanel | DiffPanel, choice: string): Promise<void>
+  /** The link to a document at the away view or a linked server, or null where none would answer. */
+  linkTo?(task: string, document: string): string | null
   /** Share a task's document: a link made and copied in one press (`Links.share`). */
   share?(task: string, document: string): Promise<void>
 }
@@ -178,6 +185,7 @@ export class Files implements Subject {
           const marks = this.wire.live?.marksAt(here) ?? {}
           return fileMenuItems({
             folder: subject.folder,
+            page: isPage(subject.path),
             open: this.wire.state.expanded.includes(subject.path),
             // The checkout the tree beside it is drawn from, agent or not: it
             // used to need an agent *and* a mark, which left the orchestrator's
@@ -419,8 +427,25 @@ export class Files implements Subject {
     this.wire.draw()
   }
 
+  /**
+   * A document somebody pressed: a page in the browser, a picture in its app, words here. The one
+   * opener for all of them but the file tree, which is on files as they are written — and so is a
+   * place in one, by its line.
+   */
+  openDocument(path: string, line: number | null = null): void {
+    if (line === null && elsewhere(path) !== '') void this.showInApp(path)
+    else this.openFile(path, line)
+  }
+
+  /** A search result: a task's document as documents open, a file of the project's as the tree does. */
+  openFound(path: string, line: number | null): void {
+    if (this.documentOn(path) === null) this.openFile(path, line)
+    else this.openDocument(path, line)
+  }
+
   /** A file only its app can show, by its name: a page an agent wrote, in the browser. */
   showInApp(path: string): Promise<void> {
+    if (isPage(path)) return this.openPage(path)
     this.viewed.open(path, this.deps.skin)
     return this.openInItsApp(path, null, false)
   }
@@ -445,6 +470,54 @@ export class Files implements Subject {
       }
     }
     this.wire.draw()
+  }
+
+  /**
+   * A page in the browser. Where none would open in front of the person, the same page's link at
+   * the away view and why: never its source, which is not what they pressed.
+   */
+  private async openPage(path: string): Promise<void> {
+    // One that is gone or may not be read has no source to show: the viewer says which.
+    if (readForView(path, 1).error !== null) return this.openFile(path)
+    this.wire.put({ ...this.wire.state, panel: null })
+    this.wire.draw()
+    const browser = this.wire.opts.browser ?? (() => signInHere().browser)
+    let no = cannot(this.wire.face, 'links')
+    if (no === null && !browser()) no = 'no browser would open in front of you here'
+    if (no === null) {
+      try {
+        await this.open(openerForApp(path))
+        flash(this.wire, `opened ${basename(path)} in the browser`)
+        this.wire.draw()
+        return
+      } catch (err) {
+        no = why(err)
+      }
+    }
+    notify(this.wire, `${basename(path)} did not open: ${no}. ${this.elsewhereFor(path)}`)
+    this.wire.draw()
+  }
+
+  /** Where a page that did not open here can be opened instead. */
+  private elsewhereFor(path: string): string {
+    const one = this.documentOn(path)
+    if (one === null) return 'Right-click it in FILES to view its source.'
+    const link = this.deps.linkTo?.(one.task, one.name) ?? null
+    return link === null ? `Away could show it, but ${NO_LINK}.` : `Open it at ${link}`
+  }
+
+  /** The document at a path: one handed over, or one beside it in a task's documents folder. */
+  private documentOn(path: string): { task: string; name: string } | null {
+    const told = this.documentAt(path)
+    if (told !== null) return told
+    for (const project of Object.keys(this.wire.opts.config.projects)) {
+      const inside = relative(documentsDir(this.wire.opts.home, project), path)
+      if (isAbsolute(inside)) continue
+      const [task = '', ...name] = slashed(inside).split('/')
+      if (task === '' || task === '..' || name.length === 0) continue
+      return { task: `${project}/${task}`, name: name.join('/') }
+    }
+    return null
   }
 
   /** What the viewer draws, with Markdown laid out for the width it has now. */
@@ -545,6 +618,9 @@ export class Files implements Subject {
     switch (item) {
       case 'open':
         this.openFile(full)
+        return
+      case 'page':
+        await this.showInApp(full)
         return
       case 'toggle':
         this.wire.put(toggleFolder(this.wire.state, path))

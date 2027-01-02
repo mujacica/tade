@@ -26,6 +26,9 @@ export const WHYS = {
   busy: 'too much is being read at once',
 }
 
+/** Whether a document is a page somebody opens, rather than words: the core's `isPage`. */
+export const isPage = (name) => /\.html?$/i.test(name ?? '')
+
 /** Another machine says why in a sentence of its own. */
 export const whySaid = (why) => WHYS[why] ?? why
 
@@ -86,6 +89,7 @@ export function agentDoing(task, queued, group) {
 export function docWants(doc, by) {
   if (doc.state !== 'written') return `${by} said it wrote it: ${whySaid(doc.state)}`
   if (doc.asked !== null) return `Answer ${by}: ${doc.asked.words}`
+  if (isPage(doc.name)) return `Open the page ${by} made`
   const what = doc.summary === null ? '' : `: ${doc.summary.words}`
   return `Read what ${by} wrote${what}`
 }

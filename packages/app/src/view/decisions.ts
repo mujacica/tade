@@ -6,6 +6,7 @@ import {
   CAPPED_KEY,
   dismissable,
   documentOf,
+  isPage,
   isReminder,
   LATER_CHOICES,
   LATER_WORDS,
@@ -634,7 +635,10 @@ function kindWords(item: Waiting): string {
     case 'blocked':
       return 'stopped for you'
     case 'document':
-      return item.group === 'asks' ? 'asks you about a document' : 'a document to read and decide'
+      if (item.group === 'asks') return 'asks you about a document'
+      return isPage(documentOf(item)?.path ?? '')
+        ? 'a page to open and decide'
+        : 'a document to read and decide'
     case 'proposal':
       return 'a proposal'
     case 'request':
@@ -859,17 +863,30 @@ function cardRows(
   // Markdown laid out): the decision and what it is about in one place.
   const doc = documentOf(item) ?? item.aboutDocument ?? null
   // Read in the window's own file panel, as a file pressed anywhere else is.
-  const read: Target = { kind: 'file', path: doc?.path ?? '' }
+  // An HTML page opens in the browser instead, and is named by its own title.
+  const page = isPage(doc?.path ?? '')
+  const read: Target = { kind: 'file', path: doc?.path ?? '', ...(page ? { page: true } : {}) }
   if (doc !== null && machineOf(item) === null) {
-    const name = doc.path.split('/').at(-1) ?? doc.path
+    const file = doc.path.split('/').at(-1) ?? doc.path
+    const name = page && item.pageTitle ? printable(item.pageTitle) : file
     const link = new Row(width, skin, pointer).space(3).text('¶ ', skin.busy, read)
     link.text(
       shortened(name, Math.max(4, width - 22)),
       sameTarget(pointer.hover, read) ? skin.link : skin.signal,
       read,
     )
-    link.text('  read it', skin.hint, read)
+    link.text(page ? '  open it' : '  read it', skin.hint, read)
     rows.push(link.build())
+    if (page) {
+      const by = `by ${doc.task.split('/').at(-1) ?? doc.task}`
+      const said = name === file ? by : `${file} · ${by}`
+      rows.push(
+        new Row(width, skin, pointer)
+          .space(5)
+          .text(shortened(printable(said), Math.max(4, width - 7)), skin.hint)
+          .build(),
+      )
+    }
     // What was handed over with it, a row each: a film, a deck, its pictures.
     const more = frame.inboxFiles?.key === item.key ? frame.inboxFiles : null
     for (const one of more?.files ?? []) {
@@ -976,7 +993,7 @@ function cardRows(
     return rows
   }
   const doors = new Row(width, skin, pointer).space(3)
-  if (doc !== null && machine === null) doors.chip('Read it', read).space(2)
+  if (doc !== null && machine === null) doors.chip(page ? 'Open it' : 'Read it', read).space(2)
   if (item.task) doors.chip('Open agent', openAgent).space(2)
   // The thread its card is in, where the Threads place knows it: the card there, among what was said.
   if (threadLinkOf(frame, item) !== null)

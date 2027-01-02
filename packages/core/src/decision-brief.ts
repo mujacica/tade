@@ -20,18 +20,29 @@ export type OpeningSummaryCheck =
     }
   | { ok: false; problems: string[] }
 
+/** Whether a document is a page somebody opens and looks at, rather than words the Inbox can quote. */
+export const isPage = (path: string): boolean => /\.html?$/i.test(path)
+
+/** What an HTML page calls itself: its `<title>`, else its first `<h1>`; null where it says neither. */
+export function pageTitle(text: string): string | null {
+  const shown = text
+    .replace(/<!--[\s\S]*?(-->|$)/g, ' ')
+    .replace(/<(script|style|svg|template)\b[\s\S]*?(<\/\1\s*>|$)/gi, ' ')
+  for (const tag of [/<title\b[^>]*>([\s\S]*?)<\/title\s*>/i, /<h1\b[^>]*>([\s\S]*?)<\/h1\s*>/i]) {
+    const words = printableLines(htmlWords(tag.exec(shown)?.[1] ?? ''))
+      .replace(/\s+/g, ' ')
+      .trim()
+    if (words) return words.slice(0, DOCUMENT_TITLE_MOST)
+  }
+  return null
+}
+
 /** The most of a document's `# title` that is kept. */
 export const DOCUMENT_TITLE_MOST = 300
 
 /** Check an opening Summary, directly after an optional title, and say every rule it breaks. */
-export function checkOpeningSummary(
-  text: string,
-  complete = true,
-  writing?: 'markdown' | 'html',
-): OpeningSummaryCheck {
-  const opening = (writing === 'html' ? htmlOpening(text) : text)
-    .replace(/\r\n?/g, '\n')
-    .trimStart()
+export function checkOpeningSummary(text: string, complete = true): OpeningSummaryCheck {
+  const opening = text.replace(/\r\n?/g, '\n').trimStart()
   const named = TITLE.exec(opening)
   const start = named ? opening.slice(named[0].length) : opening
   const heading = SUMMARY.exec(start)
@@ -91,46 +102,9 @@ export function checkOpeningSummary(
 }
 
 /** An opening Summary, directly after an optional title. Never accept a cut section. */
-export function openingSummary(
-  text: string,
-  complete = true,
-  writing?: 'markdown' | 'html',
-): string | null {
-  const checked = checkOpeningSummary(text, complete, writing)
+export function openingSummary(text: string, complete = true): string | null {
+  const checked = checkOpeningSummary(text, complete)
   return checked.ok ? checked.summary : null
-}
-
-/** The visible opening of an HTML page, written as the Markdown the checks above read. */
-function htmlOpening(text: string): string {
-  const headTitle = /<title\b[^>]*>([\s\S]*?)<\/title\s*>/i.exec(text)?.[1] ?? ''
-  const visible = text
-    .replace(/<(script|style|head|svg|template)\b[\s\S]*?(<\/\1\s*>|$)/gi, ' ')
-    .replace(/<!--[\s\S]*?(-->|$)/g, ' ')
-  let opening = visible.trimStart()
-  for (;;) {
-    const structural =
-      /^(?:<!doctype\s+html[^>]*>|<(?:html|body|header|main|article|section|div)\b[^>]*>)\s*/i.exec(
-        opening,
-      )
-    if (!structural) break
-    opening = opening.slice(structural[0].length)
-  }
-  const titled = /^<h1\b[^>]*>([\s\S]*?)<\/h1\s*>\s*/i.exec(opening)
-  const start = titled ? opening.slice(titled[0].length) : opening
-  const heading = /^<h2\b[^>]*>([\s\S]*?)<\/h2\s*>/i.exec(start)
-  if (!heading || htmlWords(heading[1] ?? '').toLowerCase() !== 'summary') return ''
-  const body = start.slice(heading[0].length)
-  const end = body.search(
-    /<(?:h[1-6]|hr|section|header|main|article)\b|<\/(?:header|section|main|article|body|html)\s*>/i,
-  )
-  const summary = htmlWords(
-    body
-      .slice(0, end < 0 ? undefined : end)
-      .replace(/<li\b[^>]*>/gi, '\n- ')
-      .replace(/<\/(?:p|li|div|tr)\s*>|<br\b[^>]*>/gi, '\n'),
-  )
-  const title = htmlWords(titled?.[1] ?? headTitle).replace(/\s+/g, ' ')
-  return `${title ? `# ${title}\n` : ''}## Summary\n${summary}${end < 0 ? '' : '\n---'}`
 }
 
 function htmlWords(html: string): string {
@@ -218,11 +192,32 @@ function missingSummary(source: DecisionBriefSource): string {
     : 'Executive summary missing — read the document before deciding.'
 }
 
-/** The first paragraph, without Markdown headings, comments or fenced examples. */
+/** A paragraph's words with their markup gone: an excerpt is read as a sentence, never as source. */
+function plainWords(text: string): string {
+  return htmlEntities(
+    text
+      .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+      .replace(/\[([^\]]+)\](?:\([^)]*\)|\[[^\]]*\])/g, '$1')
+      .replace(/(\*\*|__|~~)(?=\S)(.+?)\1/g, '$2')
+      .replace(/(^|[\s(])([*_])(?=\S)(.+?)\2(?=[\s).,;:!?]|$)/g, '$1$3')
+      .replace(/`+([^`]*)`+/g, '$1'),
+  )
+}
+
+/** HTML in a document's words, gone: its tags, and what a page never shows as words. */
+function withoutTags(text: string): string {
+  return text
+    .replace(/<!--[\s\S]*?(?:-->|$)/g, '')
+    .replace(/<(script|style|head|svg|template)\b[\s\S]*?(?:<\/\1\s*>|$)/gi, ' ')
+    .replace(/<(https?:\/\/[^\s<>]+)>/gi, '$1')
+    .replace(/<[!/]?[a-z][^<>]*(?:>|$)/gi, ' ')
+}
+
+/** The first paragraph, without markup, Markdown headings, comments or fenced examples. */
 function firstParagraph(text: string | null | undefined): string {
   let fence = ''
   const prose: string[] = []
-  for (const line of (text ?? '').replace(/<!--.*?(?:-->|$)/gs, '').split(/\r?\n/)) {
+  for (const line of withoutTags(text ?? '').split(/\r?\n/)) {
     const mark = /^\s*(```|~~~)/.exec(line)?.[1]
     if (mark) {
       if (prose.length > 0) break
@@ -231,11 +226,13 @@ function firstParagraph(text: string | null | undefined): string {
       if (line.trim() === '' || HEADING.test(line)) {
         if (prose.length > 0) break
       } else {
-        prose.push(line.trim())
+        prose.push(line.replace(/^\s*(?:>\s*)*(?:[-*+]\s+|\d+[.)]\s+)?/, '').trim())
       }
     }
   }
-  const clean = printableLines(prose.join(' ')).replace(/\s+/g, ' ').trim()
+  const clean = printableLines(plainWords(prose.join(' ')))
+    .replace(/\s+/g, ' ')
+    .trim()
   if (clean.length <= EXCERPT_MOST) return clean
   const room = clean.slice(0, EXCERPT_MOST - 1)
   const space = room.lastIndexOf(' ')

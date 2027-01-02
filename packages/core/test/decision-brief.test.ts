@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { checkOpeningSummary, decisionBrief, openingSummary } from '../src/decision-brief.ts'
+import {
+  checkOpeningSummary,
+  decisionBrief,
+  isPage,
+  openingSummary,
+  pageTitle,
+} from '../src/decision-brief.ts'
 import type { TadeEvent } from '../src/events.ts'
 import { documentsIn } from '../src/produces.ts'
 import { askedIn, waitingItems } from '../src/waiting.ts'
@@ -38,20 +44,34 @@ describe('a document decision brief', () => {
     })
   })
 
-  it('reads an HTML title and Summary without its tags, styling or icon sprite', () => {
-    const text = `<!doctype html>
-<html><head><title>Metadata title</title><style>p{color:red}</style></head>
-<body><svg><symbol id="icon"><path d="M0 0"/></symbol></svg><header>
-<h1>The <em>plan</em></h1><h2 id="summary">Summary</h2>
-<ul><li>The cache is stale &amp; hidden.</li>
-<li>Choose <b>B</b> &#8212; it avoids downtime.</li>
-<li>Decide A or B.</li></ul>
-</header><section><h2>Findings</h2><p>Later text.</p></section></body></html>`
-    expect(checkOpeningSummary(text, true, 'html')).toEqual({
-      ok: true,
-      summary: '- The cache is stale & hidden.\n- Choose B — it avoids downtime.\n- Decide A or B.',
-      title: 'The plan',
+  it('names an HTML page by its title, else its first heading, without tags', () => {
+    expect(pageTitle('<title>The plan &amp; more</title><h1>Other</h1>')).toBe('The plan & more')
+    expect(
+      pageTitle('<style>h1{}</style><svg><title>Icon</title></svg><h1>The <em>plan</em></h1>'),
+    ).toBe('The plan')
+    expect(pageTitle('<p>Nothing</p>')).toBeNull()
+    expect([isPage('/h/a.html'), isPage('a.HTM'), isPage('a.md')]).toEqual([true, true, false])
+  })
+
+  it('never prints markup where a document has no summary', () => {
+    const text = '# Plan\n\n<div class="x">**Choose** [the cache](https://x.test)</div>\n'
+    const brief = decisionBrief({ text }) ?? ''
+    expect(brief).toContain('Choose the cache')
+    expect(brief).not.toMatch(/<div|class=|\*\*|https:/)
+  })
+
+  it('gives an HTML page its title and no summary, excerpt or word about one missing', () => {
+    const path = '/h/plan.html'
+    const events = [event('document_ready', { produces: path, asked: 'A or B?' }, 1)]
+    const [item] = waitingItems({
+      tasks: [],
+      documents: documentsIn(events),
+      asked: askedIn(events),
+      documentText: new Map([[`doc:app/plan:${path}`, '<title>The plan</title><p>Words</p>']]),
+      now: NOW,
     })
+    expect(item).toMatchObject({ kind: 'document', pageTitle: 'The plan', says: 'A or B?' })
+    expect(item?.brief ?? null).toBeNull()
   })
 
   it('stops at a horizontal rule instead of pulling later decisions into the summary', () => {
