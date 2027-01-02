@@ -266,6 +266,11 @@ export const PAGE_REEL = {
   phoneHold: 6,
 } as const
 
+/**
+ * The Smart queue's heading, folded until somebody opens it: its name is its word, what it says
+ * closed and how many wait, as the page writes them one after another.
+ */
+const SMART_QUEUE = 'Smart queueNext: Refund flow on the ledger2'
 const REFUND_FLOW_ACTIONS = 'More about Refund flow on the ledger'
 
 /**
@@ -303,24 +308,25 @@ export function awayPictureVisits(theme: 'dark' | 'light'): {
         : {
             ...desk,
             theme,
-            presses: [REFUND_FLOW_ACTIONS],
+            presses: [SMART_QUEUE, REFUND_FLOW_ACTIONS],
             bounds: {
               ...FOOT_AT.bounds,
-              // The anchor's desk position and the menu's width in Chromium at 1280 × 800.
+              // Where the queue's first ⋯ stands with the queue open, read off the picture at
+              // 1280 × 800, and the menu under it: its right edge on the ⋯'s, 4 below.
               '[aria-label="More about Refund flow on the ledger"]': {
-                x: 309,
-                y: 303.875,
+                x: 302,
+                y: 345,
                 width: 28,
                 height: 36,
               },
-              '.agent-actions': { x: 17, y: 343.875, width: 320, height: 307, scrollHeight: 305 },
+              '.agent-actions': { x: 10, y: 385, width: 320, height: 307, scrollHeight: 305 },
             },
           },
     phones: [
       {
         ...onPhone,
         paths: [agents],
-        ...(theme === 'light' ? { presses: [REFUND_FLOW_ACTIONS, 'Start now'] } : {}),
+        ...(theme === 'light' ? { presses: [SMART_QUEUE, REFUND_FLOW_ACTIONS, 'Start now'] } : {}),
       },
       { ...onPhone, paths: [approval] },
       { ...onPhone, paths: [inbox], presses: ['Open machines and screens, 4 waiting'] },
