@@ -2443,6 +2443,7 @@ declare module '*/assets/next/csv.js' {
 declare module '*/next/inbox-held.js' {
   // biome-ignore lint/suspicious/noExplicitAny: what the page holds, asked a part at a time
   export function inboxHeldOf(ctx: object, at: object): any
+  export function noticeKindOf(row: Record<string, unknown>): string | undefined
 }
 
 declare module '*/assets/next/inbox-files.js' {

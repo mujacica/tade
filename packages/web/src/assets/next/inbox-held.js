@@ -38,6 +38,30 @@ const toldOf = (row) =>
     ? `${agentOf(row)}: ${questionIn(row.waiting)}`
     : row.name
 
+/** The desktop's reading of an agent's reason, for a row with no folded Waiting. */
+function kindOfReason(reason) {
+  if (/^(wants approval|asking to run)/.test(reason)) return 'approval'
+  return /\bquestion\b/.test(reason) ? 'asked' : 'blocked'
+}
+
+/** The status kind of any Inbox row, including one an older machine did not fold. */
+export function noticeKindOf(row) {
+  if (row.waiting) return row.waiting.key?.startsWith('reminder:') ? 'reminder' : row.waiting.kind
+  const agent = row.there?.agent ?? row.task
+  const group = inboxGroupOf(row)
+  if (row.group === 'fail' || agent?.mark === 'failed' || row.asked?.state === 'failure')
+    return 'stuck'
+  if (agent?.approval != null) return 'approval'
+  if (group === 'stuck' || agent?.stalled === true) return 'stuck'
+  if (group === 'red' || agent?.checks?.state === 'fail') return 'red'
+  if (row.kind === 'ask') return 'request'
+  if (row.kind === 'doc') return 'document'
+  if (row.kind === 'review') return 'proposal'
+  const reason = agent?.reason ?? row.what
+  if (typeof reason !== 'string') return agent == null ? undefined : 'blocked'
+  return kindOfReason(reason)
+}
+
 /**
  * The Inbox's held state over `ctx`. `place()` is the address as it is now,
  * `go(next, how)` moves it, and `replace(next)` writes it without a step.
@@ -166,9 +190,8 @@ export function inboxHeldOf(ctx, { place, go, replace, keyOf, monogramOf }) {
         need.map((row) => ({
           key: row.key,
           title: toldOf(row),
-          ...(row.waiting
-            ? { rev: row.waiting.rev, seen: row.waiting.seen, kind: row.waiting.kind }
-            : {}),
+          ...(row.waiting ? { rev: row.waiting.rev, seen: row.waiting.seen } : {}),
+          kind: noticeKindOf(row),
         })),
         Date.now(),
         { looking },
