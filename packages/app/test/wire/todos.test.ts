@@ -38,6 +38,17 @@ describe('every to-do on this machine', () => {
     expect(shows('1 to-do left out in closed projects')).toBe(true)
   })
 
+  it('is found by its name in Find, and opens with its filters', async () => {
+    await start()
+    wired.terminal.press('\x0b')
+    await until('Find', () => shows('Find') || shows('Search'))
+    for (const key of 'to-do') wired.terminal.press(key)
+    await until('it found', () => shows('To-do'))
+    const { col, row } = wired.find('To-do')
+    wired.click(col, row)
+    await until('the list with its filters', () => shows('ctrl+s') && shows('Call the bank'))
+  })
+
   it('opens from its tile, and adds to the project it is narrowed to', async () => {
     await start()
     await until('its tile', () => tile() >= 0)
