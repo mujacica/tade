@@ -36,7 +36,14 @@ import {
 } from '@tade/web'
 import { afterEach, describe, expect, it } from 'vitest'
 import { repliedNowOf } from '../../src/wire/thread-more.ts'
-import { NO_APNS_KEY, pushFor, TRIES, WebPush } from '../../src/wire/web-push.ts'
+import {
+  BADGE_RETRY_FIRST_MS,
+  BADGE_RETRY_MAX_MS,
+  NO_APNS_KEY,
+  pushFor,
+  TRIES,
+  WebPush,
+} from '../../src/wire/web-push.ts'
 
 // The window's half of notifications, driven against a push service that is
 // not one.
@@ -1082,12 +1089,16 @@ describe('a native app told through APNs', () => {
 
   /** A window whose one device registered a token, beaten until it is told about an approval. */
   async function toldOnce(over: Over = {}) {
-    const it_ = await made({ web: APNS, ...over })
+    const { apnsAnswers, ...rest } = over
+    const it_ = await made({ web: APNS, ...rest })
     await it_.push.open()
     await it_.push.half().register({ service: 'apns', token: TOKEN, sandbox: true }, from)
     it_.sees([task({ rev: 'r6' })])
     it_.itemsSee([])
-    await it_.beat()
+    await it_.beat(() => it_.apns.badges.length >= 1)
+    // The first sight sends its own silent nought. These answers belong to
+    // the visible alert this helper is about, not to that initial count.
+    it_.apns.answers.push(...(apnsAnswers ?? []))
     it_.sees([task({ waiting: true, rev: 'r7' })])
     it_.itemsSee([
       {
@@ -1512,13 +1523,13 @@ describe('a native app pushed over tade/1: its token and its Live Activities', (
     const second = { ...QUESTION, key: 'asked:q2', asked: 'q2', says: 'And the Duo?' }
     it_.sees([task()])
     it_.itemsSee([QUESTION, second])
-    await it_.beat()
+    await it_.beat(() => it_.apns.badges.length >= 1)
     expect(it_.apns.backgrounds).toEqual([])
-    expect(it_.apns.badges).toEqual([])
+    expect(it_.apns.badges.map((one) => one.badge)).toEqual([2])
     // One answer elsewhere lowers the icon to the one still waiting, with details off.
     it_.itemsSee([second])
-    await it_.beat(() => it_.apns.badges.length >= 1)
-    const first = it_.apns.badges[0]
+    await it_.beat(() => it_.apns.badges.length >= 2)
+    const first = it_.apns.badges[1]
     if (first === undefined) throw new Error('no badge push')
     expect(first.to).toEqual({ service: 'apns', token: token(1), sandbox: false })
     expect(first.badge).toBe(1)
@@ -1531,8 +1542,8 @@ describe('a native app pushed over tade/1: its token and its Live Activities', (
     })
     // The last answer sends nought, which iOS uses to clear the icon.
     it_.itemsSee([])
-    await it_.beat(() => it_.apns.badges.length >= 2)
-    const last = it_.apns.badges[1]
+    await it_.beat(() => it_.apns.badges.length >= 3)
+    const last = it_.apns.badges[2]
     if (last === undefined) throw new Error('no clearing badge push')
     expect(last.badge).toBe(0)
     expect(apnsBadgePayloadOf(last.badge)).toEqual({ aps: { badge: 0 } })
@@ -1542,7 +1553,7 @@ describe('a native app pushed over tade/1: its token and its Live Activities', (
     // The same empty Inbox sends neither another refresh nor another badge.
     await it_.beat()
     expect(it_.apns.backgrounds).toHaveLength(2)
-    expect(it_.apns.badges).toHaveLength(2)
+    expect(it_.apns.badges).toHaveLength(3)
   })
 
   it('sends nought when the last item is answered after an alert carried one', async () => {
@@ -1555,17 +1566,18 @@ describe('a native app pushed over tade/1: its token and its Live Activities', (
     })
     it_.sees([task()])
     it_.itemsSee([])
-    await it_.beat()
+    await it_.beat(() => it_.apns.badges.length >= 1)
+    expect(it_.apns.badges.map((one) => one.badge)).toEqual([0])
     it_.itemsSee([QUESTION])
     await it_.beat(() => it_.apns.sent.length >= 1)
     expect(it_.apns.sent[0]?.notice.badge).toBe(1)
-    expect(it_.apns.badges).toEqual([])
-    it_.itemsSee([])
-    await it_.beat(() => it_.apns.badges.length >= 1)
     expect(it_.apns.badges.map((one) => one.badge)).toEqual([0])
+    it_.itemsSee([])
+    await it_.beat(() => it_.apns.badges.length >= 2)
+    expect(it_.apns.badges.map((one) => one.badge)).toEqual([0, 0])
   })
 
-  it('sends badge-only updates inside quiet hours and retries a failed one next beat', async () => {
+  it('sends badge-only updates inside quiet hours and retries after the wait', async () => {
     const it_ = await phone({ attention: { quiet: '09:00-17:00' }, localHour: 12 })
     await it_.push.asked(DEVICE, {
       kind: 'register',
@@ -1575,17 +1587,20 @@ describe('a native app pushed over tade/1: its token and its Live Activities', (
     })
     it_.sees([task()])
     it_.itemsSee([])
-    await it_.beat()
+    await it_.beat(() => it_.apns.badges.length >= 1)
     it_.apns.answers.push(500)
     it_.itemsSee([QUESTION])
-    await it_.beat(() => it_.apns.badges.length >= 1)
-    expect(it_.apns.sent).toEqual([])
-    expect(it_.apns.badges[0]).toMatchObject({ badge: 1, answer: { kind: 'later' } })
     await it_.beat(() => it_.apns.badges.length >= 2)
-    expect(it_.apns.badges[1]).toMatchObject({ badge: 1, answer: { kind: 'sent' } })
-    it_.itemsSee([])
+    expect(it_.apns.sent).toEqual([])
+    expect(it_.apns.badges[1]).toMatchObject({ badge: 1, answer: { kind: 'later' } })
+    await it_.beat()
+    expect(it_.apns.badges).toHaveLength(2)
+    it_.at(1_000_000 + BADGE_RETRY_FIRST_MS)
     await it_.beat(() => it_.apns.badges.length >= 3)
-    expect(it_.apns.badges[2]?.badge).toBe(0)
+    expect(it_.apns.badges[2]).toMatchObject({ badge: 1, answer: { kind: 'sent' } })
+    it_.itemsSee([])
+    await it_.beat(() => it_.apns.badges.length >= 4)
+    expect(it_.apns.badges[3]?.badge).toBe(0)
     expect(it_.apns.sent).toEqual([])
   })
 
@@ -1599,9 +1614,9 @@ describe('a native app pushed over tade/1: its token and its Live Activities', (
     })
     it_.sees([task()])
     it_.itemsSee([])
-    await it_.beat()
-    it_.itemsSee([QUESTION])
     await it_.beat(() => it_.apns.badges.length >= 1)
+    it_.itemsSee([QUESTION])
+    await it_.beat(() => it_.apns.badges.length >= 2)
 
     const sendBadge = it_.apns.badge.bind(it_.apns)
     let started = false
@@ -1617,11 +1632,110 @@ describe('a native app pushed over tade/1: its token and its Live Activities', (
     await it_.beat(() => started)
     it_.itemsSee([QUESTION])
     await it_.beat()
-    expect(it_.apns.badges).toHaveLength(1)
+    expect(it_.apns.badges).toHaveLength(2)
     if (release === undefined) throw new Error('the first badge send did not start')
     release()
-    await settle(() => it_.apns.badges.length >= 3)
-    expect(it_.apns.badges.map((one) => one.badge)).toEqual([1, 0, 1])
+    await settle(() => it_.apns.badges.length >= 4)
+    expect(it_.apns.badges.map((one) => one.badge)).toEqual([0, 1, 0, 1])
+  })
+
+  it('sends nought once for a token at start, and not again on the next beat', async () => {
+    const it_ = await phone()
+    await it_.push.asked(DEVICE, {
+      kind: 'register',
+      service: 'apns',
+      token: token(1),
+      sandbox: false,
+    })
+    it_.sees([task()])
+    it_.itemsSee([])
+    await it_.beat(() => it_.apns.badges.length >= 1)
+    expect(it_.apns.badges.map((one) => one.badge)).toEqual([0])
+    await it_.beat()
+    expect(it_.apns.badges.map((one) => one.badge)).toEqual([0])
+  })
+
+  it('counts an alert carrying a new token’s first count as that send', async () => {
+    const it_ = await phone({ asked: [DEVICE] })
+    it_.sees([task()])
+    it_.itemsSee([])
+    await it_.beat()
+    await it_.push.asked(DEVICE, {
+      kind: 'register',
+      service: 'apns',
+      token: token(1),
+      sandbox: false,
+    })
+    it_.itemsSee([QUESTION])
+    await it_.beat(() => it_.apns.sent.length >= 1)
+    expect(it_.apns.sent[0]?.notice.badge).toBe(1)
+    expect(it_.apns.badges).toEqual([])
+  })
+
+  it('spaces repeated failures, says their run once and keeps trying nought', async () => {
+    const it_ = await phone({ attention: { quiet: '09:00-17:00' }, localHour: 12 })
+    await it_.push.asked(DEVICE, {
+      kind: 'register',
+      service: 'apns',
+      token: token(1),
+      sandbox: false,
+    })
+    it_.sees([task()])
+    it_.itemsSee([])
+    it_.apns.answers.push(500, 500, 500, 500, 500, 500, 500)
+    let at = 1_000_000
+    const move = (ms: number) => {
+      at += ms
+      it_.at(at)
+    }
+    await it_.beat(() => it_.apns.badges.length >= 1)
+    await it_.beat()
+    expect(it_.apns.badges).toHaveLength(1)
+    move(BADGE_RETRY_FIRST_MS)
+    await it_.beat(() => it_.apns.badges.length >= 2)
+    await it_.beat()
+    expect(it_.apns.badges).toHaveLength(2)
+    // The second wait is twice the first, so half of it is still too soon.
+    move(BADGE_RETRY_FIRST_MS)
+    await it_.beat()
+    expect(it_.apns.badges).toHaveLength(2)
+    move(BADGE_RETRY_FIRST_MS)
+    await it_.beat(() => it_.apns.badges.length >= 3)
+    move(4 * BADGE_RETRY_FIRST_MS)
+    await it_.beat(() => it_.apns.badges.length >= 4)
+    move(8 * BADGE_RETRY_FIRST_MS)
+    await it_.beat(() => it_.apns.badges.length >= 5)
+    move(16 * BADGE_RETRY_FIRST_MS)
+    await it_.beat(() => it_.apns.badges.length >= 6)
+    // The sixth failure reaches the cap; the clear is still tried after it.
+    move(BADGE_RETRY_MAX_MS)
+    await it_.beat(() => it_.apns.badges.length >= 7)
+    expect(it_.apns.badges.map((one) => one.badge)).toEqual([0, 0, 0, 0, 0, 0, 0])
+    expect(
+      it_.told.filter((one) => one.detail.badge === 0 && one.detail.status === 500),
+    ).toHaveLength(1)
+  })
+
+  it('tries a changed count at once, including a clear', async () => {
+    const it_ = await phone({ attention: { quiet: '09:00-17:00' }, localHour: 12 })
+    await it_.push.asked(DEVICE, {
+      kind: 'register',
+      service: 'apns',
+      token: token(1),
+      sandbox: false,
+    })
+    it_.sees([task()])
+    it_.itemsSee([])
+    it_.apns.answers.push(500)
+    await it_.beat(() => it_.apns.badges.length >= 1)
+    expect(it_.apns.badges[0]).toMatchObject({ badge: 0, answer: { kind: 'later' } })
+    it_.itemsSee([QUESTION])
+    await it_.beat(() => it_.apns.badges.length >= 2)
+    expect(it_.apns.badges[1]).toMatchObject({ badge: 1, answer: { kind: 'sent' } })
+    it_.itemsSee([])
+    await it_.beat(() => it_.apns.badges.length >= 3)
+    expect(it_.apns.badges.map((one) => one.badge)).toEqual([0, 1, 0])
+    expect(it_.apns.badges[2]).toMatchObject({ answer: { kind: 'sent' } })
   })
 
   it('alerts the phone for the orchestrator’s own question, with its category and answers', async () => {

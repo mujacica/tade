@@ -85,14 +85,16 @@ import { LiveBeat } from './web-live.ts'
 // seconds. The folds that build the projection are not reached and nor is the
 // clock.
 //
-// ## Nothing is caught up, and that is the design
+// ## Alerts are not caught up, and that is the design
 //
 // The transitions are between **this beat and the last one**, held in memory,
-// which means a window that has just opened sends nothing at all: there is no
-// previous beat to differ from. `PUSH_IS_WHILE_OPEN` is the sentence and this
-// is where it is true. A laptop that was shut overnight does not wake up and
-// send six notifications about last night — what happened is on the page when
-// the phone next asks, and the phone asking is free.
+// which means a window that has just opened sends no visible alert for what
+// was already true: there is no previous beat to differ from. `PUSH_IS_WHILE_OPEN`
+// is the sentence and this is where it is true. A laptop that was shut overnight
+// does not wake up and send six notifications about last night — what happened
+// is on the page when the phone next asks, and the phone asking is free. A
+// native token's icon is different: its last sent count is unknown after a
+// start, so the current count goes once, silently, including nought.
 //
 // ## What is bounded, and why each bound is where it is
 //
@@ -107,8 +109,8 @@ import { LiveBeat } from './web-live.ts'
 // - **Alert retries are paced by transitions.** A `later` is dropped and its
 //   key is *not* marked, so the next transition on that task notifies. `TRIES`
 //   bounds how many times one device's alert send may fail before it is left
-//   alone until it subscribes again. Badge-only updates are different: they
-//   carry no alert and are retried on the next beat while their count differs.
+//   alone until it subscribes again. Badge-only updates carry no alert: a new
+//   count goes at once, while a failed count backs off and is never given up.
 // - **A `410` is acted on once**: the row is written `gone at the push
 //   service` and the fold stops handing it over, so a dead endpoint is not
 //   posted to on the next beat.
@@ -126,6 +128,15 @@ const KEPT_KEYS = 200
  * somebody opens it.
  */
 export const TRIES = 3
+
+/** The first wait after a failed badge send; each failure doubles it, up to the cap. */
+export const BADGE_RETRY_FIRST_MS = 15_000
+/** The longest badge retry wait. The cap paces retries; it never stops them. */
+export const BADGE_RETRY_MAX_MS = 5 * 60_000
+
+function badgeRetryAfter(failures: number): number {
+  return Math.min(BADGE_RETRY_MAX_MS, BADGE_RETRY_FIRST_MS * 2 ** (failures - 1))
+}
 
 /** The variable the APNs key is read from first: the environment always wins (`findSecret`). */
 export const APNS_KEY_ENV = 'TADE_APNS_KEY'
@@ -244,11 +255,20 @@ interface Standing {
   replies: string[] | null
 }
 
-/** The last count a phone was sent, and the token that carried it. */
+interface BadgeRetry {
+  count: number
+  failures: number
+  nextAt: number
+  /** The failure already written for this run, so its repeats stay quiet. */
+  said: string
+}
+
+/** The last count a token was sent; null means this start has not sent it one yet. */
 interface BadgeStanding {
   token: string
   sandbox: boolean
-  count: number
+  count: number | null
+  retry: BadgeRetry | null
 }
 
 /**
@@ -291,7 +311,7 @@ export class WebPush {
   private sendingTo = new Set<string>()
   /** Native alerts and badge-only alerts, one ordered queue per phone. */
   private readonly nativeQueue = new Map<string, Promise<void>>()
-  /** The last count each phone was sent; a new token starts from the count it sees. */
+  /** Each token's last sent count and its paced failure, held for this start. */
   private readonly badges = new Map<string, BadgeStanding>()
   /** Background refreshes in flight, kept apart from the alert failure budget. */
   private readonly wakingTo = new Set<string>()
@@ -410,7 +430,6 @@ export class WebPush {
     // link, or a Tade Server's sockets for this person alone.
     const posting = this.posts() ? [...(this.deps.posts?.devices() ?? [])] : []
     if (!this.on()) {
-      this.badges.clear()
       // Turned off: no push, no Live Activity — and with nobody posting, the
       // last beat's facts go too, so turning it back on starts from *now*
       // rather than notifying about an hour nobody was told about. Posting
@@ -437,7 +456,6 @@ export class WebPush {
         this.deps.liveItems?.() ?? [],
       )
     if (live.pushes.length === 0 && posting.length === 0) {
-      this.badges.clear()
       this.was = null
       this.foundWas = null
       this.repliedWas = null
@@ -666,15 +684,9 @@ export class WebPush {
   private nativeOne(push: TokenRow, changes: readonly Change[]): void {
     if (!this.currentNative(push)) return
     const device = push.device
-    const held = this.badges.get(device)
-    if (held === undefined || held.token !== push.token || held.sandbox !== push.sandbox) {
-      // The first sight of a token is a baseline, not a catch-up notification.
-      this.badges.set(device, {
-        token: push.token,
-        sandbox: push.sandbox,
-        count: this.badgeCount(),
-      })
-    }
+    // Unknown until an alert or a badge send succeeds. The alert below gets
+    // first chance to carry the count; badgeOne supplies it otherwise.
+    this.badgeStanding(push)
     const before = this.nativeQueue.get(device) ?? Promise.resolve()
     const next = before
       .then(() => this.nativeBeat(push, changes))
@@ -714,15 +726,28 @@ export class WebPush {
     )
   }
 
+  /** The token's state, made unknown when this start first sees that token. */
+  private badgeStanding(push: TokenRow): BadgeStanding {
+    const held = this.badges.get(push.device)
+    if (held !== undefined && held.token === push.token && held.sandbox === push.sandbox) {
+      return held
+    }
+    const made: BadgeStanding = {
+      token: push.token,
+      sandbox: push.sandbox,
+      count: null,
+      retry: null,
+    }
+    this.badges.set(push.device, made)
+    return made
+  }
+
   /** Record a count only while the token that carried it is still the current one. */
   private markBadge(push: TokenRow, count: number): void {
     if (!this.currentNative(push)) return
-    const held = this.badges.get(push.device)
-    if (held === undefined) {
-      this.badges.set(push.device, { token: push.token, sandbox: push.sandbox, count })
-    } else if (held.token === push.token && held.sandbox === push.sandbox) {
-      held.count = count
-    }
+    const held = this.badgeStanding(push)
+    held.count = count
+    held.retry = null
   }
 
   /**
@@ -818,18 +843,27 @@ export class WebPush {
 
   /**
    * A badge-only alert for a count no visible alert carried. It is independent
-   * of presence, quiet hours, the hourly budget and the alert failure budget;
-   * a failure leaves the old count recorded, so the next beat tries again.
+   * of presence, quiet hours, the hourly budget and the alert failure budget.
+   * A token's first count is unknown, so it goes once even when it is nought.
+   * A failed count backs off; a changed count never waits for the old one.
    */
   private async badgeOne(push: TokenRow): Promise<void> {
     if (!this.on() || !this.currentNative(push)) return
     const count = this.badgeCount()
-    const held = this.badges.get(push.device)
-    if (held === undefined || held.token !== push.token || held.sandbox !== push.sandbox) {
-      this.badges.set(push.device, { token: push.token, sandbox: push.sandbox, count })
+    const held = this.badgeStanding(push)
+    if (held.count === count) {
+      held.retry = null
       return
     }
-    if (held.count === count) return
+    const retry = held.retry
+    if (retry !== null) {
+      if (retry.count !== count) {
+        // A new count is never held behind the old count's backoff.
+        held.retry = null
+      } else if (this.deps.now() < retry.nextAt) {
+        return
+      }
+    }
     try {
       const to: DeviceTo = { service: push.service, token: push.token, sandbox: push.sandbox }
       const answer = await this.apnsSenderNow().badge(to, count)
@@ -849,6 +883,8 @@ export class WebPush {
         })
         return
       }
+      const signature = `${answer.kind}:${answer.status}:${answer.why}`
+      if (!this.badgeFailed(push, held, count, signature)) return
       this.deps.tell(
         answer.kind === 'refused'
           ? {
@@ -870,15 +906,37 @@ export class WebPush {
             },
       )
     } catch (error) {
+      const message = String(error).slice(0, 160)
+      if (!this.badgeFailed(push, held, count, `threw:${message}`)) return
       this.deps.tell({
         type: 'warning',
         detail: {
-          message: `a badge update could not be sent: ${String(error).slice(0, 160)}`,
+          message: `a badge update could not be sent: ${message}`,
           device: push.device,
           badge: count,
         },
       })
     }
+  }
+
+  /** Pace one failed count and say only the first failure of an identical run. */
+  private badgeFailed(
+    push: TokenRow,
+    held: BadgeStanding,
+    count: number,
+    signature: string,
+  ): boolean {
+    if (!this.currentNative(push) || this.badges.get(push.device) !== held) return false
+    const previous = held.retry
+    const same = previous?.count === count && previous.said === signature
+    const failures = previous?.count === count ? previous.failures + 1 : 1
+    held.retry = {
+      count,
+      failures,
+      nextAt: this.deps.now() + badgeRetryAfter(failures),
+      said: signature,
+    }
+    return !same
   }
 
   /** One notification, and what its answer means for the subscription. */
