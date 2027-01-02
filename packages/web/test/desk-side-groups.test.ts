@@ -145,6 +145,66 @@ describe('the three groups', () => {
   })
 })
 
+describe('To look at', () => {
+  let now = NOW
+  /** This machine's page, each of the three lists answered as the test has it. */
+  const sideWith = (todos: object[]) => {
+    const bodies: Record<string, object> = {
+      '/api/todos': { todos, left: 0, leftOut: 0, why: null },
+      '/api/documents': { documents: [], all: 0, why: null },
+      '/api/tree/changes': { files: [], all: 0, why: null },
+    }
+    const ctx = {
+      ...{ session: () => null, place: () => HOME, paint: () => {}, sentence: () => '' },
+      // Each look is an hour after the last, so no test reads what another was answered.
+      now: () => (now += 3_600_000),
+      ask: async (_method: string, path: string) => {
+        const body = bodies[path.split('?')[0] ?? '']
+        return body ? { status: 200, body } : { status: 404, body: null }
+      },
+    }
+    return agentsSideOf(ctx, {})
+  }
+  const group = (node: unknown) =>
+    (node as StillElement)
+      .querySelectorAll('.side-group')
+      .find((one) => one.textContent.startsWith('To look at')) as StillElement
+  const quiet = () => {
+    const view = viewOf()
+    const links = view.links.map((one) => ({ ...one, n: null, said: '', need: false }))
+    return { ...view, links }
+  }
+
+  it('is not drawn where nothing is in any of its three, unless the address asks for one', async () => {
+    const side = sideWith([])
+    // Not known to be empty yet, so it is there.
+    side.update(quiet())
+    expect(group(side.node).hidden).toBe(false)
+    await vi.waitFor(() => {
+      side.update(quiet())
+      expect(group(side.node).hidden).toBe(true)
+    })
+    side.update({ ...quiet(), section: 'docs' })
+    expect(group(side.node).hidden).toBe(false)
+  })
+
+  it('says the oldest open to-do of its own project', async () => {
+    const todo = (id: string, project: string, asked: string, at: string) => ({
+      ...{ id, projects: [project], asked, at, open: true },
+    })
+    const side = sideWith([
+      todo('a', PROJECT, 'Newer one', '2026-12-30T10:00:00Z'),
+      todo('b', PROJECT, 'Older one\nand more', '2026-12-28T10:00:00Z'),
+      todo('c', 'somewhere-else', 'Oldest of all', '2026-12-01T10:00:00Z'),
+    ])
+    await vi.waitFor(() => {
+      side.update(quiet())
+      expect(said(side.node, 'todos')).toBe('Oldest: Older one')
+    })
+    expect(group(side.node).hidden).toBe(false)
+  })
+})
+
 describe('the X over the finished agents', () => {
   const session = { acts: { agents: true, steer: true } }
   // Another machine's page, whose to-dos are not read here.
