@@ -18,11 +18,43 @@ import { ARRIVAL_MS, inboxAttention, inboxPulseAt, REMINDER_MS } from './inbox-a
 /** The most titles a notification names; more are counted. */
 const NAMED = 3
 
+// A copy of `noticed.ts`'s table and status rule: a served asset cannot import
+// a `.ts` file. `attention-client.test.ts` holds every word and the reminder
+// and unknown fallbacks to the server original; change both together.
+const NOTICE_STATUS = {
+  done: 'Finished',
+  approval: 'Approve',
+  asked: 'Question',
+  document: 'Decide',
+  blocked: 'Stopped',
+  stuck: 'Failed',
+  red: 'Failed',
+  held: 'Held',
+  proposal: 'Proposal',
+  request: 'Request',
+  guest: 'Comments',
+  replied: 'Reply',
+  reminder: 'Reminder',
+  unknown: 'Unknown',
+}
+
+function noticeStatus(kind, key = '', fallback = 'unknown') {
+  const named = key.startsWith('reminder:') ? 'reminder' : kind
+  return NOTICE_STATUS[named] ?? NOTICE_STATUS[fallback] ?? NOTICE_STATUS.unknown
+}
+
+/** The fields held between looks and handed to a notification. */
+const kept = (one) => ({
+  key: one.key,
+  title: one.title,
+  ...(one.kind === undefined ? {} : { kind: one.kind }),
+})
+
 /**
  * Where the attention stands after a look: what is held for the next, whether
  * the Inbox pulses and until when, and what to notify. `at` is this device's
- * clock, used only to end a pulse it started. An item is `{ key, title }`, and
- * its `rev`, `seen` and `owner` where the page knows them (else unseen and
+ * clock, used only to end a pulse it started. An item is `{ key, title, kind? }`,
+ * and its `rev`, `seen` and `owner` where the page knows them (else unseen and
  * yours). `looking`: the Inbox is in front of you, so nothing moves.
  */
 export function attentionAfter(held, items, at, { looking = false, level = 'full' } = {}) {
@@ -40,11 +72,11 @@ export function attentionAfter(held, items, at, { looking = false, level = 'full
       : step.next.pulse.at + (kind === 'arrival' ? ARRIVAL_MS : REMINDER_MS)
   return {
     state: step.next,
-    items: items.map((one) => ({ key: one.key, title: one.title })),
+    items: items.map(kept),
     until,
     pulsing: pulse !== null,
     kind: pulse?.kind ?? null,
-    came: step.ring.map((one) => ({ key: one.key, title: one.title })),
+    came: step.ring.map(kept),
   }
 }
 
@@ -54,11 +86,13 @@ export const titleSaid = (n, name = 'Tade') => (n > 0 ? `(${n > 99 ? '99+' : n})
 /** What a notification says of what came: its title and body, or null for nothing. */
 export function noticeOf(came) {
   if (came.length === 0) return null
+  const first = came[0]
+  const lead = `[${noticeStatus(first?.kind ?? '', first?.key ?? '')}] `
   const named = came.slice(0, NAMED).map((one) => one.title)
   const more = came.length - named.length
   return {
     title: came.length === 1 ? 'Tade needs you' : `Tade needs you: ${came.length} things`,
-    body: `${named.join(', ')}${more > 0 ? `, and ${more} more` : ''}`,
+    body: `${lead}${named.join(', ')}${more > 0 ? `, and ${more} more` : ''}`,
     // One notification for the Inbox, replaced by the next rather than piled up.
     tag: 'tade-inbox',
   }

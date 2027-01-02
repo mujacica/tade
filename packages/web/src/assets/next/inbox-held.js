@@ -32,7 +32,7 @@ import { placesIn } from './rail.js'
  */
 const ANSWERED_HOLDS_MS = 30_000
 
-/** What a notification says of an item: who asks and the question alone, else what its row is called. */
+/** What a notification says after its status: who asks and the question alone, else its row's name. */
 const toldOf = (row) =>
   row.waiting?.asked && questionIn(row.waiting) !== ''
     ? `${agentOf(row)}: ${questionIn(row.waiting)}`
@@ -166,7 +166,9 @@ export function inboxHeldOf(ctx, { place, go, replace, keyOf, monogramOf }) {
         need.map((row) => ({
           key: row.key,
           title: toldOf(row),
-          ...(row.waiting ? { rev: row.waiting.rev, seen: row.waiting.seen } : {}),
+          ...(row.waiting
+            ? { rev: row.waiting.rev, seen: row.waiting.seen, kind: row.waiting.kind }
+            : {}),
         })),
         Date.now(),
         { looking },

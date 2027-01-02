@@ -89,7 +89,7 @@ declare module '*/assets/inbox-attention.js' {
 }
 
 declare module '*/assets/attention.js' {
-  type Item = { key: string; title: string }
+  type Item = { key: string; title: string; kind?: string }
   type Attending = Item & { rev?: string; seen?: boolean; owner?: 'person' | 'orchestrator' }
   type Held = {
     state: import('@tade/core/pure').InboxAttention

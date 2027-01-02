@@ -1,13 +1,21 @@
 import { describe, expect, it } from 'vitest'
 import { attentionAfter, iconWith, noticeOf, titleSaid } from '../src/assets/attention.js'
 import { REMIND_MS } from '../src/assets/inbox-attention.js'
+import {
+  NOTICE_STATUS as SERVER_STATUS,
+  noticeStatus as serverNoticeStatus,
+} from '../src/noticed.ts'
 import { arrivals, PULSE_MS } from './uncalled-helpers.ts'
 
 // The Inbox catching the person's eye: a pulse as something new arrives that
 // then settles, the count in the title and on the icon, and a notification
 // naming what came — and nothing of it for what was already there.
 
-const one = (key: string, title = key) => ({ key, title })
+const one = (key: string, title = key, kind?: string) => ({
+  key,
+  title,
+  ...(kind === undefined ? {} : { kind }),
+})
 
 describe('what arrived', () => {
   it('is nothing on the first look: arriving at the page is not news', () => {
@@ -30,6 +38,12 @@ describe('the pulse', () => {
     const later = attentionAfter(came, [one('a'), one('b')], 2_000 + PULSE_MS)
     expect(later.pulsing).toBe(false)
     expect(later.came).toEqual([])
+  })
+
+  it('carries the item’s kind through to its notification', () => {
+    const first = attentionAfter(null, [one('a', 'A', 'asked')], 1_000)
+    const came = attentionAfter(first, [one('a', 'A', 'asked'), one('b', 'B', 'approval')], 2_000)
+    expect(came.came).toEqual([one('b', 'B', 'approval')])
   })
 
   it('is the shared rule’s: nothing while the Inbox is in front of you, and a softer reminder for what goes unseen', () => {
@@ -69,15 +83,32 @@ describe('the count', () => {
 })
 
 describe('a notification', () => {
-  it('names what came, counts past three, and replaces the last one rather than piling up', () => {
+  it('leads with the first named item’s status, counts past three, and replaces the last one', () => {
     expect(noticeOf([])).toBeNull()
-    expect(noticeOf([one('a', 'stripe-v15')])).toEqual({
+    expect(noticeOf([one('a', 'agent-name: Which plan?', 'asked')])).toEqual({
       title: 'Tade needs you',
-      body: 'stripe-v15',
+      body: '[Question] agent-name: Which plan?',
       tag: 'tade-inbox',
     })
-    const many = noticeOf(['a', 'b', 'c', 'd', 'e'].map((key) => one(key)))
+    const many = noticeOf([
+      one('a', 'a', 'asked'),
+      one('b', 'b', 'approval'),
+      one('c', 'c', 'asked'),
+      one('d', 'd', 'asked'),
+      one('e', 'e', 'asked'),
+    ])
     expect(many?.title).toBe('Tade needs you: 5 things')
-    expect(many?.body).toBe('a, b, c, and 2 more')
+    expect(many?.body).toBe('[Question] a, b, c, and 2 more')
+  })
+
+  it('keeps its copied status words and reminder rule equal to the server’s', () => {
+    for (const kind of [...Object.keys(SERVER_STATUS), 'not-a-kind']) {
+      expect(noticeOf([one('item', 'words', kind)])?.body).toBe(
+        `[${serverNoticeStatus(kind, 'item')}] words`,
+      )
+    }
+    const reminder = noticeOf([one('reminder:todo', 'A to-do', 'held')])
+    expect(reminder?.body).toBe(`[${serverNoticeStatus('held', 'reminder:todo')}] A to-do`)
+    expect(reminder?.body).toBe('[Reminder] A to-do')
   })
 })
