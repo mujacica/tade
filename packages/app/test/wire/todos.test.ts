@@ -13,7 +13,7 @@ describe('every to-do on this machine', () => {
   const screen = () => screenOf(wired.terminal.written)
   const shows = (what: string) => screen().some((row) => row.includes(what))
   /** The row of its tile, by the count of two in its box, or -1. */
-  const tile = () => screen().findIndex((row) => /^ {2}[[ ]2[\] ]/.test(row))
+  const tile = () => screen().findIndex((row) => /^ {2}(?:\[ 2 \]| {2}2 {2}) /.test(row))
   const start = async () => {
     wired.terminal.columns = 120
     wired.terminal.rows = 40

@@ -242,7 +242,24 @@ function todosTile(frame: Frame, skin: Skin): Pick<TileOf, 'label' | 'tone' | 'e
 }
 
 /** The columns a tile's box takes, and the room after it before the divider. */
-const TILE = { box: 3, after: 1 } as const
+const TILE = { box: 5, after: 1 } as const
+
+/** A label in the middle of `room` columns, with an odd spare column on the right. */
+function centred(label: string, room: number): string {
+  const spare = Math.max(0, room - widthOf(label))
+  const left = Math.floor(spare / 2)
+  return `${' '.repeat(left)}${label}${' '.repeat(spare - left)}`
+}
+
+/**
+ * A tile's name row. Five columns leave a clear column either side of three
+ * figures or `1k+` in colour; plain brackets keep the same outer columns for
+ * every label. An odd spare column goes on the right, so a two-figure count
+ * still occupies the middle column its one- and three-figure neighbours use.
+ */
+function faceOf(label: string, skin: Skin): string {
+  return skin.colour ? centred(label, TILE.box) : `[${centred(label, TILE.box - 2)}]`
+}
 
 /**
  * The edge a tile wears: the most severe of what is on that machine, in the
@@ -315,7 +332,7 @@ export function railFoot(
     const row = new Row(width, skin, pointer)
     if (edge === null) row.space()
     else row.text('▌', (text) => skin.railEdge(edge, false, text), target)
-    row.space().chip(glyph, target, look).space(TILE.after)
+    row.space().chip(` ${glyph} `, target, look).space(TILE.after)
     if (named) {
       const badge = needed > 0 ? ` ${needed} ` : ''
       const said = keyShown(key)
@@ -511,12 +528,8 @@ export function renderRail(
           )
         }
       }
-      // The label on the box's name row: a letter, or a count of one or two,
-      // bracketed with no colour where the brackets fit.
-      const bracketed = `[${tile.label}]`
-      const label = skin.colour || bracketed.length > TILE.box ? tile.label : bracketed
-      const left = Math.floor((TILE.box - label.length) / 2)
-      const face = `${' '.repeat(Math.max(0, left))}${label}`.padEnd(TILE.box)
+      // The label on the box's name row: a letter, a count, or an empty box.
+      const face = faceOf(tile.label, skin)
       const boxRow = (edge: string, half?: '▄' | '▀'): Row => {
         const row = new Row(wide, skin, pointer)
         edgeOn(row, edge)
@@ -568,7 +581,7 @@ export function renderRail(
         const over = sameTarget(pointer.hover, one.target)
         const own = new Row(wide, skin, pointer)
           .space(2)
-          .ownerMark(one.badge.letter, one.badge.tone)
+          .text(faceOf(one.badge.letter, skin), (text) => skin.tile(text, one.badge.tone))
           .text(one.mark.padEnd(TILE.after), skin.busy)
         if (named)
           own.text(shortened(one.name, Math.max(1, room)), one.on ? skin.you : skin.tab, one.target)

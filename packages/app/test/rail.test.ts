@@ -32,7 +32,14 @@ import { reachOf } from '../src/scroll.ts'
 import { COLOUR, MACHINE_TONES, PLAIN } from '../src/skin.ts'
 import { attachedSays, ownTalkInFront, talkTab } from '../src/talk-tab.ts'
 import { NO_POINTER } from '../src/ui.ts'
-import { badgesOf, breathesOut, INBOX_TILE, renderRail, TODOS_TILE } from '../src/view/rail.ts'
+import {
+  badgesOf,
+  breathesOut,
+  INBOX_TILE,
+  railFoot,
+  renderRail,
+  TODOS_TILE,
+} from '../src/view/rail.ts'
 import { draw } from '../src/view.ts'
 
 // The machine rail: every machine down the left, a letter in a box of its own
@@ -97,7 +104,7 @@ const machineBox = (drawn: ReturnType<typeof draw>, machine: string | null, lett
     (hit) =>
       hit.target.kind === 'machine' &&
       hit.target.machine === machine &&
-      stripTerminalSequences(drawn.rows[hit.row] ?? '').includes(`[${letter}]`),
+      stripTerminalSequences(drawn.rows[hit.row] ?? '').includes(`[ ${letter} ]`),
   )
 
 describe('the rail’s width', () => {
@@ -112,7 +119,7 @@ describe('the rail’s width', () => {
   it('folds to the boxes from anywhere open, and opens all the way from the boxes', () => {
     expect(railToggled(undefined)).toBe(RAIL.most)
     expect(railToggled(RAIL.boxes)).toBe(RAIL.most)
-    expect(railToggled(16)).toBe(RAIL.boxes)
+    expect(railToggled(18)).toBe(RAIL.boxes)
     expect(railToggled(RAIL.most)).toBe(RAIL.boxes)
   })
 
@@ -164,22 +171,22 @@ describe('each machine’s box', () => {
 
   it('brackets each letter in plain mode, the Inbox first, Threads and To-do under it', () => {
     expect(railOf(world(), linked(server('vps')), RAIL.boxes)).toEqual([
-      '      ',
-      '  [✓] ',
-      '      ',
-      '      ',
-      '  [#] ',
-      '      ',
-      '      ',
-      '  [□] ',
-      '      ',
-      '──────',
-      '      ',
-      '  [M] ',
-      '      ',
-      '▖     ',
-      '▌ [V] ',
-      '▘     ',
+      '        ',
+      '  [ ✓ ] ',
+      '        ',
+      '        ',
+      '  [ # ] ',
+      '        ',
+      '        ',
+      '  [ □ ] ',
+      '        ',
+      '────────',
+      '        ',
+      '  [ M ] ',
+      '        ',
+      '▖       ',
+      '▌ [ V ] ',
+      '▘       ',
     ])
   })
 
@@ -196,36 +203,36 @@ describe('each machine’s box', () => {
       ).rows
       const boxes = rows.map((row) => stripTerminalSequences(row).slice(0, RAIL.boxes))
       expect(boxes).toEqual([
-        '  ▄▄▄ ',
-        '   ✓  ',
-        '  ▀▀▀ ',
-        '  ▄▄▄ ',
-        '   #  ',
-        '  ▀▀▀ ',
-        '  ▄▄▄ ',
-        '   □  ',
-        '  ▀▀▀ ',
-        '──────',
-        '  ▄▄▄ ',
-        '   M  ',
-        '  ▀▀▀ ',
-        '▖ ▄▄▄ ',
-        '▌  V  ',
-        '▘ ▀▀▀ ',
-        '  ▄▄▄ ',
-        '   L  ',
-        '  ▀▀▀ ',
+        '  ▄▄▄▄▄ ',
+        '    ✓   ',
+        '  ▀▀▀▀▀ ',
+        '  ▄▄▄▄▄ ',
+        '    #   ',
+        '  ▀▀▀▀▀ ',
+        '  ▄▄▄▄▄ ',
+        '    □   ',
+        '  ▀▀▀▀▀ ',
+        '────────',
+        '  ▄▄▄▄▄ ',
+        '    M   ',
+        '  ▀▀▀▀▀ ',
+        '▖ ▄▄▄▄▄ ',
+        '▌   V   ',
+        '▘ ▀▀▀▀▀ ',
+        '  ▄▄▄▄▄ ',
+        '    L   ',
+        '  ▀▀▀▀▀ ',
       ])
       const tone = MACHINE_TONES[1] ?? 0
-      expect(rows[13]).toContain(COLOUR.tileHalf('▄▄▄', tone))
-      expect(rows[14]).toContain(COLOUR.tile(' V ', tone))
-      expect(rows[15]).toContain(COLOUR.tileHalf('▀▀▀', tone))
+      expect(rows[13]).toContain(COLOUR.tileHalf('▄▄▄▄▄', tone))
+      expect(rows[14]).toContain(COLOUR.tile('  V  ', tone))
+      expect(rows[15]).toContain(COLOUR.tileHalf('▀▀▀▀▀', tone))
       expect(rows[13]).toContain(COLOUR.railEdge('waiting', false, '▖'))
       expect(rows[14]).toContain(COLOUR.railEdge('waiting', false, '▌'))
       expect(rows[15]).toContain(COLOUR.railEdge('waiting', false, '▘'))
-      expect(rows[16]).toContain(COLOUR.tileHalf('▄▄▄', null))
-      expect(rows[17]).toContain(COLOUR.tile(' L ', null))
-      expect(rows[18]).toContain(COLOUR.tileHalf('▀▀▀', null))
+      expect(rows[16]).toContain(COLOUR.tileHalf('▄▄▄▄▄', null))
+      expect(rows[17]).toContain(COLOUR.tile('  L  ', null))
+      expect(rows[18]).toContain(COLOUR.tileHalf('▀▀▀▀▀', null))
     },
   )
 
@@ -311,21 +318,41 @@ describe('the Inbox’s tile', () => {
     )
     const rows = drawn.rows.map((row) => stripTerminalSequences(row))
     expect(rows.slice(0, 3).map((row) => row.slice(0, RAIL.boxes))).toEqual([
-      '▖ ▄▄▄ ',
-      '▌  2  ',
-      '▘ ▀▀▀ ',
+      '▖ ▄▄▄▄▄ ',
+      '▌   2   ',
+      '▘ ▀▀▀▀▀ ',
     ])
     expect(rows[1]).toContain('Inbox')
     expect(rows[2]).toContain('2 questions')
     expect(drawn.rows[2]).toContain(COLOUR.waiting('2 questions'))
     expect(drawn.rows[0]).toContain(COLOUR.railEdge('waiting', false, '▖'))
-    expect(drawn.rows[0]).toContain(COLOUR.tileHalf('▄▄▄', 176))
-    expect(drawn.rows[1]).toContain(COLOUR.tile(' 2 ', 176))
-    expect(drawn.rows[2]).toContain(COLOUR.tileHalf('▀▀▀', 176))
+    expect(drawn.rows[0]).toContain(COLOUR.tileHalf('▄▄▄▄▄', 176))
+    expect(drawn.rows[1]).toContain(COLOUR.tile('  2  ', 176))
+    expect(drawn.rows[2]).toContain(COLOUR.tileHalf('▀▀▀▀▀', 176))
     for (const row of [0, 1, 2])
       expect(drawn.hits.some((hit) => sameTarget(hit.target, INBOX_TILE) && hit.row === row)).toBe(
         true,
       )
+  })
+
+  it('lines a two-figure count up with the one-figure tiles, narrow and open', () => {
+    const waiting = Array.from({ length: 12 }, (_, i) => asked(String(i)))
+    const rows = (width: number, skin: typeof COLOUR) =>
+      renderRail(world(), frame({ waiting }), width, 30, skin, NO_POINTER)
+        .rows.slice(0, 3)
+        .map(stripTerminalSequences)
+    expect(rows(RAIL.boxes, COLOUR)).toEqual(['▖ ▄▄▄▄▄ ', '▌  12   ', '▘ ▀▀▀▀▀ '])
+    expect(rows(RAIL.most, COLOUR)).toEqual([
+      '▖ ▄▄▄▄▄                     ',
+      '▌  12   Inbox               ',
+      '▘ ▀▀▀▀▀ 12 questions        ',
+    ])
+    expect(rows(RAIL.boxes, PLAIN)).toEqual(['▖       ', '▌ [12 ] ', '▘       '])
+    expect(rows(RAIL.most, PLAIN)).toEqual([
+      '▖                           ',
+      '▌ [12 ] Inbox               ',
+      '▘       12 questions        ',
+    ])
   })
 
   it('is amber while nothing waits on you and violet the moment something does', () => {
@@ -339,14 +366,14 @@ describe('the Inbox’s tile', () => {
         NO_POINTER,
       ).rows
     const tile = (waiting: Waiting[]) => rows(waiting)[1] ?? ''
-    expect(tile([])).toContain(COLOUR.tile(' ✓ ', 214))
+    expect(tile([])).toContain(COLOUR.tile('  ✓  ', 214))
     expect(
       stripTerminalSequences(rows([])[2] ?? '')
         .replaceAll('▀', '')
         .trim(),
     ).toBe('clear')
-    expect(tile([asked('a')])).toContain(COLOUR.tile(' 1 ', 176))
-    expect(tile([asked('a', true)])).toContain(COLOUR.tile(' 1 ', 133))
+    expect(tile([asked('a')])).toContain(COLOUR.tile('  1  ', 176))
+    expect(tile([asked('a', true)])).toContain(COLOUR.tile('  1  ', 133))
   })
 
   it('says under the Inbox what is in it, by kind, and clear when nothing is', () => {
@@ -356,7 +383,7 @@ describe('the Inbox’s tile', () => {
       )[2]
     const doc = { ...asked('d'), kind: 'document', group: 'decide' } as Waiting
     expect(line({ waiting: [asked('a'), asked('b'), doc] })?.trim()).toBe(
-      '▘ ▀▀▀ 2 questions · 1 doc',
+      '▘ ▀▀▀▀▀ 2 questions · 1 doc',
     )
     expect(
       line({ ...linked(server('vps')), waiting: [] })
@@ -373,7 +400,7 @@ describe('the Inbox’s tile', () => {
     const waiting = [asked('a')]
     const initial = draw(world(), narrow(waiting))
     // The bar takes the gap after the box; it does not cover the count.
-    expect(rows(waiting)[3]?.slice(0, RAIL.boxes + 1)).toBe('▌ [1]█│')
+    expect(rows(waiting)[3]?.slice(0, RAIL.boxes + 1)).toBe('▌ [ 1 ]█│')
     expect(machineBox(initial, null, 'M')).toBe(false)
     const reach = reachOf(initial.hits, 'rail')
     expect(reach).toMatchObject({ total: 13, shown: 11 })
@@ -390,12 +417,17 @@ describe('the Inbox’s tile', () => {
 })
 
 describe('the To-do tile', () => {
-  const tile = (todosOpen: number | null | undefined, width: number = RAIL.most) =>
-    renderRail(world(), frame({ todosOpen }), width, 30, COLOUR, NO_POINTER)
+  const tile = (
+    todosOpen: number | null | undefined,
+    width: number = RAIL.most,
+    skin: typeof COLOUR = COLOUR,
+  ) => renderRail(world(), frame({ todosOpen }), width, 30, skin, NO_POINTER)
+  const rows = (todosOpen: number | null | undefined, width: number, skin: typeof COLOUR) =>
+    tile(todosOpen, width, skin).rows.slice(6, 9).map(stripTerminalSequences)
 
   it('counts what is open on the neutral grey, never the Inbox’s colour, and opens the list', () => {
     const drawn = tile(12)
-    expect(drawn.rows[7]).toContain(COLOUR.tile('12 ', null))
+    expect(drawn.rows[7]).toContain(COLOUR.tile(' 12  ', null))
     expect(stripTerminalSequences(drawn.rows[7] ?? '')).toContain('To-do')
     expect(stripTerminalSequences(drawn.rows[8] ?? '')).toContain('12 open')
     for (const row of [6, 7, 8])
@@ -404,13 +436,100 @@ describe('the To-do tile', () => {
       )
   })
 
-  it('says no number where none is open or how many is not known, and stays three columns', () => {
+  it.each([
+    {
+      count: 7,
+      colour: ['  ▄▄▄▄▄ ', '    7   ', '  ▀▀▀▀▀ '],
+      colourWide: [
+        '  ▄▄▄▄▄                     ',
+        '    7   To-do               ',
+        '  ▀▀▀▀▀ 7 open              ',
+      ],
+      plain: ['        ', '  [ 7 ] ', '        '],
+      plainWide: [
+        '                            ',
+        '  [ 7 ] To-do               ',
+        '        7 open              ',
+      ],
+    },
+    {
+      count: 16,
+      colour: ['  ▄▄▄▄▄ ', '   16   ', '  ▀▀▀▀▀ '],
+      colourWide: [
+        '  ▄▄▄▄▄                     ',
+        '   16   To-do               ',
+        '  ▀▀▀▀▀ 16 open             ',
+      ],
+      plain: ['        ', '  [16 ] ', '        '],
+      plainWide: [
+        '                            ',
+        '  [16 ] To-do               ',
+        '        16 open             ',
+      ],
+    },
+    {
+      count: 123,
+      colour: ['  ▄▄▄▄▄ ', '   123  ', '  ▀▀▀▀▀ '],
+      colourWide: [
+        '  ▄▄▄▄▄                     ',
+        '   123  To-do               ',
+        '  ▀▀▀▀▀ 123 open            ',
+      ],
+      plain: ['        ', '  [123] ', '        '],
+      plainWide: [
+        '                            ',
+        '  [123] To-do               ',
+        '        123 open            ',
+      ],
+    },
+    {
+      count: 4200,
+      colour: ['  ▄▄▄▄▄ ', '   1k+  ', '  ▀▀▀▀▀ '],
+      colourWide: [
+        '  ▄▄▄▄▄                     ',
+        '   1k+  To-do               ',
+        '  ▀▀▀▀▀ 4200 open           ',
+      ],
+      plain: ['        ', '  [1k+] ', '        '],
+      plainWide: [
+        '                            ',
+        '  [1k+] To-do               ',
+        '        4200 open           ',
+      ],
+    },
+    {
+      count: 0,
+      colour: ['  ▄▄▄▄▄ ', '    □   ', '  ▀▀▀▀▀ '],
+      colourWide: [
+        '  ▄▄▄▄▄                     ',
+        '    □   To-do               ',
+        '  ▀▀▀▀▀                     ',
+      ],
+      plain: ['        ', '  [ □ ] ', '        '],
+      plainWide: [
+        '                            ',
+        '  [ □ ] To-do               ',
+        '                            ',
+      ],
+    },
+  ])(
+    'draws every row for $count open, narrow and open',
+    ({ count, colour, colourWide, plain, plainWide }) => {
+      expect(rows(count, RAIL.boxes, COLOUR)).toEqual(colour)
+      expect(rows(count, RAIL.most, COLOUR)).toEqual(colourWide)
+      expect(rows(count, RAIL.boxes, PLAIN)).toEqual(plain)
+      expect(rows(count, RAIL.most, PLAIN)).toEqual(plainWide)
+    },
+  )
+
+  it('says no number where none is open or how many is not known', () => {
     for (const open of [0, null, undefined]) {
       const said = tile(open).rows.slice(6, 9).map(stripTerminalSequences).join('')
       expect(said).toContain('□')
       expect(said).not.toMatch(/\d|open/)
+      expect(rows(open, RAIL.boxes, COLOUR)).toEqual(rows(0, RAIL.boxes, COLOUR))
+      expect(rows(open, RAIL.most, PLAIN)).toEqual(rows(0, RAIL.most, PLAIN))
     }
-    expect(stripTerminalSequences(tile(4200, RAIL.boxes).rows[7] ?? '')).toBe('  1k+ ')
   })
 
   it('is the one in front while every to-do is over the window, and not over a project’s own', () => {
@@ -418,6 +537,45 @@ describe('the To-do tile', () => {
     expect(over(todosPanel('all'))).toEqual([6, 7, 8])
     expect(over(todosPanel('project'))).toEqual([10, 11, 12])
     expect(over(todosPanel('all', 'northwind'))).toEqual([10, 11, 12])
+  })
+})
+
+describe('the rail’s foot', () => {
+  it('centres its glyphs in the same box columns as the tiles, narrow and open', () => {
+    const rows = (width: number, skin: typeof COLOUR) =>
+      railFoot(frame(), width, skin, NO_POINTER).map((row) => stripTerminalSequences(row.text))
+    expect(rows(RAIL.boxes, COLOUR)).toEqual([
+      '────────',
+      '        ',
+      '    ▦   ',
+      '    ≡   ',
+      '    ○   ',
+      '        ',
+    ])
+    expect(rows(RAIL.boxes, PLAIN)).toEqual([
+      '────────',
+      '        ',
+      '  [ ▦ ] ',
+      '  [ ≡ ] ',
+      '  [ ○ ] ',
+      '        ',
+    ])
+    expect(rows(RAIL.most, COLOUR)).toEqual([
+      '────────────────────────────',
+      '                            ',
+      '    ▦   Extensions      ⌃⇧E ',
+      '    ≡   Settings         ⌃, ',
+      '    ○   Keep awake          ',
+      '                            ',
+    ])
+    expect(rows(RAIL.most, PLAIN)).toEqual([
+      '────────────────────────────',
+      '                            ',
+      '  [ ▦ ] Extensions      ⌃⇧E ',
+      '  [ ≡ ] Settings         ⌃, ',
+      '  [ ○ ] Keep awake          ',
+      '                            ',
+    ])
   })
 })
 
@@ -462,8 +620,8 @@ describe('each machine’s orchestrator', () => {
       server('vps', { projects: [{ ...server('vps').projects[0]!, agents: [] }] }),
     )
     const turning = { ...there, transcript: { ...there.transcript, thinking: 0 } }
-    expect(railOf(turning, quiet, RAIL.boxes)[11]).toBe('▌ [M] ')
-    expect(railOf(there, quiet, RAIL.boxes)[11]).toBe('  [M] ')
+    expect(railOf(turning, quiet, RAIL.boxes)[11]).toBe('▌ [ M ] ')
+    expect(railOf(there, quiet, RAIL.boxes)[11]).toBe('  [ M ] ')
     // Wide, its mark beside what its agents add up to.
     const busy = withTasks(there, [
       { task: 'checkout/refunds', state: 'working', lane: 'checkout/refunds/agent' },
@@ -485,16 +643,16 @@ describe('the orchestrators under the machine they run on', () => {
     const rows = railOf(world(), { ...several, ...vps }, RAIL.most).map((row) => row.trimEnd())
     expect(rows.slice(10)).toEqual([
       '',
-      '  [M] this Mac',
-      '      idle',
-      '  [T] Tade',
-      '  [N]•Northwind',
+      '  [ M ] this Mac',
+      '        idle',
+      '  [ T ] Tade',
+      '  [ N ]•Northwind',
       '',
-      '  [V] vps',
-      '      idle',
+      '  [ V ] vps',
+      '        idle',
     ])
     // Folded to the boxes, the letters stay in the boxes' columns.
-    expect(railOf(world(), { ...several, ...vps }, RAIL.boxes)[14]).toBe('  [N]•')
+    expect(railOf(world(), { ...several, ...vps }, RAIL.boxes)[14]).toBe('  [ N ]•')
   })
 
   it('open that conversation from anywhere along the row', () => {
@@ -520,7 +678,7 @@ describe('the orchestrators under the machine they run on', () => {
       draw(world(), frame({ ...several, height: 40 }))
         .rows.map(stripTerminalSequences)
         .join('\n'),
-    ).toContain('[N]•')
+    ).toContain('[ N ]•')
     expect(railOf(world(), vps, RAIL.most).join('\n')).not.toContain('Tade')
     const one = { orchestrators: several.orchestrators.slice(0, 1) }
     expect(railOf(world(), { ...one, ...vps }, RAIL.most).join('\n')).not.toContain('Tade')
@@ -531,14 +689,14 @@ describe('the rail opened', () => {
   it('names each tile from `named` beside its box, and says under it what is going on there', () => {
     const named = railOf(world(), linked(server('vps')), RAIL.named)
     // The name beside the letter on the name row, the line under it.
-    expect(named[14]).toBe('▌ [V] vps'.padEnd(RAIL.named))
+    expect(named[14]).toBe('▌ [ V ] vps'.padEnd(RAIL.named))
     // Its edge runs down beside the line under it: the rows are one tile.
     // Narrow, what waits on you is said first, short, and never cut in half.
-    expect(named[15]).toBe('▘     1 wait  ')
+    expect(named[15]).toBe('▘       1 wait  ')
     const counted = railOf(world(), linked(server('vps')), RAIL.most)
-    expect(counted[14]?.trimEnd()).toBe('▌ [V] vps')
+    expect(counted[14]?.trimEnd()).toBe('▌ [ V ] vps')
     // At its widest it has 19 columns: the least of them is said short first.
-    expect(counted[15]?.trimEnd()).toBe('▘     1 run · 1 waiting')
+    expect(counted[15]?.trimEnd()).toBe('▘       1 run · 1 waiting')
     // The edge keeps a column clear.
     expect(counted[15]?.endsWith(' ')).toBe(true)
     // In the counts' own tones.
@@ -847,7 +1005,7 @@ describe('the wheel on the rail', () => {
     expect(moved.railScroll).toBe(9)
     const rows = drawn(moved).rows.map((row) => stripTerminalSequences(row))
     // Down past the Inbox's, Threads' and To-do's boxes: the rule is now at the top.
-    expect(rows[0]?.slice(0, RAIL.boxes - 1)).toBe('─────')
+    expect(rows[0]?.slice(0, RAIL.boxes - 1)).toBe('───────')
     // Clamped to the last machine at the foot, with its name row actually drawn.
     const last = scrollBy(world(), 'rail', 99, reach)
     expect(last.railScroll).toBe(24)

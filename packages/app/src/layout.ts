@@ -121,7 +121,7 @@ export const SIDEBAR_MOST = 80
  * the line under it start, where its counted marks join the name, and the
  * most it is ever given — past that nothing it draws is cut.
  */
-export const RAIL = { boxes: 6, named: 14, counted: 22, most: 26, always: 100 } as const
+export const RAIL = { boxes: 8, named: 16, counted: 24, most: 28, always: 100 } as const
 
 /**
  * Rows the window's own buttons take at the rail's foot: a rule, a blank row,
@@ -187,7 +187,7 @@ export function resolveLayout(
   // From `RAIL.always` columns the rail is drawn whatever is going on: the
   // window's own buttons — Settings, Extensions, the awake hold — are glued to
   // its foot (`view/rail.ts`), which keeps the row along the bottom for the
-  // figures. Narrower, seven columns off the pane leave it under fifty, and the
+  // figures. Narrower, nine columns off the pane leave it under fifty, and the
   // buttons go back on the bottom row (`renderFoot`'s `buttons`).
   const wantedRail =
     prefs.rail === true || frame.width >= RAIL.always ? railWidthOf(prefs.railWidth) : 0
