@@ -15,12 +15,14 @@ import type { JournalPolicy } from '@tade/core/journal'
 import { machineLabel } from '@tade/core/machine-name'
 import { narrow } from '@tade/core/private'
 import { JOURNAL_UNCOMPACTED_SAID } from '@tade/core/standing'
+import type { Todo } from '@tade/core/todos'
 import { whoseLine } from './acting-as.ts'
 import { type Compaction, compactJournal } from './compact.ts'
 import { EventIndex } from './event-index.ts'
-import { readAway } from './journal-away.ts'
+import { readAway, type TodosJob, todosAway } from './journal-away.ts'
 import { compactLaptopReplies, LAPTOP_REPLIES_KEEP } from './laptop-replies.ts'
 import { SettingStamps } from './setting-stamps.ts'
+import { TodosHeld } from './todos-held.ts'
 
 // events.jsonl is the truth: append-only, one JSON object per line. The SQLite
 // index is derived and rebuilt whenever it disagrees with the file — and a
@@ -85,6 +87,11 @@ export interface EventStore {
   read(filter?: EventFilter): Promise<TadeEvent[]>
   /** What `read` answers without blocking the calling thread, where the store can do that. */
   readAway?(filter?: EventFilter): Promise<TadeEvent[]>
+  /**
+   * The to-dos (`todosFrom`) past these gates, folded off the calling thread and kept until a
+   * line changes them, where the store can do that. Shared: only ever read.
+   */
+  todosAway?(gated?: TodosJob['gated'], now?: number): Promise<readonly Todo[]>
   /** What `read` answers, a page at a time, oldest first. */
   pages(filter?: EventFilter, size?: number): AsyncGenerator<TadeEvent[]>
   /** Every line written from now on that the filter matches; returns the way to stop. */
@@ -103,6 +110,9 @@ interface Subscriber {
 export class EventLog implements EventStore {
   private readonly fh: FileHandle
   private readonly subs = new Set<Subscriber>()
+  private readonly todos = new TodosHeld((job) =>
+    todosAway({ path: this.path, index: this.indexAt }, job),
+  )
   private readonly queueLimit: number
   private writes: Promise<unknown> = Promise.resolve()
   /** Closed: the window is over, and the file behind this is no longer open. */
@@ -367,6 +377,10 @@ export class EventLog implements EventStore {
     return readAway({ path: this.path, index: this.indexAt }, filter)
   }
 
+  todosAway(gated: TodosJob['gated'] = [], now = Date.now()): Promise<readonly Todo[]> {
+    return this.todos.read(gated, now)
+  }
+
   /**
    * What `read` answers, oldest first, at most `size` events at a time and
    * whatever the filter's `limit` says: for a history too long to hold whole,
@@ -419,6 +433,7 @@ export class EventLog implements EventStore {
   }
 
   private publish(event: TadeEvent): void {
+    this.todos.heard(event)
     for (const sub of this.subs) {
       if (!matchesFilter(event, sub.filter)) continue
       if (sub.queue.length >= this.queueLimit) {

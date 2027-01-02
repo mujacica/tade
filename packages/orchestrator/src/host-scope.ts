@@ -31,7 +31,7 @@ import {
 } from '@tade/core'
 import { keptPicture, readKeptPicture } from '@tade/harnesses-core'
 import { pictureForModel } from '@tade/harnesses-core/fit'
-import type { SaidAsk, Workbench } from '@tade/workbench'
+import { readTodos, type SaidAsk, type Workbench } from '@tade/workbench'
 import { ORCHESTRATOR_RUN } from './orchestrator.ts'
 import { isPicture, type PictureRead } from './picture-read.ts'
 
@@ -409,6 +409,8 @@ export function scopedTade(tade: Workbench, id: string): Workbench {
     new Proxy(tade.log, {
       get(target, name) {
         if (name === 'read' || name === 'readAway') return read
+        // Folded from everybody's lines: the to-dos are folded from what it may read instead.
+        if (name === 'todosAway') return undefined
         if (name === 'append')
           return (input: Parameters<typeof tade.log.append>[0]) =>
             target.append({
@@ -422,6 +424,7 @@ export function scopedTade(tade: Workbench, id: string): Workbench {
   const own: Record<string, unknown> = {
     events: read,
     eventsAway: read,
+    todosAway: () => readTodos({ read }),
     freelyTold: (one: string) => tade.freelyTold(one, id),
     recallAll: () => notesFor(tade.config, id, tade.recallAll(), tade.owners),
     recall: (scope: string | null) => notesFor(tade.config, id, tade.recall(scope), tade.owners),

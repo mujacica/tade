@@ -195,6 +195,8 @@ import {
   THINKING_LEVELS,
   type ThinkingLevel,
   TODO_MATCH_READS,
+  TODO_READS,
+  type Todo,
   taskBudgetUsd,
   taskOrigin,
   terminalShell,
@@ -470,6 +472,7 @@ import {
 } from './terminals.ts'
 import { type HeardIn, madeFor, ThreadAsks } from './thread-asks.ts'
 import { type ThreadDrafters, ThreadTitles } from './thread-titles.ts'
+import { todosOf } from './todos-fold.ts'
 import { TurnWhyFacts } from './turn-whys.ts'
 import { keyOf, stillUnheard, unheardLanes, unheardSaid } from './unheard.ts'
 import {
@@ -7072,6 +7075,19 @@ export class Workbench {
   /** What `events` answers without blocking the window thread, where the journal can do that. */
   eventsAway(filter: EventFilter = {}): Promise<TadeEvent[]> {
     return this.log.readAway ? this.log.readAway(filter) : this.log.read(filter)
+  }
+
+  /**
+   * The to-dos past these gates, off the window thread and kept until a line changes them, where
+   * the journal can do that. Shared between whoever asks: only ever read.
+   */
+  async todosAway(
+    gated: readonly (readonly [string, string])[] = [],
+    now = Date.now(),
+  ): Promise<readonly Todo[]> {
+    if (this.log.todosAway) return this.log.todosAway(gated, now)
+    const lines = await this.eventsAway({ types: [...TODO_READS] })
+    return todosOf(lines, { gated, now }).items
   }
 
   /** What `events` answers, oldest first, a page at a time (`EventLog.pages`). */

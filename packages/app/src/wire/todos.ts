@@ -10,13 +10,11 @@ import {
   perCompany,
   siftedWhose,
   TADE,
-  TODO_READS,
   type Todo,
   type TodoTalk,
   todoKept,
   todoOpen,
   todoPart,
-  todosFrom,
   todosIn,
   todosInOrder,
   todosVisible,
@@ -40,15 +38,21 @@ import { type Actions, type Subject, type Submits, type Wiring, why } from './co
 // open it on everything, where it can be filtered.
 //
 // **Read while somebody looks, and never per frame.** The list is a fold over
-// the journal's lines of a few kinds (`TODO_READS`), read off the window's
-// thread (`eventsAway`) when the panel opens and again every few seconds while
-// it stays open; a frame draws what was read last. A tick is the person's own
+// the journal's lines of a few kinds (`TODO_READS`), read and folded off the
+// window's thread (`todosAway`) when the panel opens and again every few seconds
+// while it stays open, where one of those lines was written since; a frame draws
+// what was read last. A tick is the person's own
 // press, written as theirs (`todo_confirmed`), then read again at once.
 
 /** How stale the list may be while it is open before it is read again. */
 const REREAD_MS = 5_000
 /** And while only the side's TO-DO and the rail's count show it. */
 const SIDE_MS = 30_000
+
+/** Every to-do as the window and a page both read them: one fold, off the thread, past its gates. */
+export function todosNow(wire: Wiring): Promise<readonly Todo[]> {
+  return wire.opts.client.todosAway(wire.live?.gatedProjects() ?? [], wire.now())
+}
 
 export class Todos implements Subject {
   private readonly wire: Wiring
@@ -295,9 +299,11 @@ export class Todos implements Subject {
   }
 
   private async read(): Promise<void> {
-    const lines = await this.wire.opts.client.eventsAway({ types: [...TODO_READS] })
-    this.items = todosFrom(this.wire.live?.afterGates(lines).events ?? lines)
+    const items = await todosNow(this.wire)
     this.readAt = this.wire.now()
+    // The very list drawn already: nothing of it was written since.
+    if (items === this.items) return
+    this.items = items
     this.wire.draw()
   }
 }

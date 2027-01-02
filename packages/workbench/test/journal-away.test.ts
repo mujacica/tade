@@ -1,3 +1,4 @@
+import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { threadId } from 'node:worker_threads'
 import { expect, it } from 'vitest'
@@ -62,4 +63,14 @@ it('ends a thread that does not answer rather than waiting forever', async () =>
   await expect(
     readAway({ path: 'unused', index: null }, { task: 'stuck' }, { entry: THREAD, ms: 5 }),
   ).rejects.toThrow(/reading the journal took longer/)
+})
+
+it('hands over every line of an answer longer than one piece, in order', async () => {
+  const p = paths()
+  const line = (seq: number) =>
+    `${JSON.stringify({ seq, ts: '2026-09-11T09:00:00.000Z', type: 'output', urgency: 'trace', task: 'app/x', lane: null, run: null, detail: {} })}\n`
+  writeFileSync(p.path, Array.from({ length: 4_500 }, (_, at) => line(at + 1)).join(''))
+
+  const read = await readAway({ path: p.path, index: null }, { types: ['output'] })
+  expect(read.map((one) => one.seq)).toEqual(Array.from({ length: 4_500 }, (_, at) => at + 1))
 })

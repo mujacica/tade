@@ -8,6 +8,7 @@ import {
   type TodoWork,
   todoAtWork,
   todosFrom,
+  todosVisible,
   todoTitle,
 } from '@tade/core'
 import { theirLine } from './documents.ts'
@@ -27,9 +28,10 @@ import type { EventStore } from './events.ts'
  * projects, items whose projects are all closed are left out; writes still read the whole fold.
  */
 export async function readTodos(
-  log: Pick<EventStore, 'read'>,
+  log: Pick<EventStore, 'read' | 'todosAway'>,
   openProjects?: ReadonlySet<string> | null,
 ): Promise<Todo[]> {
+  if (log.todosAway) return todosVisible(await log.todosAway(), openProjects)
   return todosFrom(
     afterGates(await log.read({ types: [...TODO_READS] }), Date.now()).events,
     openProjects,
@@ -55,7 +57,7 @@ export interface ConfirmRequest {
   said?: string
 }
 
-type Log = Pick<EventStore, 'read' | 'append'>
+type Log = Pick<EventStore, 'read' | 'append' | 'todosAway'>
 
 async function itemOf(log: Log, name: string): Promise<Todo> {
   const item = todoNamedBy(await readTodos(log), name)

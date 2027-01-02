@@ -2,7 +2,6 @@ import {
   keptWords,
   openProjectsOf,
   TODO_PARTS,
-  TODO_READS,
   type Todo,
   type TodoWork,
   todoAskedBy,
@@ -11,7 +10,6 @@ import {
   todoNamed,
   todoOpen,
   todoPart,
-  todosFrom,
   todosInOrder,
   todosVisible,
   todoTitle,
@@ -47,17 +45,13 @@ import {
 import type { WebTodoReads } from '@tade/web/reads'
 import { addTodo, changeTodo, confirmTodo, stillWorking, todoNamedBy } from '@tade/workbench'
 import type { Wiring } from './context.ts'
+import { todosNow } from './todos.ts'
 
 // The to-do list for a page: the same fold the window's `/todos` draws, read off the window's
 // thread while a page shows it, and what the person presses there written as theirs.
 
 /** What one about no project says its project is, to a device that has to be told one. */
 const NO_PROJECT = 'no project'
-
-const read = async (wire: Wiring): Promise<Todo[]> => {
-  const lines = await wire.opts.client.eventsAway({ types: [...TODO_READS] })
-  return todosFrom(wire.live?.afterGates(lines).events ?? lines)
-}
 
 /** The open projects this reader has, or null where a device or server has no such list. */
 const openProjects = (wire: Wiring): ReadonlySet<string> | null => {
@@ -137,7 +131,7 @@ export async function todosOut(
   item: string | null = null,
 ): Promise<TodosOut> {
   const now = wire.now()
-  const raw = await read(wire)
+  const raw = await todosNow(wire)
   const all = todosInOrder(todosVisible(raw, openProjects(wire)), now)
   const todos = all.slice(0, TODOS_MOST).map((one) => rowOf(one, now, known))
   // Naming one directly still opens it, including one whose project has since closed.
@@ -157,7 +151,7 @@ export async function todosOut(
 export function todoReads(wire: Wiring, known: () => readonly string[]): WebTodoReads {
   return {
     async list(from, most, parts = false, work = false, kept = false, withLeftOut = false) {
-      const raw = await read(wire)
+      const raw = await todosNow(wire)
       // The rows follow the same rule for every device; only the optional count is capability-gated.
       const shown = todosVisible(raw, openProjects(wire))
       const all = todosInOrder(shown, wire.now())
@@ -202,7 +196,7 @@ export function todoReads(wire: Wiring, known: () => readonly string[]): WebTodo
 
 /** The item a press names, read again: refused where it is gone or moved since it was drawn. */
 async function itemNow(wire: Wiring, call: { item: string; was: string }): Promise<Todo> {
-  const item = todoNamedBy(await read(wire), call.item)
+  const item = todoNamedBy(await todosNow(wire), call.item)
   if (item === undefined) throw new NotThere('that one is not on the to-do list')
   const now = todoRev(item)
   if (now !== call.was) throw new Moved('that one has moved on since it was drawn', now)
@@ -253,7 +247,7 @@ export async function changeTodoAs(
       throw new NotOffered(`nothing of ${call.back} is kept to bring back`)
     const { said } = await wire.opts.client.bringBackKept({ task: call.back, by })
     await wire.live?.refresh()
-    const after = todoNamedBy(await read(wire), item.id) ?? item
+    const after = todoNamedBy(await todosNow(wire), item.id) ?? item
     return { did: true, rev: todoRev(after), said }
   }
   if (call.words !== undefined && item.kind !== 'yours')

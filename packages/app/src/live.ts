@@ -680,6 +680,18 @@ export class Live {
     return afterGates(events, this.now(), this.gatedBy)
   }
 
+  /** Each project a gate looks at now, with its gate: `gatedBy` as another thread can be told it. */
+  gatedProjects(): [string, string][] {
+    const names = new Set([
+      ...Object.keys(this.opts.config.projects),
+      ...this.opts.client.schedules().map((one) => one.project),
+    ])
+    return [...names].flatMap((name): [string, string][] => {
+      const gate = this.gatedBy(name)
+      return gate === null ? [] : [[name, gate]]
+    })
+  }
+
   /** Finishes a gate holds, unsaid until it lets go. */
   private readonly unsaid = new Map<string, TadeEvent>()
 
