@@ -435,10 +435,13 @@ export class Decisions implements Subject {
 
   /** What each open question's words were found to name, by its id (`askedDocument`): null for nothing. */
   private readonly named = new Map<string, AskedDocument | null>()
+  /** The questions whose look failed and was said already. */
+  private readonly namedFailed = new Set<string>()
 
   /**
    * The open questions, each tied to the document its words name. One asked since is tied in its
-   * own line; an older one only wrote where it is, so that is looked for once, off the frame.
+   * own line; an older one only wrote where it is, so that is looked for once, off the frame. A
+   * look that failed is not one that found nothing: it is said once, and the next fold looks again.
    */
   private tied(asked: Asked[]): Asked[] {
     return asked.map((one) => {
@@ -455,8 +458,14 @@ export class Decisions implements Subject {
             this.forget()
             this.wire.draw()
           })
-          // Nothing is lost: the item is drawn without it.
-          .catch(() => {})
+          .catch((err: unknown) => {
+            // The item is drawn without it meanwhile.
+            this.named.delete(one.id)
+            if (this.namedFailed.has(one.id)) return
+            this.namedFailed.add(one.id)
+            notify(this.wire, `Could not look for the document a question names: ${why(err)}`)
+            this.wire.draw()
+          })
       }
       return one
     })

@@ -6,19 +6,19 @@
   ▄▄▄▄▄█│                                          █│                                                              █│                                           
     #  █│ ▌●! stripe-v15                      2m   █│   allow Bash: npm i stripe@15                                █│  ? Register the webhook on acme/chec… 14m 
   ▀▀▀▀▀█│ ▌   checkout                             █│                                                              █│    tade › intake-webhooks                 
-  ▄▄▄▄▄█│                                          █│   1   Allow                                                  █│    Register the webhook on acme/checkou…  
-    □  █│  ●? Register the webhook on acme/… 14m   █│                                                              █│                                           
-  ▀▀▀▀▀█│     tade › intake-webhooks               █│   2   Deny                                                   █│  ¶ rankings-audit                      1h 
-───────█│                                          █│                                                              █│    search                                 
-▖ ▄▄▄▄▄█┃ ▾ DOCUMENTS TO DECIDE  1                 █│   3   Always allow Bash                                      █│    The ranking cache never expires: fix…  
-▌   M  █│                                          █│       sets Tools that never ask: Read → Read Bash            █│                                           
-▘ ▀▀▀▀▀▕│   ¶ rankings-audit                  1h   █│         every Bash call runs without asking you, whatever    █│  ◇ ledger-retry                        3h 
-▖ ▄▄▄▄▄▕│     search                               █│         it runs                                              █│    checkout                               
-▌   V  ▕│                                          █│                                                              █│    Leftover: a refund retried after a t…  
-────────│ ▾ PROPOSALS AND REQUESTS  1              █│   ────────────────────────────────────────────────────────   █│                                           
-        │                                          █│     Tell Tade what to do about it…                           █│  ✗ refunds                            25m 
-    ▦   │   ◇ ledger-retry                    3h   ▕│   ────────────────────────────────────────────────────────   █│    checkout                               
-    ≡   │     checkout                             ▕│                                                              ▕│    tests failed at 4f2a91c: refunds.tes…  
+  ▄▄▄▄▄█│                                          █│   1   Allow                                                  █│                                           
+    □  █│  ●? Register the webhook on acme/… 14m   █│                                                              █│  ¶ rankings-audit                      1h 
+  ▀▀▀▀▀█│     tade › intake-webhooks               █│   2   Deny                                                   █│    search                                 
+───────█│                                          █│                                                              █│    The ranking cache never expires: fix…  
+▖ ▄▄▄▄▄█┃ ▾ DOCUMENTS TO DECIDE  1                 █│   3   Always allow Bash                                      █│                                           
+▌   M  █│                                          █│       sets Tools that never ask: Read → Read Bash            █│  ◇ ledger-retry                        3h 
+▘ ▀▀▀▀▀▕│   ¶ rankings-audit                  1h   █│         every Bash call runs without asking you, whatever    █│    checkout                               
+▖ ▄▄▄▄▄▕│     search                               █│         it runs                                              █│    Leftover: a refund retried after a t…  
+▌   V  ▕│                                          █│                                                              █│                                           
+────────│ ▾ PROPOSALS AND REQUESTS  1              █│   ────────────────────────────────────────────────────────   █│  ✗ refunds                            25m 
+        │                                          █│     Tell Tade what to do about it…                           █│    checkout                               
+    ▦   │   ◇ ledger-retry                    3h   ▕│   ────────────────────────────────────────────────────────   █│    tests failed at 4f2a91c: refunds.tes…  
+    ≡   │     checkout                             ▕│                                                              ▕│                                           
     ○   │                                          ▕│    Open agent    Hand to Tade    Later                       ▕│                                           
         │ ▾ RED CHECKS  1                          ▕│                                                              ▕│                                           
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━

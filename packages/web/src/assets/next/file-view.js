@@ -107,7 +107,8 @@ function drawPage({ node, body, said, more }, src, name) {
 
 /** Open an HTML file said with a message, at `src`, as its page; saving the file is beside it. */
 export async function openPage(src, name, from = null) {
-  await styled()
+  // Its own sheet alone: a page in its frame is no document of Tade's.
+  await linked('file-view')
   const all = shownFor(name, from, true)
   all.other.append(el('a', { class: 'btn', text: 'Save', attrs: { href: src, download: name } }))
   drawPage(all, `${src}?page=1`, name)

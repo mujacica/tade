@@ -12,17 +12,17 @@
 ────────│                                          ▕│                           
 ▖ ▄▄▄▄▄ │                                          ▕│                           
 ▌   M   │                                          ▕│                           
-▘ ▀▀▀▀▀ │                                          ▕│                           
-        ┃                                          ▕│  Y  You  Today at 13:40   
-        │                                          ▕│ Why is CI slow since      
+▘ ▀▀▀▀▀ │                                          ▕│  Y  You  Today at 13:40   
+        ┃                                          ▕│ Why is CI slow since      
         │                                          ▕│ Tuesday? Fix it if it is  
         │                                          ▕│ the install.              
         │                                          ▕│───────────────────────────
         │                                          ▕│ ⠋ working                 
         │                                          ▕│───────────────────────────
         │                                          ▕│                           
-────────│                                          ▕│                           
-        │                                          ▕│ ⠋ Tade · Reading the che… 
+        │                                          ▕│                           
+────────│                                          ▕│ ⠋ Tade · Reading the      
+        │                                          ▕│ checks                    
     ▦   │                                          ▕│ enter reply · b close · … 
     ≡   │                                          ▕│╭─ Reply in this thread ──╮
     ○   │                                          ▕││ Ask Tade (@tade)        │

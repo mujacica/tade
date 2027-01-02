@@ -87,13 +87,15 @@ describe('a thread', () => {
 
   it('says who is asked once, at its foot', () => {
     for (const [name, words] of [
-      ['ahead', 'on something else'],
+      ['ahead', 'is on something'],
       ['thinking', 'is thinking…'],
     ] as const) {
       const { rows } = shown(name, true, {}, 80)
       const said = rows.filter((row) => row.includes(words) || row.includes('⠋ thinking'))
       expect(said.length, name).toBe(1)
     }
+    // Wrapped where the pane is narrow, never cut: how many come first is the end of it.
+    expect(has(shown('ahead', true, {}, 80).rows, '2 ahead')).toBe(true)
   })
 
   it('has one live message per piece of work, each pressed to open its agent', () => {

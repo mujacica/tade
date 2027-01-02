@@ -50,15 +50,17 @@ export function sideSaid(ctx, drawn) {
   async function read(key, path, words) {
     const asked = project
     let came = null
+    let why = ''
     try {
       const answer = await ctx.ask('GET', path)
       if (answer?.status === 200) came = words(answer.body)
-    } catch {
-      // Said as any other read that came to nothing.
+      else why = `The machine answered ${answer?.status ?? 'nothing'}.`
+    } catch (err) {
+      why = err instanceof Error ? err.message : String(err)
     }
     if (asked !== project) return
     // One that could not be read leaves what was last said of it.
-    said[key] = came ?? said[key] ?? UNREAD
+    said[key] = came ?? said[key] ?? { ...UNREAD, why }
     drawn()
   }
 

@@ -203,19 +203,21 @@ describe('the phone drawer', () => {
         .querySelectorAll('.drawer-foot a')
         .map((one) => one.getAttribute('aria-current'))
     at.drawer.update([], 'settings')
-    expect(foot()).toEqual([null, null, 'page'])
+    expect(foot()).toEqual([null, null, null, 'page'])
     at.drawer.update([], 'setup')
-    expect(foot()).toEqual([null, null, 'page'])
+    expect(foot()).toEqual([null, null, null, 'page'])
     at.drawer.update([], 'usage')
-    expect(foot()).toEqual(['page', null, null])
+    expect(foot()).toEqual([null, 'page', null, null])
+    at.drawer.update([], 'docs')
+    expect(foot()).toEqual(['page', null, null, null])
     at.drawer.update([], 'extensions')
-    expect(foot()).toEqual([null, 'page', null])
+    expect(foot()).toEqual([null, null, 'page', null])
     at.drawer.update([], 'schedules')
-    expect(foot()).toEqual([null, null, null])
+    expect(foot()).toEqual([null, null, null, null])
     // Groups, Projects and Accounts are Settings', with no link of their own.
     for (const own of ['groups', 'links', 'accounts']) {
       at.drawer.update([], own)
-      expect(foot(), own).toEqual([null, null, 'page'])
+      expect(foot(), own).toEqual([null, null, null, 'page'])
     }
   })
 

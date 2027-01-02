@@ -63,7 +63,7 @@ describe('Open a project, on a server', () => {
   it('leads to the repositories from GitHub for whoever sets the server up', async () => {
     const { link } = await folders(true, { rows: [] })
     expect(link?.hidden).toBe(false)
-    expect(link?.getAttribute('href')).toBe('/?v=server&at=setup%2Fproject')
+    expect(link?.getAttribute('href')).toBe('/?v=server&at=setup/project')
   })
 
   it('offers them to nobody else, and asks nothing of a laptop', async () => {

@@ -6,7 +6,7 @@ import { runProgram } from '@tade/core/run'
 import type { AppRepositories, AppRepository, Forge } from '@tade/forges-core'
 import { credentialEnv, type GitCredential, KNOWLEDGE_GIT_ENV } from '@tade/knowledge/git'
 import { ATTACHED } from '@tade/workbench/attached'
-import { repoDir } from './migrate.ts'
+import { repoDir } from './home.ts'
 
 // A project for the server out of what its GitHub App was given: the list a
 // person chooses from, and the one they chose fetched into `repos/` and opened
@@ -135,12 +135,17 @@ export class ProjectFetches {
   private listed: { at: number; all: AppRepositories } | null = null
   /** What an earlier run left half made, cleared before anything new is fetched. */
   private readonly recovered: Promise<void>
+  /** Why that could not be cleared: every fetch is refused with it, and it ends nothing else. */
+  private uncleared: Error | null = null
 
   constructor(opts: ProjectFetchesOptions) {
     this.opts = opts
-    this.recovered = this.recover()
-    // Said by the press that waits on it (`fetch`); it may not end the server before one.
-    this.recovered.catch(() => {})
+    this.recovered = this.recover().catch((cause: unknown) => {
+      this.uncleared = new Error(
+        `What an earlier fetch left on this server could not be cleared: ${wordsOf(cause)}`,
+        { cause },
+      )
+    })
   }
 
   private get making(): string {
@@ -170,7 +175,7 @@ export class ProjectFetches {
 
   /** What is on its way and what came of it, newest first. */
   async now(): Promise<Fetching[]> {
-    await this.recovered.catch(() => {})
+    await this.recovered
     return [...this.asked.values()].reverse()
   }
 
@@ -222,6 +227,7 @@ export class ProjectFetches {
    */
   async fetch(repo: string, named: string | null, user: string): Promise<Fetching> {
     await this.recovered
+    if (this.uncleared !== null) throw this.uncleared
     if (!isRepository(repo)) throw new ProjectRefused('That is not the name of a repository.')
     const key = repo.toLowerCase()
     const under = this.asked.get(key)
@@ -339,9 +345,20 @@ export class ProjectFetches {
       if (open === null) throw new ProjectRefused('Your Tade on this server is not running yet.')
       return await open({ path: dir, name, create, by: `desk ${user}` })
     } catch (cause) {
-      const root = (await this.opts.projects())[name]?.root
+      const held = await this.opts.projects().catch((also: unknown) => {
+        throw new Error(
+          `${wordsOf(cause)}; whether the project was written down could not be read either: ${wordsOf(also)}`,
+          { cause },
+        )
+      })
+      const root = held[name]?.root
       if (root !== undefined && expandHome(root) === dir) return `${name} is open.`
-      await rm(dir, { recursive: true, force: true })
+      await rm(dir, { recursive: true, force: true }).catch((also: unknown) => {
+        throw new Error(
+          `${wordsOf(cause)}; its folder could not be removed either: ${wordsOf(also)}`,
+          { cause },
+        )
+      })
       throw cause
     }
   }

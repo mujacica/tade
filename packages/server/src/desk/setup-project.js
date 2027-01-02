@@ -54,6 +54,8 @@ export function projectStep({ h, button, acts, away, post, to, changed }) {
   /** Whether how the fetches stand was asked since Setup was opened. */
   let read = false
   let fetches = []
+  /** Why the last look at them failed, in words; null once one came back. */
+  let unread = null
   let found = null
   let listWhy = null
   /** What was typed as another name for a repository whose own was taken, by the repository. */
@@ -233,6 +235,11 @@ export function projectStep({ h, button, acts, away, post, to, changed }) {
   function fillFetches() {
     put(
       on,
+      unread === null ? null : told({ why: `How the fetches stand could not be read: ${unread}` }),
+      // One on its way is asked after again by itself.
+      unread === null || fetches.some((one) => one.state === 'fetching')
+        ? null
+        : acts(button('Look again', () => void stand(), 'quiet')),
       ...fetches.map((one) => {
         const key = one.repo.toLowerCase()
         if (one.state === 'fetching')
@@ -258,7 +265,7 @@ export function projectStep({ h, button, acts, away, post, to, changed }) {
               autocomplete: 'off',
               spellcheck: 'false',
               value: names.get(key) ?? one.name,
-              oninput: (event) => names.set(key, event.target.value),
+              oninput: () => names.set(key, name.value),
             })
           : null
         return h(
@@ -295,7 +302,7 @@ export function projectStep({ h, button, acts, away, post, to, changed }) {
   }
 
   async function stand() {
-    const before = JSON.stringify(fetches)
+    const before = JSON.stringify([fetches, unread])
     const going = fetches.filter((one) => one.state === 'fetching').length
     try {
       const got = await ask('state', {})
@@ -303,11 +310,13 @@ export function projectStep({ h, button, acts, away, post, to, changed }) {
       const mine = fetches.filter((one) => one.refused)
       const kept = new Set(mine.map((one) => one.repo.toLowerCase()))
       fetches = [...mine, ...got.fetches.filter((one) => !kept.has(one.repo.toLowerCase()))]
-    } catch {
-      // A look that failed is no news of the fetch: what was last said stays, and it is asked again.
+      unread = null
+    } catch (error) {
+      // A look that failed is no news of the fetch: what was last said stays, and this is said over it.
+      unread = error.message
     }
     // Filled only where something moved, so a name being typed is not taken away.
-    if (JSON.stringify(fetches) !== before) {
+    if (JSON.stringify([fetches, unread]) !== before) {
       fillFetches()
       fillList()
       if (fetches.filter((one) => one.state === 'fetching').length < going) changed()

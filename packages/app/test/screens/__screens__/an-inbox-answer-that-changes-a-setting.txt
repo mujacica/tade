@@ -10,15 +10,15 @@
     □  █│     checkout                             █│   1   Hold them for me    ★ recommended                      █│                                           
   ▀▀▀▀▀█│                                          █│       sets Approvals: bypass → policy                        █│  ? Register the webhook on acme/chec… 14m 
 ───────█│  ●? Register the webhook on acme/… 14m   █│         approvals decide what agents may do without          █│    tade › intake-webhooks                 
-▖ ▄▄▄▄▄█┃     tade › intake-webhooks               █│         asking you first                                     █│    Register the webhook on acme/checkou…  
-▌   M  █│                                          █│                                                              █│                                           
-▘ ▀▀▀▀▀▕│ ▾ DOCUMENTS TO DECIDE  1                 █│   2   Leave it at bypass                                     █│  ¶ rankings-audit                      1h 
-▖ ▄▄▄▄▄▕│                                          █│                                                              █│    search                                 
-▌   V  ▕│   ¶ rankings-audit                  1h   █│   ────────────────────────────────────────────────────────   █│    The ranking cache never expires: fix…  
-────────│     search                               █│     Answer in your own words…                                █│                                           
-        │                                          ▕│   ────────────────────────────────────────────────────────   █│  ◇ ledger-retry                        3h 
-    ▦   │ ▾ PROPOSALS AND REQUESTS  1              ▕│                                                              █│    checkout                               
-    ≡   │                                          ▕│    Hand to Tade    Later                                     █│    Leftover: a refund retried after a t…  
+▖ ▄▄▄▄▄█┃     tade › intake-webhooks               █│         asking you first                                     █│                                           
+▌   M  █│                                          █│                                                              █│  ¶ rankings-audit                      1h 
+▘ ▀▀▀▀▀▕│ ▾ DOCUMENTS TO DECIDE  1                 █│   2   Leave it at bypass                                     █│    search                                 
+▖ ▄▄▄▄▄▕│                                          █│                                                              █│    The ranking cache never expires: fix…  
+▌   V  ▕│   ¶ rankings-audit                  1h   █│   ────────────────────────────────────────────────────────   █│                                           
+────────│     search                               █│     Answer in your own words…                                █│  ◇ ledger-retry                        3h 
+        │                                          ▕│   ────────────────────────────────────────────────────────   █│    checkout                               
+    ▦   │ ▾ PROPOSALS AND REQUESTS  1              ▕│                                                              █│    Leftover: a refund retried after a t…  
+    ≡   │                                          ▕│    Hand to Tade    Later                                     █│                                           
     ○   │   ◇ ledger-retry                    3h   ▕│                                                              ▕│                                           
         │     checkout                             ▕│   1–2 pick · y recommended · j/k next · l later              ▕│                                           
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━

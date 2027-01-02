@@ -132,7 +132,8 @@ export async function clockTurn(ctx, one) {
 const timer = (ctx, one, change, name = '') =>
   act(ctx, one.host.row, 'timer', { clock: one.clock, change, name })
 
-const menu = actionList('Automation actions')
+/** Made at its first press, never as this is read. */
+let menu = null
 
 /**
  * The window's menu for an automation (`scheduleMenuItems`), in its order: Open, Run now,
@@ -141,6 +142,7 @@ const menu = actionList('Automation actions')
  */
 export function clockMenu(ctx, one, from) {
   void sheetRead('agent-pane-sheet', 'agent.css')
+  menu ??= actionList('Automation actions')
   if (!menu.open(from, one.name)) return
   const session = ctx.session()
   // `clock` is the project's, on its row (`standingOn`); `timer` is a machine verb, offered on

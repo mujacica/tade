@@ -417,7 +417,7 @@ describe('the layout', () => {
   it('keeps None, and what could not be read, in words in the two columns', () => {
     const quiet = at(390, 844)
       .split('}')
-      .filter((rule) => /\.sb-r\s*\{font-size:\s*0/.test(rule))
+      .filter((rule) => /\.sb-r\s*\{clip-path:\s*inset\(50%\)/.test(rule))
     expect(quiet).toHaveLength(1)
     for (const kept of ['.is-none', '.is-unread', '.is-need']) expect(quiet[0]).toContain(kept)
   })

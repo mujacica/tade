@@ -15,9 +15,8 @@
 // `folds.js`'s, and so is every answer about what state work is in.
 
 import { byText } from '../store.js'
-import { kindWord } from './docs.js'
 import { docIdOf, inFilter } from './place.js'
-import { isPage, laneAsked } from './words.js'
+import { isPage, kindWord, laneAsked } from './words.js'
 
 /** The groups, in the order they are answered: core's `WAITING_GROUPS`. Only `tade` is not counted. */
 export const INBOX = [

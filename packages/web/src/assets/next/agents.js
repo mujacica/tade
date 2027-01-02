@@ -439,7 +439,7 @@ function sectionOf(word, open = true, key = null, glyph = null) {
     /**
      * How many, and what it says closed. A count of none is not drawn (Amir): `none` says it in
      * words and lightens the heading. `need` is what waits on the person; `stays` is said open too;
-     * `unread` is what nobody could look at, which is not the same as none.
+     * `unread` is what nobody could look at, which is not the same as none, and `why` the reason.
      */
     count(n, words = '', is = {}) {
       textIn(count, n === null || n === undefined || n === 0 ? '' : String(n))
@@ -449,6 +449,8 @@ function sectionOf(word, open = true, key = null, glyph = null) {
       classOn(node, 'is-need', is.need === true)
       classOn(node, 'is-none', is.none === true)
       classOn(node, 'is-unread', is.unread === true)
+      if (is.why) right.setAttribute('title', is.why)
+      else right.removeAttribute('title')
     },
     /** Open it, where something asks for it (the address, or what is open beside). */
     open() {
@@ -652,8 +654,10 @@ export function agentsSideOf(ctx, pane) {
           if (last !== null) told.update(last)
         })
         // Not read on this page then: a closed section says what its rows do, and opens as ever.
-        .catch(() => {
+        .catch((err) => {
           told = 'failed'
+          const why = err instanceof Error ? err.message : String(err)
+          ctx.announce?.(`What the closed sections hold did not load: ${why}`)
         })
     } else if (typeof told !== 'string') told.update(view)
   }
@@ -679,12 +683,13 @@ export function agentsSideOf(ctx, pane) {
     const nothing = new Map()
     for (const one of view.links) {
       const part = parts.get(one.key)
-      const { n, said, none: isNone, unread } = linkSaid(one, view)
+      const { n, said, none: isNone, unread, why } = linkSaid(one, view)
       nothing.set(one.key, isNone)
       part.count(n, said || (isNone ? 'None' : ''), {
         need: one.need === true,
         none: isNone,
         unread,
+        why,
       })
       if (part.shut()) continue
       // Left open on this device: read as its project is first shown.

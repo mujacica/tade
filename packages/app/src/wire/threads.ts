@@ -40,6 +40,7 @@ import {
   THREAD_READS,
   type Thread,
   type ThreadAsked,
+  type ThreadFold,
   ThreadFolder,
   type ThreadKey,
   threadAgentOf,
@@ -651,6 +652,29 @@ export class Threads implements Subject {
     return shown
   }
 
+  /** The fold alone, for what reads the threads with nobody looking: nothing a page is drawn from is built. */
+  private foldUnseen(asks: readonly Waiting[]): ThreadFold | null {
+    this.read()
+    const places = this.placesNow()
+    if (this.folder === null || places === null) return null
+    return this.folder.finish({
+      places,
+      waiting: this.kept?.waiting ?? asks,
+      chats: this.chats,
+      now: this.wire.now(),
+    })
+  }
+
+  /** `ready`, for an act nobody is looking at (`unansweredSaid`): the fold, and no page's collections. */
+  async readyUnseen(): Promise<ThreadFold> {
+    const first = this.foldUnseen(this.deps.archiveWaiting())
+    if (first !== null) return first
+    if (this.reading !== null) await this.reading
+    const fold = this.foldUnseen(this.deps.archiveWaiting())
+    if (fold === null) throw new Error(this.failed ?? 'the threads could not be read')
+    return fold
+  }
+
   /**
    * The quiet threads for the hourly archive, as the core's rule reads them.
    * Out of the kept fold, with only what moved since worked out again; no
@@ -659,20 +683,14 @@ export class Threads implements Subject {
    * what a page draws as waiting is not changed by it.
    */
   forArchive(): QuietThread[] | null {
-    this.read()
+    const asks = this.deps.archiveWaiting()
+    const fold = this.foldUnseen(asks)
     const places = this.placesNow()
-    if (this.folder === null || places === null) return null
+    if (fold === null || this.folder === null || places === null) return null
     const pins = new Set(places.pinned)
     // Only a channel pin protects its threads, as the area's pinned places did; a project pin does not.
     const pinned = new Set(places.channels.filter((one) => pins.has(one.key)).map((one) => one.key))
-    const asks = this.deps.archiveWaiting()
     const waitingIn = this.folder.waitingIn(asks)
-    const fold = this.folder.finish({
-      places,
-      waiting: this.kept?.waiting ?? asks,
-      chats: this.chats,
-      now: this.wire.now(),
-    })
     // Only what a channel shows can go quiet in one: a project's own tasks and findings are in
     // none, and archiving each of them wrote 29,360 lines nobody could see into one journal.
     const filed = fold.threads.filter((one) => one.channels.length > 0)

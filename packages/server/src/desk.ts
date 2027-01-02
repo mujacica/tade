@@ -209,8 +209,12 @@ export const AWAY_MODULES = new Set([
   'next/agent-items.js',
   'next/agent-row.js',
   'next/agent-work.js',
-  // A document as it is laid out, for the desk's own Shared (`shares-view.js`).
+  // What paints a file's words (`file-view.js`).
+  'next/code-colour.js',
+  // A document as it is laid out, for the desk's own Shared (`shares-view.js`) and `file-view.js`.
   'next/doc-page.js',
+  // A page saved with a message, read on its press (`talk-row.js`).
+  'next/file-view.js',
   'next/folds.js',
   'next/inbox.js',
   // Copy link, read on its press (`make.js`'s `linkButton`).
@@ -246,6 +250,7 @@ export const AWAY_STYLES = new Set([
   'agent.css',
   'agent-head.css',
   'picture-view.css',
+  'file-view.css',
 ])
 
 /** Where the away view's own files are, under `@tade/web`. */

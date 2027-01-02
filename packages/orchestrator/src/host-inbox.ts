@@ -20,7 +20,7 @@ import {
 } from '@tade/core'
 import { modelQuestion } from '@tade/core/model-suggestions'
 import { surfaceQuestion } from '@tade/core/surface-questions'
-import { askedDocument, theirLine, type Workbench } from '@tade/workbench'
+import { documentAsked, theirLine, type Workbench } from '@tade/workbench'
 import { setsAsked } from './host-sets.ts'
 
 // The `ToolHost` methods behind `tade_ask`, `tade_answer`, `tade_ask_withdraw`
@@ -142,9 +142,10 @@ export function inboxMethods(
     Partial<Pick<Workbench, 'config' | 'schedules' | 'home'>>,
   now: () => number = Date.now,
 ): Record<string, Handler> {
-  /** The document a question's words name, where it is there (`askedDocument`): its item opens it. */
+  /** The document a question's words name, where it is there (`documentAsked`): its item opens it. */
   const named = async (task: string | null, words: string) => {
-    const document = tade.home === undefined ? null : await askedDocument(tade.home, task, words)
+    const document =
+      tade.home === undefined ? null : await documentAsked(tade.log, tade.home, task, words)
     return document === null ? {} : { document }
   }
   const questions = async (): Promise<Asked[]> => askedIn(await tade.events({ types: [...LINES] }))

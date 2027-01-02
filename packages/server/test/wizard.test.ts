@@ -200,11 +200,13 @@ describe('the guided Setup', () => {
       tunnel: null,
       run: null,
     })
+    const addressRow = (wizard: ReturnType<typeof wizardOf>) =>
+      wizard.rows.find((row) => row.id === 'address')
     const made = wizardOf({ ...FRESH, tunnel: 'tade.example.com' })
     expect(made.address.run).toBe(
       'sudo sh server-install.sh --origin https://tade.example.com --tunnel',
     )
-    expect(made.rows[3]?.summary).toBe('Tunnel for tade.example.com made · one command left')
+    expect(addressRow(made)?.summary).toBe('Tunnel for tade.example.com made · one command left')
     // Once the server is at the tunnel's name, nothing is left.
     expect(
       wizardOf({ ...FRESH, origin: 'https://tade.example.com', tunnel: 'tade.example.com' }).address
@@ -213,7 +215,7 @@ describe('the guided Setup', () => {
     // A quick tunnel's name is reachable but never kept.
     const quick = wizardOf({ ...FRESH, origin: 'https://red-fox-1.trycloudflare.com' })
     expect(quick.address).toMatchObject({ named: false, quick: true })
-    expect(quick.rows[3]?.done).toBe(false)
+    expect(addressRow(quick)?.done).toBe(false)
   })
 
   it('locks the apps that need a public name, but never Slack, which Socket Mode hears without one', () => {

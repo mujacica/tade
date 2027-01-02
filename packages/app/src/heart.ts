@@ -1218,7 +1218,12 @@ export class Heart {
     const threadIn = (thread: string): string => this.threads.whose(thread)
     const words = new ThreadWords(
       this.wire.opts.home,
-      (input) => this.wire.opts.client.log.append(input),
+      async (input) => {
+        const event = await this.wire.opts.client.log.append(input)
+        // At once, as `told` does: who said it is asked for before the subscription may bring it.
+        this.threads.heard(event)
+        return event
+      },
       (thread) => this.orchestrators.whose(threadIn(thread)),
     )
     // The keys already said in threads, so a say sent twice is said once across a restart.
@@ -2270,7 +2275,7 @@ export class Heart {
    * there, where it can be asked again. Never asked again by itself, hours after it was meant.
    */
   private async unansweredSaid(): Promise<void> {
-    const { fold } = await this.threads.ready()
+    const fold = await this.threads.readyUnseen()
     for (const thread of fold.threads)
       for (const ask of thread.asks) {
         if (ask.failed !== undefined || ask.to.includes('/')) continue

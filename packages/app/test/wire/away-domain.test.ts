@@ -68,11 +68,11 @@ describe('a public name, set up from Settings', () => {
       config: ConfigSchema.parse({ projects: { app: { root: repo.root } }, surfaces: { web } }),
       domain: async (name: string) => seenFor(name),
     })
-    // At 160 columns the rail is always drawn, and Settings is its `[≡]` at the foot.
+    // At 160 columns the rail is always drawn, and Settings is its `[ ≡ ]` at the foot.
     await until('the first frame', () =>
-      screenOf(terminal.written).some((row) => row.includes('[≡]')),
+      screenOf(terminal.written).some((row) => row.includes('[ ≡ ]')),
     )
-    const button = find('[≡]')
+    const button = find('[ ≡ ]')
     click(button.col + 1, button.row)
     // The away view is under Away & notifications.
     await until('the settings', () => terminal.written.includes('Away & noti'))
@@ -208,11 +208,11 @@ describe('a public name, set up from Settings', () => {
       }),
       domain,
     })
-    // At 160 columns the rail is always drawn, and Settings is its `[≡]` at the foot.
+    // At 160 columns the rail is always drawn, and Settings is its `[ ≡ ]` at the foot.
     await until('the first frame', () =>
-      screenOf(terminal.written).some((row) => row.includes('[≡]')),
+      screenOf(terminal.written).some((row) => row.includes('[ ≡ ]')),
     )
-    const button = find('[≡]')
+    const button = find('[ ≡ ]')
     click(button.col + 1, button.row)
     // The away view is under Away & notifications.
     await until('the settings', () => terminal.written.includes('Away & noti'))

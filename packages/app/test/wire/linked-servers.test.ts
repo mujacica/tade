@@ -174,10 +174,12 @@ describe('a linked server in the project list', () => {
   const top = () => rows()[0] ?? ''
   const said = (what: string) => () => `${what}, where the screen shows:\n${rows().join('\n')}`
   /** The lower pane's row of tabs: its rule, past the rail and its edge. */
-  const ruleOfStrip = (row: string) => /^(?:.{6}[│┃])?━/.test(row)
+  const ruleOfStrip = (row: string) => /^(?:.{8}[│┃])?━/.test(row)
   /** The row of a machine's box down the rail, by its letter, or -1 where there is none. */
   const boxOf = (letter: string) =>
-    rows().findIndex((row, i) => i >= 2 && [`[${letter}]`, ` ${letter} `].includes(row.slice(2, 5)))
+    rows().findIndex(
+      (row, i) => i >= 2 && [`[ ${letter} ]`, `  ${letter}  `].includes(row.slice(2, 7)),
+    )
   /** A machine's box down the rail, right-clicked: its menu, with its projects in it. */
   const machineMenu = async (letter = 'N'): Promise<void> => {
     await until(said('its box down the rail'), () => boxOf(letter) >= 0, 20_000)
@@ -280,8 +282,8 @@ describe('a linked server in the project list', () => {
 
     // Its edge, dragged out to where the names are, and kept as the sidebar's is.
     const row = boxOf('N')
-    expect(rows()[row]?.[6]).toMatch(/[│┃]/)
-    terminal.press(`\x1b[<0;7;${row + 1}M`)
+    expect(rows()[row]?.[8]).toMatch(/[│┃]/)
+    terminal.press(`\x1b[<0;9;${row + 1}M`)
     terminal.press(`\x1b[<32;21;${row + 1}M`)
     terminal.press(`\x1b[<0;21;${row + 1}m`)
     const named = () => (rows()[boxOf('N')] ?? '').slice(0, 20).includes('next')

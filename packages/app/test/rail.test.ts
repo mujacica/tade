@@ -940,7 +940,7 @@ describe('standing on a machine from its box', () => {
     expect(rows.some((row) => row.includes('refunds'))).toBe(false)
     // Its box is the one marked as where you stand, and this machine's is not.
     const at = (letter: string) =>
-      rows.findIndex((row, i) => i >= 2 && row.includes(`[${letter}]`)) - 2
+      rows.findIndex((row, i) => i >= 2 && row.includes(`[ ${letter} ]`)) - 2
     const open = openIn(standOn(here, 'lab', machines), { machines })
     expect(open).toContain(at('L'))
     expect(open).not.toContain(at('M'))

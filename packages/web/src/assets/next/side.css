@@ -766,11 +766,11 @@ body.on-inbox:not(.pushed):has(> .empty-pane:not([hidden])) > :is(.empty-pane, .
     grid-column: 1 / -1;
   }
   .side-own .sb.is-shut:not(.is-need, .is-unread) .sb-h {
-    gap: 6px;
+    gap: var(--s1);
     padding: 0 var(--s2);
   }
   .side-own .sb.is-shut:not(.is-need, .is-unread, .is-none) .sb-r {
-    font-size: 0;
+    clip-path: inset(50%);
   }
 }
 /* A phone on its side, inside an agent: what it asks, its answers and its box

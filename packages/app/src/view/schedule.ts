@@ -375,10 +375,14 @@ export function renderSchedule(
   const header = new Row(width, skin, pointer).space()
   const title = printable(`${one.project} › ${one.name}`)
   const word = `${mark.glyph} ${one.paused ? 'paused' : one.when}`
-  header
-    .text(shortened(title, Math.max(8, Math.floor((width - probe.used) / 2))), skin.you)
-    .space(2)
-    .text(shortened(word, Math.max(1, width - probe.used - widthOf(title) - 6)), mark.tone)
+  // What the controls leave, a column clear of them: they are never what gives way. When it runs
+  // is on the page under this too, so that goes before the name does.
+  const free = width - probe.used - 2
+  const named = shortened(title, Math.max(8, Math.floor((width - probe.used) / 2)))
+  const told = shortened(word, Math.max(1, width - probe.used - widthOf(title) - 6))
+  if (widthOf(named) + 2 + widthOf(told) <= free)
+    header.text(named, skin.you).space(2).text(told, mark.tone)
+  else if (free > 0) header.text(shortened(title, free), skin.you)
   header.right(controls)
   const top = [header.build(), { text: skin.chrome('─'.repeat(width)), hits: [] }]
   // Everything under the heading is the page, laid out at the width it is

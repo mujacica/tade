@@ -5,7 +5,10 @@
 import { docRow, nameOf } from './folds.js'
 import { askInTime } from './in-time.js'
 import { inFilter } from './place.js'
+import { drawnAs, extOf, kindWord } from './words.js'
 import { momentSaid } from './work.js'
+
+export { drawnAs, extOf, kindWord }
 
 const capital = (said) => (said === '' ? '' : said[0].toUpperCase() + said.slice(1))
 
@@ -30,30 +33,6 @@ export function docPath(kind, asked) {
   }[kind]
   return `${path}?${new URLSearchParams(asked)}`
 }
-
-const DRAWN = [
-  // An `.svg` can carry a script, so it is drawn as a page is: in the closed frame.
-  ['page', /\.(html?|svg)$/i],
-  ['markdown', /\.(md|markdown|mdx)$/i],
-  ['picture', /\.(png|jpe?g|gif|webp|ico|heic)$/i],
-  ['pdf', /\.pdf$/i],
-  ['table', /\.csv$/i],
-  ['film', /\.(mp4|m4v)$/i],
-]
-
-/** How one is drawn, by its name: a page as itself, markdown as it reads, anything else as typed. */
-export const drawnAs = (name) => DRAWN.find(([, is]) => is.test(name))?.[0] ?? 'plain'
-
-const KINDS = {
-  ...{ page: 'Page', markdown: 'Document', picture: 'Picture', pdf: 'PDF', table: 'Table' },
-  film: 'Film',
-}
-
-/** What one is, in a word, by its name: `Page`, `Document`, `DOCX`. */
-export const kindWord = (name) => KINDS[drawnAs(name)] ?? (extOf(name).toUpperCase() || 'File')
-
-/** Its type as its name says it: `pdf`, or nothing. */
-export const extOf = (name) => /[^./]\.([a-z0-9]{1,12})$/i.exec(name)?.[1].toLowerCase() ?? ''
 
 /**
  * The window an `.html` document is in, drawn in `pages`, or undefined: one that runs is in a page

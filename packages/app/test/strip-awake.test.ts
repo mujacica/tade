@@ -147,9 +147,9 @@ describe('the buttons at the rail’s foot', () => {
     )
     const rows = open.rows.map(plain)
     const text = rows.join('\n')
-    expect(text).toMatch(/\[▦\] Extensions \(2\)/)
-    expect(text).toMatch(/\[≡\] Settings/)
-    expect(text).toMatch(/\[○\] Keep awake/)
+    expect(text).toMatch(/\[ ▦ \] Extensions \(2\)/)
+    expect(text).toMatch(/\[ ≡ \] Settings/)
+    expect(text).toMatch(/\[ ○ \] Keep awake/)
     // A blank row between the rule and Extensions, and between Keep awake and the bottom tabs.
     const first = rows.findIndex((row) => row.includes('Extensions'))
     const last = rows.findIndex((row) => row.includes('Keep awake'))

@@ -247,7 +247,7 @@ export function workRows(
 }
 
 /**
- * What a thread waits for, at its foot: who is thinking or what they do now, one row each, and —
+ * What a thread waits for, at its foot: who is thinking or what they do now, each said once, and —
  * where somebody could not answer — who, with Try again. Its own agent at a turn nobody asked
  * for is said the same way.
  */
@@ -262,10 +262,11 @@ export function waitRows(
   spin: number,
 ): Drawn1[] {
   const row = () => new Row(width, skin, pointer).space()
+  // Wrapped rather than cut: how many come first is at the end of it.
   const said = (text: string, ahead: number) =>
-    row()
-      .text(shortened(ahead > 0 ? text : `${spinner(spin)} ${text}`, width - 2), skin.busy)
-      .build()
+    wrapWords(ahead > 0 ? text : `${spinner(spin)} ${text}`, Math.max(8, width - 2)).map((part) =>
+      row().text(part, skin.busy).build(),
+    )
   const out: Drawn1[] = []
   const own = facts.agents?.get(thread.key) === 'working'
   let theirs = false
@@ -280,13 +281,14 @@ export function waitRows(
       { id: one.to, name: called(one.to), seq: one.seq },
       facts,
     )
-    out.push(said(says, ahead))
+    out.push(...said(says, ahead))
   }
   // On it in its main conversation, where no line here waits for it.
   const main = mainOf(facts.talks?.get(thread.key))
   if (main !== null && !thread.asks.some((one) => one.to === main && one.failed === undefined))
-    out.push(said(asking(thread, { id: main, name: called(main) }, facts).says, 0))
-  if (own && !theirs) out.push(said(asking(thread, { id: 'here/', name: 'Agent' }, facts).says, 0))
+    out.push(...said(asking(thread, { id: main, name: called(main) }, facts).says, 0))
+  if (own && !theirs)
+    out.push(...said(asking(thread, { id: 'here/', name: 'Agent' }, facts).says, 0))
   const failed = thread.asks.find((one) => one.failed !== undefined)
   if (failed !== undefined) {
     // Why is the line above: the trouble that said so.

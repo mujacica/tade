@@ -11,7 +11,7 @@ import { runProgram } from '@tade/core/run'
 import { type ConfigChange, changeOf, heldIn } from '@tade/workbench/config-changes'
 import { heldBy } from '@tade/workbench/lock'
 import { parseDocument, parse as parseYaml, YAMLParseError } from 'yaml'
-import { bumpEpoch } from './home.ts'
+import { bumpEpoch, repoDir } from './home.ts'
 import { readServerJournal } from './read.ts'
 import { Server } from './server.ts'
 
@@ -409,9 +409,6 @@ export function taskFate(
 
 /** A project's name, as `ConfigSchema.projects` holds it: the only kind joined onto a path here. */
 export const PROJECT_NAME = /^[a-z0-9][a-z0-9-]*$/
-
-/** Where a project's clone goes in the server's home. */
-export const repoDir = (home: string, project: string) => join(home, 'repos', project)
 
 async function machineOf(from: string): Promise<MigratePlan['machine']> {
   const text = await textOr(join(from, 'machine.json'))

@@ -39,8 +39,7 @@ function closure(): string[] {
 
 describe('the away view’s work view on the desk', () => {
   it('serves every module it imports, and nothing past them', async () => {
-    // And how a document is laid out, which the desk's own Shared reads (`shares-view.js`).
-    expect([...AWAY_MODULES].sort()).toEqual([...closure(), 'next/doc-page.js'].sort())
+    expect([...AWAY_MODULES].sort()).toEqual(closure())
     for (const one of AWAY_MODULES) {
       expect(DESK_SCRIPTS).toContain(`/desk/away/${one}`)
       expect(await deskScript(`/desk/away/${one}`)).toBe(readFileSync(join(ASSETS, one), 'utf8'))
@@ -67,7 +66,7 @@ describe('the away view’s work view on the desk', () => {
       expect(style).not.toMatch(/@font-face|^:root|^body \{|^html \{/m)
       expect(page).toMatch(
         new RegExp(
-          `<link (class="(agent-head|picture-view)-sheet" )?rel="stylesheet" href="/desk/away/next/${one}">`,
+          `<link (class="(agent-head|picture-view|file-view)-sheet" )?rel="stylesheet" href="/desk/away/next/${one}">`,
         ),
       )
     }

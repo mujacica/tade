@@ -85,7 +85,7 @@
   height: 100%;
   border: 0;
   border-radius: var(--r);
-  background: #fff;
+  background: var(--page-paper);
 }
 .file-view-other .btn {
   min-height: 44px;

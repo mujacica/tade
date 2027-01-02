@@ -573,10 +573,7 @@ process.stdin.on('data', (bytes) => {
     terminal.press('\x1f')
     for (const char of '/decisions') terminal.press(char)
     terminal.press('\r')
-    await until(
-      'the card and its box',
-      () => shown('Which spacing?') && shown('Answer in your own'),
-    )
+    await until('the card and its box', () => shown('Which spacing?') && shown('Answer in your'))
     // Escape leaves the line for the card, which has the keys: its foot says them.
     terminal.press('\x1b')
     await until('the card’s keys', () => shown('1–2 pick') && shown('j/k next'))
@@ -648,7 +645,7 @@ process.stdin.on('data', (bytes) => {
     terminal.press('\x1f')
     for (const char of '/decisions') terminal.press(char)
     terminal.press('\r')
-    await until('the card', () => shown('Answer in your own'))
+    await until('the card', () => shown('Answer in your'))
     terminal.press('\x1b')
     await until('the card’s keys', () => shown('j/k next') && front(1))
     terminal.press('j')

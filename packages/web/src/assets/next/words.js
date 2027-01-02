@@ -29,6 +29,30 @@ export const WHYS = {
 /** Whether a document is a page somebody opens, rather than words: the core's `isPage`. */
 export const isPage = (name) => /\.html?$/i.test(name ?? '')
 
+const DRAWN = [
+  // An `.svg` can carry a script, so it is drawn as a page is: in the closed frame.
+  ['page', /\.(html?|svg)$/i],
+  ['markdown', /\.(md|markdown|mdx)$/i],
+  ['picture', /\.(png|jpe?g|gif|webp|ico|heic)$/i],
+  ['pdf', /\.pdf$/i],
+  ['table', /\.csv$/i],
+  ['film', /\.(mp4|m4v)$/i],
+]
+
+/** How one is drawn, by its name: a page as itself, markdown as it reads, anything else as typed. */
+export const drawnAs = (name) => DRAWN.find(([, is]) => is.test(name))?.[0] ?? 'plain'
+
+const KINDS = {
+  ...{ page: 'Page', markdown: 'Document', picture: 'Picture', pdf: 'PDF', table: 'Table' },
+  film: 'Film',
+}
+
+/** What one is, in a word, by its name: `Page`, `Document`, `DOCX`. */
+export const kindWord = (name) => KINDS[drawnAs(name)] ?? (extOf(name).toUpperCase() || 'File')
+
+/** Its type as its name says it: `pdf`, or nothing. */
+export const extOf = (name) => /[^./]\.([a-z0-9]{1,12})$/i.exec(name)?.[1].toLowerCase() ?? ''
+
 /** Another machine says why in a sentence of its own. */
 export const whySaid = (why) => WHYS[why] ?? why
 

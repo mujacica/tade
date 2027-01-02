@@ -1,4 +1,4 @@
-import { mkdtemp, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { stripTerminalSequences } from '@earendil-works/pi-tui'
@@ -14,6 +14,7 @@ import {
   setsRev,
   TADE,
   type TadeEvent,
+  taskDocumentsDir,
   watchPath,
 } from '@tade/core'
 import {
@@ -1215,6 +1216,40 @@ describe('a document and the question about it', () => {
     expect(w.told[0]).toContain('do not record it with tade_document_triage again')
     // Nothing went through the document's own door: one decision, written once.
     expect(w.answered).toEqual([])
+  })
+
+  it('says once that the look for the one its words name failed, and looks again', async () => {
+    const home = await mkdtemp(join(tmpdir(), 'tade-named-'))
+    const folder = taskDocumentsDir(home, 'unsampled/cheaper')
+    await mkdir(join(folder, '..'), { recursive: true })
+    // A folder that links to itself can be looked at by nobody: a failure, and not "nothing there".
+    await symlink(folder, folder)
+    const path = join(folder, 'options.md')
+    const events = [
+      line(
+        1,
+        'question_asked',
+        { id: 'q1', question: `Read ${path}?`, to: 'person' },
+        'unsampled/cheaper',
+      ),
+    ]
+    const w = windowWith([], events, home)
+    const again = () => {
+      events.push(line(events.length + 1, 'warning', { message: 'something else' }))
+      return w.decisions.waiting()
+    }
+    expect(w.decisions.waiting()[0]?.kind).toBe('asked')
+    await vi.waitFor(() => expect(JSON.stringify(w.state.notice)).toContain('Could not look for'))
+    w.set({ notice: null })
+    again()
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(w.state.notice).toBeNull()
+
+    await rm(folder)
+    await mkdir(folder)
+    await writeFile(path, '# Options\n')
+    await vi.waitFor(() => expect(JSON.stringify(again())).toContain('options.md"'))
+    expect(w.state.notice).toBeNull()
   })
 
   it('approves the document when the option pressed approves it, so work waiting on that starts', async () => {

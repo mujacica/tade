@@ -13,7 +13,8 @@ import { hereNow } from './todo-read.js'
 import { pressTodo } from './todos.js'
 import { pressOn, standingOn } from './work-acts.js'
 
-const menu = actionList('Project actions')
+/** Made at its first press, never as this is read. */
+let menu = null
 const NOT_HERE = 'not from this device'
 
 /** What the menu offers for one project: pure but for its presses. `hide` turns the finished filter. */
@@ -79,6 +80,7 @@ export function projectActs(ctx, view, hide) {
 
 export function projectMenu(ctx, view, hide, from, edge) {
   void sheetRead('agent-pane-sheet', 'agent.css')
+  menu ??= actionList('Project actions')
   if (menu.open(from, view.project, edge)) menu.draw(projectActs(ctx, view, hide))
 }
 

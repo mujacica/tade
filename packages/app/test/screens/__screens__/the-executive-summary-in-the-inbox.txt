@@ -4,23 +4,23 @@
 ▌   5  █│──────────────────────────────────────────█│  search › rankings-audit                      3 of 5   ‹  ›  █│                                           
 ▘ ▀▀▀▀▀█│ ▾ NEEDS YOU  3                           █│  ¶ asks you about a document · waiting 1h                    █│  UP NEXT  2                               
   ▄▄▄▄▄█│                                          █│                                                              █│                                           
-    #  █│  ●! stripe-v15                      2m   █│   Which fix should follow the rankings audit?                █│  ◇ ledger-retry                        3h 
-  ▀▀▀▀▀█│     checkout                             █│                                                              █│    checkout                               
-  ▄▄▄▄▄█│                                          █│   Executive summary                                          █│    Leftover: a refund retried after a t…  
-    □  █│  ●? Register the webhook on acme/… 14m   █│   The ranking cache keeps serving expired results.           █│                                           
-  ▀▀▀▀▀█│     tade › intake-webhooks               █│   Fix expiry in place, or rebuild the index nightly.         █│  ✗ refunds                            25m 
-───────█│                                          █│   Recommend nightly rebuilds: they leave the live cache      █│    checkout                               
-▖ ▄▄▄▄▄█┃ ▌ ¶ Which fix should follow the ra… 1h   █│   alone.                                                     █│    tests failed at 4f2a91c: refunds.tes…  
-▌   M  █│ ▌   search › rankings-audit              █│   Each option below is recorded as your answer and carried   █│                                           
-▘ ▀▀▀▀▀▕│                                          █│   out by Tade.                                               █│                                           
-▖ ▄▄▄▄▄▕│ ▾ PROPOSALS AND REQUESTS  1              █│                                                              █│                                           
-▌   V  ▕│                                          █│   ¶ audit.md  read it                                        █│                                           
-────────│   ◇ ledger-retry                    3h   █│                                                              ▕│                                           
-        │     checkout                             █│   1   Fix cache expiry                                       ▕│                                           
-    ▦   │                                          █│                                                              ▕│                                           
-    ≡   │ ▾ RED CHECKS  1                          ▕│   2   Rebuild nightly    ★ recommended                       ▕│                                           
-    ○   │                                          ▕│                                                              ▕│                                           
-        │   ✗ refunds                        25m   ▕│   ────────────────────────────────────────────────────────   ▕│                                           
+    #  █│  ●! stripe-v15                      2m   █│   ¶ audit.md  Open ›                                         █│  ◇ ledger-retry                        3h 
+  ▀▀▀▀▀█│     checkout                             █│     document · by rankings-audit                             █│    checkout                               
+  ▄▄▄▄▄█│                                          █│                                                              █│    Leftover: a refund retried after a t…  
+    □  █│  ●? Register the webhook on acme/… 14m   █│   Which fix should follow the rankings audit?                █│                                           
+  ▀▀▀▀▀█│     tade › intake-webhooks               █│                                                              █│  ✗ refunds                            25m 
+───────█│                                          █│   1   Fix cache expiry                                       █│    checkout                               
+▖ ▄▄▄▄▄█┃ ▌ ¶ Which fix should follow the ra… 1h   █│                                                              █│    tests failed at 4f2a91c: refunds.tes…  
+▌   M  █│ ▌   search › rankings-audit              █│   2   Rebuild nightly    ★ recommended                       █│                                           
+▘ ▀▀▀▀▀▕│                                          █│                                                              █│                                           
+▖ ▄▄▄▄▄▕│ ▾ PROPOSALS AND REQUESTS  1              █│   Executive summary                                          █│                                           
+▌   V  ▕│                                          █│   The ranking cache keeps serving expired results.           █│                                           
+────────│   ◇ ledger-retry                    3h   █│    m More                                                    █│                                           
+        │     checkout                             █│                                                              ▕│                                           
+    ▦   │                                          █│   ────────────────────────────────────────────────────────   ▕│                                           
+    ≡   │ ▾ RED CHECKS  1                          ▕│     Answer in your own words…                                ▕│                                           
+    ○   │                                          ▕│   ────────────────────────────────────────────────────────   ▕│                                           
+        │   ✗ refunds                        25m   ▕│                                                              ▕│                                           
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 
                                                                                                                                                                ▕

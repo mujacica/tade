@@ -14,15 +14,15 @@
 ▌   M   │                                          ▕│                           
 ▘ ▀▀▀▀▀ │                                          ▕│                           
         ┃                                          ▕│                           
-        │                                          ▕│                           
         │                                          ▕│  Y  You  Today at 13:40   
         │                                          ▕│ Why is CI slow since      
         │                                          ▕│ Tuesday? Fix it if it is  
         │                                          ▕│ the install.              
         │                                          ▕│  ◌ Seen                   
         │                                          ▕│                           
-────────│                                          ▕│                           
-        │                                          ▕│ Tade is on something els… 
+        │                                          ▕│                           
+────────│                                          ▕│ Tade is on something else 
+        │                                          ▕│ · 2 ahead                 
     ▦   │                                          ▕│ enter reply · b close · … 
     ≡   │                                          ▕│╭─ Reply in this thread ──╮
     ○   │                                          ▕││ Ask Tade (@tade)        │

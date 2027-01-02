@@ -338,6 +338,9 @@ export async function writePeople(home: string, people: People): Promise<void> {
   )
 }
 
+/** Where a project's clone goes in the server's home. */
+export const repoDir = (home: string, project: string) => join(home, 'repos', project)
+
 /**
  * Write which mode the server is in (`server.json`), the rest of it as it was.
  * Only the server's own switch calls this (`Server.setMode`), after checking

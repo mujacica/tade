@@ -1,25 +1,25 @@
  ▄▀   T A D E    Inbox  every project                                                    ! 2 waiting  ⠋ 3 working   in 2 projects      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-▖ ▄▄▄▄▄█│ INBOX  5 ●2       this Mac · 1 elsewhere █│   Mock-ups for all three are in mockups/index.html.          ▕│                                           
-▌   5  █│──────────────────────────────────────────█│   Each option below is recorded as your answer and carried   ▕│                                           
-▘ ▀▀▀▀▀█│ ▾ NEEDS YOU  3                           █│   out by Tade.                                               ▕│  UP NEXT  2                               
-  ▄▄▄▄▄█│                                          █│                                                              ▕│                                           
-    #  █│  ●! stripe-v15                      2m   █│   ¶ audit.md  read it                                        ▕│  ◇ ledger-retry                        3h 
-  ▀▀▀▀▀█│     checkout                             █│                                                              ▕│    checkout                               
-  ▄▄▄▄▄█│                                          █│   1   A, tidy only                                           ▕│    Leftover: a refund retried after a t…  
-    □  █│  ●? Register the webhook on acme/… 14m   █│                                                              ▕│                                           
-  ▀▀▀▀▀█│     tade › intake-webhooks               █│   2   B, and remove the ten keys    ★ recommended            ▕│  ✗ refunds                            25m 
-───────█│                                          █│                                                              █│    checkout                               
-▖ ▄▄▄▄▄█┃ ▌ ¶ Which settings redesign: tidy … 1h   █│   3   C, Tade as the front door                              █│    tests failed at 4f2a91c: refunds.tes…  
-▌   M  █│ ▌   search › rankings-audit              █│                                                              █│                                           
-▘ ▀▀▀▀▀▕│                                          █│   ────────────────────────────────────────────────────────   █│                                           
-▖ ▄▄▄▄▄▕│ ▾ PROPOSALS AND REQUESTS  1              █│     Answer in your own words…                                █│                                           
-▌   V  ▕│                                          █│   ────────────────────────────────────────────────────────   █│                                           
-────────│   ◇ ledger-retry                    3h   █│                                                              █│                                           
-        │     checkout                             █│    Read it    Open agent    Hand to Tade    Later            █│                                           
-    ▦   │                                          █│                                                              █│                                           
-    ≡   │ ▾ RED CHECKS  1                          ▕│   1–3 pick · y recommended · j/k next · l later              █│                                           
-    ○   │                                          ▕│   t hand to Tade · o open · c link · x tick · type to answer █│                                           
+▖ ▄▄▄▄▄█│ INBOX  5 ●2       this Mac · 1 elsewhere █│                                                              ▕│                                           
+▌   5  █│──────────────────────────────────────────█│   1   A, tidy only                                           ▕│                                           
+▘ ▀▀▀▀▀█│ ▾ NEEDS YOU  3                           █│                                                              ▕│  UP NEXT  2                               
+  ▄▄▄▄▄█│                                          █│   2   B, and remove the ten keys    ★ recommended            ▕│                                           
+    #  █│  ●! stripe-v15                      2m   █│                                                              ▕│  ◇ ledger-retry                        3h 
+  ▀▀▀▀▀█│     checkout                             █│   3   C, Tade as the front door                              ▕│    checkout                               
+  ▄▄▄▄▄█│                                          █│                                                              █│    Leftover: a refund retried after a t…  
+    □  █│  ●? Register the webhook on acme/… 14m   █│   Executive summary                                          █│                                           
+  ▀▀▀▀▀█│     tade › intake-webhooks               █│   148 of 168 machine-wide settings were never changed.       █│  ✗ refunds                            25m 
+───────█│                                          █│    m More                                                    █│    checkout                               
+▖ ▄▄▄▄▄█┃ ▌ ¶ Which settings redesign: tidy … 1h   █│                                                              █│    tests failed at 4f2a91c: refunds.tes…  
+▌   M  █│ ▌   search › rankings-audit              █│   ────────────────────────────────────────────────────────   █│                                           
+▘ ▀▀▀▀▀▕│                                          █│     Answer in your own words…                                █│                                           
+▖ ▄▄▄▄▄▕│ ▾ PROPOSALS AND REQUESTS  1              █│   ────────────────────────────────────────────────────────   █│                                           
+▌   V  ▕│                                          █│                                                              █│                                           
+────────│   ◇ ledger-retry                    3h   █│    Open agent    Hand to Tade    Later                       █│                                           
+        │     checkout                             █│                                                              █│                                           
+    ▦   │                                          █│   1–3 pick · y recommended · j/k next · l later              █│                                           
+    ≡   │ ▾ RED CHECKS  1                          ▕│   t hand to Tade · m more · o open · c link · x tick         █│                                           
+    ○   │                                          ▕│   type to answer                                             █│                                           
         │   ✗ refunds                        25m   ▕│                                                              █│                                           
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 
