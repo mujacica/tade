@@ -483,6 +483,7 @@ export async function machine(over: MachineOptions = {}): Promise<Machine> {
     worktreeOf: (task: string) => trees.get(task)?.root ?? repo.root,
     // What a peek reads of a checkout, as `Live` answers before it has looked: nothing yet.
     files: () => null,
+    filesUnread: () => null,
     marksAt: () => ({}),
     branchAt: () => null,
     changesAt: () => null,

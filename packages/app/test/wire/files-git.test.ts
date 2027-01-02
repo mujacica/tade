@@ -55,6 +55,7 @@ function wiring(root: string, over: { marks?: Record<string, string>; panel?: un
     },
     live: {
       worktreeOf: () => null,
+      filesUnread: () => null,
       marksAt: () => over.marks ?? {},
       changes: () => [],
       refresh: async () => {

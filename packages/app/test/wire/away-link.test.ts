@@ -1523,6 +1523,33 @@ describe('tade/1 at a laptop’s Away: what only a laptop’s door is', () => {
     ws.close()
   })
 
+  it('answers a peek whose reader throws with a refusal, and keeps the socket open', async () => {
+    const one = await laptop()
+    const url = `http://127.0.0.1:${one.port}`
+    const { token } = await linked(one, url)
+    const ws = await hello(url, token)
+    const live = one.wire.live
+    if (live === null) throw new Error('the window has no Live')
+    live.filesUnread = () => {
+      throw new Error('the listing could not be read')
+    }
+
+    ws.send(
+      JSON.stringify({
+        t: 'peek',
+        id: 'k-throws',
+        ask: { project: 'app', task: null, open: null },
+      }),
+    )
+
+    const refused = await frame(ws, (got) => got.t === 'refused' && got.id === 'k-throws')
+    expect(refused.why).toBe(
+      'it could not say what app’s checkout holds: the listing could not be read',
+    )
+    expect(ws.readyState).toBe(WebSocket.OPEN)
+    ws.close()
+  })
+
   it('says the Mac app posts its own notices only while a socket that said notices is open', async () => {
     // The window's OSC 777 steps aside for it (`notify.ts`): one wait said once.
     const one = await laptop()
