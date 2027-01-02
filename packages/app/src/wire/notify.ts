@@ -84,6 +84,8 @@ const led = (kind: keyof typeof NOTICE_STATUS, words: string): string =>
 
 /** What an agent's reason says it waits with, where that is all there is to go by. */
 function kindOfReason(reason: string): WaitingKind {
+  // A lane question comes first: its reason begins with the approval wording.
+  if (reason.startsWith('wants approval: a question in its lane:')) return 'asked'
   if (/^(wants approval|asking to run)/.test(reason)) return 'approval'
   return /\bquestion\b/.test(reason) ? 'asked' : 'blocked'
 }

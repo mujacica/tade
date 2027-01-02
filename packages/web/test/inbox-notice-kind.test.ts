@@ -49,20 +49,29 @@ const place = (agents: object[]) => ({
 })
 
 describe('the status of a row without a folded Waiting', () => {
-  it('names a linked agent that failed, wants approval, and asks', () => {
+  it('classifies linked agents by real approval first, then the question they carry', () => {
+    const lane = 'wants approval: a question in its lane: Which plan?'
     const rows = thereRows(
       [
         place([
           agent('shop/failed', 'failed', { title: 'Failed agent' }),
           agent('shop/approval', 'needs-you', {
             title: 'Approval agent',
-            reason: 'wants approval: npm i',
+            reason: lane,
             approval: { id: 'ap1', tool: 'Bash', command: 'npm i' },
+            question: true,
           }),
           agent('shop/question', 'needs-you', {
             title: 'Question agent',
-            reason: 'wants approval: a question in its lane: Which plan?',
             question: true,
+          }),
+          agent('shop/lane-question', 'needs-you', {
+            title: 'Lane question agent',
+            reason: lane,
+          }),
+          agent('shop/grep', 'needs-you', {
+            title: 'Grep agent',
+            reason: 'wants approval: grep question notes.md',
           }),
         ]),
       ],
@@ -73,6 +82,8 @@ describe('the status of a row without a folded Waiting', () => {
       '[Failed] Failed agent',
       '[Approve] Approval agent',
       '[Question] Question agent',
+      '[Question] Lane question agent',
+      '[Approve] Grep agent',
     ])
   })
 

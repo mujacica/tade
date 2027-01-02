@@ -128,6 +128,27 @@ describe('what it says', () => {
     ])
   })
 
+  it('puts a real approval before a lane question, and does not read a command as one', () => {
+    const lane = 'wants approval: a question in its lane: Which plan?'
+    const approval = pane({
+      task: 'tade/approval',
+      state: 'blocked',
+      reason: lane,
+      approval: { tool: 'bash', summary: 'npm i' },
+    })
+    const asked = pane({ task: 'tade/q', state: 'blocked', reason: lane })
+    const grep = pane({
+      task: 'tade/grep',
+      state: 'blocked',
+      reason: 'wants approval: grep question notes.md',
+    })
+    expect(wanting([approval, asked, grep]).map((one) => one.body)).toEqual([
+      '[Approve] npm i',
+      `[Question] ${lane}`,
+      '[Approve] wants approval: grep question notes.md',
+    ])
+  })
+
   it('leaves out every agent that does not want you', () => {
     const states: AgentPane['state'][] = ['working', 'failed', 'parked', 'merged']
     expect(wanting(states.map((state) => pane({ state })))).toEqual([])

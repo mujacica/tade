@@ -40,6 +40,8 @@ const toldOf = (row) =>
 
 /** The desktop's reading of an agent's reason, for a row with no folded Waiting. */
 function kindOfReason(reason) {
+  // A lane question comes first: its reason begins with the approval wording.
+  if (reason.startsWith('wants approval: a question in its lane:')) return 'asked'
   if (/^(wants approval|asking to run)/.test(reason)) return 'approval'
   return /\bquestion\b/.test(reason) ? 'asked' : 'blocked'
 }
@@ -52,6 +54,7 @@ export function noticeKindOf(row) {
   if (row.group === 'fail' || agent?.mark === 'failed' || row.asked?.state === 'failure')
     return 'stuck'
   if (agent?.approval != null) return 'approval'
+  if (agent?.question === true) return 'asked'
   if (group === 'stuck' || agent?.stalled === true) return 'stuck'
   if (group === 'red' || agent?.checks?.state === 'fail') return 'red'
   if (row.kind === 'ask') return 'request'
