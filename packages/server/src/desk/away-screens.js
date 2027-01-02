@@ -353,9 +353,9 @@ export function mountServer({ ctx, into }) {
   }
 
   return {
-    /** Open one, by its word: its element in the pane, read again as it opens. */
-    open(at) {
-      if (at === 'setup') place = { ...place, view: 'setup' }
+    /** Open one, by its word, at a step of Setup's where one is named: its element in the pane, read again as it opens. */
+    open(at, step = null) {
+      if (at === 'setup') place = { ...place, view: 'setup', ...(step ? { step } : {}) }
       const shown = screens[at]?.open() ?? null
       const kept = [...into.querySelectorAll(':scope > dialog, :scope > #server-sprite')]
       if (shown !== null && shown !== into.firstChild) into.replaceChildren(shown, ...kept)

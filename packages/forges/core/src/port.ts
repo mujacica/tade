@@ -5,6 +5,7 @@ import type {
   AppForm,
   AppInstallation,
   AppPush,
+  AppRepositories,
   AppWant,
   ForgeApp,
   MadeApp,
@@ -682,6 +683,12 @@ export interface Forge {
    * facts.
    */
   appInstallations(): Promise<readonly AppInstallation[]>
+  /**
+   * Every repository the app was given, wherever it is installed, read as the
+   * app: names, so it is asked only for the person choosing one. Needs
+   * `capabilities.apps` and `ForgeOptions.app`; without one it is `auth`.
+   */
+  appRepositories(): Promise<AppRepositories>
   /**
    * Who the app's commits are by: its own account, as git writes an author.
    * Needs `capabilities.apps` and an app made with its `slug`; without one it

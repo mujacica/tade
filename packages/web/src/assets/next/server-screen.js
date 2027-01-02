@@ -32,8 +32,17 @@ export const NO_SERVER_HERE =
  */
 const SCREENS_AT = '/desk/away-screens.js'
 
-/** The one at an address's `at`, or Setup. */
-export const serverAt = (at) => (Object.hasOwn(SERVER_SCREENS, at) ? at : 'setup')
+/** The one at an address's `at`, or Setup. Setup's may name a step after it: `setup/project`. */
+export const serverAt = (at) => {
+  const [word] = String(at ?? '').split('/')
+  return Object.hasOwn(SERVER_SCREENS, word) ? word : 'setup'
+}
+
+/** The step of Setup an address names, or null. */
+const stepAt = (at) => (serverAt(at) === 'setup' ? (String(at ?? '').split('/')[1] ?? null) : null)
+
+/** Setup's project step, where a repository is fetched from GitHub and opened. */
+export const PROJECT_STEP = 'setup/project'
 
 export function serverScreen(ctx, shell) {
   const said = el('p', { class: 'quiet', attrs: { role: 'status' } })
@@ -59,7 +68,7 @@ export function serverScreen(ctx, shell) {
         textIn(said, '')
         said.hidden = true
         again.hidden = true
-        if (at !== null) mounted.open(at)
+        if (at !== null) mounted.open(serverAt(at), stepAt(at))
       })
       .catch((err) => {
         classOn(said, 'ld', false)
@@ -79,10 +88,10 @@ export function serverScreen(ctx, shell) {
     update(view) {
       const next = serverAt(view.place.at)
       textIn(shell.title, SERVER_SCREENS[next])
-      if (next === at) return
-      at = next
+      if (view.place.at === at) return
+      at = view.place.at
       if (mounted === null) void load()
-      else mounted.open(at)
+      else mounted.open(next, stepAt(at))
     },
     close() {
       at = null

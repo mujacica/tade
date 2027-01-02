@@ -1,6 +1,7 @@
 import type { CheckRun } from '@tade/checks-core'
 import {
   type Access,
+  type AppRepository,
   type CommitMark,
   type FilePatch,
   type Forge,
@@ -86,6 +87,16 @@ export interface ScriptedForgeOptions {
    * is `auth`. Not `app`, which every forge is made with as `ForgeOptions.app`.
    */
   appAccount?: string
+  /**
+   * What an app made here was given to read, with what git fetches it by:
+   * `appRepositories` and `appFetch` answer from it. Unsaid, a table makes no
+   * apps. Goes with `capabilities: { apps: true }`.
+   */
+  granted?: {
+    repositories: readonly AppRepository[]
+    secret: string
+    complete?: boolean
+  }
   can?: 'read' | 'write'
   /** What is wrong with everything it is asked, when something is. */
   trouble?: ForgeTrouble | null
@@ -599,6 +610,15 @@ export function makeScriptedForge(options: ScriptedForgeOptions = {}): ScriptedF
       throw new ForgeError('unsupported', 'the scripted forge makes no apps')
     },
 
+    async appRepositories() {
+      if (!options.granted) {
+        throw new ForgeError('unsupported', 'the scripted forge makes no apps')
+      }
+      complain()
+      const { repositories, complete = true } = options.granted
+      return { repositories, complete }
+    },
+
     async appAuthor() {
       throw new ForgeError('unsupported', 'the scripted forge makes no apps')
     },
@@ -607,8 +627,14 @@ export function makeScriptedForge(options: ScriptedForgeOptions = {}): ScriptedF
       throw new ForgeError('unsupported', 'the scripted forge makes no apps')
     },
 
-    async appFetch() {
-      throw new ForgeError('unsupported', 'the scripted forge makes no apps')
+    async appFetch(repo) {
+      if (!options.granted) {
+        throw new ForgeError('unsupported', 'the scripted forge makes no apps')
+      }
+      complain()
+      return options.granted.repositories.some((one) => one.repo === repo)
+        ? { user: 'x-access-token', secret: options.granted.secret }
+        : null
     },
 
     limits() {

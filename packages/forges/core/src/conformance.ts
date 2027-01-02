@@ -807,6 +807,7 @@ export function testForge(
       expect(() => forge.appForm(WANT)).toThrow(ForgeError)
       await expect(forge.appMade('any')).rejects.toMatchObject({ trouble: 'unsupported' })
       await expect(forge.appInstallations()).rejects.toMatchObject({ trouble: 'unsupported' })
+      await expect(forge.appRepositories()).rejects.toMatchObject({ trouble: 'unsupported' })
       await expect(forge.appAuthor()).rejects.toMatchObject({ trouble: 'unsupported' })
       await expect(forge.appPush('acme/api')).rejects.toMatchObject({ trouble: 'unsupported' })
       await expect(forge.appFetch('acme/api')).rejects.toMatchObject({ trouble: 'unsupported' })
@@ -873,6 +874,16 @@ export function testForge(
       const plain = await make()
       const app = await options.apps.asApp()
       expect(await app.whoami()).toEqual(await plain.whoami())
+    })
+
+    it('lists what the app was given, each with an address that carries no credential', async () => {
+      if (!options.apps) return
+      const app = await options.apps.asApp()
+      const { repositories } = await app.appRepositories()
+      const found = repositories.find((one) => one.repo === options.apps?.installed.repo)
+      expect(found?.url).toContain(options.apps.installed.repo)
+      expect(found?.url).not.toContain('@')
+      expect(repositories.some((one) => one.repo === 'nobody/else')).toBe(false)
     })
 
     it('hands git nothing to push with where the app may only read', async () => {

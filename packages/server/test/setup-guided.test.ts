@@ -75,6 +75,7 @@ describe('the guided Setup’s answer', () => {
       'node',
       'models',
       'github',
+      'project',
       'address',
       'slack',
       'linear',

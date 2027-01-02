@@ -161,6 +161,23 @@ export interface AppInstallation {
   repositories: 'all' | number
 }
 
+/** One repository an app was given to read, for a person to choose from. */
+export interface AppRepository {
+  /** As the forge names it: `owner/name`. */
+  repo: string
+  /** Where git fetches it from, with no credential in it. */
+  url: string
+  private: boolean
+  /** About how big it is, where the forge says. */
+  kilobytes: number | null
+}
+
+/** What an app may read, and whether that is all of it: a list past what is read in one go is said as cut. */
+export interface AppRepositories {
+  repositories: readonly AppRepository[]
+  complete: boolean
+}
+
 /** Who an app's commits are by, as git writes an author: its own account on the forge. */
 export interface AppAuthor {
   name: string

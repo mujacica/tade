@@ -38,6 +38,7 @@ import {
   screenOf,
   setupCount,
 } from '/desk/setup-flow.js'
+import { projectStep } from '/desk/setup-project.js'
 import { SETUP_MARK, SETUP_STATE, SETUP_TONE } from '/desk/setup-row.js'
 import { withCode as codeIn, signInFlow, toldOf as toldWith, VENDOR } from '/desk/sign-in-view.js'
 
@@ -125,6 +126,16 @@ export function setupScreens({
   }
   /** The sign-in to a subscription, shared with You (`sign-in-view.js`): read again once it ends. */
   const signing = signInFlow({ h, post, draw: () => draw(), ended: () => refresh() })
+  /** First project: a repository fetched, a folder opened or an empty one made (`setup-project.js`). */
+  const projects = projectStep({
+    h,
+    button: (...given) => button(...given),
+    acts: (...given) => acts(...given),
+    away: (...given) => away(...given),
+    post,
+    to: (step) => to(step),
+    changed: () => void refresh(),
+  })
   /** What GitHub's return pages said, until the person moves on. */
   let returned = null
   /** What was typed in each field, kept across a redraw so a refusal never empties the form; let go once kept. */
@@ -933,10 +944,21 @@ export function setupScreens({
             : null,
         ),
         acts(
-          button('Done', () => {
-            returned = null
-            to(null)
-          }),
+          // Connected with nothing to work on yet: choosing it is what comes next.
+          data.wizard.next === 'project'
+            ? button('Choose your first project', () => {
+                returned = null
+                to('project')
+              })
+            : null,
+          button(
+            'Done',
+            () => {
+              returned = null
+              to(null)
+            },
+            data.wizard.next === 'project' ? 'quiet' : 'primary',
+          ),
           data.githubInstall ? away('Pick repositories ↗', data.githubInstall, 'bare', true) : null,
           back('Make a new App', () => {
             returned = { again: true }
@@ -967,6 +989,21 @@ export function setupScreens({
             }),
       ),
       answerOf('github'),
+    )
+  }
+
+  function project() {
+    const row = data.wizard.rows.find((one) => one.id === 'project')
+    return frame(
+      'project',
+      headOf(
+        'project',
+        row?.done ? 'Open another project' : 'Choose your first project',
+        'A project is the code your agents work on. It is kept on this server.',
+      ),
+      row?.locked ? h('p', { class: 'said is-error', role: 'alert' }, `${row.locked}.`) : null,
+      projects.node({ github: data.wizard.github, install: data.githubInstall ?? null }),
+      row?.done ? acts(done()) : null,
     )
   }
 
@@ -1837,6 +1874,7 @@ export function setupScreens({
     node,
     models,
     github,
+    project,
     address,
     slack: () => connection('slack'),
     linear: () => connection('linear'),
@@ -1890,7 +1928,10 @@ export function setupScreens({
     }
     const open = screen()
     drawList(open)
+    // Putting the project step back takes the keys from whatever is typed in on it: given back.
+    const typing = pane.contains(document.activeElement) ? document.activeElement : null
     fill(pane, open !== null ? SCREEN_OF[open]() : overview())
+    if (typing !== null && pane.contains(typing)) typing.focus()
     // On a phone a row's screen opens over the board, with Back.
     split.classList.toggle('picked', open !== null)
   }
@@ -1899,6 +1940,7 @@ export function setupScreens({
     /** Setup's element, read again as it is opened. */
     open() {
       routeRows = null
+      projects.open()
       draw()
       void refresh()
       return root
@@ -1931,6 +1973,7 @@ export function setupScreens({
     /** The page left Setup: a sign-in's countdown stops. */
     close() {
       signing.stop()
+      projects.stop()
       clearTimeout(cloudflareTimer)
     },
   }

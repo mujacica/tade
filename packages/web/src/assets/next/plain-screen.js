@@ -31,6 +31,7 @@ import {
 import { PROJECTS_ASKED } from './plain-parts.js'
 import { pickerNode } from './plain-picker.js'
 import { projectCardsPage } from './project-cards.js'
+import { PROJECT_STEP } from './server-screen.js'
 import { editNode } from './settings-edit.js'
 import { listIcon } from './settings-groups.js'
 import {
@@ -74,6 +75,20 @@ export function plainScreen(ctx, shell) {
     },
   })
   into(findBox, find)
+  // Open a project, on a server: GitHub's repositories are Setup's project step.
+  const repos = el('a', {
+    class: 'plain-to-repos',
+    text: 'Choose a repository from GitHub',
+    attrs: { href: pathOf({ ...HOME, view: 'server', at: PROJECT_STEP }) },
+  })
+  repos.hidden = true
+  /** Whether this person may set the server up, as it said when last asked: nobody else is offered it. */
+  async function offerRepos() {
+    repos.hidden = true
+    if (ctx.session()?.server !== true) return
+    const got = await ctx.ask('GET', '/v1/setup')
+    repos.hidden = place?.view !== 'folders' || got.status !== 200 || !got.body?.wizard
+  }
   const said = el('p', { class: 'quiet', attrs: { role: 'status' } })
   const why = el('div', { class: 'piece-foot' })
   const whySaid = el('p', { class: 'quiet' })
@@ -101,6 +116,7 @@ export function plainScreen(ctx, shell) {
     up,
     named,
     said,
+    repos,
     came,
     why,
     board.node,
@@ -1073,6 +1089,8 @@ export function plainScreen(ctx, shell) {
       const resized = room !== roomed
       roomed = room
       findBox.hidden = !FINDS.includes(next.view)
+      if (next.view !== 'folders') repos.hidden = true
+      else if (was !== 'folders') void offerRepos()
       find.setAttribute(
         'placeholder',
         next.view === 'settings' ? 'Find a setting, or say what you want' : 'Find here',

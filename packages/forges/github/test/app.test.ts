@@ -498,6 +498,39 @@ describe('reading as the App', () => {
     ])
   })
 
+  it('lists every repository it was given, a page at a time, each with an address that carries no credential', async () => {
+    const many = Array.from({ length: 101 }, (_, n) => `acme/r${String(n).padStart(3, '0')}`)
+    const { forge, replay } = make({
+      app: replayApp({
+        installations: [
+          { id: 7, account: 'acme', repositories: many },
+          { id: 8, account: 'mujacica', repositories: ['mujacica/shop'] },
+        ],
+      }),
+    })
+    const { repositories, complete } = await forge.appRepositories()
+    expect(repositories.map((one) => one.repo)).toEqual([...many, 'mujacica/shop'])
+    expect(repositories.at(-1)).toEqual({
+      repo: 'mujacica/shop',
+      url: 'https://github.com/mujacica/shop.git',
+      private: true,
+      kilobytes: 2048,
+    })
+    expect(complete).toBe(true)
+    // Each installation is read by its own token.
+    expect(whoAsked(replay, '/installation/repositories')).toEqual([
+      'installation 7',
+      'installation 7',
+      'installation 8',
+    ])
+  })
+
+  it('lists nothing where it was made with no app', async () => {
+    const replay = githubReplay()
+    const forge = makeGithubForge({ exec: replay.exec, fetch: replay.fetch, env: {} })
+    await expect(forge.appRepositories()).rejects.toMatchObject({ trouble: 'auth' })
+  })
+
   it('refuses to say where an app is installed when it was made with none', async () => {
     const replay = githubReplay()
     const forge = makeGithubForge({ exec: replay.exec, fetch: replay.fetch, env: {} })

@@ -26,6 +26,7 @@ export const NEXT_SAID = {
   node: 'Link a node, so your agents have somewhere to run.',
   models: 'Pick how your agents think.',
   github: 'Let Tade read and push your code.',
+  project: 'Choose the code your agents work on.',
   address: 'Give your server a name, so your phone can reach it.',
   slack: 'Talk to Tade in your Slack workspace.',
   linear: 'Hand a Linear issue to Tade.',
@@ -460,7 +461,7 @@ export function lineDiff(was, now) {
  * The board's rows, in its groups, each in plain words: whether it works
  * (`state`: `done`, `todo`, `failed`, `locked`), its one line (`said`), what
  * to do next (`next`), and its one button (`act`: Connect, Set up, Change or
- * Fix, each opening its screen; Connect on a tool server's sign-in row
+ * Fix — Choose and Add another on the project's — each opening its screen; Connect on a tool server's sign-in row
  * begins it, `does: 'connect'`). A row that stopped says why (`why`,
  * `explain`'d, the server's words under Details); one that is locked says
  * what it waits on and offers nothing it cannot do. `main` marks the one row
@@ -488,7 +489,9 @@ export function boardRows(wizard) {
     }
     // Stopped is said before done: an app that is connected and lacks what it needs is one to fix.
     if (row.failed) {
-      const why = explain(row.failed)
+      // A repository's own name is in this one, which `explain` could read as another trouble.
+      const why =
+        row.id === 'project' ? { said: row.failed, fix: null, details: null } : explain(row.failed)
       return {
         ...base,
         state: 'failed',
@@ -505,7 +508,7 @@ export function boardRows(wizard) {
         said: row.summary,
         next: null,
         why: null,
-        act: { label: 'Change', does: 'open' },
+        act: { label: row.id === 'project' ? 'Add another' : 'Change', does: 'open' },
       }
     if (row.locked)
       return { ...base, state: 'locked', said: row.locked, next: null, why: null, act: null }
@@ -515,7 +518,10 @@ export function boardRows(wizard) {
       said: row.summary,
       next: NEXT_SAID[row.id] ?? null,
       why: null,
-      act: { label: row.group === 'connections' ? 'Connect' : 'Set up', does: 'open' },
+      act: {
+        label: row.id === 'project' ? 'Choose' : row.group === 'connections' ? 'Connect' : 'Set up',
+        does: 'open',
+      },
     }
   })
 }

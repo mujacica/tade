@@ -161,6 +161,7 @@ const DESK_MODULES = new Set([
   'updates-view.js',
   'shown-view.js',
   'setup-flow.js',
+  'setup-project.js',
   'shares.js',
   'shares-view.js',
   'setup-view.js',
@@ -337,6 +338,7 @@ export interface DeskOptions {
     | 'environments'
     | 'projects'
     | 'setupAgent'
+    | 'projectOpener'
     | 'nodes'
   >
   /** The proposals waiting on the owner, and their answer from here (`Surfaces.waiting`, `answer`). */

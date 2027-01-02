@@ -1044,6 +1044,16 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
             return environmentSetupStart(forExtensions, project, 'desk')
           })
         : () => {}
+    // And Setup opening a project: through the one door every other opening goes through.
+    const unopened =
+      user === server.owner
+        ? server.holdProjectOpener(async (req) => {
+            const said = await heart.projects.openAt(req)
+            // What the server asks of its projects answers with it at once, not at the next box start.
+            await allowNow()
+            return said
+          })
+        : () => {}
     const untasked = server.holdTasks(user, {
       projects: () => standing.projects(),
       standing: (task) => {
@@ -1212,6 +1222,7 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
         untasked()
         unprojected()
         unset()
+        unopened()
         unsettled()
         unupdating()
         uninterrupted()

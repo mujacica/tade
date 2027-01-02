@@ -42,6 +42,7 @@ describe('the board', () => {
       mode: 'personal',
       origin: 'https://next.tade.example',
       github: { id: '1', slug: 'tade-next' },
+      project: { open: ['shop'], fetching: null, failed: null, can: true },
       models: ['openrouter'],
       sentry: { dsn: true, token: true },
       jev: true,

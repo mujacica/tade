@@ -280,3 +280,16 @@ describe('answering on a ticket, as the app alone', () => {
     expect([...signedIn.wrote, ...noApp.wrote]).toEqual([])
   })
 })
+
+describe('the repositories an app was given', () => {
+  it('are listed and fetched by its credential, and no other is', async () => {
+    const shop = { repo: 'acme/shop', url: 'https://x/acme/shop.git', private: true, kilobytes: 9 }
+    const forge = makeScriptedForge({
+      capabilities: { apps: true },
+      granted: { repositories: [shop], secret: 'FAKE' },
+    })
+    expect(await forge.appRepositories()).toEqual({ repositories: [shop], complete: true })
+    expect(await forge.appFetch('acme/shop')).toEqual({ user: 'x-access-token', secret: 'FAKE' })
+    expect(await forge.appFetch('acme/other')).toBeNull()
+  })
+})

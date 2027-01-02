@@ -1,8 +1,8 @@
 import { randomBytes } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { userInfo } from 'node:os'
-import { join } from 'node:path'
+import { isAbsolute, join } from 'node:path'
 import {
   appsKept,
   findSecret,
@@ -17,9 +17,11 @@ import {
 } from '@tade/core'
 import type { Proposal } from '@tade/core/blueprint-store'
 import type { EventInput } from '@tade/core/event-input'
+import { expandHome } from '@tade/core/home'
 import { JIRA_ACCOUNT } from '@tade/core/jira-account'
 import { LINEAR_AGENT } from '@tade/core/linear-agent'
 import { NOTION_CONNECTION } from '@tade/core/notion-connection'
+import { isInside } from '@tade/core/paths'
 import { REACTION_STATES, reactionKey, slackReactions } from '@tade/core/slack-reactions'
 import { SLACK_TOKENS } from '@tade/core/slack-tokens'
 import type { Forge } from '@tade/forges-core'
@@ -36,6 +38,7 @@ import { connectMcpSignIn, mcpSignIns } from './mcp-oauth.ts'
 import { giveModelDefaults } from './model-defaults.ts'
 import { keysPath, keyVariable, readNodeKeys, writeNodeKey } from './node-keys.ts'
 import { OpenRouterMakings, OpenRouterRefused } from './openrouter-making.ts'
+import { type OpenProject, ProjectFetches, ProjectRefused } from './project-fetch.ts'
 import { restartSelf } from './restart.ts'
 import { makeSentryIntegration, SentryRefused } from './sentry-making.ts'
 import type { SignIns } from './sign-in.ts'
@@ -213,6 +216,17 @@ export interface SetupFacts {
    * a project is set up only once its tests ran green in a build (design §14.3).
    */
   environments?: readonly ProjectEnvironment[]
+  /**
+   * The projects there are, by name; the repository on its way and why the last
+   * one failed, where either is so; and whether the owner's Tade is running to
+   * open one (`can`). None where nobody asked.
+   */
+  project?: Readonly<{
+    open: readonly string[]
+    fetching: string | null
+    failed: string | null
+    can: boolean
+  }>
   /** Whether a node is linked to run agents on, and why not; none where nobody asked (`NodeFacts`). */
   node?: NodeFacts
 }
@@ -479,6 +493,8 @@ export interface SetupOptions {
    * owner's own Tade: the task it started. Thrown, in words, where none can be.
    */
   setupAgent?: (project: string) => Promise<string>
+  /** What opens a project on this server, by the owner's own Tade; null while it is not running. */
+  projectOpener?: () => OpenProject | null
 }
 
 /** How this process is started again: the unit it runs in, as the user it runs as. */
@@ -503,6 +519,8 @@ export class Setup {
   private readonly slack: SlackMakings
   /** OpenRouter keys being made by its OAuth (PKCE), kept the same way. */
   private readonly openrouter: OpenRouterMakings
+  /** Repositories fetched from GitHub and opened as projects (`project-fetch.ts`). */
+  private readonly fetches: ProjectFetches
   private readonly restart: Restart
   /** The config as the server started with it: what differs now waits on a restart (`restartPending`). */
   private readonly atStart: unknown
@@ -540,6 +558,18 @@ export class Setup {
       ...(opts.fetch ? { fetch: opts.fetch } : {}),
       ...(opts.openrouterUrl ? { url: opts.openrouterUrl } : {}),
       keep: (key) => this.keepModelKey('openrouter', key, this.openrouterUser ?? 'desk'),
+    })
+    this.fetches = new ProjectFetches({
+      home: opts.home,
+      forge: () => this.forgeNow(),
+      projects: async () => {
+        const loaded = await loadConfig(this.configPath)
+        // Read as none, a name in use would be taken as free.
+        if (!loaded.ok) throw new Error('the server’s config could not be read')
+        return loaded.config.projects
+      },
+      opener: () => this.opts.projectOpener?.() ?? null,
+      clock: this.clock,
     })
     this.slack = new SlackMakings({
       home: opts.home,
@@ -602,7 +632,18 @@ export class Setup {
         variables: one.env,
       })?.value.trim() || null
     const nodeKeys = this.opts.nodeHome === null ? null : readNodeKeys(keysPath(this.opts.nodeHome))
+    const fetches = await this.fetches.now()
+    const last = fetches[0]
     return {
+      project: {
+        open: loaded.ok ? Object.keys(loaded.config.projects) : [],
+        fetching: fetches.find((one) => one.state === 'fetching')?.repo ?? null,
+        failed:
+          last?.state === 'failed'
+            ? `${last.repo} could not be fetched. ${last.why ?? ''}`.trim()
+            : null,
+        can: (this.opts.projectOpener?.() ?? null) !== null,
+      },
       passkey: this.opts.passkey(),
       passkeysAt: this.opts.passkeysAt?.() ?? [],
       mode: this.opts.mode(),
@@ -836,6 +877,8 @@ export class Setup {
       }
       return true
     }
+
+    if (path.startsWith('/v1/setup/project/')) return this.projectRoute(path, body, user, res)
 
     if (path === '/v1/setup/environments/setup') {
       // An agent started is spend, so it is the owner's press too; it only
@@ -1255,6 +1298,79 @@ export class Setup {
     const before = readNodeKeys(keysPath(nodeHome)).has(keyVariable(name)) ? 'set' : ''
     writeNodeKey(keysPath(nodeHome), name, value)
     return before
+  }
+
+  /**
+   * The project step's presses, for whoever sets the server up (`route` has
+   * turned everybody else away): the App's repositories searched, one of them
+   * fetched, how the fetches stand, a folder of the server's opened, and an
+   * empty project made. Each opens through the owner's Tade.
+   */
+  private async projectRoute(
+    path: string,
+    body: Record<string, unknown> | null,
+    user: string,
+    res: ServerResponse,
+  ): Promise<boolean> {
+    const words = (key: string, most: number) => {
+      const said = body?.[key]
+      return typeof said === 'string' && said.length <= most ? said.trim() : ''
+    }
+    try {
+      switch (path) {
+        case '/v1/setup/project/state':
+          send(res, 200, { fetches: await this.fetches.now() })
+          return true
+        case '/v1/setup/project/repositories':
+          if (body?.again === true) this.fetches.again()
+          send(res, 200, await this.fetches.repositories(words('find', 200)))
+          return true
+        case '/v1/setup/project/fetch':
+          send(
+            res,
+            202,
+            await this.fetches.fetch(words('repo', 300), words('name', 80) || null, user),
+          )
+          return true
+        case '/v1/setup/project/empty':
+          send(res, 201, { said: await this.fetches.empty(words('name', 80), user) })
+          return true
+        case '/v1/setup/project/folder': {
+          const at = expandHome(words('path', 1_000))
+          if (!isAbsolute(at))
+            return deny(res, 400, 'Write the whole path of the folder, from the first slash.')
+          const open = this.opts.projectOpener?.() ?? null
+          if (open === null) return deny(res, 409, 'Your Tade on this server is not running yet.')
+          if (!existsSync(at)) return deny(res, 404, `There is nothing at ${at} on this server.`)
+          // The server's own home holds its keys: no project is made of it, nor of what holds it.
+          const [real, home, kept] = [at, this.opts.home, join(this.opts.home, 'repos')].map(
+            (one) => (existsSync(one) ? realpathSync(one) : one),
+          ) as [string, string, string]
+          if (isInside(home, real) || (isInside(real, home) && !isInside(real, kept)))
+            return deny(res, 409, 'That folder holds the server’s own files. Choose another.')
+          // Said as a question rather than done: a folder with no git is given one only on a press.
+          if (!existsSync(join(at, '.git')) && body?.init !== true) {
+            send(res, 409, {
+              why: 'That folder has no git yet, and your agents need it to work there.',
+              init: true,
+            })
+            return true
+          }
+          send(res, 201, {
+            said: await open({ path: at, create: body?.init === true, by: `desk ${user}` }),
+          })
+          return true
+        }
+        default:
+          return deny(res, 404, 'there is nothing here')
+      }
+    } catch (cause) {
+      send(res, 409, {
+        why: cause instanceof Error ? cause.message : String(cause),
+        ...(cause instanceof ProjectRefused && cause.taken ? { taken: true } : {}),
+      })
+      return true
+    }
   }
 
   /** The forge, handed the App the config keeps now. */

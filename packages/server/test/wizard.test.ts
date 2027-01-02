@@ -28,6 +28,7 @@ describe('the guided Setup', () => {
       'needed node needed',
       'needed models needed',
       'connections github recommended',
+      'connections project recommended',
       'connections address optional',
       'connections slack optional',
       'connections linear optional',
@@ -44,6 +45,7 @@ describe('the guided Setup', () => {
       'Cannot tell whether a node is linked',
       'How your agents think',
       'Read and push your code',
+      'The code your agents work on',
       'This machine only',
       'Talk to Tade in Slack',
       'Needs a name first: Address',
@@ -55,6 +57,33 @@ describe('the guided Setup', () => {
     ])
   })
 
+  it('has the first project, which waits for a Tade to open it, and is done once there is one', () => {
+    const at = (project: SetupFacts['project']) =>
+      wizardOf({ ...FRESH, ...(project ? { project } : {}) }).rows.find(
+        (one) => one.id === 'project',
+      )
+    const none = { open: [], fetching: null, failed: null, can: true }
+    expect(at({ ...none, can: false })?.locked).toBe('Your Tade on this server is not running yet')
+    expect(at(none)).toMatchObject({ done: false, locked: null, failed: null })
+    expect(at({ ...none, fetching: 'acme/shop' })?.summary).toBe('acme/shop is being fetched')
+    const failed = 'acme/shop could not be fetched. The connection to GitHub dropped.'
+    expect(at({ ...none, failed })).toMatchObject({ done: false, failed })
+    // With one to work on, another that failed holds nothing up.
+    expect(at({ ...none, open: ['shop'], failed })).toMatchObject({
+      done: true,
+      failed: null,
+      summary: 'shop is open',
+    })
+    expect(at({ ...none, open: ['shop', 'web'] })?.summary).toBe('2 projects are open')
+    const wizard = wizardOf({
+      ...FRESH,
+      models: ['anthropic'],
+      github: { id: '1', slug: null },
+      project: none,
+    })
+    expect(wizard).toMatchObject({ next: 'project', toDo: 1, ready: true })
+  })
+
   it('has a Connections row for each tool server that signs in through a browser', () => {
     const wizard = wizardOf(FRESH, [
       { name: 'figma', title: 'Figma', about: 'Designs', signedIn: false, problem: null },
@@ -63,7 +92,7 @@ describe('the guided Setup', () => {
     ])
     const signIns = wizard.rows.filter((one) => one.signIn !== undefined)
     // After the fixed Connections, before the Extras.
-    expect(wizard.rows.map((one) => one.id).slice(9, 12)).toEqual([
+    expect(wizard.rows.map((one) => one.id).slice(10, 13)).toEqual([
       'mcp:figma',
       'mcp:linear-mcp',
       'mcp:cloudflare',

@@ -2,6 +2,8 @@ import type { CheckRun } from '@tade/checks-core'
 import {
   type Access,
   type AppInstallation,
+  type AppRepositories,
+  type AppRepository,
   credentialCache,
   type Forge,
   type ForgeCapabilities,
@@ -56,6 +58,9 @@ import { githubTickets } from './tickets.ts'
 
 /** The largest picture GitHub keeps, as `gh` holds itself to. */
 const MOST_PICTURE_BYTES = 10 * 1024 * 1024
+
+/** Pages of a hundred repositories read of one installation: past it the list is said as cut. */
+const APP_REPOSITORY_PAGES = 50
 
 const DEFAULT_TOKEN_VARS = ['GITHUB_TOKEN', 'GH_TOKEN']
 
@@ -262,6 +267,31 @@ export function makeGithubForge(options: ForgeOptions): Forge {
       )
     }
     return token
+  }
+
+  /** One page of what an installation was given, by its own token; anything but a list is a throw, never none. */
+  async function repositoriesPage(token: string, page: number): Promise<Record<string, unknown>[]> {
+    let answer: Response
+    try {
+      answer = await doFetch(rest(`/installation/repositories?per_page=100&page=${page}`), {
+        headers: {
+          authorization: `Bearer ${token}`,
+          accept: 'application/vnd.github+json',
+        },
+      })
+    } catch (err) {
+      throw new ForgeError('network', `could not reach ${host}`, {
+        said: err instanceof Error ? err.message : String(err),
+      })
+    }
+    const body = safeJson(await answer.text()) as { repositories?: unknown } | null
+    if (!answer.ok || !Array.isArray(body?.repositories)) {
+      throw new ForgeError(
+        answer.status >= 500 ? 'server' : 'auth',
+        `${host} would not list the repositories GitHub App ${app?.id ?? ''} may read`,
+      )
+    }
+    return body.repositories as Record<string, unknown>[]
   }
 
   /**
@@ -1217,6 +1247,50 @@ export function makeGithubForge(options: ForgeOptions): Forge {
         out.push({ id, account: login, repositories: total })
       }
       return out
+    },
+
+    async appRepositories(): Promise<AppRepositories> {
+      if (app === null) throw new ForgeError('auth', `no GitHub App is connected for ${host}`)
+      const answer = await asTheApp(rest('/app/installations?per_page=100'))
+      if (answer.status >= 400) {
+        throw new ForgeError(
+          'auth',
+          `${host} would not say where GitHub App ${app.id} is installed`,
+          { said: said(answer.body) || undefined },
+        )
+      }
+      const list = Array.isArray(answer.body) ? (answer.body as Record<string, unknown>[]) : []
+      const found = new Map<string, AppRepository>()
+      let complete = list.length < 100
+      for (const one of list) {
+        const id = String(one.id ?? '')
+        // A suspended installation reads nothing, and its token is refused.
+        if (id === '' || (one.suspended_at ?? null) !== null) continue
+        const token = await kept.get(`app ${app.id}@${host} installation ${id}`, () =>
+          installationToken(id),
+        )
+        for (let page = 1; ; page++) {
+          if (page > APP_REPOSITORY_PAGES) {
+            complete = false
+            break
+          }
+          const read = await repositoriesPage(token, page)
+          for (const each of read) {
+            const repo = typeof each.full_name === 'string' ? each.full_name : ''
+            if (repo === '') continue
+            found.set(repo, {
+              repo,
+              url: `https://${host}/${repo}.git`,
+              // Unsaid is not public: nobody is told a repository is open that may not be.
+              private: each.private !== false,
+              kilobytes: typeof each.size === 'number' ? each.size : null,
+            })
+          }
+          if (read.length < 100) break
+        }
+      }
+      const repositories = [...found.values()].sort((a, b) => a.repo.localeCompare(b.repo))
+      return { repositories, complete }
     },
 
     async appAuthor() {

@@ -37,6 +37,7 @@ export const BOARD = [
   'node',
   'models',
   'github',
+  'project',
   'address',
   'slack',
   'linear',
@@ -335,6 +336,36 @@ function signInRow(one: McpSignIn): BoardRow {
 }
 
 /**
+ * The first project: done once the server has any, and stopped where the one
+ * chosen for it could not be fetched. A later one that failed is said on the
+ * step's screen alone, since the server has something to work on.
+ */
+function projectRow(project: SetupFacts['project'] | null): BoardRow {
+  const blurb = 'The code your agents work on'
+  const open = project?.open ?? []
+  const done = open.length > 0
+  return {
+    id: 'project',
+    group: 'connections',
+    title: 'First project',
+    blurb,
+    need: 'recommended',
+    done,
+    summary: done
+      ? open.length === 1
+        ? `${open[0]} is open`
+        : `${open.length} projects are open`
+      : project?.fetching
+        ? `${project.fetching} is being fetched`
+        : blurb,
+    // Only the owner's Tade opens one, so nothing here can until it runs.
+    locked: done || project?.can ? null : 'Your Tade on this server is not running yet',
+    failed: done ? null : (project?.failed ?? null),
+    keys: [],
+  }
+}
+
+/**
  * The board's rows and what each screen needs, from what is there. Pure.
  * `signIns` are the tool servers that sign in through a browser, as the
  * signed-in user has them (`mcpSignIns`): one Connections row each.
@@ -446,6 +477,7 @@ export function wizardOf(facts: SetupFacts, signIns: readonly McpSignIn[] = []):
           : null,
       keys: keysOf(github.held),
     },
+    projectRow(facts.project ?? null),
     {
       id: 'address',
       group: 'connections',

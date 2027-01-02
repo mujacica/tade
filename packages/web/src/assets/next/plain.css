@@ -22,6 +22,11 @@
   flex: none;
   color: var(--dim);
 }
+.plain-screen .plain-to-repos:not([hidden]) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
 .plain-screen .parts {
   display: grid;
   gap: var(--s5);

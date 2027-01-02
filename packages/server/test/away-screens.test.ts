@@ -340,7 +340,12 @@ afterEach(() => {
   }
 })
 
-async function openScreen(at: Screen, answers = TYPICAL, status = 200) {
+async function openScreen(
+  at: Screen,
+  answers: Record<string, unknown> = TYPICAL,
+  status = 200,
+  step: string | null = null,
+) {
   const doc = new StillDocument()
   const make = doc.createElement.bind(doc)
   doc.createElement = (tag: string) => {
@@ -381,6 +386,8 @@ async function openScreen(at: Screen, answers = TYPICAL, status = 200) {
     pending += 1
     try {
       if (status !== 200) return response(status, { why: 'the server is down' })
+      if (method === 'POST' && answers[`POST ${key}`] !== undefined)
+        return response(200, answers[`POST ${key}`])
       if (method === 'POST')
         return response(200, {
           said: 'Done.',
@@ -430,7 +437,7 @@ async function openScreen(at: Screen, answers = TYPICAL, status = 200) {
     },
     into,
   })
-  mounted.open(at)
+  mounted.open(at, step)
   await settle()
   return { into, calls, go, settle }
 }
@@ -460,6 +467,84 @@ describe('the eight server screens inside Away', () => {
     click(view.into, '[data-project="tade"] button')
     await view.settle()
     expect(posted(view.calls, '/v1/setup/environments/setup').body).toEqual({ project: 'tade' })
+  })
+
+  it('Setup’s project step lists what GitHub gives, and Open has the server fetch it', async () => {
+    const shop = { repo: 'acme/shop', private: true, kilobytes: 2048 }
+    const going = { repo: 'acme/shop', name: 'shop', why: null, details: null, taken: false }
+    const view = await openScreen(
+      'setup',
+      {
+        ...TYPICAL,
+        'POST /v1/setup/project/state': { fetches: [] },
+        'POST /v1/setup/project/repositories': { shown: [shop], of: 1, complete: true },
+        'POST /v1/setup/project/fetch': { ...going, state: 'open' },
+      },
+      200,
+      'project',
+    )
+    const row = view.into.querySelector('[data-repo="acme/shop"]')
+    expect(row && words(row)).toContain('Private · 2 MB')
+    click(view.into, '[data-repo="acme/shop"] button')
+    await view.settle()
+    expect(posted(view.calls, '/v1/setup/project/fetch').body).toEqual({ repo: 'acme/shop' })
+    expect(words(view.into)).toContain('acme/shop is open')
+  })
+
+  it('Setup’s project step says why one failed, with Try again and another name where the name was taken', async () => {
+    const view = await openScreen(
+      'setup',
+      {
+        ...TYPICAL,
+        'POST /v1/setup/project/state': {
+          fetches: [
+            {
+              repo: 'acme/shop',
+              name: 'shop',
+              state: 'failed',
+              why: 'There is already a folder called shop on this server.',
+              details: null,
+              taken: true,
+            },
+          ],
+        },
+        'POST /v1/setup/project/repositories': { shown: [], of: 0, complete: true },
+      },
+      200,
+      'project',
+    )
+    const failed = view.into.querySelector('[data-fetch="acme/shop"]')
+    if (failed === null) throw new Error(`no failed fetch: ${words(view.into)}`)
+    expect(words(failed)).toContain('There is already a folder called shop on this server.')
+    const name = failed.querySelector('input')
+    if (name === null) throw new Error('nowhere to type another name')
+    name.value = 'shop-two'
+    name.dispatchEvent(new StillEvent('input'))
+    click(failed, 'button')
+    await view.settle()
+    expect(posted(view.calls, '/v1/setup/project/fetch').body).toEqual({
+      repo: 'acme/shop',
+      name: 'shop-two',
+    })
+  })
+
+  it('Setup’s project step without GitHub says what connecting gives, and still opens a folder or an empty project', async () => {
+    const view = await openScreen(
+      'setup',
+      {
+        ...TYPICAL,
+        '/v1/setup': {
+          ...(TYPICAL['/v1/setup'] as Record<string, unknown>),
+          wizard: wizardOf({ ...FACTS, github: null }),
+        },
+        'POST /v1/setup/project/state': { fetches: [] },
+      },
+      200,
+      'project',
+    )
+    for (const said of ['Connect GitHub to choose', 'Open the folder', 'Make an empty project'])
+      expect(words(view.into)).toContain(said)
+    expect(view.calls.some((one) => one.path.endsWith('/repositories'))).toBe(false)
   })
 
   it('People renders a person, and a role press presses its endpoint', async () => {

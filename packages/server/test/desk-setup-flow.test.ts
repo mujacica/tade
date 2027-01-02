@@ -355,6 +355,7 @@ describe('the board', () => {
       'needed node todo Set up',
       'needed models todo Set up',
       'connections github todo Connect',
+      'connections project locked -',
       'connections address todo Connect',
       'connections slack todo Connect',
       'connections linear locked -',
@@ -375,6 +376,21 @@ describe('the board', () => {
     expect(rows.find((one) => one.id === 'linear')).toMatchObject({
       said: 'Needs a name first: Address',
       act: null,
+    })
+  })
+
+  it('offers to choose the first project, then another, and says a failed one in the server’s own words', () => {
+    const none = { open: [], fetching: null, failed: null, can: true }
+    expect(row({ ...FACTS, project: none }, 'project').act?.label).toBe('Choose')
+    expect(row({ ...FACTS, project: { ...none, open: ['shop'] } }, 'project').act?.label).toBe(
+      'Add another',
+    )
+    // A repository called after something a refusal is read by is still only a repository.
+    const failed = 'acme/passkey-tunnel could not be fetched. The connection to GitHub dropped.'
+    expect(row({ ...FACTS, project: { ...none, failed } }, 'project')).toMatchObject({
+      state: 'failed',
+      said: failed,
+      act: { label: 'Fix' },
     })
   })
 

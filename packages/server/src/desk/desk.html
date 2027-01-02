@@ -451,6 +451,18 @@ main:has(> .setup-page) { overflow: hidden; }
 details.by-hand { margin: 0; }
 details.by-hand > summary { color: var(--dim); font-size: 14px; padding: var(--s1) 0; }
 details.by-hand[open] { display: grid; gap: var(--s3); }
+/* Setup › First project: the repositories searched, a row each, then a folder and an empty one. */
+.repo-step, .repo-part, .repo-fetches { display: grid; gap: var(--s3); }
+.repo-step { gap: var(--s5); }
+.repo-fetches:empty { display: none; }
+.repo-part h3 { font-size: 17px; margin: 0; }
+.repo-part input, .repo-fetches input { width: 100%; min-height: 44px; }
+.repos { display: grid; }
+.repo-row { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); min-height: 52px; padding: 4px 0; border-top: 1px solid var(--line); }
+.repo-name { display: grid; min-width: 0; }
+.repo-name b { font-weight: 600; overflow-wrap: anywhere; }
+.repo-name small { color: var(--dim); font-size: 13px; }
+.repo-step button, .repo-step .btn { min-height: 44px; flex: none; }
 /* Setup › Models' who uses which: a row a kind of work, a size or a source, its route chosen beside it. */
 .who-uses { display: grid; gap: var(--s1); margin-top: var(--s4); }
 .who-uses h3 { font-size: 17px; margin: 0; }

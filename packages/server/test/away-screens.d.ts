@@ -10,7 +10,7 @@ declare module '*/desk/away-screens.js' {
       home(): Record<string, unknown>
     }
     into: StillElement
-  }): { open(at: string): void }
+  }): { open(at: string, step?: string | null): void }
 }
 
 declare module '*/assets/next/settings-home.js' {

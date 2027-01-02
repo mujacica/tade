@@ -93,6 +93,7 @@ import { mcpSignIns } from './mcp-oauth.ts'
 import { Nodes } from './nodes.ts'
 import { ServerNotes } from './notes.ts'
 import { PREVIEW_LINES, Previews } from './previews.ts'
+import type { OpenProject } from './project-fetch.ts'
 import { Recordings } from './recordings.ts'
 import { restartSelf } from './restart.ts'
 import { finishedBefore, sweepTranscripts } from './retention.ts'
@@ -1965,6 +1966,8 @@ export class Server {
             throw new Error('your Tade on the server is not running to put an agent to work')
           return this.environmentSetup(project)
         },
+        // A project opened on this server, by the owner's own Tade.
+        projectOpener: () => this.openProject,
       },
       // Whose a passkey may be, and who uses the server: its people pages (design §7.1).
       team: this.team,
@@ -2158,6 +2161,19 @@ export class Server {
       if (this.environmentSetup === start) this.environmentSetup = null
     }
   }
+
+  /**
+   * The owner's own Tade opens a project when the desk's Setup asks
+   * (`Projects.openAt`). Answers the way to let go; none held is a Setup that says so.
+   */
+  holdProjectOpener(open: OpenProject): () => void {
+    this.openProject = open
+    return () => {
+      if (this.openProject === open) this.openProject = null
+    }
+  }
+
+  private openProject: OpenProject | null = null
 
   private environmentSetup: ((project: string) => Promise<string>) | null = null
 

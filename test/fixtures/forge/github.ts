@@ -367,9 +367,17 @@ export function githubReplay(options: ReplayOptions = {}): GithubReplay {
       const found = app?.installations.find((one) => String(one.id) === installation)
       if (!found) return answer({ message: 'Bad credentials' }, 401)
       if (/\/installation\/repositories/.test(url)) {
+        const asked = new URL(url).searchParams
+        const per = Number(asked.get('per_page') ?? 30)
+        const page = Number(asked.get('page') ?? 1)
         return answer({
           total_count: found.repositories === 'all' ? 99 : found.repositories.length,
-          repositories: [],
+          repositories:
+            found.repositories === 'all'
+              ? []
+              : found.repositories
+                  .slice((page - 1) * per, page * per)
+                  .map((one) => ({ full_name: one, private: true, size: 2048 })),
         })
       }
       if (url.endsWith('/user') || app?.refuses?.some((one) => url.includes(one))) {
