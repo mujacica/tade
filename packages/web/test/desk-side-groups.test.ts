@@ -10,7 +10,7 @@ import { changesSaid, docsSaid, filesSaid, sideSaid } from '../src/assets/next/s
 import { applySnapshot, emptyStore } from '../src/assets/store.js'
 import { projector } from '../src/reading.ts'
 import { deskInput } from './desk-world.ts'
-import { NOW, reach } from './fixtures.ts'
+import { NOW, note, reach } from './fixtures.ts'
 
 // A project's side is one list in three groups (Amir, 2 Jan): its agents with the queue under them,
 // To look at, and Project. A closed section says what is in it, nothing says 0, what is folded
@@ -202,6 +202,42 @@ describe('To look at', () => {
       expect(said(side.node, 'todos')).toBe('Oldest: Older one')
     })
     expect(group(side.node).hidden).toBe(false)
+  })
+})
+
+describe('a project’s notes, as the projection sends them', () => {
+  const sideWith = (...notes: Parameters<typeof note>[0][]) => {
+    const held = emptyStore()
+    const made = notes.map((one) => note({ scope: PROJECT, ...one }))
+    applySnapshot(held, projector(deskInput({ reach: reach(), notes: made }), NOW).snapshot())
+    // The projection has every one of them, so none is missed for being left out.
+    expect(held.rows?.notes?.size).toBe(notes.length)
+    const side = agentsSideOf()
+    side.update(agentsView(held, everyRow(held), PROJECT, HOME, NOW))
+    return side.node
+  }
+  const count = (node: unknown) => part(node, 'notes').querySelector('.sb-n')?.textContent
+
+  it('says its headline, else the first line of its own words', () => {
+    const headed = sideWith({ summary: 'Ship on Fridays', text: 'We ship on Fridays.' })
+    expect(said(headed, 'notes')).toBe('Newest: Ship on Fridays')
+    const plain = sideWith({ summary: '', text: 'Keep the old key.\nIt is still used.' })
+    expect(said(plain, 'notes')).toBe('Newest: Keep the old key.')
+  })
+
+  it('counts one with neither, and says nothing of it', () => {
+    const node = sideWith({ summary: '', text: '' })
+    expect(count(node)).toBe('1')
+    expect(said(node, 'notes')).toBe('')
+  })
+
+  it('says the newest of them', () => {
+    const node = sideWith(
+      { summary: 'Newer', at: '2026-10-08T12:00:00.000Z' },
+      { summary: 'Older', at: '2026-10-07T12:00:00.000Z' },
+    )
+    expect(count(node)).toBe('2')
+    expect(said(node, 'notes')).toBe('Newest: Newer')
   })
 })
 

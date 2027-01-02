@@ -139,7 +139,13 @@ export const agentSays = (row, group) =>
         : row.what
 
 /** The first line of something somebody wrote, for a heading that says what is in it. */
-const lineOf = (words) => (words ?? '').trim().split('\n', 1)[0]
+const lineOf = (said) => (said?.words ?? '').trim().split('\n', 1)[0]
+
+/** A project's newest note as its closed section says it: its headline, else its own words. */
+function noteSaid(note) {
+  const line = lineOf(note?.summary) || lineOf(note?.text)
+  return line === '' ? '' : `Newest: ${line}`
+}
 
 /** Documents that wait on a decision, as their closed section says them; null where none does. */
 function toDecide(documents) {
@@ -289,7 +295,7 @@ export function agentsView(store, rows, project, place, now, hideFinished = fals
         key: 'notes',
         word: 'Notes',
         n: notes.length,
-        said: note === null ? '' : `Newest: ${lineOf(note.summary) || lineOf(note.text)}`,
+        said: noteSaid(note),
       },
       { key: 'files', word: 'Files', n: null, said: '' },
       {
