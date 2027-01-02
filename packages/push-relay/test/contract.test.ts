@@ -8,6 +8,8 @@ import {
   APNS_SANDBOX_HOST,
   apnsBackgroundHeadersFor,
   apnsBackgroundPayloadOf,
+  apnsBadgeHeadersFor,
+  apnsBadgePayloadOf,
   apnsHeadersFor,
 } from '@tade/web/apns-out'
 import { type LiveState, liveHeadersFor, livePayloadOf } from '@tade/web/live-out'
@@ -122,8 +124,15 @@ describe('the relay and a Tade with its own key', () => {
     expect(made.headers).toEqual(plain(liveHeadersFor(key, to, theirs, 't', now)))
   })
 
+  it.each([0, 3])('send the same icon number alone: %i', (badge) => {
+    const made = pushOf(contract.RelayPush.parse({ kind: 'badge', badge }), topic, now)
+    expect(made.payload).toEqual(apnsBadgePayloadOf(badge))
+    expect(made.payload).toEqual({ aps: { badge } })
+    expect(made.headers).toEqual(plain(apnsBadgeHeadersFor(key, to, 't', now)))
+  })
+
   it('send the same quiet refresh, and an alert the same way', () => {
-    const quiet = pushOf({ kind: 'background', badge: 3 }, topic, now)
+    const quiet = pushOf({ kind: 'background' }, topic, now)
     expect(quiet.payload).toEqual(apnsBackgroundPayloadOf(3))
     expect(quiet.headers).toEqual(plain(apnsBackgroundHeadersFor(key, to, 't', now)))
     const notice = { title: '', body: '', tag: 'tade' } as Parameters<typeof apnsHeadersFor>[2]

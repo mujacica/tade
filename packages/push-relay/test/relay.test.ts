@@ -65,7 +65,8 @@ describe('a push', () => {
     const tade = new Tade()
     const pushes: RelayPush[] = [
       ALERT,
-      { kind: 'background', badge: 1 },
+      { kind: 'badge', badge: 0 },
+      { kind: 'background' },
       { kind: 'start', badge: 2, state: STATE },
       { kind: 'update', badge: 2, state: STATE, loud: false },
       { kind: 'end', badge: 0, state: STATE },
@@ -81,10 +82,29 @@ describe('a push', () => {
       }
     }
     expect(took).toEqual({
-      device: ['alert', 'background'],
+      device: ['alert', 'badge', 'background'],
       start: ['start'],
       activity: ['update', 'end'],
     })
+  })
+
+  it('takes a number on its own, and none on a silent push', async () => {
+    const world = new World()
+    const tade = new Tade()
+    const { pass } = await world.paired(tade)
+    expect(await world.send(tade, pass, { kind: 'badge', badge: 0 })).toMatchObject({ ok: true })
+    expect(world.apple.heard[0]?.payload).toEqual({ aps: { badge: 0 } })
+    for (const push of [
+      { kind: 'background', badge: 1 },
+      { kind: 'badge' },
+      { kind: 'badge', badge: -1 },
+      { kind: 'badge', badge: 1, sealed: 'x' },
+    ])
+      expect(await world.send(tade, pass, push as unknown as RelayPush)).toMatchObject({
+        status: 400,
+        code: 'shape',
+      })
+    expect(world.apple.heard).toHaveLength(1)
   })
 
   it('has no room for words in the clear', async () => {

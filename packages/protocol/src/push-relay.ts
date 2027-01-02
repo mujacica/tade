@@ -156,9 +156,13 @@ export const RelayPush = z.discriminatedUnion('kind', [
       .regex(/^[A-Za-z0-9_-]{1,64}$/)
       .optional(),
   }),
+  /**
+   * The icon's number alone, nought to clear it. An alert that says and sounds
+   * nothing, because Apple lets a silent push change no number and may drop it.
+   */
+  z.strictObject({ kind: z.literal('badge'), badge: Count }),
   z.strictObject({
     kind: z.literal('background'),
-    badge: Count,
     sealed: Packed(1, SEALED_MOST).optional(),
   }),
   z.strictObject({ kind: z.literal('start'), badge: Count, state: RelayLiveState }),
@@ -175,6 +179,7 @@ export type RelayPush = z.infer<typeof RelayPush>
 
 export const PASS_FOR: Record<RelayPush['kind'], PassKind> = {
   alert: 'device',
+  badge: 'device',
   background: 'device',
   start: 'start',
   update: 'activity',

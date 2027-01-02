@@ -50,7 +50,7 @@ Only the app itself can do this. Apple does not offer App Attest to iPhone app e
 
 | Kind | The address | Pushes it allows |
 |---|---|---|
-| `device` | The app's own | `alert`, `background` |
+| `device` | The app's own | `alert`, `badge`, `background` |
 | `start` | Push-to-start | `start` |
 | `activity` | One running Live Activity | `update`, `end` |
 
@@ -71,10 +71,13 @@ Holding a pass is enough to cancel it. The phone does it on signing out or unpai
 | Push | Carries | On the phone |
 |---|---|---|
 | `alert` | `sealed`, and `collapse` to replace an earlier one | Shown with sound |
-| `background` | `badge`, and `sealed` if wanted | The app refreshes silently |
+| `badge` | `badge`, 0 to clear it | Only the icon's number changes |
+| `background` | `sealed` if wanted | The app refreshes silently |
 | `start` | `badge`, `state` | The summary activity appears |
 | `update` | `badge`, `state`, `loud` | The activity changes |
 | `end` | `badge`, `state` | The activity goes |
+
+**`badge`** is an alert with no words and no sound. A silent push may not change the number, and iOS may drop one, so `background` carries none.
 
 **`sealed`** is the words and everything beside them (title, icon number, buttons, where a tap goes), locked with a key the phone made for this Tade at pairing. The app's notification extension opens it. Where it cannot, such as before the first unlock after a restart, the phone shows "Something in Tade needs you". How it is locked is between the app and Tade, and is not part of this contract. `collapse` must be a hash, never a name.
 
@@ -183,7 +186,7 @@ A build run from Xcode gets test addresses only because anybody in the team can 
 
 Old rows go with the first request of a new day. Cloudflare can restore such a database to any point in the last 30 days, so a deleted row can be brought back for that long.
 
-**Seen while sending and not kept:** the phone's address, which Tade it is, the sender's internet address, the time, the size, the icon's number on a silent push, and a Live Activity's counts and state. Logs are off. Cloudflare's own records of connections are Cloudflare's.
+**Seen while sending and not kept:** the phone's address, which Tade it is, the sender's internet address, the time, the size, the icon's number on a `badge` push, and a Live Activity's counts and state. Logs are off. Cloudflare's own records of connections are Cloudflare's.
 
 ## What it does not protect against
 

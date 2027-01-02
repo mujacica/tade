@@ -66,11 +66,16 @@ export function pushOf(push: RelayPush, appId: string, nowMs: number): ApplePush
         tade: { sealed: push.sealed },
       },
     }
+  if (push.kind === 'badge')
+    return {
+      headers: { ...headers('alert', 10), 'apns-collapse-id': 'tade-badge' },
+      payload: { aps: { badge: push.badge } },
+    }
   if (push.kind === 'background')
     return {
       headers: { ...headers('background', 5), 'apns-collapse-id': 'tade-refresh' },
       payload: {
-        aps: { 'content-available': 1, badge: push.badge },
+        aps: { 'content-available': 1 },
         tade: { answered: true, ...(push.sealed === undefined ? {} : { sealed: push.sealed }) },
       },
     }

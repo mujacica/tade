@@ -141,7 +141,7 @@ export function makeRelay(seams: Seams = {}): (request: Request, env: Env) => Pr
     const { bearer = '', test = '' } = await gate(env, { what: 'try' })
     // Apple can only say `BadDeviceToken` once it has read the request.
     const token = '0'.repeat(64)
-    const push = pushOf({ kind: 'background', badge: 0 }, env.APP_ID, now())
+    const push = pushOf({ kind: 'background' }, env.APP_ID, now())
     const ask = async (sandbox: boolean): Promise<string> => {
       const by = sandbox ? test : bearer
       const said = await askApple(apple, { token, sandbox }, by, push, seams.waitMs)
