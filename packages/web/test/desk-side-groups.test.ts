@@ -382,6 +382,24 @@ describe('what a closed section says from its own list', () => {
     answers[3]?.({ documents: [{ name: 'new.md', title: null }], all: 1, why: null })
     await vi.waitFor(() => expect(told.of('docs')?.said).toBe('Newest: new.md'))
   })
+
+  it('is read again on another machine, and never says one’s as the other’s', async () => {
+    let machine = 'here'
+    const answers: ((body: object) => void)[] = []
+    const ctx = {
+      place: () => ({ ...HOME, machine }),
+      ask: () => new Promise((done) => answers.push((body) => done({ status: 200, body }))),
+    }
+    const told = sideSaid(ctx, () => {})
+    const view = { project: 'ledger', branch: null, tree: { project: 'ledger', of: '' } }
+    told.update(view)
+    machine = 'ipax'
+    told.update(view)
+    expect(answers).toHaveLength(6)
+    answers[0]?.({ documents: [{ name: 'here.md', title: null }], all: 1, why: null })
+    await new Promise((done) => setTimeout(done, 0))
+    expect(told.of('docs')).toBeNull()
+  })
 })
 
 describe('the layout', () => {

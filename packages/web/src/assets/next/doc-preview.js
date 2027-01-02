@@ -5,7 +5,7 @@
 import { el, into, keyed, textIn } from '../dom.js'
 import { icon } from '../icons.js'
 import { csvReader } from './csv.js'
-import { docPath, extOf, sizeSaid } from './docs.js'
+import { docPath, docPathOn, extOf, sizeSaid } from './docs.js'
 import { button } from './make.js'
 import { opensPicture } from './picture-open.js'
 import { docIdOf, HOME, pathOf } from './place.js'
@@ -24,18 +24,18 @@ export const downloadOf = (kind = '') =>
     el('a', { class: `btn ${kind}`.trim(), attrs: { download: '' } }),
     el('span', { class: 'btn-words', text: 'Download' }),
   )
-export function downloadIs(link, { task, name }) {
-  const href = docPath('file', { task, name })
+export function downloadIs(ctx, link, { task, name }) {
+  const href = docPathOn(ctx, 'file', { task, name })
   if (link.getAttribute('href') === href) return
   link.setAttribute('href', href)
   link.setAttribute('download', lastOf(name))
 }
 
 /** One that has no preview: its type, how long it is, and the file itself. */
-export function noPreview(of, bytes, why = '') {
+export function noPreview(ctx, of, bytes, why = '') {
   const ext = extOf(of.name)
   const link = downloadOf('main')
-  downloadIs(link, of)
+  downloadIs(ctx, link, of)
   return into(
     el('div', { class: 'doc-none' }),
     icon('file'),
@@ -62,7 +62,7 @@ export function previewOf(ctx, { as, of, bytes, scroll, more, place }) {
     if (!over) ctx.paint()
   }
   const none = (why) => {
-    if (!over) node.replaceChildren(noPreview(of, bytes, why))
+    if (!over) node.replaceChildren(noPreview(ctx, of, bytes, why))
   }
   const capital = (words) => (words === '' ? '' : `${words[0].toUpperCase()}${words.slice(1)}`)
 
@@ -102,7 +102,7 @@ export function previewOf(ctx, { as, of, bytes, scroll, more, place }) {
           attrs: {
             alt: lastOf(name),
             loading: 'lazy',
-            src: docPath('small', { task: of.task, name }),
+            src: docPathOn(ctx, 'small', { task: of.task, name }),
           },
         }),
       )
@@ -116,7 +116,7 @@ export function previewOf(ctx, { as, of, bytes, scroll, more, place }) {
     // Read whole, as bytes: `ctx.ask` reads words.
     const [{ pdfIn }, answer] = await Promise.all([
       import('./doc-pdf.js'),
-      fetch(docPath('file', of), { credentials: 'same-origin' }),
+      fetch(docPathOn(ctx, 'file', of), { credentials: 'same-origin' }),
     ])
     if (!answer.ok) return none('The machine did not answer')
     const data = new Uint8Array(await answer.arrayBuffer())
@@ -139,7 +139,7 @@ export function previewOf(ctx, { as, of, bytes, scroll, more, place }) {
    */
   async function film() {
     const [heard, listed] = await Promise.all([
-      fetch(docPath('captions', of), { credentials: 'same-origin' }),
+      fetch(docPathOn(ctx, 'captions', of), { credentials: 'same-origin' }),
       ctx.ask('GET', docPath('files', of)),
     ])
     if (over) return
@@ -152,7 +152,7 @@ export function previewOf(ctx, { as, of, bytes, scroll, more, place }) {
         playsinline: '',
         preload: 'metadata',
         'aria-label': lastOf(of.name),
-        poster: poster && docPath('small', { task: of.task, name: poster }),
+        poster: poster && docPathOn(ctx, 'small', { task: of.task, name: poster }),
       },
     })
     if (heard.status === 200) {
@@ -165,7 +165,7 @@ export function previewOf(ctx, { as, of, bytes, scroll, more, place }) {
             kind: 'captions',
             label: 'Captions',
             default: drawn ? undefined : '',
-            src: docPath('captions', of),
+            src: docPathOn(ctx, 'captions', of),
           },
         }),
       )
@@ -177,7 +177,7 @@ export function previewOf(ctx, { as, of, bytes, scroll, more, place }) {
       )
     })
     player.addEventListener('error', () => none('It could not be played here'))
-    player.setAttribute('src', `${docPath('film', of)}${poster ? '' : '#t=0.001'}`)
+    player.setAttribute('src', `${docPathOn(ctx, 'film', of)}${poster ? '' : '#t=0.001'}`)
     // Stopped, and what it was reading let go, where another document is opened.
     close = () => {
       player.pause()

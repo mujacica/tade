@@ -53,6 +53,16 @@ it('draws a film small as its own start, and lets it go out of sight', () => {
   expect(box.querySelector('video')).not.toBeNull()
 })
 
+it('asks the machine the page is on for a film, whose address no ask of the page makes', () => {
+  const tiles = tilesOf({ ask: vi.fn(), place: () => ({ machine: 'ipax' }) }, null)
+  const node = tiles.make()
+  const doc = { task: 'app/x', name: 'tour.mp4', at: '2026-12-31T09:00:00.000Z', bytes: 9 }
+  tiles.fill(node, { ...doc, state: 'written', title: null }, { at: '', waits: false })
+  see([{ target: node, isIntersecting: true }])
+  const film = node.firstChild.querySelector('video')
+  expect(film?.getAttribute('src')).toContain('task=app%2Fx&name=tour.mp4&m=ipax')
+})
+
 it('draws a film that cannot be read as its type', () => {
   const { box, near } = tile('tour.mp4')
   near(true)

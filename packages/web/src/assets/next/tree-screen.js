@@ -5,7 +5,7 @@ import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { standing } from './acts.js'
 import { nameOf } from './folds.js'
 import { button, markIn, markOf } from './make.js'
-import { HOME, pathOf, TREE_VIEWS, TREE_WORDS, treePlace } from './place.js'
+import { HOME, machineOf, pathOf, TREE_VIEWS, TREE_WORDS, treePlace } from './place.js'
 import { checksPart, runPress, standPart } from './tree-checks.js'
 import { filesPart, textPart } from './tree-files.js'
 import { findingsPart } from './tree-findings.js'
@@ -117,14 +117,15 @@ export function treeScreen(ctx, shell) {
     update({ store, rows, place, now: at }) {
       now = place
       const tree = treeOf(place)
-      if (was === null || !sameTree(was.tree, tree)) {
+      const on = machineOf(ctx)
+      if (was === null || was.on !== on || !sameTree(was.tree, tree)) {
         for (const part of Object.values(parts)) part.close()
         checks.close()
         lines?.close()
         editor?.close()
       }
       if (was === null || was.path !== pathOf(place)) shell.scroll.scrollTop = 0
-      was = { tree, path: pathOf(place) }
+      was = { on, tree, path: pathOf(place) }
       const host = hostsOf(store, HOME).find((one) => one.project === tree.project) ?? null
       const row = tree.of === '' ? null : (rows.find((one) => one.id === tree.of) ?? null)
       const name = tree.of === '' ? tree.project : (row?.name ?? nameOf(tree.of))

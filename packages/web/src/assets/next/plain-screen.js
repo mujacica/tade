@@ -1079,11 +1079,16 @@ export function plainScreen(ctx, shell) {
       place = null
     },
     update({ place: next }) {
-      const moved = place === null || place.view !== next.view || place.at !== next.at
+      const moved =
+        place === null ||
+        place.view !== next.view ||
+        place.at !== next.at ||
+        (place.machine ?? 'here') !== (next.machine ?? 'here')
       // What was asked of Tade from here says what came of it, as it comes.
       for (const one of handed.values()) if (!moved) one()
       if (moved) handed.clear()
       const was = place?.view ?? null
+      const same = (place?.machine ?? 'here') === (next.machine ?? 'here')
       place = next
       const room = roomy()
       const resized = room !== roomed
@@ -1116,12 +1121,12 @@ export function plainScreen(ctx, shell) {
       find.value = ''
       say('', true)
       // Settings' groups stay beside it while the next of its pages is read.
-      const kept = page !== null && next.view === 'settings' && was === 'settings'
+      const kept = same && page !== null && next.view === 'settings' && was === 'settings'
       // Settings opened from elsewhere: what its home says of the doors is asked again, once.
       if (next.view === 'settings' && was !== 'settings') void readFacts()
       // And Usage's board, while another range of it is read: the switch stays under the thumb.
       const usage =
-        page !== null && next.view === 'usage' && was === 'usage' ? page.usage : undefined
+        same && page !== null && next.view === 'usage' && was === 'usage' ? page.usage : undefined
       page = {
         ...EMPTY,
         said: LOADING,

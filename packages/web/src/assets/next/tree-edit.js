@@ -15,6 +15,7 @@ import { deliver } from './acts.js'
 import { paintCode, spansKept } from './code-colour.js'
 import { button, sureButton } from './make.js'
 import { dialogOf } from './over.js'
+import { machineOf } from './place.js'
 import { treePath, whySaid } from './trees.js'
 
 /** The machine's own bound on what is opened and saved (`SOURCE_MOST`), in bytes. */
@@ -238,7 +239,7 @@ export function editorOf(ctx) {
   return {
     node,
     open({ tree, path, saves }) {
-      const id = treePath(tree, 'source', { path })
+      const id = `${machineOf(ctx)} ${treePath(tree, 'source', { path })}`
       if (!all.has(id)) {
         all.set(id, {
           blob: '',

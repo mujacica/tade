@@ -2,7 +2,7 @@
 // its reviews, its files — and the readers that ask for each a page or a piece
 // at a time. Nothing here touches the page (`test/desk-trees.test.ts`).
 
-import { onTree } from './place.js'
+import { machineOf, onTree } from './place.js'
 import { capital, joined, many, treePath } from './tree-words.js'
 import { momentSaid } from './work.js'
 
@@ -88,7 +88,7 @@ export function listReader(ctx, kind, rows, changed) {
     goodAt: () => goodAt,
     /** Read it, where it is not the one that is read already. */
     open(tree, asked = {}) {
-      const is = treePath(tree, kind, asked)
+      const is = `${machineOf(ctx)} ${treePath(tree, kind, asked)}`
       if (is === key) return
       of = { tree, asked }
       key = is
@@ -193,7 +193,7 @@ export function pieceReader(ctx, changed) {
     held: () => held,
     /** `{ tree, kind, asked, end }`, where it is not the one open already. */
     open(one) {
-      const is = `${one.kind}${treePath(one.tree, one.kind, one.asked)}`
+      const is = `${machineOf(ctx)} ${one.kind}${treePath(one.tree, one.kind, one.asked)}`
       if (is === key) return
       of = one
       key = is

@@ -215,6 +215,10 @@ export function placeSourceConformance(name: string, make: (world: PlaceWorld) =
         expect(source.capabilities.why.reads).toMatch(/\w+ \w+/)
         expect(source.read).toBeUndefined()
       } else expect(source.read).toBeTypeOf('function')
+      if (source.capabilities.peeks !== true) {
+        expect(source.capabilities.why.peeks).toMatch(/\w+ \w+/)
+        expect(source.peek).toBeUndefined()
+      } else expect(source.peek).toBeTypeOf('function')
     })
 
     it('lists this place first and once, as itself', () => {

@@ -593,7 +593,13 @@ export function placeOfReport(one: {
  */
 export class HubPlaces implements PlaceSource {
   readonly name = 'hub'
-  readonly capabilities = { acts: true, tells: true, views: true, reads: true, why: {} }
+  readonly capabilities = {
+    acts: true,
+    tells: true,
+    views: true,
+    reads: true,
+    why: { peeks: 'this Tade Server does not say what a checkout on another machine holds' },
+  }
   private readonly hub: Hub
   private readonly user: string
   private readonly opts: HubSourceOptions

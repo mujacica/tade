@@ -6,7 +6,7 @@
 
 import { el, into, textIn } from '../dom.js'
 import { tilesOf } from './doc-tile.js'
-import { docPath, drawnAs, kindWord, sizeSaid } from './docs.js'
+import { docPath, docPathOn, drawnAs, kindWord, sizeSaid } from './docs.js'
 import { button } from './make.js'
 import { docIdOf, HOME, pathOf } from './place.js'
 
@@ -107,7 +107,7 @@ export function inboxFilesOf(ctx, node, scroll) {
             class: 'btn',
             text: 'Download',
             attrs: {
-              href: docPath('file', { task: one.task, name: one.name }),
+              href: docPathOn(ctx, 'file', { task: one.task, name: one.name }),
               download: one.name.split('/').at(-1),
               'aria-label': `Download ${one.name}`,
             },

@@ -1433,6 +1433,7 @@ export class Heart {
             body: null,
             refused: 'this window reads no linked Tade Server’s work',
           }),
+        peek: (machine, ask) => this.servers.serverPeek(machine, ask),
       }),
       // Another place, chosen on the rail: drawn as this machine is, from what it said.
       placeParts: (place) => {

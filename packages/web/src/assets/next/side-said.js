@@ -4,6 +4,7 @@
 // every `SAID_MS` while it does. Never on the first visit's own read.
 
 import { docPath } from './docs.js'
+import { machineOf } from './place.js'
 import { treePath } from './tree-words.js'
 import { linesSaid } from './trees.js'
 
@@ -44,11 +45,12 @@ const UNREAD = { n: null, said: 'Could not be read', none: false, unread: true }
 /** The words for the project shown; `drawn` is called as each comes. */
 export function sideSaid(ctx, drawn) {
   let project = null
+  let on = ''
   let at = 0
   let said = {}
 
   async function read(key, path, words) {
-    const asked = project
+    const asked = `${on} ${project}`
     let came = null
     let why = ''
     try {
@@ -58,7 +60,7 @@ export function sideSaid(ctx, drawn) {
     } catch (err) {
       why = err instanceof Error ? err.message : String(err)
     }
-    if (asked !== project) return
+    if (asked !== `${on} ${project}`) return
     // One that could not be read leaves what was last said of it.
     said[key] = came ?? said[key] ?? { ...UNREAD, why }
     drawn()
@@ -68,8 +70,9 @@ export function sideSaid(ctx, drawn) {
     /** What one section says, or null where nobody knows yet. */
     of: (key) => said[key] ?? null,
     update(view) {
-      if (view.project !== project) {
+      if (view.project !== project || on !== machineOf(ctx)) {
         project = view.project
+        on = machineOf(ctx)
         said = {}
       } else if (Date.now() - at < SAID_MS) return
       at = Date.now()

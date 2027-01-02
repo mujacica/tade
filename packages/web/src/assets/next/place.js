@@ -132,6 +132,9 @@ export function crossPlace(place) {
   )
 }
 
+/** The machine the page is on: what is held of one is never drawn for another. */
+export const machineOf = (ctx) => ctx?.place?.()?.machine ?? 'here'
+
 /** A place with nothing picked and nothing filtered. */
 export const HOME = Object.freeze({
   view: 'you',

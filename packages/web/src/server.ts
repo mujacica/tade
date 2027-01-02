@@ -142,6 +142,7 @@ import {
   thisMachine,
 } from './surface.ts'
 import { talkAsked } from './talks.ts'
+import { placeThere, type There } from './there.ts'
 import { isTreeKind, NOTHING, treeWanted } from './trees.ts'
 import { wholeOnly } from './whole.ts'
 import { noPiece, noWork, workCursor, workTextWanted, workWanted } from './work.ts'
@@ -750,14 +751,19 @@ export function webServer(opts: ServerOptions): WebServer {
       case 'agent': {
         const task = taskIn(found.params)
         const query = queryOf(req.url ?? '/')
+        const reach = reachAsked(req.url ?? '/', device)
+        if (reach === null) return answer(res, refuse('no_such'))
         const wanted = activityWanted(query)
         if (wanted.kind === 'malformed') return answer(res, refuse('malformed'))
         if (wanted.kind === 'activity') {
-          return json(res, await activityHere(task, wanted.before, reachOf(device), opts))
+          // This machine's journal says nothing of another place's agent: what it said is all there is.
+          const { activity: _, ...placed } = opts
+          const held = reach.place === undefined ? opts : placed
+          return json(res, await activityHere(task, wanted.before, reach, held))
         }
         // The conversation this page already holds, so an unmoved one is not sent again.
         const seen = query.get('seen')
-        return json(res, opts.readingFor(reachOf(device)).agent(task, seen))
+        return json(res, opts.readingFor(reach).agent(task, seen))
       }
       case 'agent work': {
         const wanted = workWanted(queryOf(req.url ?? '/'))
@@ -778,6 +784,8 @@ export function webServer(opts: ServerOptions): WebServer {
         return jsonText(res, await (read ?? JSON.stringify(noFound('off'))))
       }
       case 'agent work picture': {
+        // Kept on the machine that was sent it: never this one's under another's name.
+        if (placeAsked(req.url ?? '/') !== HERE) return answer(res, refuse('no_such'))
         const wanted = sentPictureWanted(found.params.id ?? '', queryOf(req.url ?? '/'))
         const task = taskIn(found.params)
         const picture = await sentPictureHere(task, wanted, opts.sentPicture, goneSignal(res))
@@ -870,7 +878,9 @@ export function webServer(opts: ServerOptions): WebServer {
       case 'answered page': {
         const query = queryOf(req.url ?? '/')
         const after = query.get('after') ?? ''
-        const reading = opts.readingFor(reachOf(device))
+        const reach = reachAsked(req.url ?? '/', device)
+        if (reach === null) return answer(res, refuse('no_such'))
+        const reading = opts.readingFor(reach)
         // A key is only ever compared; one that is too long to be one is the beginning.
         return json(
           res,
@@ -884,12 +894,14 @@ export function webServer(opts: ServerOptions): WebServer {
         const reach = reachAsked(req.url ?? '/', device)
         if (reach === null) return answer(res, refuse('no_such'))
         const query = queryOf(req.url ?? '/')
+        if (reach.place !== undefined) return json(res, await thereOf(reach.place).find(query))
         return json(res, await findHere(query, opts.finding, goneSignal(res), reach.talk))
       }
       case 'chat page': {
         const reach = reachAsked(req.url ?? '/', device)
         if (reach === null) return answer(res, refuse('no_such'))
         const query = queryOf(req.url ?? '/')
+        if (reach.place !== undefined) return json(res, await thereOf(reach.place).page(query))
         return json(res, await placeHere(query, opts.finding, goneSignal(res), reach.talk))
       }
       case 'said find':
@@ -927,8 +939,13 @@ export function webServer(opts: ServerOptions): WebServer {
         const body = await opts.threads.read(wanted.name, wanted.query)
         return body === null ? answer(res, refuse('malformed')) : jsonText(res, body)
       }
-      case 'agent menu':
+      case 'agent menu': {
+        const place = placeAsked(req.url ?? '/')
+        if (place === null) return answer(res, refuse('no_such'))
+        if (place !== HERE)
+          return json(res, await thereOf(place).menu(taskIn(found.params), menuStanding()))
         return json(res, await menuHere(found.params, reachOf(device), menuStanding(), opts))
+      }
       case 'agent skills':
       case 'talk skills': {
         const reach = reachAsked(req.url ?? '/', device)
@@ -943,9 +960,14 @@ export function webServer(opts: ServerOptions): WebServer {
         if (reach.place !== undefined) return json(res, SKILLS_THERE)
         return json(res, await threadSkillsHere(queryOf(req.url ?? '/').get('thread'), opts))
       }
-      case 'talk answer':
+      case 'talk answer': {
+        const place = placeAsked(req.url ?? '/')
+        if (place === null) return answer(res, refuse('no_such'))
+        if (place !== HERE) return json(res, await thereOf(place).answer(found.params.call ?? ''))
         return json(res, await answerHere(found.params, opts))
+      }
       case 'talk file': {
+        if (placeAsked(req.url ?? '/') !== HERE) return answer(res, refuse('no_such'))
         const id = found.params.id ?? ''
         const picture = await pictureHere(id, opts.saidPicture)
         const file = picture === null ? await fileHere(id, opts.saidFile) : null
@@ -1248,6 +1270,48 @@ export function webServer(opts: ServerOptions): WebServer {
       tell({ type: 'warning', detail: { message: said } })
       return JSON.stringify({ ...JSON.parse(none()), said })
     }
+  }
+
+  /**
+   * Another place's documents, trees and plain screens (`there.ts`), each ask of it carried through
+   * the rail's own door. What stops one is said in words: to the page, and where it broke, here too.
+   */
+  function thereOf(place: string): There {
+    const source = opts.places
+    const tile = source?.places().find((one) => one.id === place)
+    const name = tile?.name ?? place
+    const from = { how: 'remote', device: '' } as const
+    const broke = (what: string, error: unknown) => {
+      const said = `${name} could not be asked for ${what}: ${error instanceof Error ? error.message : String(error)}`
+      tell({ type: 'warning', detail: { message: said } })
+      return { kind: 'not', said } as const
+    }
+    return placeThere({
+      name,
+      projects: tile?.projects.map((one) => one.name) ?? [],
+      read: async (ask) =>
+        (await source?.read?.(place, ask, from).catch((err) => broke(ask.name, err))) ?? {
+          kind: 'not',
+          said: source?.capabilities.why.reads ?? `nothing of ${name} can be read from here`,
+        },
+      peek: async (ask) =>
+        (await source?.peek?.(place, ask, from).catch((err) => broke('a checkout', err))) ?? {
+          kind: 'not',
+          said: source?.capabilities.why.peeks ?? `${name}’s checkouts cannot be read from here`,
+        },
+    })
+  }
+
+  /**
+   * What a read of this machine's halves asks, and of which place: its query less `m`, and the
+   * other place's halves where it names one. Null for a place that is not on the rail.
+   */
+  function placedAsk(req: IncomingMessage): { query: URLSearchParams; there: There | null } | null {
+    const place = placeAsked(req.url ?? '/')
+    if (place === null) return null
+    const query = queryOf(req.url ?? '/')
+    query.delete('m')
+    return { query, there: place === HERE ? null : thereOf(place) }
   }
 
   /** One of a look's pictures at another place, a piece a read, or null where it sends none. */
@@ -1585,14 +1649,16 @@ export function webServer(opts: ServerOptions): WebServer {
     return opts.pathsShown === undefined ? null : (opts.opened ?? null)
   }
 
-  /** The documents of this machine's work (`documents.ts`). */
+  /** The documents of this machine's work (`documents.ts`), or of the place's the page is on. */
   async function documents(
     kind: Exclude<DocumentsKind, 'html' | 'file' | 'film' | 'captions'>,
     req: IncomingMessage,
     res: Res,
   ): Promise<void> {
-    const query = queryOf(req.url ?? '/')
-    const half = opts.documents
+    const asked = placedAsk(req)
+    if (asked === null) return answer(res, refuse('no_such'))
+    const { query } = asked
+    const half = asked.there?.documents ?? opts.documents
     const read = {
       list: async () => {
         const wanted = documentsWanted('list', query)
@@ -1631,10 +1697,15 @@ export function webServer(opts: ServerOptions): WebServer {
 
   /** An `.html` document as the page it is, for the Desk's frame: why not, said in it, where there is none. */
   async function documentPage(req: IncomingMessage, res: Res, asking: Asking): Promise<void> {
-    const wanted = documentsWanted('html', queryOf(req.url ?? '/'))
+    const asked = placedAsk(req)
+    if (asked === null) return answer(res, refuse('no_such'))
+    const wanted = documentsWanted('html', asked.query)
     if (wanted === null) return answer(res, refuse('malformed'))
-    const got = (await opts.documents?.html(wanted)) ?? { html: '', why: 'off' as const }
-    const why = got.why === null ? null : (DOCUMENT_WHYS[got.why as DocumentWhy] ?? 'unread')
+    const half = asked.there?.documents ?? opts.documents
+    const got = (await half?.html(wanted)) ?? { html: '', why: 'off' as const }
+    // Another place's why is its own words, and drawn as words.
+    const words = asked.there === null ? 'unread' : (got.why ?? '').replace(/[&<>]/g, ' ')
+    const why = got.why === null ? null : (DOCUMENT_WHYS[got.why as DocumentWhy] ?? words)
     const door = documentDoor(req, asking)
     if (wanted.run === '1' && why === null && got.scripts === 'on' && !('refusal' in door)) {
       const by = `${asking.tls ? 'https' : 'http'}://${asking.host ?? ''}`
@@ -1673,8 +1744,12 @@ export function webServer(opts: ServerOptions): WebServer {
 
   /** Whether a document's own scripts run for this reader: asked before its frame is drawn. */
   async function documentScripts(req: IncomingMessage, res: Res, asking: Asking): Promise<void> {
-    const wanted = documentsWanted('html', queryOf(req.url ?? '/'))
+    const asked = placedAsk(req)
+    if (asked === null) return answer(res, refuse('no_such'))
+    const wanted = documentsWanted('html', asked.query)
     if (wanted === null) return answer(res, refuse('malformed'))
+    // Another place's runs none here: its settings are not this machine's to answer.
+    if (asked.there !== null) return json(res, { scripts: 'off' } satisfies DocumentScripts)
     const { scripts = 'off' } = (await opts.documents?.html(wanted)) ?? {}
     const away = scripts === 'on' && 'refusal' in documentDoor(req, asking)
     const said: DocumentScripts = { scripts: away ? 'away' : scripts }
@@ -1683,8 +1758,12 @@ export function webServer(opts: ServerOptions): WebServer {
 
   /** A picture that is a document, made small: the gallery's. */
   async function documentSmall(req: IncomingMessage, res: Res): Promise<void> {
-    const wanted = documentsWanted('tile', queryOf(req.url ?? '/'))
+    const asked = placedAsk(req)
+    if (asked === null) return answer(res, refuse('no_such'))
+    const wanted = documentsWanted('tile', asked.query)
     if (wanted === null) return answer(res, refuse('malformed'))
+    if (asked.there !== null)
+      return pictured(res, await asked.there.documents.small(wanted.task, wanted.name))
     const src = encodeURIComponent(wanted.name.split('/').at(-1) ?? '')
     const got = await opts.documents?.picture({ ...wanted, src })
     if (got === undefined || got.why !== null) return pictured(res, null)
@@ -1698,10 +1777,13 @@ export function webServer(opts: ServerOptions): WebServer {
    * no memory.
    */
   async function documentFile(req: IncomingMessage, res: Res): Promise<void> {
-    const wanted = documentsWanted('file', queryOf(req.url ?? '/'))
+    const asked = placedAsk(req)
+    if (asked === null) return answer(res, refuse('no_such'))
+    const wanted = documentsWanted('file', asked.query)
     if (wanted === null) return answer(res, refuse('malformed'))
-    const file = (await opts.documents?.file(wanted)) ?? null
-    if (file === null) return answer(res, refuse('no_such'))
+    const file = (await (asked.there?.documents ?? opts.documents)?.file(wanted)) ?? null
+    if (file === null)
+      return answer(res, refuse('no_such', { told: asked.there?.documents.said() || undefined }))
     res.writeHead(200, savedAs(file.name, file.bytes))
     // One that stops half way ends the answer, which is then shorter than it said: the browser says so.
     file.read.on('error', () => res.destroy())
@@ -1714,10 +1796,14 @@ export function webServer(opts: ServerOptions): WebServer {
    * is sent, so neither its length nor a jump to its end costs any memory.
    */
   async function documentFilm(req: IncomingMessage, res: Res): Promise<void> {
-    const wanted = documentsWanted('film', queryOf(req.url ?? '/'))
+    const asked = placedAsk(req)
+    if (asked === null) return answer(res, refuse('no_such'))
+    const wanted = documentsWanted('film', asked.query)
     if (wanted === null) return answer(res, refuse('malformed'))
-    const film = FILM_NAME.test(wanted.name) ? await opts.documents?.ranged(wanted) : null
-    if (!film) return answer(res, refuse('no_such'))
+    const half = asked.there?.documents ?? opts.documents
+    const film = FILM_NAME.test(wanted.name) ? await half?.ranged(wanted) : null
+    if (!film)
+      return answer(res, refuse('no_such', { told: asked.there?.documents.said() || undefined }))
     const etag = `"${film.file}"`
     // The rest of a film written again meanwhile is another film's: it is sent from its start.
     const same = [undefined, etag].includes(req.headers['if-range'] as string | undefined)
@@ -1747,9 +1833,11 @@ export function webServer(opts: ServerOptions): WebServer {
 
   /** The captions beside a film, for the player's own track; nothing where there are none. */
   async function documentCaptions(req: IncomingMessage, res: Res): Promise<void> {
-    const wanted = documentsWanted('captions', queryOf(req.url ?? '/'))
+    const asked = placedAsk(req)
+    if (asked === null) return answer(res, refuse('no_such'))
+    const wanted = documentsWanted('captions', asked.query)
     if (wanted === null) return answer(res, refuse('malformed'))
-    const words = (await opts.documents?.captions(wanted)) ?? null
+    const words = (await (asked.there?.documents ?? opts.documents)?.captions(wanted)) ?? null
     res.writeHead(words === null ? 204 : 200, headersFor('api', 'text/vtt; charset=utf-8'))
     res.end(words ?? undefined)
   }
@@ -1778,8 +1866,11 @@ export function webServer(opts: ServerOptions): WebServer {
     device: string,
   ): Promise<void> {
     if (!isPlain(page)) return answer(res, refuse('no_such'))
-    const wanted = plainWanted(queryOf(req.url ?? '/'))
+    const asked = placedAsk(req)
+    if (asked === null) return answer(res, refuse('no_such'))
+    const wanted = plainWanted(asked.query)
     if (wanted === null) return answer(res, refuse('malformed'))
+    if (asked.there !== null) return json(res, await asked.there.plain.read(page, wanted))
     const read = (await opts.plain?.read(page, wanted)) ?? plainNone(page, 'off')
     // The read happened before the line is written. A repeated read of the
     // same page is a refresh, not another open; another device has its own
@@ -1797,16 +1888,19 @@ export function webServer(opts: ServerOptions): WebServer {
     return json(res, read)
   }
 
-  /** What a project's work has come to on this machine (`trees.ts`). */
+  /** What a project's work has come to on this machine (`trees.ts`), or on the place's the page is on. */
   async function treeOf(
     req: IncomingMessage,
     res: Res,
     { kind = '' }: Readonly<Record<string, string>>,
   ): Promise<void> {
     if (!isTreeKind(kind)) return answer(res, refuse('no_such'))
-    const wanted = treeWanted(kind, queryOf(req.url ?? '/'))
+    const asked = placedAsk(req)
+    if (asked === null) return answer(res, refuse('no_such'))
+    const wanted = treeWanted(kind, asked.query)
     if (wanted === null) return answer(res, refuse('malformed'))
-    return json(res, (await opts.trees?.read(kind, wanted)) ?? NOTHING[kind]('off'))
+    const half = asked.there?.trees ?? opts.trees
+    return json(res, (await half?.read(kind, wanted)) ?? NOTHING[kind]('off'))
   }
 
   /**

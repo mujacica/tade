@@ -2,7 +2,7 @@
 // list: opened on the screen for reviews. Read once in a while, and only while
 // somebody looks; a task's own review is its own row already.
 
-import { HOME, treePlace } from './place.js'
+import { HOME, machineOf, treePlace } from './place.js'
 import { reviewSaid, treePath } from './tree-words.js'
 import { hostsOf } from './work.js'
 
@@ -29,12 +29,14 @@ export function reviewRows(ctx) {
     /** Ask again where it is time to. One that could not be read keeps what it said. */
     due(now) {
       if (globalThis.document?.visibilityState === 'hidden') return
+      const on = machineOf(ctx)
       const hosts = hostsOf(ctx.store(), HOME)
-      const keys = new Set(hosts.map((one) => one.key))
+      const keys = new Set(hosts.map((one) => `${on} ${one.key}`))
       for (const key of [...held.keys()]) if (!keys.has(key)) held.delete(key)
       for (const host of hosts) {
-        const mine = held.get(host.key) ?? { at: null, reading: false, reviews: [], tree: null }
-        held.set(host.key, mine)
+        const key = `${on} ${host.key}`
+        const mine = held.get(key) ?? { on, at: null, reading: false, reviews: [], tree: null }
+        held.set(key, mine)
         if (mine.reading || (mine.at !== null && now - mine.at < REVIEWS_MS)) continue
         mine.at = now
         void read(host, mine)
@@ -45,7 +47,9 @@ export function reviewRows(ctx) {
       const tasks = new Set(rows.filter((one) => one.kind === 'task').map((one) => one.id))
       // A review read under two projects is one row.
       const seen = new Set()
-      const said = [...held.values()].filter((one) => one.tree !== null)
+      const said = [...held.values()].filter(
+        (one) => one.tree !== null && one.on === machineOf(ctx),
+      )
       for (const { reviews } of said)
         for (const one of reviews) if (tasks.has(one.task)) seen.add(one.url)
       const first = (one) => {

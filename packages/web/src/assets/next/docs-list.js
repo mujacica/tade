@@ -3,9 +3,11 @@
 
 import { docPath } from './docs.js'
 import { askInTime } from './in-time.js'
-import { docIdOf } from './place.js'
+import { docIdOf, machineOf } from './place.js'
 
-const empty = (of, only, q) => ({
+const empty = (on, of, only, q) => ({
+  /** The machine it is of. */
+  on,
   of,
   only,
   q,
@@ -17,7 +19,7 @@ const empty = (of, only, q) => ({
   read: false,
 })
 
-let held = { ...empty('', 'all', '') }
+let held = { ...empty('here', '', 'all', '') }
 let scopes = []
 
 /** What is held, and whose lists there are. */
@@ -29,7 +31,10 @@ export const docsLeft = () =>
 
 /** Ask for a list: from its start, or `on` past what is held of it. */
 export async function readDocsList(ctx, { of, only = 'all', q = '', on = false }) {
-  if (held.of !== of || held.only !== only || held.q !== q) held = empty(of, only, q)
+  const machine = machineOf(ctx)
+  if (held.on !== machine) scopes = []
+  if (held.on !== machine || held.of !== of || held.only !== only || held.q !== q)
+    held = empty(machine, of, only, q)
   if (held.reading) return
   const asked = held
   held.reading = true

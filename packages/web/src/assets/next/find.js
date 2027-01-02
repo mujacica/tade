@@ -389,8 +389,9 @@ export function findOf(ctx) {
     draw()
   }
 
-  /** Settings, by the machine's own search over them: added when they come. */
+  /** Settings, by the machine's own search over them: added when they come. Only on its own page. */
   async function lookSettings(typed) {
+    if (!scope.here) return
     const mine = ++asked
     const answer = await askInTime(ctx.ask, plainPath('settings', { find: typed }))
     if (mine !== asked || !node.open || saying) return
@@ -408,6 +409,8 @@ export function findOf(ctx) {
 
   /** This machine's documents, decided ones too: once each time Find opens. */
   async function lookDocuments() {
+    // They are listed under this machine's name: never the ones of the machine chosen on the rail.
+    if (!scope.here) return
     const answer = await askInTime(ctx.ask, docPath('list', { from: '0' }))
     if (!node.open || answer.status !== 200) return
     documents = documentsFound(answer.body)

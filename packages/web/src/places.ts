@@ -240,7 +240,12 @@ export interface PlaceSourceCapabilities {
    * bring back the JSON its route answers. Absent is no.
    */
   reads?: boolean
-  why: Partial<Record<'acts' | 'tells' | 'views' | 'reads', string>>
+  /**
+   * It can look at what a project's checkout at another place holds
+   * (`peek`): what changed in it and its files. Absent is no.
+   */
+  peeks?: boolean
+  why: Partial<Record<'acts' | 'tells' | 'views' | 'reads' | 'peeks', string>>
 }
 
 /**
@@ -318,6 +323,33 @@ export interface PlaceReadAsk {
 /** What a read of another place came to: the JSON its own route answered, or why none. */
 export type PlaceReaded = { kind: 'read'; body: string } | { kind: 'not'; said: string }
 
+/** A look at one checkout of another place: a project's own, or one task's. */
+export interface PlacePeekAsk {
+  project: string
+  task: string | null
+  /** The folders to list beside its top one, each under the ones it is in; null lists none at all. */
+  open: readonly string[] | null
+}
+
+/** What such a look saw. A list that was not read is null, with why in `unread` where it is known. */
+export interface PlacePeek {
+  /** Null where that place could not say. `worktree` is null in the project's own checkout. */
+  where: { branch: string | null; worktree: string | null } | null
+  /** What its changes are measured from; null for its last commit. */
+  base: string | null
+  changes:
+    | readonly { path: string; mark: string; added: number | null; removed: number | null }[]
+    | null
+  /** How many changes, and files, were not sent. */
+  changesMore: number
+  files: readonly { path: string; name: string; folder: boolean }[] | null
+  filesMore: number
+  unread: string | null
+}
+
+/** What a look at a checkout came to, or why there is none, in words. */
+export type PlacePeeked = { kind: 'peeked'; peek: PlacePeek } | { kind: 'not'; said: string }
+
 /** Provenance for a relayed act; only an authenticated owner's device can have `owner`. */
 export type PlaceActFrom = From & { owner?: true }
 
@@ -370,6 +402,12 @@ export interface PlaceSource {
    * Only where `capabilities.reads`.
    */
   read?(place: string, ask: PlaceReadAsk, from: From): Promise<PlaceReaded>
+  /**
+   * A look at one checkout of another place, answered by that place: rejects
+   * as `act` does for `HERE` and a place it does not list, and otherwise
+   * answers rather than throwing. Only where `capabilities.peeks`.
+   */
+  peek?(place: string, ask: PlacePeekAsk, from: From): Promise<PlacePeeked>
 }
 
 /** Thrown by `act` for a place that is not another one it lists. */

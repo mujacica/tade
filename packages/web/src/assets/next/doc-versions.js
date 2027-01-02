@@ -9,6 +9,7 @@ import { docPath, drawnAs } from './docs.js'
 import { askInTime } from './in-time.js'
 import { button } from './make.js'
 import { sheetRead } from './pane-later.js'
+import { machineOf } from './place.js'
 import { capital, whySaid } from './words.js'
 import { momentSaid } from './work.js'
 
@@ -24,6 +25,7 @@ const NOW = 'As it is now'
 export function docVersions(ctx, parts) {
   const { slot, page, col } = parts
   let of = null
+  let on = ''
   let list = { versions: [], now: false, refresh: false }
   /** Which writing of the file the list was asked at: asked again once it is another. */
   let asked = ''
@@ -245,8 +247,10 @@ export function docVersions(ctx, parts) {
     /** The document that is open and how it is held (`readerOf`), or null; `held` null as it is opened. */
     update(next, held, moment) {
       now = moment
-      if (next === null || next.task !== of?.task || next.name !== of?.name) {
+      const same = on === machineOf(ctx) && next?.task === of?.task && next?.name === of?.name
+      if (next === null || !same) {
         of = next
+        on = machineOf(ctx)
         list = { versions: [], now: false, refresh: false }
         asked = at = ''
         pair = null

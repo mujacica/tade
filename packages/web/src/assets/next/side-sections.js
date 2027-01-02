@@ -14,7 +14,7 @@ import { askInTime, readSaid } from './in-time.js'
 import { button, confirmAct } from './make.js'
 import { dialogOf } from './over.js'
 import { sheetRead } from './pane-later.js'
-import { docIdOf, HOME, pathOf, treePlace } from './place.js'
+import { docIdOf, HOME, machineOf, pathOf, treePlace } from './place.js'
 import { bodyOf, plainPath } from './plain.js'
 import { todoList } from './todos.js'
 import { linesSaid, listReader, shortSha, whySaid } from './trees.js'
@@ -346,11 +346,12 @@ function docs(ctx) {
   const all = el('a', { class: 'wr wr-up' })
   const held = { of: null, body: null, at: 0, why: '', reading: false }
   async function read(project) {
+    const key = held.of
     held.reading = true
     held.at = ctx.now()
     const answer = await askInTime(ctx.ask, docPath('list', { from: '0', of: `p:${project}` }))
     held.reading = false
-    if (held.of !== project) return ctx.paint()
+    if (held.of !== key) return ctx.paint()
     if (answer.status === 200) held.body = answer.body
     held.why = answer.status === 200 ? '' : readSaid(answer, ctx.sentence)
     ctx.paint()
@@ -358,7 +359,8 @@ function docs(ctx) {
   return {
     node: into(el('div'), list, none, all),
     update({ project }) {
-      if (held.of !== project) Object.assign(held, { of: project, body: null, at: 0, why: '' })
+      const key = `${machineOf(ctx)} ${project}`
+      if (held.of !== key) Object.assign(held, { of: key, body: null, at: 0, why: '' })
       if (!held.reading && ctx.now() - held.at >= DOCS_AGAIN_MS) void read(project)
       const documents = held.body?.documents ?? []
       const place = { ...HOME, view: 'docs', at: `p:${project}` }
@@ -549,20 +551,23 @@ function branchesOf(ctx) {
   const node = into(el('div'), head, list)
   node.hidden = true
   let project = ''
+  let on = ''
   let page = null
   let at = 0
   async function read(name) {
+    const mine = on
     at = ctx.now()
     const answer = await ctx.ask('GET', plainPath('branches', { at: name }))
-    if (name !== project) return
+    if (name !== project || mine !== on) return
     page = answer.status === 200 ? answer.body : null
     ctx.paint()
   }
   return {
     node,
     update(view) {
-      if (view.project !== project) {
+      if (view.project !== project || on !== machineOf(ctx)) {
         project = view.project
+        on = machineOf(ctx)
         page = null
         void read(project)
       } else if (ctx.now() - at > BRANCHES_MS) void read(project)

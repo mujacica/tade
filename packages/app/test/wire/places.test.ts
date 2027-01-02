@@ -180,6 +180,53 @@ function linked(answer: () => Promise<ServerActed>, held: ServerHeld = LIVE) {
   return { source, asked }
 }
 
+describe('a look at a linked server’s checkout for the rail', () => {
+  const from = { how: 'remote', device: 'd1' } as const
+  const ask = { project: 'shop', task: null, open: null }
+  const links = (peek?: Parameters<typeof placeSourceFor>[1]['peek']) =>
+    placeSourceFor('links', {
+      here: () => ({ name: 'laptop', inbox: 0 }),
+      machines: () => ({ here: 'this Mac', remotes: threePlaces().others.map(machineOf) }),
+      act: async () => ({ kind: 'not', said: 'never asked' }),
+      ...(peek === undefined ? {} : { peek }),
+    })
+
+  it('hands back what it saw, and a refusal as its words', async () => {
+    const peek = {
+      ...{ where: null, base: null, changes: [], changesMore: 0, files: null, filesMore: 0 },
+      unread: null,
+    }
+    const source = links(async () => peek)
+    expect(source.capabilities.peeks).toBe(true)
+    expect(await source.peek?.('ipax', ask, from)).toEqual({ kind: 'peeked', peek })
+    const older = links(() => Promise.reject(new Error('that server is older: update it')))
+    expect(await older.peek?.('ipax', ask, from)).toEqual({
+      kind: 'not',
+      said: 'that server is older: update it',
+    })
+  })
+
+  it('asks nothing of one that is not linked now, and rejects this machine', async () => {
+    const asked: string[] = []
+    const source = links((machine) => {
+      asked.push(machine)
+      return null
+    })
+    const down = threePlaces().others.find((one) => one.state === 'down')?.id ?? ''
+    expect(await source.peek?.(down, ask, from)).toMatchObject({
+      kind: 'not',
+      said: expect.stringContaining('not linked right now'),
+    })
+    await expect(source.peek?.('here', ask, from)).rejects.toThrow()
+    expect(asked).toEqual([])
+  })
+
+  it('is not there where the window wires none, with why', () => {
+    expect(links().peek).toBeUndefined()
+    expect(links().capabilities.why.peeks).toMatch(/\w+ \w+/)
+  })
+})
+
 describe('a verb carried to a linked server for the rail', () => {
   it('hands back the server’s own outcome, said as that server’s', async () => {
     const { source, asked } = linked(async () => ({

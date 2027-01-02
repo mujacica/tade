@@ -7,6 +7,9 @@ import {
   type Place,
   type PlaceActed,
   type PlaceAgent,
+  type PlacePeek,
+  type PlacePeekAsk,
+  type PlacePeeked,
   type PlaceProject,
   type PlaceReadAsk,
   type PlaceReaded,
@@ -54,7 +57,16 @@ export interface PlaceSourceOptions {
     machine: string,
     ask: PlaceReadAsk,
   ) => Promise<{ body: string | null; refused: string | null }>
+  /**
+   * A look at a linked server's checkout (`Servers.serverPeek`): null for a
+   * machine that is not one, and rejects with why it could not be had. Absent,
+   * none is looked at.
+   */
+  peek?: (machine: string, ask: PlacePeekAsk) => Promise<PlacePeek> | null
 }
+
+/** Said where nothing here can look at a linked server's checkout. */
+const NO_PEEK = 'this window looks at no linked Tade Server’s checkout'
 
 /** Every place source by its name: a call site asks this, and never makes one itself. */
 export const PLACE_SOURCES: Readonly<Record<string, (opts: PlaceSourceOptions) => PlaceSource>> = {
@@ -165,23 +177,47 @@ export class LinksPlaces implements PlaceSource {
     this.opts = opts
     this.readsOn = opts.read !== undefined
     if (this.readsOn) this.read = (place, ask, from) => this.readThere(place, ask, from)
+    const peeks = opts.peek !== undefined
+    if (peeks) this.peek = (place, ask, from) => this.peekThere(place, ask, from)
     this.capabilities = {
       acts: true,
       tells: false,
       views: false,
       reads: this.readsOn,
+      peeks,
       why: {
         // A linked server's conversation is its own tab's, said over `tade/1`'s `say`.
         tells: 'a linked Tade Server is talked to in its own conversation, never relayed',
         // A linked server's agents are drawn by this page's own view: their work is read (`read`).
         views: 'a linked Tade Server’s agents are drawn by their work, read over the link',
         ...(this.readsOn ? {} : { reads: 'this window reads no linked Tade Server’s work' }),
+        ...(peeks ? {} : { peeks: NO_PEEK }),
       },
     }
   }
 
   /** Present only where it reads (`capabilities.reads`): one with no reader is never declared. */
   read?: (place: string, ask: PlaceReadAsk, from: From) => Promise<PlaceReaded>
+
+  /** Present only where it looks at a checkout there (`capabilities.peeks`). */
+  peek?: (place: string, ask: PlacePeekAsk, from: From) => Promise<PlacePeeked>
+
+  private async peekThere(place: string, ask: PlacePeekAsk, _from: From): Promise<PlacePeeked> {
+    const there = place === HERE ? undefined : this.places().find((one) => one.id === place)
+    if (there === undefined) throw new NoSuchPlace(place)
+    if (there.state !== 'live')
+      return {
+        kind: 'not',
+        said: `${there.name} is not linked right now, so its files cannot be read`,
+      }
+    try {
+      const peek = await (this.opts.peek?.(place, ask) ?? null)
+      return peek === null ? { kind: 'not', said: NO_PEEK } : { kind: 'peeked', peek }
+    } catch (err) {
+      // An older server, or a link that dropped: its words are the answer.
+      return { kind: 'not', said: err instanceof Error ? err.message : String(err) }
+    }
+  }
 
   private async readThere(place: string, ask: PlaceReadAsk, _from: From): Promise<PlaceReaded> {
     const there = place === HERE ? undefined : this.places().find((one) => one.id === place)

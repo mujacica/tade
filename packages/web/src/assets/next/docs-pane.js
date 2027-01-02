@@ -12,6 +12,7 @@ import {
   CLOSE_WORD,
   decidedSaid,
   docPath,
+  docPathOn,
   docWindow,
   drawnAs,
   readerOf,
@@ -27,7 +28,7 @@ import { copyLink } from './link-copy.js'
 import { button, foldable, sureButton, topHeading } from './make.js'
 import { sheetRead } from './pane-later.js'
 import { opensPicture } from './picture-open.js'
-import { docIdOf, HOME, onDocOfCard, pathOf } from './place.js'
+import { docIdOf, HOME, machineOf, onDocOfCard, pathOf } from './place.js'
 import { whySaid } from './words.js'
 import { hostsOf, parts } from './work.js'
 import { pressOn, standingOn } from './work-acts.js'
@@ -266,14 +267,14 @@ export function docsPaneOf(
   function pageIn(held) {
     const { name } = row.of
     if (held.row?.state === 'written') {
-      const key = `${docPath('scripts', ofNow())} ${held.file}`
+      const key = `${docPathOn(ctx, 'scripts', ofNow())} ${held.file}`
       if (key !== scriptsOf) void asksScripts(key)
       // What was drawn stays until it is known how the new one is.
       if (scripts === '') return true
     }
     const notes = doc()?.loose || vers?.at() ? {} : { notes: '1' }
     const run = scripts === 'on' || scripts === 'stuck' ? { run: '1' } : {}
-    const src = docPath('page', { ...ofNow(), ...notes, ...run })
+    const src = docPathOn(ctx, 'page', { ...ofNow(), ...notes, ...run })
     const is = held.row?.state === 'written' ? [{ key: `${src} ${held.file}` }] : []
     keyed(
       pages,
@@ -297,7 +298,7 @@ export function docsPaneOf(
   function previewed(held, as) {
     if (held.row?.state !== 'written' || held.failed) return false
     const of = ofNow()
-    const key = `${docPath('piece', of)} ${held.file}`
+    const key = `${docPathOn(ctx, 'piece', of)} ${held.file}`
     if (shown?.key !== key) {
       shown?.close()
       const { bytes } = held.row
@@ -363,7 +364,7 @@ export function docsPaneOf(
     again.hidden = !written() || renewing()
     // What is not words has no preview here: its type, and the file itself.
     if (held.why === 'not text') {
-      pages.replaceChildren(noPreview(row.of, held.row?.bytes ?? null))
+      pages.replaceChildren(noPreview(ctx, row.of, held.row?.bytes ?? null))
       foot.hidden = true
       return
     }
@@ -687,13 +688,16 @@ export function docsPaneOf(
     shown = null
   }
 
+  /** The machine the one that is open is on. */
+  let on = ''
   /** The list it is one of, asked for where none was read: what is newer and older is by it. */
   let asked = null
   function listed(of) {
     const held = docsHeld()
-    if (held.of === of && (held.read || held.reading)) return held.documents
-    if (asked !== of) {
-      asked = of
+    const on = machineOf(ctx)
+    if (held.on === on && held.of === of && (held.read || held.reading)) return held.documents
+    if (asked !== `${on} ${of}`) {
+      asked = `${on} ${of}`
       void readDocsList(ctx, { of })
     }
     return []
@@ -735,7 +739,7 @@ export function docsPaneOf(
                 {
                   label: 'Download',
                   glyph: 'download',
-                  href: docPath('file', ofNow()),
+                  href: docPathOn(ctx, 'file', ofNow()),
                   save: row.of.name.split('/').at(-1),
                 },
               ]),
@@ -801,7 +805,9 @@ export function docsPaneOf(
         drawn = null
         return
       }
-      if (was?.key !== row.key) {
+      const turned = on !== machineOf(ctx)
+      on = machineOf(ctx)
+      if (was?.key !== row.key || turned) {
         scroll.scrollTop = 0
         closed()
         pages.replaceChildren()

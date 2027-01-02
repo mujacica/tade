@@ -11,7 +11,7 @@ import { docsHeld, docsLeft, readDocsList } from './docs-list.js'
 import { LATE } from './in-time.js'
 import { button } from './make.js'
 import { sheetRead } from './pane-later.js'
-import { docIdOf, HOME } from './place.js'
+import { docIdOf, HOME, machineOf } from './place.js'
 import { whySaid } from './words.js'
 import { hostsOf, momentSaid } from './work.js'
 import { pressOn, standingOn } from './work-acts.js'
@@ -107,7 +107,7 @@ export function docsScreen(ctx, shell) {
   /** Read again where what waits on a person moved. */
   function due(rows, of) {
     const waits = rows.filter((row) => row.kind === 'doc').map((row) => `${row.key}${row.doc.rev}`)
-    const is = JSON.stringify([waits, of, only, q])
+    const is = JSON.stringify([machineOf(ctx), waits, of, only, q])
     if (is === was) return
     was = is
     void readDocsList(ctx, { of, only, q })
@@ -275,7 +275,7 @@ export function docsScreen(ctx, shell) {
       if (store.had) due(rows, place.at)
       const held = list()
       const mine =
-        held.of === place.at && held.only === only && held.q === q
+        held.on === machineOf(ctx) && held.of === place.at && held.only === only && held.q === q
           ? held
           : { ...held, documents: [], all: 0, waiting: 0, why: null, read: false }
       whoseIn(place.at, held.scopes, store)

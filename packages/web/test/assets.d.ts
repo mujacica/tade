@@ -3383,6 +3383,17 @@ declare module '*/assets/next/inbox-card.js' {
   ): string
 }
 
+declare module '*/assets/next/undo.js' {
+  export const TOAST_SWIPE: number
+  export const TOAST_FLICK: number
+  export function undoable(
+    ctx: { rows?: () => readonly { key: string }[]; paint?: () => void },
+    key: string,
+    said: string,
+    go: () => Promise<{ ok: boolean; said: string }>,
+  ): Promise<void>
+}
+
 declare module '*/assets/next/talk-row.js' {
   export function rowsOf(on: {
     ask(words: string): void

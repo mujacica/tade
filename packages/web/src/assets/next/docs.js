@@ -4,7 +4,7 @@
 
 import { docRow, nameOf } from './folds.js'
 import { askInTime } from './in-time.js'
-import { inFilter } from './place.js'
+import { inFilter, machineOf } from './place.js'
 import { drawnAs, extOf, kindWord } from './words.js'
 import { momentSaid } from './work.js'
 
@@ -32,6 +32,15 @@ export function docPath(kind, asked) {
     versions: '/api/document/versions',
   }[kind]
   return `${path}?${new URLSearchParams(asked)}`
+}
+
+/**
+ * The same for what is not asked through `ctx.ask`, which says which machine itself: a picture's,
+ * a film's or a frame's own address, and the file to save.
+ */
+export function docPathOn(ctx, kind, asked) {
+  const on = machineOf(ctx)
+  return docPath(kind, on === 'here' ? asked : { ...asked, m: on })
 }
 
 /**
@@ -146,6 +155,7 @@ const fresh = () => ({
  */
 export function readerOf(ctx, changed) {
   let of = null
+  let on = ''
   let held = fresh()
   /** Counts up with each document opened, so nothing of one is drawn for another. */
   let turn = 0
@@ -226,8 +236,9 @@ export function readerOf(ctx, changed) {
     /** Open one, where it is not the one open already. */
     open(one) {
       const same = ['task', 'name', 'version'].every((key) => one[key] === of?.[key])
-      if (same) return
+      if (same && on === machineOf(ctx)) return
       of = one
+      on = machineOf(ctx)
       again()
     },
     close() {

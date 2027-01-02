@@ -17,7 +17,7 @@ import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { whenSaid } from '../figures.js'
 import { askInTime, readSaid } from './in-time.js'
 import { button, markIn, markOf } from './make.js'
-import { HOME, pathOf } from './place.js'
+import { HOME, machineOf, pathOf } from './place.js'
 
 /** How often what is open is asked again: as often as an agent's own page asks. */
 const LOOK_MS = 2_500
@@ -99,6 +99,7 @@ export function timelineScreen(ctx, shell) {
 
   /** The task shown, and every moment of it held (`heldWith`). */
   let task = null
+  let on = ''
   let held = null
   let timer = null
   let asking = false
@@ -111,8 +112,11 @@ export function timelineScreen(ctx, shell) {
     if (asking || task === null) return
     asking = true
     const mine = task
+    const its = on
     const got = await askInTime(ctx.ask, pathFor(mine))
     asking = false
+    // Another one was opened meanwhile, whose own look this one kept waiting.
+    if (its !== on) return look()
     if (mine !== task) return
     if (got.status !== 200 || got.body === null) {
       textIn(said, readSaid(got, ctx.sentence))
@@ -128,9 +132,10 @@ export function timelineScreen(ctx, shell) {
     if (paging || task === null || held === null || held.earlier === null) return
     paging = true
     const mine = task
+    const its = on
     const got = await askInTime(ctx.ask, pathFor(mine, held.earlier))
     paging = false
-    if (mine !== task || held === null) return
+    if (mine !== task || its !== on || held === null) return
     if (got.status !== 200 || got.body === null) {
       textIn(said, readSaid(got, ctx.sentence))
       return
@@ -193,8 +198,9 @@ export function timelineScreen(ctx, shell) {
       textIn(shell.sub, row === null ? 'Timeline' : `Timeline · ${row.project}`)
       talk.setAttribute('href', pathOf({ ...HOME, task: of }))
       talk.hidden = of === null
-      if (of !== task) {
+      if (of !== task || on !== machineOf(ctx)) {
         task = of
+        on = machineOf(ctx)
         held = null
         moved = false
         textIn(said, '')
