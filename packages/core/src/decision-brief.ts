@@ -23,9 +23,15 @@ export type OpeningSummaryCheck =
 /** The most of a document's `# title` that is kept. */
 export const DOCUMENT_TITLE_MOST = 300
 
-/** Check an opening `## Summary`, directly after an optional title, and say every rule it breaks. */
-export function checkOpeningSummary(text: string, complete = true): OpeningSummaryCheck {
-  const opening = text.replace(/\r\n?/g, '\n').trimStart()
+/** Check an opening Summary, directly after an optional title, and say every rule it breaks. */
+export function checkOpeningSummary(
+  text: string,
+  complete = true,
+  writing?: 'markdown' | 'html',
+): OpeningSummaryCheck {
+  const opening = (writing === 'html' ? htmlOpening(text) : text)
+    .replace(/\r\n?/g, '\n')
+    .trimStart()
   const named = TITLE.exec(opening)
   const start = named ? opening.slice(named[0].length) : opening
   const heading = SUMMARY.exec(start)
@@ -84,10 +90,87 @@ export function checkOpeningSummary(text: string, complete = true): OpeningSumma
   return { ok: true, summary: words, title: title ? title.slice(0, DOCUMENT_TITLE_MOST) : null }
 }
 
-/** An opening `## Summary`, directly after an optional title. Never accept a cut section. */
-export function openingSummary(text: string, complete = true): string | null {
-  const checked = checkOpeningSummary(text, complete)
+/** An opening Summary, directly after an optional title. Never accept a cut section. */
+export function openingSummary(
+  text: string,
+  complete = true,
+  writing?: 'markdown' | 'html',
+): string | null {
+  const checked = checkOpeningSummary(text, complete, writing)
   return checked.ok ? checked.summary : null
+}
+
+/** The visible opening of an HTML page, written as the Markdown the checks above read. */
+function htmlOpening(text: string): string {
+  const headTitle = /<title\b[^>]*>([\s\S]*?)<\/title\s*>/i.exec(text)?.[1] ?? ''
+  const visible = text
+    .replace(/<(script|style|head|svg|template)\b[\s\S]*?(<\/\1\s*>|$)/gi, ' ')
+    .replace(/<!--[\s\S]*?(-->|$)/g, ' ')
+  let opening = visible.trimStart()
+  for (;;) {
+    const structural =
+      /^(?:<!doctype\s+html[^>]*>|<(?:html|body|header|main|article|section|div)\b[^>]*>)\s*/i.exec(
+        opening,
+      )
+    if (!structural) break
+    opening = opening.slice(structural[0].length)
+  }
+  const titled = /^<h1\b[^>]*>([\s\S]*?)<\/h1\s*>\s*/i.exec(opening)
+  const start = titled ? opening.slice(titled[0].length) : opening
+  const heading = /^<h2\b[^>]*>([\s\S]*?)<\/h2\s*>/i.exec(start)
+  if (!heading || htmlWords(heading[1] ?? '').toLowerCase() !== 'summary') return ''
+  const body = start.slice(heading[0].length)
+  const end = body.search(
+    /<(?:h[1-6]|hr|section|header|main|article)\b|<\/(?:header|section|main|article|body|html)\s*>/i,
+  )
+  const summary = htmlWords(
+    body
+      .slice(0, end < 0 ? undefined : end)
+      .replace(/<li\b[^>]*>/gi, '\n- ')
+      .replace(/<\/(?:p|li|div|tr)\s*>|<br\b[^>]*>/gi, '\n'),
+  )
+  const title = htmlWords(titled?.[1] ?? headTitle).replace(/\s+/g, ' ')
+  return `${title ? `# ${title}\n` : ''}## Summary\n${summary}${end < 0 ? '' : '\n---'}`
+}
+
+function htmlWords(html: string): string {
+  return htmlEntities(html.replace(/<[^>]*(>|$)/g, ''))
+    .replace(/[ \t]+/g, ' ')
+    .replace(/\s*\n\s*/g, '\n')
+    .trim()
+}
+
+function htmlEntities(text: string): string {
+  return text
+    .replace(/&#(\d{1,6}|x[\da-f]{1,5});/gi, (said, code: string) => entityLetter(code) ?? said)
+    .replace(/&([a-z]+);/gi, (said, name: string) => HTML_ENTITIES[name.toLowerCase()] ?? said)
+}
+
+const HTML_ENTITIES: Readonly<Record<string, string>> = {
+  amp: '&',
+  apos: "'",
+  gt: '>',
+  hellip: '…',
+  ldquo: '“',
+  larr: '←',
+  lsquo: '‘',
+  lt: '<',
+  mdash: '—',
+  middot: '·',
+  nbsp: ' ',
+  ndash: '–',
+  quot: '"',
+  rarr: '→',
+  rdquo: '”',
+  rsquo: '’',
+  times: '×',
+}
+
+function entityLetter(code: string): string | null {
+  const at = /^x/i.test(code) ? Number.parseInt(code.slice(1), 16) : Number(code)
+  return at >= 32 && at <= 0x10ffff && !(at >= 0xd800 && at <= 0xdfff)
+    ? String.fromCodePoint(at)
+    : null
 }
 
 function sectionEnd(body: string): number {

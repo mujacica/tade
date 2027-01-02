@@ -10,6 +10,9 @@ import {
 } from '@tade/core'
 
 const HEAD_BYTES = 8192
+// The document page's whole-HTML bound: styling and icon sprites can come before its opening.
+const HTML_HEAD_BYTES = 2_000_000
+const HTML = /\.html?$/i
 
 /** Snapshot the opening summary at handoff, before the Inbox can offer an answer. */
 export async function readExecutiveSummary(
@@ -48,9 +51,14 @@ export async function readExecutiveSummary(
         ],
       }
     }
-    const head = Buffer.alloc(HEAD_BYTES)
+    const html = HTML.test(path)
+    const head = Buffer.alloc(Math.min(stat.size, html ? HTML_HEAD_BYTES : HEAD_BYTES))
     const { bytesRead } = await file.read(head, 0, head.length, 0)
-    return checkOpeningSummary(head.toString('utf8', 0, bytesRead), bytesRead === stat.size)
+    return checkOpeningSummary(
+      head.toString('utf8', 0, bytesRead),
+      bytesRead === stat.size,
+      html ? 'html' : 'markdown',
+    )
   } finally {
     await file.close()
   }

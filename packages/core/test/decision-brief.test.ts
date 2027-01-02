@@ -38,6 +38,22 @@ describe('a document decision brief', () => {
     })
   })
 
+  it('reads an HTML title and Summary without its tags, styling or icon sprite', () => {
+    const text = `<!doctype html>
+<html><head><title>Metadata title</title><style>p{color:red}</style></head>
+<body><svg><symbol id="icon"><path d="M0 0"/></symbol></svg><header>
+<h1>The <em>plan</em></h1><h2 id="summary">Summary</h2>
+<ul><li>The cache is stale &amp; hidden.</li>
+<li>Choose <b>B</b> &#8212; it avoids downtime.</li>
+<li>Decide A or B.</li></ul>
+</header><section><h2>Findings</h2><p>Later text.</p></section></body></html>`
+    expect(checkOpeningSummary(text, true, 'html')).toEqual({
+      ok: true,
+      summary: '- The cache is stale & hidden.\n- Choose B — it avoids downtime.\n- Decide A or B.',
+      title: 'The plan',
+    })
+  })
+
   it('stops at a horizontal rule instead of pulling later decisions into the summary', () => {
     const text = `## Summary\n${SUMMARY}\n\n---\n\n**Decision:** B.\n- Later detail.\n\n## Findings\nMore detail.`
     expect(openingSummary(text)).toBe(SUMMARY)
