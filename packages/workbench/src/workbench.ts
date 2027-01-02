@@ -298,7 +298,9 @@ import {
   boxedRecord,
   NOT_FROM_HERE,
   PICTURES_IN_BOX,
+  PICTURES_NOT_SEEN,
   SKILLS_IN_BOX,
+  STARTED_WITHOUT_PICTURES,
 } from './boxed.ts'
 import { type BroughtBack, bringBack } from './bring-back.ts'
 import { guardBudget } from './budget.ts'
@@ -720,8 +722,11 @@ const CLAIMED_MS = 10_000
 /** How long a sign-in that has said nothing about its plan has to say it is signed in, before a swap passes it by. */
 const SIGNED_IN_MS = 5_000
 
-/** An agent started: past its project's limit by `over`, and with the links it passed over, in words. */
-export type Started = LaneRecord & { over?: PastLimit; passed?: string }
+/**
+ * An agent started: past its project's limit by `over`, and with the links it passed over and the
+ * pictures it was not given, in words.
+ */
+export type Started = LaneRecord & { over?: PastLimit; passed?: string; pictures?: string }
 
 /** How long work no link could run waits before it is tried again (`linkWait`). */
 const LINK_RETRY_MS = 2 * 60_000
@@ -4252,12 +4257,13 @@ export class Workbench {
     const file = await readTaskFile(this.home, req.task)
     const needs = needsOf(file?.needs)
     const calls = file?.calls
+    const unseen = (req.images?.length ?? 0) > 0
     const where = await boxed.start({
       task: req.task,
       harness,
       ...(needs.length > 0 ? { needs } : {}),
       ...(provider ? { provider } : {}),
-      prompt: req.prompt,
+      prompt: unseen ? `${req.prompt}\n\n${PICTURES_NOT_SEEN}` : req.prompt,
       ...(model ? { model: model.id } : {}),
       ...(fallback ? { fallback: fallback.id } : {}),
       told: setup
@@ -4275,7 +4281,11 @@ export class Workbench {
     const at = Date.now()
     this.inBoxes.set(req.task, boxedHandle(req.task, where.lane, harness, at))
     const record = boxedRecord({ task: req.task, cwd: req.cwd, harness }, where, at)
-    return over ? { ...record, over } : record
+    return {
+      ...record,
+      ...(over ? { over } : {}),
+      ...(unseen ? { pictures: STARTED_WITHOUT_PICTURES } : {}),
+    }
   }
 
   /**

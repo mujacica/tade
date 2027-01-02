@@ -429,7 +429,6 @@ export class App {
     })
     this.images = new Images(this.wire, {
       soonTick: () => this.looks.soonTick(),
-      answering: (id) => this.orchestrators.of(id).attached(),
     })
     this.servers = this.heart.servers
     this.said = new SaidTo(this.wire, {
@@ -865,9 +864,9 @@ export class App {
     return this.stopped
   }
 
-  /** What goes with the prompt of an agent the orchestrator starts: what you attached (`Images`). */
+  /** What goes with the prompt of an agent the orchestrator starts: what you attached (`Heart.handOff`). */
   handOff(task: string, id?: string): Promise<{ note: string; images: WorkerImageFile[] }> {
-    return this.images.handOff(task, id)
+    return this.heart.handOff(task, id)
   }
 
   async stop(): Promise<void> {

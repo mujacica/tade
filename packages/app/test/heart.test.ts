@@ -3,7 +3,7 @@ import { request } from 'node:http'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { readRuns } from '@tade/checks-core'
-import { ConfigSchema, recordsDir, type TaskId } from '@tade/core'
+import { ConfigSchema, recordsDir, type TaskId, taskDir } from '@tade/core'
 import { ExtensionHost } from '@tade/extensions-core'
 import { makeCollector, type StatusCollector } from '@tade/status'
 import {
@@ -1026,6 +1026,35 @@ describe('the heart, with no screen', () => {
     expect(told).toHaveLength(2)
     // Running, nothing more is said as being for one that is not.
     expect(said.slice(before).filter((line) => saidLine(line).includes(NOBODY_TO_TELL))).toEqual([])
+  })
+
+  it('hands what came with a phone’s words to an agent started while they are answered', async () => {
+    const running = await alone()
+    const listeners: ((event: ThinkerEvent) => void)[] = []
+    running.attachThinker({
+      ask: async () => '',
+      askFrom: async (_text, _arm, _images, began = () => {}) => began(),
+      onEvent: (listener) => {
+        listeners.push(listener)
+        return () => {}
+      },
+    })
+    const from = tmp('tade-attached-')
+    const shot = join(from, 'shot.png')
+    const notes = join(from, 'notes.txt')
+    writeFileSync(shot, 'not really a picture')
+    writeFileSync(notes, 'the header is off')
+    await running.orchestrator.askRemote('fix this', { how: 'local' }, [shot, notes])
+
+    const handed = await running.handOff('app/header')
+    const dir = join(taskDir(home, 'app/header'), 'attachments')
+    expect(handed.note).toContain(`Attachments are in ${dir}/: shot.png, notes.txt.`)
+    expect(handed.images).toHaveLength(1)
+    expect(readFileSync(join(dir, 'notes.txt'), 'utf8')).toBe('the header is off')
+
+    // Theirs only until it has answered: nothing goes with what is started next.
+    for (const heard of listeners) heard({ type: 'idle' })
+    expect(await running.handOff('app/next')).toEqual({ note: '', images: [] })
   })
 
   it('answers the Desk’s Tool servers page itself, and begins a sign-in through the door it is handed', async () => {

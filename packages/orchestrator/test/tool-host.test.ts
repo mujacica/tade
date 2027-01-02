@@ -144,6 +144,29 @@ describe('starting an agent for the orchestrator', () => {
     })
   })
 
+  it('says what the agent was not given of the pictures attached', async () => {
+    const without = 'it was started without the pictures attached'
+    const path = await listen({
+      tade: {
+        config: ConfigSchema.parse({}),
+        ...tade,
+        home: tmp('tade-tools-'),
+        startAgent: async (request: Record<string, unknown>) => ({
+          id: `${String(request.task)}/agent`,
+          task: request.task,
+          alive: true,
+          pictures: without,
+        }),
+      } as unknown as Workbench,
+    })
+    const answer = await call(path, 'worker/start', {
+      task: 'app/refunds',
+      cwd: '/src/app',
+      prompt: 'look at this',
+    })
+    expect(answer.result).toMatchObject({ pictures: without })
+  })
+
   it('starts past max_parallel only on the person’s own words, and says by how much', async () => {
     const path = await listen({ handOff: undefined })
     const answer = await call(path, 'worker/start', {

@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
+import { join } from 'node:path'
 import {
   type Arming,
   type AsTyped,
@@ -24,6 +25,7 @@ import {
   TADE,
   type TadeEvent,
   type TalkIn,
+  taskDir,
   threadAgentOf,
   titlesOf,
   whoAnswers,
@@ -57,6 +59,7 @@ import {
   sharedFrom,
 } from './faces.ts'
 import { colourWith } from './highlight.ts'
+import { handOffFiles } from './images.ts'
 import { agentEnded, eventNews, stillUp } from './inbox.ts'
 import type { LayoutPrefs } from './layout.ts'
 import { pickAtOf, shareAtOf } from './link-at.ts'
@@ -102,6 +105,7 @@ import {
   type Thinker,
   tilde,
   type Wiring,
+  type WorkerImageFile,
   why,
   wiringFor,
 } from './wire/context.ts'
@@ -2335,6 +2339,18 @@ export class Heart {
           throw err
         }
       })
+  }
+
+  /**
+   * What goes with the prompt of an agent an orchestrator starts while answering: the files
+   * attached to what it answers, copied into the task's own folder. The heart's, so a Tade with
+   * no window hands on what a phone or a server's person attached as a window does.
+   */
+  handOff(task: string, id?: string): Promise<{ note: string; images: WorkerImageFile[] }> {
+    return handOffFiles(
+      this.orchestrators.of(id).attached(),
+      join(taskDir(this.wire.opts.home, task), 'attachments'),
+    )
   }
 
   /** What the orchestrator's `tade_thread` does, through the Threads place's own doors (`thread-talk.ts`). */

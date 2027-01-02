@@ -117,6 +117,18 @@ export interface BoxedDoing {
 export const PICTURES_IN_BOX =
   'a picture cannot be sent to an agent that works in a box yet: say in words what it shows'
 
+/**
+ * What a boxed agent is told where pictures came with its first words. It is started all the same:
+ * what is attached goes with every start its orchestrator makes while answering, so a refusal
+ * would leave no way to start it.
+ */
+export const PICTURES_NOT_SEEN =
+  'Pictures came with this that you cannot see: they cannot be opened from your box yet. Where what they show matters and is not said above, ask.'
+
+/** And what whoever started it is told. */
+export const STARTED_WITHOUT_PICTURES =
+  'it was started without the pictures attached, which an agent in a box cannot be sent yet: tell it in words what they show'
+
 export const SKILLS_IN_BOX = 'a skill cannot be called by name in an agent that works in a box yet'
 
 /** Why a part of a boxed agent cannot be reached, where whatever holds the boxes offers no way to it. */

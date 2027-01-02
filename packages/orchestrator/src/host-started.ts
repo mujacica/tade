@@ -13,9 +13,10 @@ export function startedAs(
   lane: Pick<LaneRecord, 'id' | 'task' | 'alive' | 'exitCode' | 'harness' | 'account'> & {
     over?: PastLimit
     passed?: string
+    pictures?: string
   },
 ) {
-  const { id, task, alive, exitCode, harness, account, over, passed } = lane
+  const { id, task, alive, exitCode, harness, account, over, passed, pictures } = lane
   return {
     id,
     task,
@@ -25,6 +26,8 @@ export function startedAs(
     ...(harness ? { harness } : {}),
     ...(account ? { account } : {}),
     ...(passed ? { passed } : {}),
+    // That it was not given the pictures attached, where it works in a box.
+    ...(pictures ? { pictures } : {}),
     ...(over ? { said: pastLimitSays(task.split('/')[0] ?? '', over) } : {}),
   }
 }

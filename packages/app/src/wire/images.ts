@@ -1,5 +1,5 @@
-import { basename, join } from 'node:path'
-import { type LaneId, orchestratorAttachments, taskDir } from '@tade/core'
+import { basename } from 'node:path'
+import { type LaneId, orchestratorAttachments } from '@tade/core'
 import type { Frame } from '../frame.ts'
 import {
   asPaste,
@@ -8,7 +8,6 @@ import {
   type ClipboardWatch,
   clipboardImage,
   clipboardText,
-  handOffFiles,
   isImagePath,
   shellQuote,
   watchClipboard,
@@ -29,15 +28,7 @@ import {
 import { imageMenuItems, type MenuItem, menuPanel } from '../panels/menu/state.ts'
 import { typingAt } from '../pasting.ts'
 import { attachedSays, orchestratorTabOf } from '../talk-tab.ts'
-import {
-  type Actions,
-  type Menus,
-  notify,
-  type Subject,
-  type Wiring,
-  type WorkerImageFile,
-  why,
-} from './context.ts'
+import { type Actions, type Menus, notify, type Subject, type Wiring, why } from './context.ts'
 
 // Pictures, and the clipboard they usually arrive on. A picture belongs to the
 // message it came with: dropped or pasted, it is asked who it is for, and what
@@ -47,9 +38,6 @@ import {
 export interface ImagesDeps {
   /** Look at the lanes sooner than the next beat: something was just typed at one. */
   soonTick(): void
-  /** The files attached to what the orchestrator is answering right now. */
-  /** Of one orchestrator by its id, Tade's unless said. */
-  answering(id?: string): readonly string[]
 }
 
 /** `Send 3 pictures to`, or the one file's name. */
@@ -162,15 +150,6 @@ export class Images implements Subject {
     this.clipboard.seen = this.clipboard.offered
     this.clipboard.offered = null
     this.wire.draw()
-  }
-
-  /**
-   * What goes with the prompt of an agent the orchestrator starts while
-   * answering you: the files you attached, copied into the task's own folder.
-   */
-  handOff(task: string, id?: string): Promise<{ note: string; images: WorkerImageFile[] }> {
-    const dir = join(taskDir(this.wire.opts.home, task), 'attachments')
-    return handOffFiles(this.deps.answering(id), dir)
   }
 
   /**
