@@ -8,6 +8,7 @@ import {
   type TadeEvent,
 } from '@tade/core'
 import { type Wiring, why } from './context.ts'
+import { inSlices } from './in-slices.ts'
 
 // Agents a rate limit cut off, told to carry on: the half of core's
 // `rate-limited.ts` with a clock and agents to tell.
@@ -76,7 +77,7 @@ export class LimitedWire {
         return [] as TadeEvent[]
       })
     const seen = new Set(lines.map((one) => one.seq))
-    for (const line of lines) limitedStep(this.limited, line)
+    await inSlices(lines, (line) => limitedStep(this.limited, line))
     for (const line of this.early ?? []) if (!seen.has(line.seq)) limitedStep(this.limited, line)
     this.early = null
   }

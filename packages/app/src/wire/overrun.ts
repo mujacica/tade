@@ -25,6 +25,7 @@ import {
 import { withoutCredentials } from '@tade/web'
 import { type Wiring, why } from './context.ts'
 import { type Tellable, tellOrKeep } from './handed.ts'
+import { inSlices } from './in-slices.ts'
 import { wireAbout } from './talk-wire.ts'
 import { doingNow } from './thread-figures.ts'
 import { knownHere } from './web-lanes.ts'
@@ -140,7 +141,7 @@ export class OverrunWire {
         return [] as TadeEvent[]
       })
     const seen = new Set(lines.map((one) => one.seq))
-    for (const line of lines) overrunStep(this.all, line)
+    await inSlices(lines, (line) => overrunStep(this.all, line))
     for (const line of this.early ?? []) if (!seen.has(line.seq)) overrunStep(this.all, line)
     this.early = null
   }

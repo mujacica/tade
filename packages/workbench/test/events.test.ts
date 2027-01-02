@@ -5,7 +5,7 @@ import type { TadeEvent, Urgency } from '@tade/core'
 import { describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
 import { EventIndex } from '../src/event-index.ts'
-import { EventLog, EventLogClosedError, evictLeastUrgent } from '../src/events.ts'
+import { EventLog, EventLogClosedError, evictLeastUrgent, READ_PAGE } from '../src/events.ts'
 
 function paths() {
   const dir = tmp('tade-events-')
@@ -68,6 +68,47 @@ describe('EventLog', () => {
     expect((await log.read({ since: 2 })).map((e) => e.seq)).toEqual([3, 4])
     expect((await log.read({ limit: 2 })).map((e) => e.seq)).toEqual([3, 4])
     await log.close()
+  })
+
+  it('reads a long history a page a turn, and only what was there when it was asked', async () => {
+    const p = paths()
+    const lines = Array.from({ length: READ_PAGE * 2 + 3 }, (_, at) => event('notable', at + 1))
+    writeFileSync(p.path, `${lines.map((one) => JSON.stringify(one)).join('\n')}\n`)
+    const log = await EventLog.open(p)
+    const asked: number[] = []
+    const page = log.index!.page.bind(log.index)
+    log.index!.page = (filter, size) => {
+      const answer = page(filter, size)
+      asked.push(answer.length)
+      return answer
+    }
+    const turns: number[] = []
+    let over = false
+    const turn = () => {
+      turns.push(asked.length)
+      if (!over) setImmediate(turn)
+    }
+    const reading = log.read({ types: ['output'] })
+    // Two at once share the turns: never a page each in one.
+    const other = log.read({ types: ['output'] })
+    setImmediate(turn)
+    await log.append({ type: 'output' })
+    expect((await reading).map((one) => one.seq)).toEqual(lines.map((one) => one.seq))
+    expect(await other).toHaveLength(lines.length)
+    over = true
+    expect(asked.toSorted((a, b) => b - a)).toEqual([...Array(4).fill(READ_PAGE), 3, 3])
+    expect(Math.max(...turns.slice(1).map((at, i) => at - (turns[i] ?? 0)))).toBe(1)
+    await log.close()
+  })
+
+  it('finishes a read under way when it is closed', async () => {
+    const p = paths()
+    const lines = Array.from({ length: READ_PAGE * 3 }, (_, at) => event('notable', at + 1))
+    writeFileSync(p.path, `${lines.map((one) => JSON.stringify(one)).join('\n')}\n`)
+    const log = await EventLog.open(p)
+    const reading = log.read({ types: ['output'] })
+    await log.close()
+    expect(await reading).toHaveLength(lines.length)
   })
 
   it('reads the newest before a number, alike with and without the index', async () => {

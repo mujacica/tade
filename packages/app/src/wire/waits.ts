@@ -12,6 +12,7 @@ import {
   wokenSays,
 } from '@tade/core'
 import { type Wiring, why } from './context.ts'
+import { inSlices } from './in-slices.ts'
 
 // Agents that wait instead of polling, woken (core's `waits.ts` has the why).
 //
@@ -85,7 +86,7 @@ export class AgentWaitsWire {
         return [] as TadeEvent[]
       })
     const seen = new Set(lines.map((one) => one.seq))
-    for (const line of lines) waitStep(this.waits, line)
+    await inSlices(lines, (line) => waitStep(this.waits, line))
     for (const line of this.early ?? []) if (!seen.has(line.seq)) waitStep(this.waits, line)
     this.early = null
   }

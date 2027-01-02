@@ -107,6 +107,12 @@ interface Subscriber {
   dropped: number
 }
 
+/** How many lines one turn of the event loop reads for `EventLog.read`. */
+export const READ_PAGE = 200
+
+/** Taken as the module loads, so a test that holds the clock does not hold a read. */
+const nextTurn = setImmediate
+
 export class EventLog implements EventStore {
   private readonly fh: FileHandle
   private readonly subs = new Set<Subscriber>()
@@ -368,8 +374,61 @@ export class EventLog implements EventStore {
   }
 
   async read(filter: EventFilter = {}): Promise<TadeEvent[]> {
-    if (this.index) return this.index.query(filter)
-    return readMatching(this.path, filter)
+    if (!this.index) return readMatching(this.path, filter)
+    if (filter.limit) return this.index.query(filter)
+    const read = this.readPaged(this.index, filter)
+    this.reads.add(read)
+    try {
+      return await read
+    } finally {
+      this.reads.delete(read)
+    }
+  }
+
+  /** Reads part way through, which `close` lets finish before the index goes. */
+  private readonly reads = new Set<Promise<TadeEvent[]>>()
+
+  /**
+   * Everything the filter matches as of now, `READ_PAGE` lines a turn of the
+   * event loop. SQLite answers on the thread the window draws and takes keys
+   * on, and a whole history asked for at once held it for seconds: 140,789
+   * lines were 1,610 ms on 2 Jan. What is appended meanwhile is not in it, as
+   * it never was.
+   */
+  private async readPaged(index: EventIndex, filter: EventFilter): Promise<TadeEvent[]> {
+    const before = Math.min(filter.before ?? Number.POSITIVE_INFINITY, index.maxSeq() + 1)
+    const all: TadeEvent[] = []
+    let since = filter.since
+    for (;;) {
+      await this.turn()
+      const page = index.page({ ...filter, before, since }, READ_PAGE)
+      for (const event of page) all.push(event)
+      const last = page.at(-1)
+      if (last === undefined || page.length < READ_PAGE) return all
+      since = last.seq
+    }
+  }
+
+  /** The page read last, until the turn it was read in is over. Null with none this turn. */
+  private taken: Promise<void> | null = null
+
+  /**
+   * Whose page is next. One page a turn whoever asks, first come first served:
+   * a window opening has half a dozen histories read at once, and a page each
+   * in one turn was 60 ms of it. At once where nobody else has read this turn.
+   */
+  private async turn(): Promise<void> {
+    const ahead = this.taken
+    let over = () => {}
+    const mine = new Promise<void>((resolve) => {
+      over = resolve
+    })
+    this.taken = mine
+    if (ahead) await ahead
+    nextTurn(() => {
+      if (this.taken === mine) this.taken = null
+      over()
+    })
   }
 
   /** What `read` answers, with the synchronous index query on a thread of its own. */
@@ -392,6 +451,7 @@ export class EventLog implements EventStore {
     if (index) {
       let since = filter.since
       for (;;) {
+        await this.turn()
         const page = index.page({ ...filter, since }, size)
         if (page.length > 0) yield page
         const last = page.at(-1)
@@ -425,6 +485,7 @@ export class EventLog implements EventStore {
     // blamed thirty-eight tests in fifteen files, none of them this one.
     try {
       await this.writes
+      await Promise.allSettled([...this.reads])
     } finally {
       this.subs.clear()
       this.index?.close()
