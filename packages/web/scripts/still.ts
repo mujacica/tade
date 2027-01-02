@@ -3,9 +3,12 @@ import { fileURLToPath } from 'node:url'
 import type { AgentIn } from '../src/agent.ts'
 import type { WebMenus } from '../src/agent-menu.ts'
 import type { Device } from '../src/devices.ts'
+import type { DocumentsPage, DocumentsWanted } from '../src/documents.ts'
 import type { SnapshotInput } from '../src/input.ts'
 import type { PlainName, PlainPage, PlainWanted } from '../src/plain.ts'
 import type { Reach } from '../src/reach.ts'
+import type { TodosOut } from '../src/todos.ts'
+import type { WebTrees } from '../src/trees.ts'
 import type { WorkPageOut } from '../src/work.ts'
 import type { Bounds } from './still-dom.ts'
 
@@ -107,6 +110,12 @@ export interface World {
    */
   plain?: (page: PlainName, wanted: PlainWanted) => PlainPage | null
   menus?: WebMenus
+  /** The list of documents as `GET /api/documents` answers it. Absent, none can be read. */
+  documents?: (wanted: DocumentsWanted['list']) => DocumentsPage
+  /** A project's changes, files and the rest, as `GET /api/tree/:kind` answers them. Absent, none is read. */
+  trees?: WebTrees
+  /** The to-do list as `GET /api/todos` answers it, `item` whole. Absent, none is read. */
+  todos?: (item: string | null) => TodosOut
 }
 
 /** What one screen looked like: the frame's two outer elements' classes, and its body. */

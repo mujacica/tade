@@ -130,9 +130,18 @@ export async function todosOut(
   known: readonly string[],
   item: string | null = null,
 ): Promise<TodosOut> {
-  const now = wire.now()
-  const raw = await todosNow(wire)
-  const all = todosInOrder(todosVisible(raw, openProjects(wire)), now)
+  return todosSaid(await todosNow(wire), openProjects(wire), wire.now(), known, item)
+}
+
+/** The same out of the to-dos themselves, which is how a picture's world answers it too. */
+export function todosSaid(
+  raw: readonly Todo[],
+  open: ReadonlySet<string> | null,
+  now: number,
+  known: readonly string[],
+  item: string | null = null,
+): TodosOut {
+  const all = todosInOrder(todosVisible(raw, open), now)
   const todos = all.slice(0, TODOS_MOST).map((one) => rowOf(one, now, known))
   // Naming one directly still opens it, including one whose project has since closed.
   const one = item === null ? undefined : todoNamedBy(raw, item)

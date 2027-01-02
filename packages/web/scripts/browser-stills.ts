@@ -1,6 +1,14 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import {
+  noDocument,
+  noFiles,
+  noPicture,
+  noTile,
+  noVersions,
+  type WebDocuments,
+} from '../src/documents.ts'
 import { FALLBACK_ROOTS } from '../src/fields.ts'
 import { projector } from '../src/reading.ts'
 import { webServer } from '../src/server.ts'
@@ -10,7 +18,7 @@ import { noPiece, noWork } from '../src/work.ts'
 import { noFound } from '../src/work-find.ts'
 import { actingStub } from '../test/harness.ts'
 import { until } from './browser-until.ts'
-import { type Still, stillsOf, type Visit, type WorldAt, worldAt } from './still.ts'
+import { type Still, stillsOf, type Visit, type World, type WorldAt, worldAt } from './still.ts'
 import { xhtmlOf } from './still-xhtml.ts'
 
 // Whether the README's pictures of the away view are the page, asked of a
@@ -121,6 +129,22 @@ export function threadsReadOf(said: (name: string, query: URLSearchParams) => un
   return async (name: string, query: string): Promise<string | null> => {
     const out = said(name, new URLSearchParams(query))
     return out === undefined ? null : JSON.stringify(out)
+  }
+}
+
+/** The picture's list of documents as the server's half: none of them is opened in a picture. */
+function documentsOf(list: NonNullable<World['documents']>): WebDocuments {
+  return {
+    list: async (wanted) => list(wanted),
+    piece: async () => noDocument('off'),
+    picture: async () => noPicture('off'),
+    html: async () => ({ html: '', why: 'off' }),
+    tile: async () => noTile('off'),
+    files: async () => noFiles('off'),
+    file: async () => null,
+    ranged: async () => null,
+    captions: async () => null,
+    versions: async () => noVersions('off'),
   }
 }
 
@@ -236,6 +260,7 @@ export async function stillsInBrowser(
   }
   await mkdir(SCRATCH, { recursive: true })
   const home = await mkdtemp(join(SCRATCH, 'tade-away-stills-'))
+  const { todos } = world
   const tickets = new Tickets()
   const server = webServer({
     home,
@@ -267,6 +292,9 @@ export async function stillsInBrowser(
           },
         }),
     ...(world.menus === undefined ? {} : { menus: world.menus }),
+    ...(world.documents === undefined ? {} : { documents: documentsOf(world.documents) }),
+    ...(world.trees === undefined ? {} : { trees: world.trees }),
+    ...(todos === undefined ? {} : { todos: async (item: string | null) => todos(item) }),
     // The Threads place, as the picture's `/api/threads` answers it (`still-visit.ts`).
     ...(world.threads === undefined ? {} : { threads: { read: threadsReadOf(world.threads) } }),
     tickets,

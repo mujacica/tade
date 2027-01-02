@@ -1,11 +1,13 @@
 import { menuHere } from '../src/agent-menu.ts'
 import { type Device, listing } from '../src/devices.ts'
+import { documentsWanted, noDocuments } from '../src/documents.ts'
 import { keepingOf } from '../src/installable.ts'
 import { passkeyStanding } from '../src/passkeys.ts'
 import { isPlain, plainNone, plainOut, plainWanted } from '../src/plain.ts'
 import { projector } from '../src/reading.ts'
 import { THREAD_READ_NAMES } from '../src/reads.ts'
 import { OFF, type Origin, reachOf, type Surface } from '../src/surface.ts'
+import { isTreeKind, NOTHING, treeWanted } from '../src/trees.ts'
 import { noWork } from '../src/work.ts'
 import { type Still, type Visit, type World, worldAt } from './still.ts'
 import { Listening, StillDocument, StillElement, StillEvent, SVG } from './still-dom.ts'
@@ -233,6 +235,31 @@ function staged(world: World, device: Device, visit: Visit, reading: ReturnType<
       if (wanted === null) return answered(400, null)
       return answered(200, plainOut(world.plain?.(page, wanted) ?? plainNone(page, 'off'), []))
     }
+    // What a project's side says closed: its documents, its changes and files, and the to-dos.
+    if (url.pathname === '/api/documents') {
+      const wanted = documentsWanted('list', url.searchParams)
+      if (wanted === null) return answered(400, null)
+      return answered(200, world.documents?.(wanted) ?? noDocuments('off'))
+    }
+    const tree = /^\/api\/tree\/([^/]+)$/.exec(url.pathname)
+    if (tree !== null) {
+      const kind = decodeURIComponent(tree[1] ?? '')
+      if (!isTreeKind(kind)) return answered(404, null)
+      const wanted = treeWanted(kind, url.searchParams)
+      if (wanted === null) return answered(400, null)
+      if (world.trees === undefined) return answered(200, NOTHING[kind]('off'))
+      return world.trees.read(kind, wanted).then((body) => answered(200, body))
+    }
+    if (url.pathname === '/api/todos')
+      return answered(
+        200,
+        world.todos?.(url.searchParams.get('item') || null) ?? {
+          todos: [],
+          parts: [],
+          left: 0,
+          why: 'off',
+        },
+      )
     const agent = /^\/api\/agent\/([^/]+)\/([^/]+)$/.exec(url.pathname)
     if (agent !== null)
       return answered(

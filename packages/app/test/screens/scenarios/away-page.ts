@@ -1,4 +1,14 @@
-import { addSpend, markOf, noSpend, type PlanSource, planStandings, type Spend } from '@tade/core'
+import {
+  addSpend,
+  markOf,
+  noSpend,
+  type PlanSource,
+  planStandings,
+  type Spend,
+  type Todo,
+  type TodoStage,
+  type TodoWork,
+} from '@tade/core'
 import {
   ChannelSaid,
   MentionsSaid,
@@ -16,6 +26,7 @@ import type {
   CheckRunIn,
   CheckTreeIn,
   Device,
+  DocumentIn,
   IntakeIn,
   NoteIn,
   Place,
@@ -27,10 +38,12 @@ import type {
   SnapshotInput,
   SourceIn,
   TaskIn,
+  TreeAnswers,
+  TreeKind,
   WorkIn,
   WorkPageOut,
 } from '@tade/web'
-import { HERE, noWork, workOut } from '@tade/web'
+import { BUDGET, documentRow, HERE, NOTHING, noWork, workOut } from '@tade/web'
 import type { World } from '../../../../web/scripts/still.ts'
 import { ableOn } from '../../../src/away.ts'
 import { awayMenuOf } from '../../../src/away-menu.ts'
@@ -39,6 +52,7 @@ import { menuItems, queueMenuItems } from '../../../src/panels/menu/state.ts'
 import { confirmRemovePanel, removeQuestionOf } from '../../../src/panels/small/state.ts'
 import type { GlanceHeld, ServerHeld, ServerLine } from '../../../src/servers.ts'
 import { usagePage } from '../../../src/wire/web-plain-usage.ts'
+import { todosSaid } from '../../../src/wire/web-todos.ts'
 import { NOW } from './fixtures.ts'
 import { spendWeek } from './spend.ts'
 
@@ -1454,6 +1468,151 @@ function threadsRead(name: string, query: URLSearchParams): unknown {
   })
 }
 
+/** What checkout's agents wrote up, newest first, each already approved: none waits on the person. */
+const DOCUMENTS: DocumentIn[] = [
+  {
+    task: 'checkout/stripe-v15',
+    name: 'stripe-v15-changes.md',
+    at: ago(44),
+    state: 'written',
+    bytes: 5_412,
+    asked: 'Is this the right order to upgrade in?',
+    summary: 'Three calls change. The webhook signature is the one that can break payments.',
+    title: 'What Stripe v15 changes here',
+    finished: false,
+    followed: [],
+    decided: { by: 'you', words: 'Yes, webhooks first.', at: ago(41), approved: true },
+  },
+  {
+    task: 'checkout/ledger-schema',
+    name: 'ledger-tables.md',
+    at: ago(150),
+    state: 'written',
+    bytes: 7_980,
+    asked: 'Two tables or one?',
+    summary: 'Two tables: one line for each movement, and the refund it belongs to.',
+    title: 'Ledger tables for refunds',
+    finished: true,
+    followed: ['checkout/ledger-api'],
+    decided: { by: 'you', words: 'Two.', at: ago(146), approved: true },
+  },
+]
+
+/** checkout's own folder: what the person has not committed in it, and what is at its top. */
+const CHECKOUT_TREE: { [K in TreeKind]?: TreeAnswers[K] } = {
+  changes: {
+    tree: {
+      project: 'checkout',
+      task: '',
+      shared: false,
+      branch: 'main',
+      base: '',
+      head: '4b7e1d90c2a85f3661e0b9d7a4c8f2135e6d7a08',
+    },
+    files: [
+      { path: '.env.example', was: '', what: 'changed', added: 2, removed: 0 },
+      { path: 'README.md', was: '', what: 'changed', added: 9, removed: 4 },
+      { path: 'src/webhooks.ts', was: '', what: 'changed', added: 14, removed: 3 },
+    ],
+    all: 3,
+    added: 25,
+    removed: 7,
+    from: 0,
+    why: null,
+  },
+  folder: {
+    path: '',
+    entries: [
+      { name: 'migrations', what: 'folder', size: null },
+      { name: 'public', what: 'folder', size: null },
+      { name: 'src', what: 'folder', size: null },
+      { name: 'test', what: 'folder', size: null },
+      { name: '.env.example', what: 'file', size: 412 },
+      { name: 'README.md', what: 'file', size: 3_208 },
+      { name: 'package.json', what: 'file', size: 1_644 },
+      { name: 'pnpm-lock.yaml', what: 'file', size: 148_203 },
+      { name: 'tsconfig.json', what: 'file', size: 588 },
+    ],
+    all: 9,
+    from: 0,
+    why: null,
+  },
+}
+
+/** One task's share of a to-do, in the story its row above tells. */
+function workOn(task: string, stage: TodoStage): TodoWork {
+  const made = TASKS.find((one) => one.id === task)
+  if (made === undefined) throw new Error(`no task ${task} in the away page's world`)
+  return {
+    task,
+    project: made.project,
+    asked: made.intent,
+    by: made.origin.name,
+    at: new Date(made.createdAt).toISOString(),
+    stage,
+    finished:
+      stage === 'finished'
+        ? {
+            at: new Date(made.movedAt ?? NOW).toISOString(),
+            by: `agent:${task}`,
+            summary: made.reason.kind === 'clause' ? made.reason.said : '',
+          }
+        : null,
+    tested:
+      made.checks.state === 'pass' ? 'passed' : made.checks.state === 'fail' ? 'failed' : null,
+    reviewed: null,
+    built: stage === 'finished',
+  }
+}
+
+/** One thing the person asked for, and the work it came to. */
+function todo(asked: string, minutes: number, work: TodoWork[], over: Partial<Todo> = {}): Todo {
+  const project = work[0]?.project ?? ''
+  return {
+    id: work[0]?.task ?? '',
+    kind: 'asked',
+    asked,
+    by: 'you',
+    at: new Date(ago(minutes)).toISOString(),
+    said: null,
+    project,
+    projects: [project],
+    work,
+    followUps: [],
+    until: null,
+    confirmed: null,
+    ...over,
+  }
+}
+
+const TODOS: Todo[] = [
+  todo('Upgrade stripe to v15. The webhook signature API changed, so fix constructEvent too.', 52, [
+    workOn('checkout/stripe-v15', 'working'),
+  ]),
+  todo('Let support refund part of an order from the order page, with a reason.', 95, [
+    workOn('checkout/refunds', 'working'),
+  ]),
+  todo('Put every refund on a ledger, and email the customer when one lands.', 170, [
+    workOn('checkout/ledger-schema', 'finished'),
+    workOn('checkout/ledger-api', 'working'),
+    workOn('checkout/refund-flow', 'asked'),
+    workOn('checkout/refund-emails', 'asked'),
+  ]),
+  todo('Tell support when partial refunds are live', 90, [], {
+    id: 'todo:support',
+    kind: 'yours',
+    project: 'checkout',
+    projects: ['checkout'],
+  }),
+  todo('Make search faster, and keep it up while it reindexes.', 240, [
+    workOn('search/pagination', 'finished'),
+    workOn('search/reindex', 'working'),
+  ]),
+  todo('Prove the nightly backup can be restored.', 300, [
+    workOn('infra/backup-restore', 'stopped'),
+  ]),
+]
+
 export const PAGE_WORLD: World = {
   now: NOW,
   devices: [DESK, PHONE, AWAY_PHONE],
@@ -1481,4 +1640,24 @@ export const PAGE_WORLD: World = {
           ? { items: REFUNDS_MENU }
           : null,
   },
+  // What a project's side says closed. Only checkout has anything of its own here.
+  documents: ({ of }) => {
+    const its = DOCUMENTS.filter((one) => of === '' || of === `p:${one.task.split('/')[0]}`)
+    return {
+      documents: its.map((one) => documentRow(one, BUDGET)),
+      all: its.length,
+      waiting: 0,
+      from: 0,
+      scopes: [],
+      why: null,
+    }
+  },
+  trees: {
+    read: async (kind, wanted) => {
+      const { project, task = '', path = '' } = wanted as Record<string, string | undefined>
+      const here = project === 'checkout' && task === '' && path === ''
+      return (here ? CHECKOUT_TREE[kind] : undefined) ?? NOTHING[kind]('none')
+    },
+  },
+  todos: (item) => todosSaid(TODOS, null, NOW, [], item),
 }

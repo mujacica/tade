@@ -135,6 +135,42 @@ describe("the away page's named stills", async () => {
   })
 })
 
+describe("the project's side in the README's pictures", async () => {
+  const sides = await stillsOf(
+    PAGE_REEL.world,
+    (['dark', 'light'] as const).flatMap((theme) => {
+      const { desk, phones } = awayPictureVisits(theme)
+      return [desk, ...phones]
+    }),
+  )
+  /** What each section of a side says closed: its name, its words and its number. */
+  const closed = (still: Still | undefined) =>
+    Object.fromEntries(
+      [
+        ...(still?.body ?? '').matchAll(
+          /<span class="sb-w">([^<]*)<\/span><span class="sb-r">([^<]*)<\/span><span class="sb-n">([^<]*)</g,
+        ),
+      ].map(([, name, said, n]) => [name, [said, n]]),
+    )
+
+  it('says what is in each section, on the desk and the phone', () => {
+    for (const still of [sides[0], sides[1]])
+      expect(closed(still)).toMatchObject({
+        'To-do': [
+          'Oldest: Put every refund on a ledger, and email the customer when one lands.',
+          '4',
+        ],
+        Documents: ['Newest: What Stripe v15 changes here', '2'],
+        Changes: ['+25 −7', '3'],
+        Files: ['4 folders', ''],
+      })
+  })
+
+  it('never says a read failed: the world answers every one the side makes', () => {
+    for (const still of sides) expect(words(still)).not.toContain('Could not be read')
+  })
+})
+
 describe('the disconnected foot', async () => {
   const [still] = await stillsOf(PAGE_REEL.world, [{ ...PAGE_REEL.desk, offline: true }])
 
