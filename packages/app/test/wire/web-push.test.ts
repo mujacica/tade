@@ -78,8 +78,6 @@ interface Over {
   apnsAnswers?: number[]
   /** Devices with a socket open that post their own notifications. */
   posting?: readonly string[]
-  /** Narrow the Inbox for one device, as its reach does; undefined is the beat's whole projection. */
-  reachItems?: (device: string | undefined, items: readonly LiveItem[]) => readonly LiveItem[]
 }
 
 /**
@@ -141,7 +139,7 @@ async function made(over: Over = {}) {
         }
       : {}),
     liveTasks: () => liveTasks,
-    liveItems: (device) => over.reachItems?.(device, liveItems) ?? liveItems,
+    liveItems: () => liveItems,
     address: (key) => (key === 'asked:q-files' ? '/i/asked%3Aq-files' : null),
     liveLines: (followed) => {
       linesAsked.push([...followed])
@@ -1566,15 +1564,13 @@ describe('a native app pushed over tade/1: its token and its Live Activities', (
     expect(it_.apns.sent).toHaveLength(1)
   })
 
-  it('carries what each device may see, with details off and no extra work named', async () => {
-    const second = { ...QUESTION, key: 'asked:q2', asked: 'q2', says: 'And the Duo?' }
+  it('carries the same Inbox count to every paired device, with details off and no work named', async () => {
     const it_ = await phone({
       web: { ...APNS, push_details: false },
       devices: [
         { id: DEVICE, revoked: null },
         { id: OTHER, revoked: null },
       ],
-      reachItems: (device, items) => (device === OTHER ? [...items, second] : items),
     })
     await it_.push.asked(DEVICE, {
       kind: 'register',
@@ -1596,14 +1592,10 @@ describe('a native app pushed over tade/1: its token and its Live Activities', (
     const one = it_.apns.sent.find((sent) => sent.to.token === token(1))?.notice
     const other = it_.apns.sent.find((sent) => sent.to.token === token(2))?.notice
     if (one === undefined || other === undefined) throw new Error('not both devices were told')
-    expect(one.badge).toBe(1)
-    expect(other.badge).toBe(2)
-    for (const [notice, badge] of [
-      [one, 1],
-      [other, 2],
-    ] as const) {
+    for (const notice of [one, other]) {
+      expect(notice.badge).toBe(1)
       const payload = apnsPayloadOf(notice)
-      expect(payload.aps).toMatchObject({ badge, sound: 'default' })
+      expect(payload.aps).toMatchObject({ badge: 1, sound: 'default' })
       expect(payload.tade).toBeUndefined()
       expect(notice).not.toHaveProperty('item')
     }

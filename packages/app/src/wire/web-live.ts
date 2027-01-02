@@ -40,8 +40,8 @@ export const LIVE_TRIES = 3
 export interface LiveDeps {
   /** The APNs sender, or null where there is no key. */
   sender: () => ApnsSender | null
-  /** What waits on the person for the device this push goes to, by the Inbox's own list. */
-  badge: (device: string) => number
+  /** What waits on the person, by the Inbox's own list; every paired device reads the same Inbox. */
+  badge: () => number
   /** Let one token go: the activity ended, or Apple says its token is gone. */
   unlive: (row: LiveRow) => Promise<void>
   /** One line for the journal. Never throws. */
@@ -199,7 +199,7 @@ export class LiveBeat {
     void sender
       .live(
         { service: 'apns', token: row.token, sandbox: row.sandbox },
-        { ...push, badge: this.deps.badge(row.device) },
+        { ...push, badge: this.deps.badge() },
       )
       .then(async (answer) => {
         // What it was about is Tade's word and a status: never a task, never what it said.
