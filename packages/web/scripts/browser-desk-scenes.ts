@@ -14,6 +14,7 @@ import type { TodoOut } from '../src/todos.ts'
 import { exitFor, said, sayReport, worstOf } from '../test/browser-plan.ts'
 import { aDocument, docsInput, documentsWorld, WORDS_MORE } from '../test/desk-docs-world.ts'
 import { deskTalk } from '../test/desk-talk-world.ts'
+import { treesWorld } from '../test/desk-trees-world.ts'
 import { NOW } from '../test/fixtures.ts'
 import {
   contextOf,
@@ -139,7 +140,19 @@ for (const [name, words] of [
   WORDS_MORE.set(name, words)
 }
 
+/** The made-up world, with atlas-docs on a branch its checkout can say. */
+function onBranch(made: ReturnType<typeof docsInput>) {
+  const branch = { name: 'main', head: '90aa1f2', dirty: 1, ahead: 2, base: 'origin/main' }
+  return {
+    ...made,
+    projects: made.projects.map((one) =>
+      one.name === 'atlas-docs' && one.desk ? { ...one, desk: { ...one.desk, branch } } : one,
+    ),
+  }
+}
+
 async function serve(home: string) {
+  const trees = treesWorld()
   const tickets = new Tickets()
   const held = new Map<string, ReturnType<typeof projector>>()
   const server = webServer({
@@ -148,6 +161,7 @@ async function serve(home: string) {
     surface: { ...OFF, enabled: true, port: 0, talking: true, installing: false },
     documents,
     talks: () => TALKS,
+    trees: { read: (kind, wanted) => trees.read(kind, wanted) },
     lists: async () => JSON.stringify(LISTS),
     todos: async () => ({ todos: TODOS, parts: [], left: 0, why: null }),
     job: async ({ id, from }) =>
@@ -171,14 +185,16 @@ async function serve(home: string) {
       const one =
         held.get(reach.device) ??
         projector(
-          docsInput({
-            reach,
-            places: PLACES,
-            talks: TALKS,
-            talk: deskTalk({ busy: false, model: 'anthropic/claude-opus-5-6' }),
-            background: backgroundOut([{ ...JOB, last: '* tests running' }], []),
-            backgroundEnded: backgroundEndedOut([], []),
-          }),
+          onBranch(
+            docsInput({
+              reach,
+              places: PLACES,
+              talks: TALKS,
+              talk: deskTalk({ busy: false, model: 'anthropic/claude-opus-5-6' }),
+              background: backgroundOut([{ ...JOB, last: '* tests running' }], []),
+              backgroundEnded: backgroundEndedOut([], []),
+            }),
+          ),
           NOW,
         )
       held.set(reach.device, one)
@@ -295,10 +311,11 @@ const SCENES: Scene[] = [
         state: 'visible',
         timeout: 8_000,
       })
-      await page.waitForSelector('.side [data-section="docs"] .sb-r:not(:empty)', {
-        state: 'attached',
-        timeout: 8_000,
-      })
+      for (const key of ['docs', 'changes', 'files', 'git'])
+        await page.waitForSelector(`.side [data-section="${key}"] .sb-r:not(:empty)`, {
+          state: 'attached',
+          timeout: 8_000,
+        })
     },
     has: `(() => {
       const side = document.querySelector('.side')
@@ -306,7 +323,8 @@ const SCENES: Scene[] = [
       const wide = side.scrollWidth <= side.clientWidth
       const zero = [...side.querySelectorAll('.sb-n')].some((one) => one.textContent === '0')
       const cut = [...side.querySelectorAll('.sb-w')].some((one) => { const at = one.getBoundingClientRect(); const head = one.closest('.sb-h').getBoundingClientRect(); return at.right > head.right })
-      return words === 'To look at,Project' && wide && !zero && !cut
+      const mute = [...side.querySelectorAll('.sb.is-none .sb-r')].some((one) => one.textContent === '' || getComputedStyle(one).fontSize === '0px')
+      return words === 'To look at,Project' && wide && !zero && !cut && !mute
     })()`,
   },
   {

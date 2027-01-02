@@ -1504,6 +1504,7 @@ declare module '*/assets/next/side-said.js' {
     n: number | null
     said: string
     none: boolean
+    unread?: boolean
   }
   export function docsSaid(body: unknown): Said | null
   export function changesSaid(body: unknown, base: string): Said | null

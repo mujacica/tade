@@ -752,23 +752,24 @@ body.on-inbox:not(.pushed):has(> .empty-pane:not([hidden])) > :is(.empty-pane, .
     padding: var(--s3) var(--s2);
   }
 }
-/* A phone or the closed Duo, where the names fit side by side: Project stands in two columns, a name and a count
-   each. One that is open, or has something wrong to say, has the whole row; a narrower phone
-   keeps one column, where two would cut the names, and a wider page has the room for its words. */
+/* A phone or the closed Duo, where the names fit side by side: Project stands in two columns, a
+   name and a count each, or None. One that is open, waits on the person or could not be read has
+   the whole row and its words; a narrower phone keeps one column, where two would cut the names,
+   and a wider page has the room for its words. */
 @media (min-width: 376px) and (max-width: 560px) {
   .side-own {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     grid-auto-flow: dense;
   }
-  .side-own .sb:is(:not(.is-shut), .is-need) {
+  .side-own .sb:is(:not(.is-shut), .is-need, .is-unread) {
     grid-column: 1 / -1;
   }
-  .side-own .sb.is-shut:not(.is-need) .sb-h {
+  .side-own .sb.is-shut:not(.is-need, .is-unread) .sb-h {
     gap: 6px;
     padding: 0 var(--s2);
   }
-  .side-own .sb.is-shut:not(.is-need) .sb-r {
+  .side-own .sb.is-shut:not(.is-need, .is-unread, .is-none) .sb-r {
     font-size: 0;
   }
 }

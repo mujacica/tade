@@ -293,6 +293,34 @@ describe('what a closed section says from its own list', () => {
     }
   })
 
+  it('says one could not be read, never nothing, and keeps what was last said of it', async () => {
+    let now = NOW
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => now)
+    try {
+      let fails = false
+      const ctx = {
+        ask: async (_method: string, path: string) => {
+          if (path.startsWith('/api/tree/folder')) throw new Error('gone')
+          if (fails || !path.startsWith('/api/documents')) return { status: 500, body: null }
+          const documents = [{ name: 'new.md', title: null }]
+          return { status: 200, body: { documents, all: 1, why: null } }
+        },
+      }
+      const told = sideSaid(ctx, () => {})
+      const view = { project: 'ledger', branch: null, tree: { project: 'ledger', of: '' } }
+      told.update(view)
+      await vi.waitFor(() => expect(told.of('files')?.said).toBe('Could not be read'))
+      expect(told.of('changes')).toMatchObject({ said: 'Could not be read', none: false })
+      fails = true
+      now += 61_000
+      told.update(view)
+      await new Promise((done) => setTimeout(done, 0))
+      expect(told.of('docs')?.said).toBe('Newest: new.md')
+    } finally {
+      clock.mockRestore()
+    }
+  })
+
   it('is read once as a project is shown, and never said of the next one', async () => {
     const asked: string[] = []
     const answers: ((body: object) => void)[] = []
@@ -321,7 +349,16 @@ describe('what a closed section says from its own list', () => {
 })
 
 describe('the layout', () => {
-  const HAS = new Set(['.side-own', '.sb-h', '.side-head-act', '.side-add', '.side-row-acts'])
+  const HAS = new Set([
+    '.side-own',
+    '.sb',
+    '.sb-r',
+    '.is-shut',
+    '.sb-h',
+    '.side-head-act',
+    '.side-add',
+    '.side-row-acts',
+  ])
   const at = (width: number, height: number) =>
     sheetFor({ width, height, pointer: 'coarse', scope: 'f' }, HAS)
   const columns = (sheet: string) =>
@@ -339,5 +376,13 @@ describe('the layout', () => {
       [1440, 900],
     ] as const)
       expect(columns(at(width, height)), `${width}`).toBe(false)
+  })
+
+  it('keeps None, and what could not be read, in words in the two columns', () => {
+    const quiet = at(390, 844)
+      .split('}')
+      .filter((rule) => /\.sb-r\s*\{font-size:\s*0/.test(rule))
+    expect(quiet).toHaveLength(1)
+    for (const kept of ['.is-none', '.is-unread', '.is-need']) expect(quiet[0]).toContain(kept)
   })
 })

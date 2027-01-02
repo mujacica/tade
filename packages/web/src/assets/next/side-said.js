@@ -38,6 +38,9 @@ export function filesSaid(body) {
   return { n: null, said: `${n} ${word}${n === 1 ? '' : 's'}`, none: false }
 }
 
+/** Said where the read came to nothing, so that a silent section is never taken for an empty one. */
+const UNREAD = { n: null, said: 'Could not be read', none: false, unread: true }
+
 /** The words for the project shown; `drawn` is called as each comes. */
 export function sideSaid(ctx, drawn) {
   let project = null
@@ -46,12 +49,16 @@ export function sideSaid(ctx, drawn) {
 
   async function read(key, path, words) {
     const asked = project
-    const answer = await ctx.ask('GET', path)
-    if (asked !== project || answer?.status !== 200) return
-    const came = words(answer.body)
+    let came = null
+    try {
+      const answer = await ctx.ask('GET', path)
+      if (answer?.status === 200) came = words(answer.body)
+    } catch {
+      // Said as any other read that came to nothing.
+    }
+    if (asked !== project) return
     // One that could not be read leaves what was last said of it.
-    if (came === null) return
-    said[key] = came
+    said[key] = came ?? said[key] ?? UNREAD
     drawn()
   }
 
@@ -65,15 +72,12 @@ export function sideSaid(ctx, drawn) {
       } else if (Date.now() - at < SAID_MS) return
       at = Date.now()
       const base = view.branch?.base ? `vs ${view.branch.base.replace(/^origin\//, '')}` : ''
-      // A closed section then says only what its rows do; opening it says what went wrong.
-      for (const one of [
-        read('docs', docPath('list', { from: '0', of: `p:${project}` }), docsSaid),
-        read('changes', treePath(view.tree, 'changes', { from: '' }), (body) =>
-          changesSaid(body, base),
-        ),
-        read('files', treePath(view.tree, 'folder', { path: '', from: '' }), filesSaid),
-      ])
-        one.catch(() => {})
+      // Opening one that could not be read says what went wrong.
+      void read('docs', docPath('list', { from: '0', of: `p:${project}` }), docsSaid)
+      void read('changes', treePath(view.tree, 'changes', { from: '' }), (body) =>
+        changesSaid(body, base),
+      )
+      void read('files', treePath(view.tree, 'folder', { path: '', from: '' }), filesSaid)
     },
   }
 }
