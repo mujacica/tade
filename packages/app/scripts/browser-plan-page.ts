@@ -131,6 +131,10 @@ const LIST = `(() => { let at = document.querySelector('.q-plan'); while (at && 
 
 async function opened(made: Engine, origin: string, state: object, at: Size, dark: boolean) {
   const context = await contextOf(made, at, dark, state)
+  // The queue folds on the side as it comes: opened here, as this device would keep it.
+  await context.addInitScript({
+    content: `localStorage.setItem('tade:side:folds', '{"queue":true}')`,
+  })
   const page = await context.newPage()
   page.on('pageerror', (one) => note('errors', at.name, false, one.message ?? ''))
   return { context, page, go: (path: string) => page.goto(origin + path) }
@@ -314,14 +318,13 @@ async function still(made: Engine, origin: string, state: object) {
   }
 }
 
-/** The heading's parts as they are drawn: each one's box, its count, and the finger's room. */
+/** The heading and the row under it as they are drawn: each part's box, the count, and the finger's room. */
 const HEAD = `(() => {
-  const box = (one) => { const at = document.querySelector('.q-head ' + one)?.getBoundingClientRect(); return at && { l: at.left, r: at.right, y: at.top + at.height / 2, w: at.width, h: at.height } }
-  const top = document.querySelector('.q-head .sb-h')
+  const part = document.querySelector('.side [data-section=queue]')
+  const box = (one) => { const at = part.querySelector(one)?.getBoundingClientRect(); return at && { l: at.left, r: at.right, y: at.top + at.height / 2, w: at.width, h: at.height } }
+  const top = part.querySelector('.sb-h')
   const held = top.querySelector('.sb-r')
-  const on = held.getBoundingClientRect()
-  const over = [...document.querySelectorAll('.q-head .q-plan, .q-head .q-scopes .btn, .q-head .sb-n')].some((one) => { const at = one.getBoundingClientRect(); return at.left < on.right + 4 && at.right > on.left - 4 && at.top < on.bottom && at.bottom > on.top })
-  return { wide: document.querySelector('.q-head').clientWidth, count: top.querySelector('.sb-n').textContent, words: top.querySelector('.sb-n').getBoundingClientRect().right, whole: held.textContent === '' || (held.scrollWidth <= held.clientWidth && on.width > 20 && !over), top: box('.sb-h'), plan: box('.q-plan'), scopes: box('.q-scopes'), all: box('.q-scopes .btn'), next: box('.q-scopes .btn + .btn') }
+  return { wide: part.clientWidth, over: top.scrollWidth > top.clientWidth, count: top.querySelector('.sb-n').textContent, whole: held.textContent === '' || held.scrollWidth <= held.clientWidth, top: box('.sb-h'), plan: box('.q-plan'), scopes: box('.q-scopes'), all: box('.q-scopes .btn'), next: box('.q-scopes .btn + .btn') }
 })()`
 
 interface Box {
@@ -332,7 +335,7 @@ interface Box {
   h: number
 }
 
-/** Heading, count and `plan` on one row; `all · next` with them where there is room, under them where not. */
+/** The heading whole with its count, and `all · next` and `plan` on one row under it. */
 async function headings(made: Engine, origin: string, state: object) {
   const at = (name: string, side?: number, paused = false) => ({ name, side, paused })
   const LISTS = [
@@ -353,25 +356,27 @@ async function headings(made: Engine, origin: string, state: object) {
     await page.waitForSelector('.q-scopes .btn + .btn')
     await page.waitForTimeout(300)
     if (paused)
-      await page.evaluate(`document.querySelector('.q-head .sb-r').textContent = 'paused'`)
+      await page.evaluate(
+        `document.querySelector('.side [data-section=queue] .sb-r').textContent = 'paused'`,
+      )
     const got = (await page.evaluate(HEAD)) as {
       wide: number
+      over: boolean
       count: string
-      words: number
       whole: boolean
     } & Record<'top' | 'plan' | 'scopes' | 'all' | 'next', Box>
     const where = `head-${name}${side ?? ''}${paused ? '-paused' : ''}`
-    const one = Math.abs(got.scopes.y - got.top.y) < 2
-    const edge = one ? got.scopes.l : got.plan.l
+    const gap = got.plan.l - got.scopes.r
     note(
       'heading',
       where,
       got.count === '20' &&
         got.whole &&
-        Math.abs(got.plan.y - got.top.y) < 2 &&
-        edge - got.words >= 8 &&
-        (one || got.scopes.y - got.scopes.h / 2 >= got.top.y + got.top.h / 2 - 1),
-      `${got.wide} wide, ${one ? 'one row' : 'two rows'}, ${Math.round(edge - got.words)}px after the count`,
+        !got.over &&
+        Math.abs(got.plan.y - got.scopes.y) < 2 &&
+        gap >= 8 &&
+        got.scopes.y - got.scopes.h / 2 >= got.top.y + got.top.h / 2 - 1,
+      `${got.wide} wide, ${Math.round(gap)}px between its two presses`,
     )
     if (size(name).touch)
       note(
