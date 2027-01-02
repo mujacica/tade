@@ -1538,7 +1538,7 @@ describe('the Accounts page', () => {
       error: 'One header at a time.',
     })
     const key = promptPanel('account-key', "box's API key", 'KEY')
-    expect(panelKey(key, 'enter', '\r').submit).toBeUndefined()
+    expect(panelKey(key, 'enter', '\r').submit).toBe(false)
     expect(panelKey({ ...key, empty: true }, 'enter', '\r').submit).toBe(true)
   })
 

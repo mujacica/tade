@@ -91,6 +91,15 @@ const railOf = (state: AppState, over: Partial<Frame>, width: number, height = 2
     stripTerminalSequences(row),
   )
 
+/** A machine's name row is drawn, not only a cap or one of its neighbours. */
+const machineBox = (drawn: ReturnType<typeof draw>, machine: string | null, letter: string) =>
+  drawn.hits.some(
+    (hit) =>
+      hit.target.kind === 'machine' &&
+      hit.target.machine === machine &&
+      stripTerminalSequences(drawn.rows[hit.row] ?? '').includes(`[${letter}]`),
+  )
+
 describe('the rail’s width', () => {
   it('snaps between the boxes and a name back to the boxes, and stops where nothing is cut', () => {
     expect(railWidthOf(undefined)).toBe(RAIL.boxes)
@@ -359,9 +368,19 @@ describe('the Inbox’s tile', () => {
   it('draws the rail with no server linked while anything waits, and not otherwise, on a narrow window', () => {
     // Below `RAIL.always` the rail is drawn only for a reason; from it, always.
     const narrow = (waiting: Waiting[]) => frame({ waiting, width: RAIL.always - 1 })
-    const rows = (waiting: Waiting[]) =>
-      draw(world(), narrow(waiting)).rows.map((row) => stripTerminalSequences(row))
-    expect(rows([asked('a')])[3]?.slice(0, RAIL.boxes + 1)).toBe('▌ [1] │')
+    const rows = (waiting: Waiting[], state: AppState = world()) =>
+      draw(state, narrow(waiting)).rows.map((row) => stripTerminalSequences(row))
+    const waiting = [asked('a')]
+    const initial = draw(world(), narrow(waiting))
+    // The bar takes the gap after the box; it does not cover the count.
+    expect(rows(waiting)[3]?.slice(0, RAIL.boxes + 1)).toBe('▌ [1]█│')
+    expect(machineBox(initial, null, 'M')).toBe(false)
+    const reach = reachOf(initial.hits, 'rail')
+    expect(reach).toMatchObject({ total: 13, shown: 11 })
+    const moved = scrollBy(world(), 'rail', 99, reach)
+    expect(moved.railScroll).toBe(2)
+    // This machine is below the To-do tile, and scrolling brings its name row into view.
+    expect(machineBox(draw(moved, narrow(waiting)), null, 'M')).toBe(true)
     expect(rows([])[2]?.startsWith(' ')).toBe(true)
     expect(draw(world(), narrow([])).hits.some((hit) => sameTarget(hit.target, INBOX_TILE))).toBe(
       false,
@@ -585,13 +604,14 @@ describe('the rail opened', () => {
       linked(server('vps', { link: 'down', asOf: null, heard: false })),
       RAIL.most,
     )
-    expect(never[12]?.trim()).toBe('down')
+    expect(never[15]?.trim()).toBe('down')
   })
 })
 
 describe('the window with a server linked', () => {
   it('draws the rail down the left of the side and the pane, its edge a handle, and never beside the bottom panel', () => {
-    const drawn = draw(world(), frame(linked(server('vps'))))
+    const input = frame(linked(server('vps')))
+    const drawn = draw(world(), input)
     const rows = drawn.rows.map((row) => stripTerminalSequences(row))
     expect(rows.every((row) => row.length === rows[0]?.length)).toBe(true)
     // The bottom panel's row of tabs starts at the window's left edge: the rail stops above it.
@@ -604,7 +624,13 @@ describe('the window with a server linked', () => {
     )
     expect(edges.length).toBe(strip - 2)
     expect(edges.every((hit) => hit.row < strip)).toBe(true)
-    expect(drawn.hits.some((hit) => hit.target.kind === 'machine' && hit.row === 2 + 8)).toBe(true)
+    // The server is below the To-do tile and the short rail's first page.
+    expect(machineBox(drawn, 'vps', 'V')).toBe(false)
+    const reach = reachOf(drawn.hits, 'rail')
+    expect(reach).toMatchObject({ total: 16, shown: 11 })
+    const moved = scrollBy(world(), 'rail', 99, reach)
+    expect(moved.railScroll).toBe(5)
+    expect(machineBox(draw(moved, input), 'vps', 'V')).toBe(true)
   })
 
   it('draws no machine with no server linked on a narrow window, as it always was', () => {
@@ -805,8 +831,8 @@ describe('what goes to which orchestrator, standing on a server', () => {
 
 describe('the wheel on the rail', () => {
   const many = linked(...['a1', 'b2', 'c3', 'd4', 'e5', 'f6', 'g7'].map((name) => server(name)))
-  // The Inbox, Threads, this machine and seven servers at three grid rows
-  // each, plus the rule: 31 rows, so a rail of ten has a bar.
+  // The Inbox, Threads, To-do, this machine and seven servers at three grid rows
+  // each, plus the rule: 34 rows, so a rail of ten has a bar.
   const drawn = (state: AppState) =>
     renderRail(state, frame(many), RAIL.boxes, 10, PLAIN, NO_POINTER)
 
@@ -814,16 +840,20 @@ describe('the wheel on the rail', () => {
     const rail = drawn(world())
     expect(rail.rows).toHaveLength(10)
     const reach = reachOf(rail.hits, 'rail')
-    expect(reach).toMatchObject({ total: 31, shown: 10 })
+    expect(reach).toMatchObject({ total: 34, shown: 10 })
     // Every row answers the wheel, wherever on it the pointer is.
     for (let row = 0; row < 10; row++) expect(scrollAt(rail.hits, 1, row)).toBe('rail')
-    const moved = scrollBy(world(), 'rail', 6, reach)
-    expect(moved.railScroll).toBe(6)
+    const moved = scrollBy(world(), 'rail', 9, reach)
+    expect(moved.railScroll).toBe(9)
     const rows = drawn(moved).rows.map((row) => stripTerminalSequences(row))
-    // Down past the Inbox's and Threads' boxes: the rule is now at the top.
+    // Down past the Inbox's, Threads' and To-do's boxes: the rule is now at the top.
     expect(rows[0]?.slice(0, RAIL.boxes - 1)).toBe('─────')
-    // Clamped to the last machine at the foot.
-    expect(scrollBy(world(), 'rail', 99, reach).railScroll).toBe(21)
+    // Clamped to the last machine at the foot, with its name row actually drawn.
+    const last = scrollBy(world(), 'rail', 99, reach)
+    expect(last.railScroll).toBe(24)
+    expect(
+      drawn(last).hits.some((hit) => hit.target.kind === 'machine' && hit.target.machine === 'g7'),
+    ).toBe(true)
   })
 
   it('swallows nothing where every machine fits', () => {
