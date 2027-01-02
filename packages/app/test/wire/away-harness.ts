@@ -501,8 +501,8 @@ export async function machine(over: MachineOptions = {}): Promise<Machine> {
     changes: () => [],
     vitals: (task: string) => saidOn.get(task)?.said ?? null,
     spendByTask: () => {
-      const out: Record<string, Spend> = {}
-      for (const [task, one] of saidOn) out[task] = { ...noSpend(), ...one.tokens }
+      const out = new Map<string, Spend>()
+      for (const [task, one] of saidOn) out.set(task, { ...noSpend(), ...one.tokens })
       return out
     },
     useConfig: () => {},

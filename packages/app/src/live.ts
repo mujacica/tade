@@ -26,10 +26,12 @@ import {
   isInside,
   type KeyReading,
   type KeySpend,
-  keySpendFrom,
+  keySpendOf,
+  keyWeekFrom,
   type LookSays,
   letGoAt,
   noSpend,
+  plusSpend,
   pricesFrom,
   type Queued,
   type QueueFacts,
@@ -42,6 +44,8 @@ import {
   ruleMet,
   type Spend,
   type SpendReport,
+  SpendSums,
+  type SumsBy,
   settledFrom,
   spendFrom,
   startOfToday,
@@ -244,18 +248,9 @@ function sessionMovesForward(journal: Spend | undefined, session: Spend): boolea
   )
 }
 
-const NO_SESSIONS: Readonly<Record<string, SessionUsage>> = {}
-const NO_HELD: Readonly<Record<string, readonly TadeEvent[]>> = {}
-
-/** Two spends as one: every count added, and money if either had some. `add` is per event, so this is its sum. */
-function plusSpend(a: Spend, b: Spend): Spend {
-  const out = { ...a } as Record<string, number | boolean>
-  for (const [key, value] of Object.entries(b)) {
-    if (typeof value === 'boolean')
-      out[key] = (a as unknown as Record<string, boolean>)[key] || value
-    else out[key] = ((a as unknown as Record<string, number>)[key] ?? 0) + value
-  }
-  return out as unknown as Spend
+/** What is known of each task, asked for by its name; the same object until something of it moves. */
+export interface ByTask<T> {
+  get(task: string): T | undefined
 }
 
 export class Live {
@@ -348,26 +343,6 @@ export class Live {
   private readonly opened: number
   /** The last spend fold, and the day and the event count it was of. */
   private spent: { since: number; of: number; report: SpendReport } | null = null
-  /** The last whole-journal fold by task, and the live session totals it was overlaid with. */
-  private spentEver: {
-    journal: SpendReport['byTask']
-    sessions: Readonly<Record<string, SessionUsage>>
-    held: Readonly<Record<string, readonly TadeEvent[]>>
-    byTask: SpendReport['byTask']
-  } | null = null
-  /**
-   * The journal's own fold by task, apart from what is in flight: what the
-   * count of usage lines and the config it was priced under make it. A line
-   * moves one task's row, so only the tasks a new line named are folded again
-   * (`spendMoved`) — folding all of them was 150–600 ms inside a frame.
-   */
-  private spentByTask: {
-    of: number
-    config: Config
-    byTask: SpendReport['byTask']
-  } | null = null
-  /** The tasks a usage line named since `spentByTask` was folded. */
-  private spendMoved = new Set<string>()
   /** Providers' own figures, cached apart from the status beat that asks for them. */
   private readonly keyReadings: KeyReadings | null
   /** The last API-key fold, and the day, event count and provider readings it was of. */
@@ -379,11 +354,6 @@ export class Live {
   } | null = null
   /** The last runtime fold: the day, the run events and the moment it was of. */
   private ran: { since: number; of: number; at: number; report: RuntimeReport } | null = null
-  /** The last whole-life working time by task, and the run events it was of. */
-  private workedEver: { of: number; byTask: ReadonlyMap<string, TaskWorked> } | null = null
-  /** The latest run of each task, and the journal version its state moment was read at. */
-  private runEver: { version: number; byTask: ReadonlyMap<string, TaskRun> } | null = null
-  private runVersion = 0
   /** One clock for every agent row, not one timer per row. */
   private runtimeTimer: NodeJS.Timeout | null = null
   private runtimeSecond = 0
@@ -584,14 +554,16 @@ export class Live {
     const inbox = [...read.inbox.filter((event) => event.type !== 'task_done'), ...finishes]
     inbox.sort(inOrder)
     await aTurn()
+    // The sums the first frame asks for, a slice a turn: whole, they held it for a third of a second.
+    const today = startOfToday(this.now())
+    for (const since of [0, keyWeekFrom(this.now()), today])
+      while (this.sums.step(read.usage, since, this.sumsBy(), 1_000)) await aTurn()
+    await aTurn()
 
     // Each finish where its gate let go of it; one still held is said when it does.
     this.journal.push(...recent)
     this.usage = read.usage
     this.did = read.activity
-    // A new fold altogether: every task is folded again from it.
-    this.spentByTask = null
-    this.spendMoved = new Set()
     this.finished = finished
     this.gates = gatesFrom(read.told, this.gatedBy)
     this.closes = closes
@@ -616,7 +588,6 @@ export class Live {
     for (const why of read.failed) this.opts.onWarning?.(why)
     this.upTo = read.upTo
     this.read = true
-    this.runVersion++
     this.revisions++
     const heard = this.heard ?? []
     this.heard = null
@@ -1428,12 +1399,7 @@ export class Live {
     // Priced the same way the Spend page prices it, so the strip's figure and
     // the page's are one number: a harness that says it prices nothing still
     // has a rate for the model it ran on.
-    const report = spendFrom(this.usage.events, {
-      since,
-      prices: pricesFrom(this.opts.config.prices),
-      accounts: this.opts.config.accounts,
-      renamed: (name) => this.opts.client.accountNow(name),
-    })
+    const report = this.sums.since(this.usage, since, this.sumsBy())
     this.spent = { since, of: this.usage.size, report }
     return report
   }
@@ -1458,12 +1424,11 @@ export class Live {
     if (kept && kept.since === since && kept.of === this.usage.size && kept.readings === readings) {
       return kept.rows
     }
-    const rows = keySpendFrom(this.usage.events, readings, {
-      now,
-      prices: pricesFrom(this.opts.config.prices),
-      accounts: this.opts.config.accounts,
-      renamed: (name) => this.opts.client.accountNow(name),
-    })
+    const paid = (from: number) => this.sums.providers(this.usage, from, this.sumsBy())
+    const rows = keySpendOf(
+      { ever: paid(0), today: paid(since), week: paid(keyWeekFrom(now)) },
+      readings,
+    )
     this.keyFold = { since, of: this.usage.size, readings, rows }
     return rows
   }
@@ -1478,66 +1443,50 @@ export class Live {
    * session is empty or has gone.
    *
    * An agent's row is about that agent, and an agent is not a day. The day's figure stays the
-   * strip's and the Spend page's, which say their range. Kept by the journal's size and the live
-   * sessions' identity, so an unchanged frame hands back the same object; null until the lists are
-   * read, which is unknown and never nought.
+   * strip's and the Spend page's, which say their range. Asked by the task's name, because the
+   * journal names thousands and a window draws a few; null until the lists are read, which is
+   * unknown and never nought.
    */
-  spendByTask(): SpendReport['byTask'] | null {
-    if (!this.read) return null
-    const workers = this.opts.client.workers
-    const sessions = workers?.sessionSpend?.() ?? NO_SESSIONS
-    const held = workers?.heldSpend?.() ?? NO_HELD
-    const journal = this.journalSpendByTask()
-    const kept = this.spentEver
-    // A live session's total moves several times a second while agents work:
-    // that is an overlay on the journal's fold, never a reason to fold it again.
-    if (kept && kept.journal === journal && kept.sessions === sessions && kept.held === held) {
-      return kept.byTask
-    }
-    const merged = { ...journal }
-    const inFlight = Object.values(held).flat()
-    if (inFlight.length > 0) {
-      const { byTask: flying } = spendFrom(inFlight, {
-        since: 0,
-        prices: pricesFrom(this.opts.config.prices),
-        accounts: this.opts.config.accounts,
-      })
-      for (const [task, spend] of Object.entries(flying)) {
-        const was = merged[task]
-        merged[task] = was ? plusSpend(was, spend) : spend
-      }
-    }
-    for (const [task, usage] of Object.entries(sessions)) {
-      const session = spendInSession(usage)
-      if (sessionMovesForward(merged[task], session)) merged[task] = session
-    }
-    this.spentEver = { journal, sessions, held, byTask: merged }
-    return merged
+  spendByTask(): ByTask<Spend> | null {
+    return this.read ? this.spentEver : null
   }
 
-  /** The journal's usage folded by task, again only for the tasks a new line named. */
-  private journalSpendByTask(): SpendReport['byTask'] {
-    const kept = this.spentByTask
-    const config = this.opts.config
-    if (kept && kept.of === this.usage.size && kept.config === config) return kept.byTask
-    const window = { since: 0, prices: pricesFrom(config.prices), accounts: config.accounts }
-    let byTask: SpendReport['byTask']
-    if (!kept || kept.config !== config) {
-      byTask = spendFrom(this.usage.events, window).byTask
-    } else {
-      const moved = this.spendMoved
-      const lines = this.usage.events.filter((event) => event.task && moved.has(event.task))
-      const fresh = spendFrom(lines, window).byTask
-      byTask = { ...kept.byTask }
-      for (const task of moved) {
-        const spend = fresh[task]
-        if (spend) byTask[task] = spend
-        else delete byTask[task]
-      }
+  private readonly spentEver: ByTask<Spend> = { get: (task) => this.spentBy(task) }
+
+  private spentBy(task: string): Spend | undefined {
+    const workers = this.opts.client.workers
+    const session = workers?.sessionSpend?.()[task]
+    const held = workers?.heldSpend?.()[task]
+    const by = this.sumsBy()
+    const journal = this.sums.task(this.usage, 0, by, task)
+    if (session === undefined && !held?.length) return journal
+    let spent = journal
+    if (held?.length) {
+      const flying = spendFrom(held, { since: 0, prices: by.prices, accounts: by.accounts })
+      const more = flying.byTask[task]
+      if (more) spent = spent ? plusSpend(spent, more) : more
     }
-    this.spendMoved = new Set()
-    this.spentByTask = { of: this.usage.size, config, byTask }
-    return byTask
+    if (session !== undefined) {
+      const said = spendInSession(session)
+      if (sessionMovesForward(spent, said)) return said
+    }
+    return spent
+  }
+
+  /** What was spent since a moment, kept between the lines that add to it. */
+  private readonly sums = new SpendSums()
+  private by: { config: Config; says: SumsBy } | null = null
+
+  /** How the lines are priced and named, for as long as the config says the same of it. */
+  private sumsBy(): SumsBy {
+    const config = this.opts.config
+    if (this.by?.config !== config) {
+      const { prices, accounts } = config
+      const rule = JSON.stringify([prices, accounts])
+      const renamed = (name: string | null) => this.opts.client.accountNow(name)
+      this.by = { config, says: { rule, prices: pricesFrom(prices), accounts, renamed } }
+    }
+    return this.by.says
   }
 
   /**
@@ -1566,32 +1515,28 @@ export class Live {
 
   /**
    * How long each task's agents have worked, over its whole life, and when its
-   * turn under way began (`RuntimeFold.workedByTask`): what an agent's lane
+   * turn under way began (`RuntimeFold.workedOf`): what an agent's lane
    * says as `worked 15m 10s` and `turn 2m 4s`, for the surfaces that do not
-   * draw its lane (the away view). Kept as `spendByTask` is, by the count of
-   * run lines folded — the clock is the reader's to add. Null until the lists
-   * are read: unknown, never nought.
+   * draw its lane (the away view). Asked by name as `spendByTask` is, and the
+   * clock is the reader's to add. Null until the lists are read: unknown,
+   * never nought.
    */
-  workedByTask(): ReadonlyMap<string, TaskWorked> | null {
-    if (!this.read) return null
-    const kept = this.workedEver
-    if (kept && kept.of === this.runtime.size) return kept.byTask
-    const byTask = this.runtime.workedByTask()
-    this.workedEver = { of: this.runtime.size, byTask }
-    return byTask
+  workedByTask(): ByTask<TaskWorked> | null {
+    return this.read ? this.workedEver : null
   }
 
+  private readonly workedEver: ByTask<TaskWorked> = { get: (task) => this.runtime.workedOf(task) }
+
   /** The current or latest run of each task, with the moment its present state began. */
-  runByTask(): ReadonlyMap<string, TaskRun> | null {
-    if (!this.read) return null
-    const kept = this.runEver
-    if (kept && kept.version === this.runVersion) return kept.byTask
-    const byTask = new Map<string, TaskRun>()
-    for (const [task, run] of this.runtime.latestRunsByTask()) {
-      byTask.set(task, { ...run, stateSince: this.began.of(task) })
-    }
-    this.runEver = { version: this.runVersion, byTask }
-    return byTask
+  runByTask(): ByTask<TaskRun> | null {
+    return this.read ? this.runEver : null
+  }
+
+  private readonly runEver: ByTask<TaskRun> = {
+    get: (task) => {
+      const run = this.runtime.latestRunOf(task)
+      return run && { ...run, stateSince: this.began.of(task) }
+    },
   }
 
   /** A rendered snapshot of a lane's screen, or nothing if it has none. */
@@ -1934,16 +1879,13 @@ export class Live {
     if (event.type !== 'task_done') this.journal.push(event)
     this.usage.add(event)
     this.did.add(event)
-    if (event.type === 'usage' && event.task) this.spendMoved.add(event.task)
     if ((RUNTIME_READS as readonly string[]).includes(event.type)) {
       this.runtime.add(event)
       this.began.add(event)
-      this.runVersion++
     }
     if (event.task && event.type === 'task_done') {
       for (const [task, done] of finishedFrom([event])) this.finished.set(task, done)
       this.finishes++
-      this.runVersion++
     }
     gateStep(this.gates, event, this.gatedBy)
     closeStep(this.closes, event)

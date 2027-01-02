@@ -50,6 +50,7 @@ import { type RunTask, runsIn } from '../away-factory.ts'
 import { projectLines } from '../away-lifecycle.ts'
 import { sinceOf } from '../away-since.ts'
 import type { ActionsView, NoteShown } from '../frame.ts'
+import type { ByTask } from '../live.ts'
 import { projects } from '../model.ts'
 import type { Transcript } from '../transcript.ts'
 import type { Wiring } from './context.ts'
@@ -302,7 +303,7 @@ export function vitalsOf(
   return (task, ran) => {
     const said = live.vitals?.(task) ?? null
     const time = worked?.get(task) ?? null
-    const spend = spent?.[task] ?? null
+    const spend = spent?.get(task) ?? null
     const run = runs?.get(task) ?? null
     const input = spend === null ? 0 : spend.input + spend.cacheRead + spend.cacheWrite
     const output = spend?.output ?? 0
@@ -588,11 +589,11 @@ export interface Held extends DeskRead {
     contextTokens?: number | null
   } | null
   /** Each task's working time over its whole life (`Live.workedByTask`). */
-  workedByTask?(): ReadonlyMap<string, TaskWorked> | null
+  workedByTask?(): ByTask<TaskWorked> | null
   /** Each task's spend over its whole life (`Live.spendByTask`). */
-  spendByTask?(): Record<string, Spend> | null
+  spendByTask?(): ByTask<Spend> | null
   /** Each task's current or latest run and state moment (`Live.runByTask`). */
-  runByTask?(): ReadonlyMap<string, TaskRunTime & { stateSince: number | null }> | null
+  runByTask?(): ByTask<TaskRunTime & { stateSince: number | null }> | null
 }
 
 /**

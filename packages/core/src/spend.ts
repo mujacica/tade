@@ -550,19 +550,67 @@ export interface KeySpend {
   problem: string | null
 }
 
+/** Two spends as one: every count added, and money if either had some. */
+export function plusSpend(a: Spend, b: Spend): Spend {
+  const out = { ...a } as Record<string, number | boolean>
+  for (const [key, value] of Object.entries(b)) {
+    if (typeof value === 'boolean')
+      out[key] = (a as unknown as Record<string, boolean>)[key] || value
+    else out[key] = ((a as unknown as Record<string, number>)[key] ?? 0) + value
+  }
+  return out as unknown as Spend
+}
+
+/** Each bucket of two records as one. */
+export function plusSpends(
+  a: Readonly<Record<string, Spend>>,
+  b: Readonly<Record<string, Spend>>,
+): Record<string, Spend> {
+  const out = { ...a }
+  for (const [key, spend] of Object.entries(b)) {
+    const was = out[key]
+    out[key] = was ? plusSpend(was, spend) : spend
+  }
+  return out
+}
+
+const nothingSpent = (): SpendReport => ({
+  total: noSpend(),
+  byProject: {},
+  byTask: {},
+  byModel: {},
+  byHarness: {},
+  byAccount: {},
+  byProvider: {},
+})
+
 /** No window at all means everything ever recorded. */
 export function spendFrom(
   events: readonly TadeEvent[],
   window: SpendWindow = { since: 0 },
 ): SpendReport {
-  const report: SpendReport = {
-    total: noSpend(),
-    byProject: {},
-    byTask: {},
-    byModel: {},
-    byHarness: {},
-    byAccount: {},
-    byProvider: {},
+  return spendInto(nothingSpent(), events, window)
+}
+
+/**
+ * More lines added to `report`, which is the one handed back. Each sum they add to is made again
+ * and put in the place of the one that was, so a `Spend` already handed out never changes.
+ */
+export function spendInto(
+  report: SpendReport,
+  events: readonly TadeEvent[],
+  window: SpendWindow,
+): SpendReport {
+  if (events.length === 0) return report
+  report.total = { ...report.total }
+  const mine = new Set<Spend>()
+  const into = (buckets: Record<string, Spend>, key: string): Spend => {
+    const found = buckets[key]
+    if (found !== undefined && mine.has(found)) return found
+    const made = found === undefined ? noSpend() : { ...found }
+    mine.add(made)
+    buckets[key] = made
+    return made
   }
   // Unwindowed on purpose: a run that began before the window still says what
   // the money spent inside it was spent on.
@@ -638,13 +686,27 @@ export function keySpendFrom(
     accounts: opts.accounts,
     ...(opts.renamed ? { renamed: opts.renamed } : {}),
   }
-  const ever = spendFrom(events, { ...common, since: 0 })
-  const today = spendFrom(events, { ...common, since: startOfToday(opts.now) })
-  const week = spendFrom(events, {
-    ...common,
-    since: startOfToday(opts.now) - KEY_WEEK_MS,
-  })
-  const used = Object.entries(ever.byProvider)
+  return keySpendOf(
+    {
+      ever: spendFrom(events, { ...common, since: 0 }).byProvider,
+      today: spendFrom(events, { ...common, since: startOfToday(opts.now) }).byProvider,
+      week: spendFrom(events, { ...common, since: keyWeekFrom(opts.now) }).byProvider,
+    },
+    readings,
+  )
+}
+
+/** When the week an API key's spend is said over began. */
+export function keyWeekFrom(now: number): number {
+  return startOfToday(now) - KEY_WEEK_MS
+}
+
+/** `keySpendFrom`, of each provider's sums somebody has already: ever, today's and the week's. */
+export function keySpendOf(
+  { ever, today, week }: Record<'ever' | 'today' | 'week', Readonly<Record<string, Spend>>>,
+  readings: readonly KeyReading[],
+): KeySpend[] {
+  const used = Object.entries(ever)
     .filter(
       ([provider, spend]) =>
         provider !== UNRECORDED && (spend.hasCost || spend.tokens > spend.tokensOnPlan),
@@ -659,8 +721,8 @@ export function keySpendFrom(
     return {
       provider,
       credential: reading?.credential ?? null,
-      today: today.byProvider[provider] ?? noSpend(),
-      week: week.byProvider[provider] ?? noSpend(),
+      today: today[provider] ?? noSpend(),
+      week: week[provider] ?? noSpend(),
       reportedUsd: reading?.reportedUsd ?? null,
       creditRemaining: reading?.creditRemaining ?? null,
       limit: reading?.limit ?? null,
@@ -796,13 +858,6 @@ function chargeOf(
   // look exactly like a real one.
   if (!price || listed === null) return { ...nothing, priced: false }
   return { ...nothing, usd: listed, kind: listed > 0 ? 'listed' : null, priced: true }
-}
-
-/** The bucket for this key, made on first sight. */
-function into(buckets: Record<string, Spend>, key: string): Spend {
-  const found = buckets[key] ?? noSpend()
-  buckets[key] = found
-  return found
 }
 
 function add(spend: Spend, event: TadeEvent, charge: Charged): void {

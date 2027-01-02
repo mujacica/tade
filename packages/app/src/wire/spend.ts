@@ -1,17 +1,9 @@
-import {
-  answersFor,
-  listPriceOf,
-  noSpend,
-  planStandings,
-  pricedOf,
-  pricesFrom,
-  type SpendReport,
-  type TaskWorked,
-} from '@tade/core'
-import type { Frame, TaskRun, TaskSpent } from '../frame.ts'
+import { answersFor, listPriceOf, noSpend, planStandings, pricedOf, pricesFrom } from '@tade/core'
+import type { Frame, TaskSpent } from '../frame.ts'
 import { projects } from '../model.ts'
 import { spendPanel } from '../panels/spend/state.ts'
 import { apiKeyRows, nextPlanSlot, spendView } from '../spend.ts'
+import { same } from '../view/last-frame.ts'
 import type { Actions, Subject, Wiring } from './context.ts'
 
 // What the agents cost, and what a subscription has used up.
@@ -43,13 +35,8 @@ export class Spend implements Subject {
   private readonly wire: Wiring
   /** The last page folded: what it was of, when, and the answer. */
   private folded: { key: string; at: number; view: NonNullable<Frame['spendView']> } | null = null
-  /** The agent rows' spend, latest runs and worked turns, kept until an input moves. */
-  private rows: {
-    ever: SpendReport['byTask'] | null
-    runs: ReadonlyMap<string, TaskRun> | null
-    worked: ReadonlyMap<string, TaskWorked> | null
-    byTask: Readonly<Record<string, TaskSpent>>
-  } | null = null
+  /** The agent rows' spend, latest runs and worked turns, as last said. */
+  private rows: Readonly<Record<string, TaskSpent>> = {}
 
   constructor(wire: Wiring) {
     this.wire = wire
@@ -61,9 +48,6 @@ export class Spend implements Subject {
     // Null until the journal has been read, and then there is no figure at
     // all rather than a nought: what was spent is unknown, not nothing.
     const spent = live?.spendToday() ?? null
-    // An agent's row is its whole life, never the day's share of it: an agent
-    // that ran across midnight said half on its row and all of it in its lane.
-    const ever = live?.spendByTask() ?? null
     const ran = live?.runtimeToday() ?? null
     const keys = live?.apiKeySpend() ?? null
     return {
@@ -81,7 +65,7 @@ export class Spend implements Subject {
               usdAtList: spent.total.usdAtList,
               listPrice: listPriceOf(spent.total),
               unpricedBill: spent.total.tokensUnpriced > spent.total.tokensOnPlan,
-              byTask: this.byTask(ever),
+              byTask: this.byTask(),
               ...(ran ? { runtime: ran.total } : {}),
             },
           }
@@ -90,23 +74,35 @@ export class Spend implements Subject {
     }
   }
 
-  /** Each agent's whole-life spend, latest run and real worked time beside it. */
-  private byTask(ever: SpendReport['byTask'] | null): Readonly<Record<string, TaskSpent>> {
-    const runs = this.wire.live?.runByTask() ?? null
-    const worked = this.wire.live?.workedByTask() ?? null
-    const kept = this.rows
-    if (kept && kept.ever === ever && kept.runs === runs && kept.worked === worked) {
-      return kept.byTask
+  /**
+   * Each agent's whole-life spend, latest run and real worked time beside it,
+   * for the agents there is a row for: the journal names thousands that have
+   * none. Its whole life and never the day's share of it: an agent that ran
+   * across midnight said half on its row and all of it in its lane. A row
+   * nothing moved is the row it was.
+   */
+  private byTask(): Readonly<Record<string, TaskSpent>> {
+    const live = this.wire.live
+    const ever = live?.spendByTask() ?? null
+    const runs = live?.runByTask() ?? null
+    const worked = live?.workedByTask() ?? null
+    const was = this.rows
+    const rows: Record<string, TaskSpent> = {}
+    for (const { task } of this.wire.state.panes) {
+      const spent = ever?.get(task)
+      const run = runs?.get(task)
+      const time = worked?.get(task)
+      if (!spent && !run && !time) continue
+      const row = {
+        ...(spent ?? noSpend()),
+        ...(run ? { run } : {}),
+        ...(time ? { worked: time } : {}),
+      }
+      const before = was[task]
+      rows[task] = before !== undefined && same(before, row) ? before : row
     }
-    const byTask: Record<string, TaskSpent> = { ...(ever ?? {}) }
-    for (const [task, run] of runs ?? []) {
-      byTask[task] = { ...noSpend(), ...byTask[task], run }
-    }
-    for (const [task, time] of worked ?? []) {
-      byTask[task] = { ...noSpend(), ...byTask[task], worked: time }
-    }
-    this.rows = { ever, runs, worked, byTask }
-    return byTask
+    if (!same(was, rows)) this.rows = rows
+    return this.rows
   }
 
   /**

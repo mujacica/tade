@@ -112,7 +112,7 @@ describe('RuntimeFold.workedByTask', () => {
       event('turn_started', { ts: at(4) }),
     ])
       fold.add(line)
-    const worked = fold.workedByTask().get('checkout/refunds')
+    const worked = fold.workedOf('checkout/refunds')
     expect(worked).toEqual({ ms: 7 * MINUTE, unknown: false, since: Date.parse(at(4)) })
     expect(workedElapsed(worked, NOW)).toBe(11 * MINUTE)
   })
@@ -128,7 +128,7 @@ describe('RuntimeFold.workedByTask', () => {
       exited(10),
     ])
       fold.add(line)
-    const worked = fold.workedByTask().get('checkout/refunds')
+    const worked = fold.workedOf('checkout/refunds')
     expect(worked).toEqual({ ms: 5 * MINUTE, unknown: false, since: null })
     expect(workedElapsed(worked, NOW)).toBe(5 * MINUTE)
   })
@@ -136,13 +136,13 @@ describe('RuntimeFold.workedByTask', () => {
   it('says a run that could not say what it worked, and no turn between turns', () => {
     const fold = new RuntimeFold()
     for (const line of [started(30), event('turn_done', { ts: at(20) }), exited(10)]) fold.add(line)
-    expect(fold.workedByTask().get('checkout/refunds')).toEqual({
+    expect(fold.workedOf('checkout/refunds')).toEqual({
       ms: 0,
       unknown: true,
       since: null,
     })
-    expect(fold.workedByTask().has('checkout/search')).toBe(false)
-    expect(workedElapsed(fold.workedByTask().get('checkout/refunds'), NOW)).toBeNull()
+    expect(fold.workedOf('checkout/search')).toBeUndefined()
+    expect(workedElapsed(fold.workedOf('checkout/refunds'), NOW)).toBeNull()
   })
 })
 
@@ -610,13 +610,13 @@ describe('an agent row’s current or latest run', () => {
     fold.add(started(90))
     fold.add(exited(80))
     fold.add(started(20))
-    const open = fold.latestRunsByTask().get('checkout/refunds')
+    const open = fold.latestRunOf('checkout/refunds')
     expect(open).toEqual({ since: Date.parse(at(20)), until: null })
     expect(runElapsed(open!, NOW, null)).toBe(20 * MINUTE)
     expect(runElapsed(open!, null, Date.parse(at(15)))).toBe(5 * MINUTE)
     expect(runElapsed(open!, null, null)).toBeNull()
     fold.add(exited(10))
-    const ended = fold.latestRunsByTask().get('checkout/refunds')
+    const ended = fold.latestRunOf('checkout/refunds')
     expect(ended).toEqual({ since: Date.parse(at(20)), until: Date.parse(at(10)) })
     expect(runElapsed(ended!, NOW, null)).toBe(10 * MINUTE)
   })

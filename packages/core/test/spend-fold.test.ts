@@ -1,8 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import type { TadeEvent } from '../src/events.ts'
 import { pricesFrom } from '../src/prices.ts'
-import { modelIn, modelsSaid, runFactsFrom, type SpendReport, spendFrom } from '../src/spend.ts'
+import {
+  modelIn,
+  modelsSaid,
+  runFactsFrom,
+  type Spend,
+  type SpendReport,
+  spendFrom,
+} from '../src/spend.ts'
 import { UsageFold } from '../src/spend-fold.ts'
+import { SpendSums, type SumsBy } from '../src/spend-sums.ts'
 
 // The usage lines a window keeps, merged as they arrive. The whole claim is
 // that nothing folded out of the merged list can tell it from the lines it was
@@ -132,6 +140,11 @@ function rounded(report: SpendReport): unknown {
   )
 }
 
+/** One set of sums, rounded the same way. */
+function near(sums: Record<string, Spend>): unknown {
+  return rounded(sums as unknown as SpendReport)
+}
+
 /** The last model each task said, the way the Spend page names a row's model. */
 function lastModels(events: readonly TadeEvent[], since: number): Map<string | null, string> {
   const models = new Map<string | null, string>()
@@ -235,5 +248,74 @@ describe('folding usage as it is written', () => {
     const fold = folded([base, odd(9_001), odd(9_002), other], 0)
     expect(fold.events.map((line) => line.seq)).toEqual([base.seq, 9_001, 9_002])
     expect(fold.size).toBe(3)
+  })
+})
+
+describe('what was spent since a moment, kept as lines are written', () => {
+  const opened = START + 4 * 86_400_000
+  const lines = journal(3, 3_000, opened)
+  const since = START + 2 * 86_400_000
+  const by = (over: Partial<SumsBy> = {}): SumsBy => ({ rule: 'one', prices: {}, ...over })
+
+  /** What the kept sums say beside what adding every line up again says. */
+  const agree = (sums: SpendSums, fold: UsageFold, says: SumsBy) => {
+    const whole = spendFrom(fold.events, { since, prices: says.prices, renamed: says.renamed })
+    expect(rounded(sums.since(fold, since, says))).toEqual(rounded(whole))
+    expect(near(sums.providers(fold, since, says))).toEqual(near(whole.byProvider))
+    for (const [task, spend] of Object.entries(whole.byTask))
+      expect(near({ task: sums.task(fold, since, says, task)! })).toEqual(near({ task: spend }))
+  }
+
+  it('says what every line added up again says, after each of them and a late one', () => {
+    const fold = folded(lines.slice(0, 2_000), opened)
+    const sums = new SpendSums()
+    for (const line of lines.slice(2_000, 2_040)) {
+      fold.add(line)
+      agree(sums, fold, by())
+    }
+    // Written down in a quarter hour long over, and then one of now again.
+    fold.add({ ...lines[40]!, seq: 90_001 })
+    agree(sums, fold, by())
+    fold.add({ ...lines[2_039]!, seq: 90_002 })
+    agree(sums, fold, by())
+  })
+
+  it('reads the settled lines once, however many are written after them', () => {
+    const fold = folded(lines, opened)
+    const sums = new SpendSums()
+    while (sums.step(fold, since, by(), 500));
+    sums.since(fold, since, by())
+    const last = lines.at(-1)!
+    const before = sums.added
+    for (let seq = 1; seq <= 50; seq++) {
+      fold.add({ ...last, seq: 90_000 + seq })
+      sums.since(fold, since, by())
+    }
+    // Only the quarter hour under way, fifty times: never the thousands before it.
+    expect(sums.added - before).toBe(50 * fold.moving.length)
+    expect(fold.moving.length).toBeLessThan(fold.settled.length / 20)
+  })
+
+  it('never changes what it handed out', () => {
+    const fold = folded(lines.slice(0, 2_000), opened)
+    const sums = new SpendSums()
+    const was = sums.since(fold, since, by())
+    const copy = structuredClone(was)
+    for (const line of lines.slice(2_000)) fold.add(line)
+    sums.since(fold, since, by())
+    expect(was).toEqual(copy)
+  })
+
+  it('adds up again when a price or an account’s name changed', () => {
+    const fold = folded(lines, opened)
+    const sums = new SpendSums()
+    agree(sums, fold, by())
+    agree(
+      sums,
+      fold,
+      by({ rule: 'two', prices: pricesFrom({ 'nobody-prices-this': { input: 1, output: 2 } }) }),
+    )
+    const renamed = (name: string | null) => (name === null ? null : `${name}-now`)
+    agree(sums, fold, by({ rule: 'two', renamed }))
   })
 })

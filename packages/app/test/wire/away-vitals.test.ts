@@ -101,7 +101,7 @@ function live(): Held {
       contextTokens: 124_000,
     }),
     workedByTask: () => new Map([[TASK, { ms: 910_000, unknown: false, since: NOW - 36_000 }]]),
-    spendByTask: () => ({ [TASK]: spend }),
+    spendByTask: () => new Map([[TASK, spend]]),
     runByTask: () =>
       new Map([[TASK, { since: NOW - 252_000, until: null, stateSince: NOW - 252_000 }]]),
   } as unknown as Held

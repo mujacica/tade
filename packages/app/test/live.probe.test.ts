@@ -226,7 +226,7 @@ describe('what a frame costs to say what was spent', () => {
     spend(line(10_000_000))
 
     expect(live.spendToday()!.byTask['app/across-midnight']?.tokens).toBe(10_000_000)
-    expect(live.spendByTask()!['app/across-midnight']?.tokens).toBe(19_000_000)
+    expect(live.spendByTask()!.get('app/across-midnight')?.tokens).toBe(19_000_000)
   })
 
   it('moves a task’s journal total forward with its live session, never adding the two', async () => {
@@ -238,7 +238,7 @@ describe('what a frame costs to say what was spent', () => {
       task: 'app/live',
       detail: { input: 100, output: 0, tokens: 100, usd: 0.01, priced: 'exact' },
     })
-    expect(live.spendByTask()!['app/live']?.tokens).toBe(100)
+    expect(live.spendByTask()!.get('app/live')?.tokens).toBe(100)
     current = {
       'app/live': {
         input: 3_500_000,
@@ -251,18 +251,18 @@ describe('what a frame costs to say what was spent', () => {
         usdEstimated: 0,
       },
     }
-    const shown = live.spendByTask()!
-    expect(shown['app/live']).toMatchObject({
+    const shown = live.spendByTask()!.get('app/live')
+    expect(shown).toMatchObject({
       tokens: 3_506_100,
       usd: 0.05,
       usdExact: 0.05,
       usdEstimated: 0,
     })
-    expect(live.spendByTask()!).toBe(shown)
+    expect(live.spendByTask()!.get('app/live')).toEqual(shown)
     current = {
       'app/live': { ...current['app/live']!, output: 6_200, tokens: 3_506_200 },
     }
-    expect(live.spendByTask()!['app/live']?.tokens).toBe(3_506_200)
+    expect(live.spendByTask()!.get('app/live')?.tokens).toBe(3_506_200)
   })
 
   it('counts a working agent’s turn in flight before its usage is written, with no session', async () => {
@@ -273,7 +273,7 @@ describe('what a frame costs to say what was spent', () => {
     const task = 'app/first-turn'
     let held: Readonly<Record<string, readonly TadeEvent[]>> = {}
     const { live } = await liveOver(0, () => now, { held: () => held })
-    expect(live.spendByTask()![task]).toBeUndefined()
+    expect(live.spendByTask()!.get(task)).toBeUndefined()
     held = {
       [task]: [
         {
@@ -298,7 +298,7 @@ describe('what a frame costs to say what was spent', () => {
         },
       ],
     }
-    expect(live.spendByTask()![task]).toMatchObject({
+    expect(live.spendByTask()!.get(task)).toMatchObject({
       tokens: 883_900,
       output: 2_900,
       usd: 0.12,
@@ -313,7 +313,7 @@ describe('what a frame costs to say what was spent', () => {
     const { log, adapter, supervisor } = await setup('bypass')
     try {
       const { live } = await liveOver(0, () => now, { workers: supervisor })
-      const rows = pageOver(live, () => now, 'all')
+      const rows = pageOver(live, () => now, 'all', ['app/refunds'])
       expect(rows.facts().spend?.byTask['app/refunds']?.tokens ?? 0).toBe(0)
       adapter.emit('r1', { type: 'turn_started' })
       adapter.emit('r1', {
@@ -381,13 +381,13 @@ describe('what a frame costs to say what was spent', () => {
         },
       })
     }
-    expect(live.spendByTask()![task]).toMatchObject({
+    expect(live.spendByTask()!.get(task)).toMatchObject({
       tokens: 11_000,
       tokensOnPlan: 1_000,
       hasCost: true,
     })
-    expect(live.spendByTask()![task]?.usd).toBeCloseTo(0.15, 10)
-    expect(live.spendByTask()![task]?.usdEstimated).toBeCloseTo(0.15, 10)
+    expect(live.spendByTask()!.get(task)?.usd).toBeCloseTo(0.15, 10)
+    expect(live.spendByTask()!.get(task)?.usdEstimated).toBeCloseTo(0.15, 10)
   })
 
   it('projects real worked turns after a later empty run, not the latest run’s wall clock', async () => {
@@ -404,7 +404,9 @@ describe('what a frame costs to say what was spent', () => {
     spend({ type: 'run_exited', task, run, lane: run, ts: at(now), detail: {} })
     const worked = { ms: 33 * 60_000, unknown: false, since: null }
     expect(live.workedByTask()!.get(task)).toEqual(worked)
-    expect(pageOver(live, () => now, 'all').facts().spend?.byTask[task]?.worked).toEqual(worked)
+    expect(pageOver(live, () => now, 'all', [task]).facts().spend?.byTask[task]?.worked).toEqual(
+      worked,
+    )
   })
 
   it('projects the latest run and redraws the whole list once a second, not once per row', async () => {
@@ -426,7 +428,9 @@ describe('what a frame costs to say what was spent', () => {
       until: null,
       stateSince: started,
     })
-    expect(pageOver(live, () => now, 'all').facts().spend?.byTask['app/one']?.run).toEqual({
+    expect(
+      pageOver(live, () => now, 'all', ['app/one']).facts().spend?.byTask['app/one']?.run,
+    ).toEqual({
       since: started,
       until: null,
       stateSince: started,
@@ -452,19 +456,46 @@ describe('what a frame costs to say what was spent', () => {
  * `Wiring` belongs to other subjects and is never touched from here — which is
  * the narrowness `Wiring` exists for.
  */
-function pageOver(live: Live, now: () => number, window: 'today' | 'all'): Spend {
+function pageOver(
+  live: Live,
+  now: () => number,
+  window: 'today' | 'all',
+  tasks: readonly string[] = [],
+): Spend {
   const wiring = {
     opts: {
       client: { planUsage: () => [], accountNow: (name: string | null) => name },
       config: ConfigSchema.parse({ projects: {} }),
     },
-    state: { panel: { ...spendPanel(), window }, panes: [], known: [], projectOrder: [] },
+    state: {
+      panel: { ...spendPanel(), window },
+      panes: tasks.map((task) => ({ task })),
+      known: [],
+      projectOrder: [],
+    },
     live,
     now,
     openedAt: now() - 3_600_000,
   } as unknown as Wiring
   return new Spend(wiring)
 }
+
+describe('the agents’ rows while one of them spends', () => {
+  it('makes a row for each agent there is, again only for the one that spent', async () => {
+    const now = Date.parse('2026-09-20T12:00:00Z')
+    const { live, spend } = await liveOver(200, () => now)
+    const rows = pageOver(live, () => now, 'today', ['app/task-1', 'app/task-2'])
+    const before = rows.facts().spend!.byTask
+    // Forty tasks are in the journal; two have a row.
+    expect(Object.keys(before)).toEqual(['app/task-1', 'app/task-2'])
+    expect(rows.facts().spend!.byTask).toBe(before)
+
+    spend({ type: 'usage', task: 'app/task-2', run: 'run-2', detail: { tokens: 7, harness: 'pi' } })
+    const after = rows.facts().spend!.byTask
+    expect(after['app/task-1']).toBe(before['app/task-1'])
+    expect(after['app/task-2']!.tokens).toBe(before['app/task-2']!.tokens + 7)
+  })
+})
 
 describe('what a frame costs to draw the Spend page', () => {
   it('folds the range once a second, not once a frame', async () => {

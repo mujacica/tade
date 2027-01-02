@@ -62,6 +62,13 @@ export class UsageFold {
   private newest = Number.NEGATIVE_INFINITY
   private inOrder = true
   private added = 0
+  /** The lines of the quarter hour last written in, which the next may add to, and the rest. */
+  private readonly now = new Map<string, TadeEvent>()
+  private grain: number | null = null
+  private done: TadeEvent[] = []
+  private readonly doneGrains = new Set<number | null>()
+  /** A line came late, for a quarter hour already settled: the two are parted again when asked. */
+  private late = false
 
   /** `opened` is the moment the window opened, which "this window" is measured from. */
   constructor(opened: number) {
@@ -85,6 +92,47 @@ export class UsageFold {
     return this.listed
   }
 
+  /** The lines of every quarter hour but the one last written in: only ever added to, or another list. */
+  get settled(): readonly TadeEvent[] {
+    this.part()
+    return this.done
+  }
+
+  /** The rest of them: the lines the next one may be merged into. */
+  get moving(): readonly TadeEvent[] {
+    this.part()
+    return [...this.now.values()]
+  }
+
+  private part(): void {
+    if (!this.late) return
+    this.late = false
+    this.done = []
+    this.now.clear()
+    this.doneGrains.clear()
+    for (const [key, line] of this.lines) {
+      const grain = grainIn(line)
+      if (grain === this.grain) this.now.set(key, line)
+      else {
+        this.done.push(line)
+        this.doneGrains.add(grain)
+      }
+    }
+  }
+
+  /** One line as it now stands, among those of its quarter hour. */
+  private stand(key: string, line: TadeEvent, grain: number | null): void {
+    if (grain !== this.grain) {
+      if (this.now.size > 0) this.doneGrains.add(this.grain)
+      if (!this.late) for (const one of this.now.values()) this.done.push(one)
+      this.now.clear()
+      this.grain = grain
+      if (this.doneGrains.has(grain)) this.late = true
+    }
+    this.now.delete(key)
+    this.now.set(key, line)
+  }
+
   add(event: TadeEvent): void {
     if (event.type !== 'usage') return
     this.added++
@@ -94,8 +142,16 @@ export class UsageFold {
     const key = usageKeyOf(event, this.opened)
     const was = this.lines.get(key)
     this.lines.delete(key)
-    this.lines.set(key, was ? usageMerged(was, event) : event)
+    const line = was ? usageMerged(was, event) : event
+    this.lines.set(key, line)
+    this.stand(key, line, grainIn(event))
   }
+}
+
+/** The quarter hour a line was written in, or null where its moment cannot be read. */
+function grainIn(event: TadeEvent): number | null {
+  const at = Date.parse(event.ts)
+  return Number.isFinite(at) ? usageGrainOf(at) : null
 }
 
 /**

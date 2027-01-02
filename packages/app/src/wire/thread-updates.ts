@@ -13,6 +13,7 @@ import {
 import type { PlaceKey } from '@tade/core/places'
 import type { ReactionState } from '@tade/core/slack-reactions'
 import type { ThreadCalledState } from '@tade/web/threads-out'
+import type { ByTask } from '../live.ts'
 import { calledStateOf, doingNow, type LanesFor, type TaskLooked } from './thread-figures.ts'
 
 // What the window knows of the work made in a thread, for its live message and the marks under
@@ -29,7 +30,7 @@ export interface LiveSources {
   /** The work that waits to start. */
   queued: readonly { task: string }[]
   /** Time worked by task (`Live.workedByTask`); null until the journal is read. */
-  worked: ReadonlyMap<string, TaskWorked> | null
+  worked: ByTask<TaskWorked> | null
   /** What a task's agent left running and how far it is (`BackgroundJobs.doingOf`). */
   left?(task: string): string | null
 }

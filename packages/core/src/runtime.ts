@@ -134,7 +134,7 @@ export interface Runtime {
   workingUnknown: number
 }
 
-/** One task's working time, as `RuntimeFold.workedByTask` folds it. */
+/** One task's working time, as `RuntimeFold.workedOf` folds it. */
 export interface TaskWorked {
   /** In turns that ended. */
   ms: number
@@ -273,6 +273,9 @@ export class RuntimeFold {
   private readonly ended: Run[] = []
   private readonly started = new Map<string, RunFacts>()
   private lines = 0
+  /** What the runs that ended add up to by task: thousands of them, each asked for by its name. */
+  private readonly endedLatest = new Map<string, TaskRunTime>()
+  private readonly endedWorked = new Map<string, TaskWorked>()
 
   /** How many lines it has been handed: the same count asked the same question is the same answer. */
   get size(): number {
@@ -293,42 +296,24 @@ export class RuntimeFold {
     return [...this.open.values()].map((run) => ({ task: run.task, at: run.at }))
   }
 
-  /** The current or latest run of each task, newest start first where two overlap. */
-  latestRunsByTask(): ReadonlyMap<string, TaskRunTime> {
-    const out = new Map<string, TaskRunTime>()
-    const add = (run: Run, open: boolean) => {
-      if (run.task === null) return
-      const was = out.get(run.task)
-      if (was !== undefined && was.since > run.at) return
-      out.set(run.task, { since: run.at, until: open ? null : run.end })
-    }
-    for (const run of this.ended) add(run, false)
-    for (const run of this.open.values()) add(run, true)
+  /** The current or latest run of a task, newest start first where two overlap. */
+  latestRunOf(task: string): TaskRunTime | undefined {
+    let out = this.endedLatest.get(task)
+    for (const run of this.open.values()) if (run.task === task) out = later(out, run, true)
     return out
   }
 
   /**
-   * How long each task's agents have worked, over its whole life, as an
+   * How long a task's agents have worked, over its whole life, as an
    * agent's lane says it under its box: the turns that ended (`ms`), and when
    * the turn under way began (`since`, null between turns), so a surface adds
    * `now - since` itself — `worked 15m 10s`, `turn 2m 4s` — and the figure it
    * is sent moves only when a turn begins or ends, never with the clock.
    * `unknown` where a run could not say what it worked (`workingUnknown`).
    */
-  workedByTask(): ReadonlyMap<string, TaskWorked> {
-    const out = new Map<string, TaskWorked>()
-    const add = (run: Run, open: boolean) => {
-      if (run.task === null) return
-      const was = out.get(run.task) ?? { ms: 0, unknown: false, since: null }
-      let ms = 0
-      for (let at = 0; at < run.turns.length; at += 2)
-        ms += Math.max(0, (run.turns[at + 1] ?? 0) - (run.turns[at] ?? 0))
-      const since =
-        open && run.turnAt !== null ? Math.min(run.turnAt, was.since ?? run.turnAt) : was.since
-      out.set(run.task, { ms: was.ms + ms, unknown: was.unknown || run.unknown, since })
-    }
-    for (const run of this.ended) add(run, false)
-    for (const run of this.open.values()) add(run, true)
+  workedOf(task: string): TaskWorked | undefined {
+    let out = this.endedWorked.get(task)
+    for (const run of this.open.values()) if (run.task === task) out = moreWorked(out, run, true)
     return out
   }
 
@@ -429,6 +414,9 @@ export class RuntimeFold {
     run.turnAt = null
     run.end = end
     this.ended.push(run)
+    if (run.task === null) return
+    this.endedLatest.set(run.task, later(this.endedLatest.get(run.task), run, false))
+    this.endedWorked.set(run.task, moreWorked(this.endedWorked.get(run.task), run, false))
   }
 
   /** How long the agents ran inside one window, as of `now`. */
@@ -451,6 +439,25 @@ export class RuntimeFold {
       else counted(report, run, window.now, true, window)
     }
     return report
+  }
+}
+
+/** A task's latest run with one more of its runs known, as an object of its own. */
+function later(was: TaskRunTime | undefined, run: Run, open: boolean): TaskRunTime {
+  if (was !== undefined && was.since > run.at) return was
+  return { since: run.at, until: open ? null : run.end }
+}
+
+/** How long a task worked with one more of its runs in it, as an object of its own. */
+function moreWorked(was: TaskWorked | undefined, run: Run, open: boolean): TaskWorked {
+  let ms = was?.ms ?? 0
+  for (let at = 0; at < run.turns.length; at += 2)
+    ms += Math.max(0, (run.turns[at + 1] ?? 0) - (run.turns[at] ?? 0))
+  const since = was?.since ?? null
+  return {
+    ms,
+    unknown: (was?.unknown ?? false) || run.unknown,
+    since: open && run.turnAt !== null ? Math.min(run.turnAt, since ?? run.turnAt) : since,
   }
 }
 
