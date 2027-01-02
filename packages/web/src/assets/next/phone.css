@@ -590,8 +590,9 @@
 }
 
 /* The keys up beside a closed Duo's rail: its status pill has the top 158px of the strip, which the
-   page is not told (every inset is 0), and the 148px under it hold three screens and not four. The
-   one being typed in is given up, and the others are their marks, a thumb high. */
+   page is not told (every inset is 0), and the 148px under it hold three screens and not five. The
+   one being typed in and To-do are given up (and Tade, where To-do is the one), and the others are
+   their marks, a thumb high. */
 :root.rail-right.keyboard-up body > .tabs {
   container: rail / size;
   padding-bottom: var(--s1);
@@ -601,6 +602,8 @@
     .tab {
       min-height: 44px;
     }
+    .tab-todos,
+    .tab-todos.on ~ .tab-tade,
     .tab.on {
       display: none;
     }

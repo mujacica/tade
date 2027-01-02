@@ -679,11 +679,14 @@ declare module '*/assets/next/place.js' {
     projects: readonly string[]
     byProject: boolean
     machine?: string
+    /** What the page of every to-do is narrowed by (`?q=`, `in=`, `part=`, `whose=`). */
+    sift?: Partial<Record<'q' | 'project' | 'part' | 'whose', string>> | null
     /** The whole machine's terminals, or the Threads place's channels themselves (`?list=1`). */
     list?: boolean
   }
   export const DESK: string
   export const HOME: Place
+  export const EVERY_TODO: string
   export function planPlace(project: string): Place
   export function crossPlace(place: Place): boolean
   export function threadsUp(place: Place): Place
@@ -2351,7 +2354,21 @@ declare module '*/assets/next/todos.js' {
   export function todosScreen(
     ctx: any,
     shell: any,
-  ): { node: any; title: any; update(view: any): void }
+  ): { node: any; title: any; type(): void; update(view: any): void }
+}
+
+declare module '*/assets/next/todo-read.js' {
+  export function everyTodoCount(ctx: any): number | null
+}
+
+declare module '*/assets/next/todo-sift.js' {
+  export function siftTodos<T>(
+    todos: readonly T[],
+    sift: Partial<Record<'q' | 'project' | 'part' | 'whose', string>> | null,
+    talks: readonly { id: string | null; projects: string[] }[],
+    now: number,
+  ): T[]
+  export function leftSaid(left: number, sift: object | null): string
 }
 
 declare module '*/assets/next/todo-words.js' {
@@ -3542,7 +3559,13 @@ declare module '*/assets/next/rail.js' {
   export const HERE: 'here'
   export function railOf(ctx: unknown): {
     node: any
-    update(tiles: unknown, face?: unknown, on?: boolean, onThreads?: boolean): void
+    update(
+      tiles: unknown,
+      face?: unknown,
+      on?: boolean,
+      onThreads?: boolean,
+      todo?: { open: number | null; on: boolean },
+    ): void
   }
   export function sheetLater(ctx: unknown): {
     node: any

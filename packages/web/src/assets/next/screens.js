@@ -96,6 +96,7 @@ const readTodos = async () =>
       import('./todos.js'),
       import('./todo-form.js'),
       import('./todo-page.js'),
+      import('./todo-sift.js'),
       import('./todo-words.js'),
     ])
   )[0].todosScreen

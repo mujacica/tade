@@ -54,11 +54,13 @@ import {
   crossPlace,
   DESK,
   docOf,
+  EVERY_TODO,
   filtered,
   HOME,
   MOVED_VIEWS,
   onCard,
   onDocOfCard,
+  onEveryTodo,
   onPlain,
   onShells,
   onThreads,
@@ -92,6 +94,7 @@ import { deskHere, panelHere } from './talk.js'
 import { machineTades, tadesOf, talksIn, teamBeside } from './talks.js'
 import { TERMINAL_LIST_MS, terminalsHeld } from './terminal-count.js'
 import { themeKept, themeOn } from './theme.js'
+import { everyTodoCount } from './todo-read.js'
 
 /** Everything this page holds: the chosen machine's store, and each kept (`machine-at.js`). */
 const held = {
@@ -163,11 +166,18 @@ const ctx = {
     const one = narrow()
     if (view === 'threads' && !one && onThreads(place) && place.task === null) return
     const threads = view === 'threads' ? { of: '', at: '', list: one } : {}
+    // To-do is every one of them, unfiltered, and whose list was open is no other screen's to open on.
+    const list =
+      view === 'todos'
+        ? { at: EVERY_TODO, sift: null, machine: HERE }
+        : place.view === 'todos'
+          ? { at: '' }
+          : {}
     // Terminals always opens the machine's one list; the project stays only as New terminal's default.
     const next =
       view === 'terminals'
         ? shellList(place)
-        : { ...place, ...threads, view, task: null, item: null }
+        : { ...place, ...list, ...threads, view, task: null, item: null }
     go(view === 'agents' ? agentsAt.back(next, place) : next, 'push', keeps)
   },
   /** They are this machine's, and named while another's is drawn. */
@@ -241,6 +251,7 @@ const ctx = {
       go(place.view === 'settings' ? HOME : { ...HOME, view: 'settings' }, 'replace')
     else if (place.view === 'todos' && place.at.startsWith('p:'))
       go({ ...HOME, view: 'agents', project: place.at.slice(2) }, 'replace')
+    else if (onEveryTodo(place)) go(HOME, 'replace')
     else if (place.view === 'todos') {
       if (deskHere()) choose(place.machine ?? HERE)
       else ctx.screen('tade')
@@ -787,7 +798,13 @@ function draw() {
   )
   frame.update({
     place,
-    lit: backToList(place) ? 'agents' : place.view,
+    // One list of to-dos is no screen of its own: the To-do screen is every one of them.
+    lit: backToList(place)
+      ? 'agents'
+      : place.view === 'todos' && !onEveryTodo(place)
+        ? ''
+        : place.view,
+    todos: everyTodoCount(ctx),
     counts,
     limits,
     now,
@@ -917,7 +934,10 @@ function railIn(need, now, total, terminalView) {
   // What is in it, by kind, as the window's tile says it: every machine's effective rows.
   const groups = inbox.groups()
   const face = inboxFace(inbox.face(total), groups)
-  rail.update(tades.length > 1 ? drawerTiles : tiles, face, onInbox, view === 'threads')
+  rail.update(tades.length > 1 ? drawerTiles : tiles, face, onInbox, view === 'threads', {
+    open: everyTodoCount(ctx),
+    on: onEveryTodo(place),
+  })
   // On this machine's Inbox the pill says every machine, as the Inbox is.
   pill.update(tiles, place.view === 'you' && place.task === null)
   sheet.update(tiles, face, onInbox)

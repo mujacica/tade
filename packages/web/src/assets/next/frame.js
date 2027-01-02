@@ -1,7 +1,7 @@
 // What stands around everything else, as the window's own regions: the rail
 // (`rail.js`), the project tabs along the top with Find, the agents sidebar
 // (`agents.js`), the pane, the orchestrator's strip (`talk.js`) and the foot
-// bar under it — one account's limits at a time and what today came to — and the four screens down
+// bar under it — one account's limits at a time and what today came to — and the five screens down
 // the right (`tabsOf`), at every size. On a phone the same parts are stacked.
 // Built once and patched, never rebuilt.
 
@@ -23,7 +23,7 @@ import {
 import { button } from './make.js'
 import { sheetRead } from './pane-later.js'
 import { footOn } from './phone-drawer.js'
-import { filtered, filterSaid, HOME, pathOf } from './place.js'
+import { EVERY_TODO, filtered, filterSaid, HOME, pathOf } from './place.js'
 import { PLAIN_WORDS } from './plain.js'
 
 /** The key that opens Find and every act: ⌘K where the keyboard has one, else Ctrl K. */
@@ -32,7 +32,7 @@ export const FIND_KEY = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ??
   : 'Ctrl K'
 
 /**
- * The screens: the Inbox, Threads, Agents and the conversation with Tade
+ * The screens: the Inbox, Threads, every To-do, Agents and the conversation with Tade
  * (`also` are the views each is lit on). Down the right on a wide screen, and
  * standing in a Duo's right strip where there is one (`asideOf`); a floating bar
  * along the bottom on a narrow one (`phone.css`). The drawer has them too, and
@@ -43,6 +43,7 @@ export const FIND_KEY = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ??
 const TABS = [
   { key: 'you', word: 'Inbox', icon: 'inbox', count: true },
   { key: 'threads', word: 'Threads', icon: 'hash' },
+  { key: 'todos', word: 'To-do', icon: 'todo', count: 'todos' },
   {
     key: 'agents',
     word: 'Agents',
@@ -218,7 +219,7 @@ function topOf(ctx) {
 function tabsOf(ctx, shown) {
   const node = el('nav', { class: 'tabs', attrs: { 'aria-label': 'Screens' } })
   const links = shown.map((tab) => {
-    const link = placeLink(ctx, 'tab', () => ctx.screen(tab.key))
+    const link = placeLink(ctx, `tab tab-${tab.key}`, () => ctx.screen(tab.key))
     link.setAttribute('aria-label', tab.word)
     // The space is a text node, not layout: axe and a screen reader read the
     // same `Inbox 3` as the label, while flex ignores the whitespace itself.
@@ -237,11 +238,11 @@ function tabsOf(ctx, shown) {
         classOn(link, 'on', on)
         if (on) link.setAttribute('aria-current', 'page')
         else link.removeAttribute('aria-current')
-        const n =
-          tab.count === true ? view.all.need : tab.count === 'agents' ? (view.agents ?? 0) : 0
+        // `todos` is null where how many are open is not known, which is drawn as no count.
+        const n = tab.count === true ? view.all.need : (view[tab.count] ?? 0)
         classOn(link, 'hot', tab.count === true && n > 0)
-        // Agents wears the same neutral badge Terminals introduced, not the Inbox's attention colour.
-        classOn(link.lastChild, 'terminal-count', tab.count === 'agents')
+        // Agents and To-do wear the same neutral badge Terminals introduced, not the Inbox's attention colour.
+        classOn(link.lastChild, 'terminal-count', typeof tab.count === 'string')
         link.lastChild.hidden = n <= 0
         textIn(link.lastChild, n > 0 ? String(n) : '')
         const said = `${tab.word}${n > 0 ? ` ${n}` : ''}`
@@ -249,7 +250,12 @@ function tabsOf(ctx, shown) {
         const href =
           tab.key === 'agents' && view.agentsAt
             ? view.agentsAt
-            : pathOf({ ...HOME, view: tab.key, project: view.place.project })
+            : pathOf({
+                ...HOME,
+                view: tab.key,
+                at: tab.key === 'todos' ? EVERY_TODO : '',
+                project: view.place.project,
+              })
         if (link.getAttribute('href') !== href) link.setAttribute('href', href)
       }
     },

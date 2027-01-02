@@ -4,6 +4,8 @@
 import { askInTime, readSaid } from './in-time.js'
 
 const AGAIN_MS = 5_000
+/** How old the list may be for a count beside a screen's name, which is on every page. */
+const COUNT_MS = 30_000
 /** Whose one about no project is where it names nobody: core's `TADE`. */
 export const TADE = '@tade'
 
@@ -52,21 +54,19 @@ export function withLeftOut(said, aggregate = true) {
 }
 
 /** Read where it is due, or where another was opened since. */
-export function todosDue(ctx) {
+export function todosDue(ctx, every = AGAIN_MS) {
   const place = ctx.place()
   const item = place.view === 'todos' ? place.item : null
   if (held.reading || !hereNow(ctx)) return
-  if (ctx.now() - held.at >= AGAIN_MS || (item !== null && item !== held.item))
+  if (ctx.now() - held.at >= every || (item !== null && item !== held.item))
     void readTodos(ctx, item)
 }
 
 /**
- * A project's open to-dos beside its side's heading, or null where that number is not known.
- * What is open comes first in an answer (core's `todosInOrder`): with rows left over, every open one
- * is here only where one that is over is here too.
+ * The last answer where every open one is in it, else null: what is open comes first in an answer
+ * (core's `todosInOrder`), so with rows left over that is only where one that is over is here too.
  */
-export function todoCount(ctx, project) {
-  todosDue(ctx)
+function wholeOpen(ctx) {
   const body = held.body
   if (
     !hereNow(ctx) ||
@@ -77,5 +77,18 @@ export function todoCount(ctx, project) {
     (body.left !== 0 && body.todos.every((one) => one.open))
   )
     return null
-  return todosFor(body.todos, [project]).open.length
+  return body.todos
+}
+
+/** A project's open to-dos beside its side's heading, or null where that number is not known. */
+export function todoCount(ctx, project) {
+  todosDue(ctx)
+  const todos = wholeOpen(ctx)
+  return todos === null ? null : todosFor(todos, [project]).open.length
+}
+
+/** Every open to-do on this machine, beside the To-do screen's name, or null where it is not known. */
+export function everyTodoCount(ctx) {
+  todosDue(ctx, COUNT_MS)
+  return wholeOpen(ctx)?.filter((one) => one.open).length ?? null
 }

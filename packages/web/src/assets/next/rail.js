@@ -26,7 +26,7 @@ import {
   machineParts,
   railText,
 } from '../rail-said.js'
-import { HOME, pathOf } from './place.js'
+import { EVERY_TODO, HOME, pathOf } from './place.js'
 import { agoSaid } from './words.js'
 
 /** This machine's id on the rail: `places.ts`' `HERE`. */
@@ -525,7 +525,7 @@ function groupIn(ctx, node, tile) {
 
 /**
  * The rail, top to bottom: Tade's mark, the Inbox's tile — what waits on you on
- * every machine — Threads, then under a rule each machine, this one first, with its
+ * every machine — Threads and every To-do, then under a rule each machine, this one first, with its
  * orchestrators in the same box where it has several, which the top bar's tabs choose between too.
  * Extensions and Settings are the foot bar's pair on a desk and the drawer's on a phone. It runs
  * the window's whole height (`frame.css`), as the window's rail does while anything
@@ -564,17 +564,40 @@ export function railOf(ctx) {
     event.preventDefault()
     ctx.screen('threads')
   })
+  const todos = el('a', {
+    class: 'rail-tile rail-todos',
+    attrs: { href: pathOf({ ...HOME, view: 'todos', at: EVERY_TODO }) },
+  })
+  const open = el('span', { class: 'rail-badge is-quiet' })
+  into(todos, icon('todo'), el('span', { class: 'rail-tip', text: 'To-do' }), ' ', open)
+  todos.addEventListener('click', (event) => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+    event.preventDefault()
+    ctx.screen('todos')
+  })
   const rule = el('span', { class: 'rail-rule', attrs: { 'aria-hidden': 'true' } })
   const tiles = el('div', { class: 'rail-tiles' })
-  into(node, brand, inbox, threads, rule, tiles)
+  into(node, brand, inbox, threads, todos, rule, tiles)
   return {
     node,
-    /** The machines' tiles, the Inbox's face (`inboxFace`), and whether each is shown. */
-    update(tilesNow, face = null, on = false, onThreads = false) {
+    /**
+     * The machines' tiles, the Inbox's face (`inboxFace`), and whether each is shown. `todo` is
+     * every open to-do, `open` null where how many is not known, and whether that page is shown.
+     */
+    update(tilesNow, face = null, on = false, onThreads = false, todo = { open: null, on: false }) {
       rule.hidden = tilesNow.length === 0
       classOn(threads, 'on', onThreads)
       if (onThreads) threads.setAttribute('aria-current', 'page')
       else threads.removeAttribute('aria-current')
+      classOn(todos, 'on', todo.on)
+      if (todo.on) todos.setAttribute('aria-current', 'page')
+      else todos.removeAttribute('aria-current')
+      const n = todo.open ?? 0
+      open.hidden = n === 0
+      textIn(open, n === 0 ? '' : String(n))
+      const named = n === 0 ? 'To-do' : `To-do ${n}`
+      if (todos.getAttribute('aria-label') !== named) todos.setAttribute('aria-label', named)
+      if (todos.title !== named) todos.title = named
       keyed(
         tiles,
         tilesNow,

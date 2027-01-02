@@ -5,7 +5,7 @@
 
 import { emptyStore } from '../store.js'
 import { backToList } from './agents-at.js'
-import { DESK, HOME, pathOf, placeOf } from './place.js'
+import { DESK, HOME, onEveryTodo, pathOf, placeOf } from './place.js'
 
 const MACHINE_AT_KEY = 'tade.next.machineAt'
 
@@ -138,10 +138,11 @@ export function followIn(held, place, open) {
 /**
  * Where an address the page goes to is, on the machine chosen now: inside a
  * machine every screen is that machine's, so one that names none keeps it —
- * but the Inbox, which is every machine's and so this one's.
+ * but the Inbox, which is every machine's and so this one's, and every to-do, a
+ * list only this machine's page reads.
  */
 export function onMachine(next, now) {
-  if (next.view === 'you') return { ...next, machine: 'here' }
+  if (next.view === 'you' || onEveryTodo(next)) return { ...next, machine: 'here' }
   if (next.machine === undefined || next.machine === 'here')
     return { ...next, machine: now.machine ?? 'here' }
   return next

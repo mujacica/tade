@@ -1,9 +1,10 @@
 // The to-do list: each instruction of the person's, in the words it was said in, how far its work
 // got, and the one box that is theirs (`src/todos.ts`). One is never one agent: it may have several,
 // or none. Drawn in three places by one read: a project's side (`side-sections.js`), the page of
-// an orchestrator or a project, whose list is on the left and the opened one on the right
-// (`todo-page.js`), and the open count beside the side's heading even while it is folded
-// (`agents.js`), again every few seconds while one is shown.
+// every one of them (`EVERY_TODO`, narrowed by `todo-sift.js`), an orchestrator's or a project's,
+// whose list is on the left and the opened one on the right (`todo-page.js`), and the open count
+// beside the side's heading even while it is folded (`agents.js`) and beside the screen's own name,
+// again every few seconds while one is shown.
 
 import { actsOf } from '../acts.js'
 import { keyOf } from '../controls.js'
@@ -12,11 +13,12 @@ import { projectsOf } from '../store.js'
 import { deliver } from './acts.js'
 import { button, confirmAct } from './make.js'
 import { sheetRead } from './pane-later.js'
-import { HOME, pathOf } from './place.js'
+import { EVERY_TODO, HOME, onEveryTodo, pathOf } from './place.js'
 import { talksOf } from './talks.js'
 import { todoForm } from './todo-form.js'
 import { todoPage } from './todo-page.js'
 import { held, hereNow, readTodos, TADE, todosDue, todosFor, withLeftOut } from './todo-read.js'
+import { leftSaid, siftTodos, todoSift } from './todo-sift.js'
 import { aboutSaid, standsSaid } from './todo-words.js'
 
 export { todosFor } from './todo-read.js'
@@ -27,8 +29,9 @@ export function projectsOfTalk(talks, id) {
   return talks.find((one) => (one.id ?? '') === id)?.projects ?? []
 }
 
-/** What the page's list is over, by its address: a project's (`p:`), or an orchestrator's. */
+/** What the page's list is over, by its address: every one, a project's (`p:`), or an orchestrator's. */
 export function todoScope(talks, at) {
+  if (at === EVERY_TODO) return { projects: null, whose: talks.length === 0 ? '' : TADE, name: '' }
   if (at.startsWith('p:')) return { projects: [at.slice(2)], whose: null, name: at.slice(2) }
   const name = talks.find((one) => (one.id ?? '') === at)?.name ?? ''
   // With one orchestrator nothing has to say whose it is.
@@ -89,7 +92,7 @@ function rowsOf(ctx) {
       into(el('a', { class: 'todo-w' }), el('span'), about),
     )
   }
-  function fill(item, one, { many, now, on, at }) {
+  function fill(item, one, { many, now, on, at, sift = null }) {
     item.tadeTodo = one
     const [label, link] = item.children
     const box = label.firstChild
@@ -102,7 +105,7 @@ function rowsOf(ctx) {
     textIn(stands, is.said)
     stands.className = is.tone === '' ? '' : `t-${is.tone}`
     textIn(about, ` · ${aboutSaid(one, many, now)}`)
-    const href = pathOf({ ...HOME, view: 'todos', at, item: one.task })
+    const href = pathOf({ ...HOME, view: 'todos', at, item: one.task, sift })
     if (link.getAttribute('href') !== href) link.setAttribute('href', href)
     classOn(item, 'is-over', !one.open)
     classOn(item, 'on', on)
@@ -171,6 +174,7 @@ export function todosScreen(ctx, shell) {
     done: () => showForm(false),
     save: (typed) => pressTodo(ctx, 'todoadd', { ...typed, was: 'new' }),
   })
+  const sifts = todoSift(ctx)
   const add = button('Add', { kind: 'main', does: () => showForm(form.node.hidden) })
   const page = todoPage(ctx, {
     tick: (one) => tickTodo(ctx, one),
@@ -180,10 +184,12 @@ export function todosScreen(ctx, shell) {
   })
   shell.scroll.replaceWith(grid)
   into(shell.acts, add)
-  into(list, form.node, parts, none)
+  into(list, form.node, sifts.node, parts, none)
   into(grid, list, page.node)
-  /** The parts folded or opened by hand; what is done is folded until then. */
-  const folded = new Map([['done', true]])
+  /** The parts folded or opened by hand; until then what is done is folded, but for what a filter found. */
+  const folded = new Map()
+  let sifting = false
+  const shutNow = (id) => folded.get(id) ?? (id === 'done' && !sifting)
 
   function showForm(up) {
     form.show(up)
@@ -200,7 +206,7 @@ export function todosScreen(ctx, shell) {
     )
     head.addEventListener('click', () => {
       const id = node.getAttribute('data-key')
-      folded.set(id, !(folded.get(id) === true))
+      folded.set(id, !shutNow(id))
       ctx.paint()
     })
     return into(node, head, el('ul', { class: 'todos' }))
@@ -209,6 +215,10 @@ export function todosScreen(ctx, shell) {
   return {
     node: shell.node,
     title: shell.title,
+    /** `r`: the filter's words, where the page has one. */
+    type: () => {
+      if (!sifts.node.hidden) sifts.type()
+    },
     update({ store, place, now }) {
       todosDue(ctx)
       const talks = talksOf(store)
@@ -221,15 +231,32 @@ export function todosScreen(ctx, shell) {
         scope.projects,
         scope.whose,
       )
-      const its = [...open, ...over]
+      const every = onEveryTodo(place)
+      const sift = every ? (place.sift ?? null) : null
+      const all = [...open, ...over]
+      const its = siftTodos(all, sift, talks, now)
+      const left = every && hereNow(ctx) ? (held.body?.left ?? 0) : 0
+      sifting = sift !== null
+      sifts.node.hidden = !every
+      if (every)
+        sifts.update({
+          sift,
+          todos: all,
+          parts: held.body?.parts ?? [],
+          talks,
+          count: held.body === null || !hereNow(ctx) ? null : its.length,
+        })
       textIn(shell.title, 'To-do')
+      // Cut off among the open ones, what is here is the least there are.
+      const least = left > 0 && over.length === 0 ? '≥' : ''
       textIn(
         shell.sub,
-        [scope.name, open.length ? `${open.length} open` : ''].filter(Boolean).join(' · '),
+        [scope.name, open.length ? `${least}${open.length} open` : ''].filter(Boolean).join(' · '),
       )
       add.hidden = !maySteer(ctx) || !hereNow(ctx)
+      // One added here about no project goes on the list the filter has chosen.
       form.update(
-        scope,
+        talks.length > 0 && sift?.whose ? { ...scope, whose: sift.whose } : scope,
         projectsOf(store).map((one) => one.name),
       )
       const many = scope.projects === null || scope.projects.length !== 1
@@ -242,7 +269,7 @@ export function todosScreen(ctx, shell) {
         partNode,
         (node, part) => {
           const [head, body] = node.children
-          const shut = folded.get(part.id) === true
+          const shut = shutNow(part.id)
           head.setAttribute('aria-expanded', String(!shut))
           textIn(head.children[1], part.label)
           textIn(head.children[2], part.rows.length)
@@ -253,11 +280,18 @@ export function todosScreen(ctx, shell) {
             (one) => one.task,
             rows.make,
             (item, one) =>
-              rows.fill(item, one, { many, now, on: one.task === place.item, at: place.at }),
+              rows.fill(item, one, { many, now, on: one.task === place.item, at: place.at, sift }),
           )
         },
       )
-      const said = withLeftOut(noneSaid(ctx, open.length, over.length, aggregate), aggregate)
+      // What a filter found is said beside it: that nothing is open is not the answer to it.
+      const quiet = sifting && held.body !== null && held.why === '' && hereNow(ctx)
+      const said = withLeftOut(
+        [quiet ? '' : noneSaid(ctx, open.length, over.length, aggregate), leftSaid(left, sift)]
+          .filter(Boolean)
+          .join(' '),
+        aggregate,
+      )
       textIn(none, said)
       none.hidden = said === ''
       grid.dataset.open = place.item === null ? 'list' : 'page'

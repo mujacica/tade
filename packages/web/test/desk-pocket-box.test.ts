@@ -186,7 +186,10 @@ describe('words past one line', () => {
 
 it('gives up the lit screen’s link before one goes under a closed Duo’s status pill', () => {
   const rail = css('phone.css').split('@container rail (max-height: 410px)')[1] ?? ''
-  expect(rail).toMatch(/\.tab\.on \{\s*display: none/)
+  // To-do goes too, and Tade where To-do is the lit one: five screens less two are the three.
+  expect(rail).toMatch(
+    /\.tab-todos,\s*\.tab-todos\.on ~ \.tab-tade,\s*\.tab\.on \{\s*display: none/,
+  )
   expect(rail).toMatch(/\.tab \{\s*min-height: 44px/)
   // Three at 44px, their two gaps and the foot, in what 306px leaves under a pill 158px deep.
   expect(3 * 44 + 2 * 4 + 4).toBeLessThanOrEqual(306 - 158)

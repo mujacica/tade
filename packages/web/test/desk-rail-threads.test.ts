@@ -28,7 +28,7 @@ afterEach(() => {
 const face = inboxFace({ total: 0, unseen: 0, tade: 0 })
 
 describe('the desk’s rail', () => {
-  it('has Threads under the Inbox, before the machines, and no Terminals or duplicate page links', () => {
+  it('has Threads and To-do under the Inbox, before the machines, and no Terminals or duplicate page links', () => {
     const screens: string[] = []
     const rail = railOf({ screen: (view: string) => screens.push(view), inbox: () => {} })
     rail.update([], face, true)
@@ -36,10 +36,10 @@ describe('the desk’s rail', () => {
     // The machines under a rule take the rail to its foot. Extensions and Settings stay in the
     // foot bar on a desk and the drawer on a phone; orchestrators are the conversation's tabs.
     const order = node.children.map((one) => String(one.getAttribute('class')).split(' ')[1] ?? '')
-    expect(order).toEqual(['', 'rail-inbox', 'rail-threads', '', ''])
+    expect(order).toEqual(['', 'rail-inbox', 'rail-threads', 'rail-todos', '', ''])
     expect(node.children[0]?.getAttribute('class')).toBe('rail-brand')
-    expect(node.children[3]?.getAttribute('class')).toBe('rail-rule')
-    expect(node.children[4]?.getAttribute('class')).toBe('rail-tiles')
+    expect(node.children[4]?.getAttribute('class')).toBe('rail-rule')
+    expect(node.children[5]?.getAttribute('class')).toBe('rail-tiles')
     expect(node.querySelector('.rail-pages')).toBeNull()
     expect(node.querySelector('.rail-page')).toBeNull()
     expect(node.querySelector('.rail-tades')).toBeNull()
@@ -48,7 +48,27 @@ describe('the desk’s rail', () => {
     expect(threads.getAttribute('aria-label')).toBe('Threads')
     threads.dispatchEvent(new StillEvent('click'))
     expect(node.querySelector('.rail-terminals')).toBeNull()
-    expect(screens).toEqual(['threads'])
+    const todos = node.querySelector('.rail-todos') as StillElement
+    expect(todos.getAttribute('href')).toBe('/?v=todos&at=*')
+    todos.dispatchEvent(new StillEvent('click'))
+    expect(screens).toEqual(['threads', 'todos'])
+  })
+
+  it('counts every open to-do on its tile only where that is known and not nought', () => {
+    const rail = railOf({ screen: () => {}, inbox: () => {} })
+    const todos = (rail.node as StillElement).querySelector('.rail-todos') as StillElement
+    const badge = todos.querySelector('.rail-badge') as StillElement
+    for (const open of [null, 0]) {
+      rail.update([], face, false, false, { open, on: false })
+      expect(badge.hidden).toBe(true)
+      expect(todos.getAttribute('aria-label')).toBe('To-do')
+      expect(todos.getAttribute('aria-current')).toBeNull()
+    }
+    rail.update([], face, false, false, { open: 7, on: true })
+    expect(badge.hidden).toBe(false)
+    expect(badge.textContent).toBe('7')
+    expect(todos.getAttribute('aria-label')).toBe('To-do 7')
+    expect(todos.getAttribute('aria-current')).toBe('page')
   })
 
   it('lights Threads while it is the screen shown, and the Inbox does not stay lit', () => {
