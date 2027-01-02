@@ -18,6 +18,7 @@ import {
   type ApnsKey,
   type ApnsNotice,
   apnsAnswerFor,
+  apnsBadgePayloadOf,
   apnsKeyFrom,
   apnsPayloadOf,
   apnsPusher,
@@ -283,9 +284,38 @@ describe('one request to Apple', () => {
       'apns-expiration': String(Math.floor(now / 1000) + PUSH_TTL_S),
     })
     expect(JSON.parse(one?.body ?? '{}')).toEqual({
-      aps: { 'content-available': 1, badge: 0 },
+      aps: { 'content-available': 1 },
       tade: { answered: true },
     })
+  })
+
+  it('sends only the number as an alert, with its own collapse id and nought included', async () => {
+    const apple = await fakeApple()
+    const now = 1_700_000_000_000
+    const send = apnsPusher({
+      key: keyOf(),
+      resolve: publicAddress,
+      connect: apple.connect as never,
+      now: () => now,
+    })
+    const to = { service: 'apns', token: TOKEN, sandbox: false } as const
+    expect(await send.badge(to, 2)).toEqual({ kind: 'sent', status: 200 })
+    expect(await send.badge(to, 0)).toEqual({ kind: 'sent', status: 200 })
+    expect(apple.got).toHaveLength(2)
+    for (const [at, count] of [2, 0].entries()) {
+      const one = apple.got[at]
+      expect(one?.headers).toMatchObject({
+        'apns-push-type': 'alert',
+        'apns-topic': 'sh.tade.mobile',
+        'apns-priority': '10',
+        'apns-collapse-id': 'tade-badge',
+        'apns-expiration': String(Math.floor(now / 1000) + PUSH_TTL_S),
+      })
+      expect(JSON.parse(one?.body ?? '{}')).toEqual(apnsBadgePayloadOf(count))
+      expect(JSON.parse(one?.body ?? '{}')).toEqual({ aps: { badge: count } })
+      expect(JSON.parse(one?.body ?? '{}').aps).not.toHaveProperty('alert')
+      expect(JSON.parse(one?.body ?? '{}').aps).not.toHaveProperty('sound')
+    }
   })
 
   it('goes to the sandbox host for a development build’s token', async () => {

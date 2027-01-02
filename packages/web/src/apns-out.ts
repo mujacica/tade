@@ -237,21 +237,31 @@ export function apnsPayloadOf(notice: ApnsNotice): Record<string, unknown> {
 }
 
 /**
- * The bytes of a background refresh: no alert, no sound and no work's words.
- * The app reads what waits on its kept session when this arrives, so an answer
- * on any surface clears its widgets and activities even where no Live Activity
- * was started. `read` names the threads a reply's notification was about, now
- * read elsewhere, for the app to take it away: an empty list names none
- * (`push_details` off) and is every reply's.
+ * The bytes of a background refresh: no alert, no sound, no badge and no
+ * work's words. Apple says a background push must not trigger any of those
+ * user interactions, and may delay or discard it. The app reads what waits on
+ * its kept session when this arrives, so an answer on any surface clears its
+ * widgets and activities even where no Live Activity was started. `read` names
+ * the threads a reply's notification was about, now read elsewhere, for the
+ * app to take it away: an empty list names none (`push_details` off) and is
+ * every reply's.
+ *
+ * The count parameter remains in the call shape while the relay sender moves
+ * to the separate badge push below; it is deliberately not put in `aps`.
  */
 export function apnsBackgroundPayloadOf(
-  badge: number,
+  _badge: number,
   read?: readonly string[],
 ): Record<string, unknown> {
   return {
-    aps: { 'content-available': 1, badge },
+    aps: { 'content-available': 1 },
     tade: { answered: true, ...(read === undefined ? {} : { read }) },
   }
+}
+
+/** A badge-only alert: iOS applies the number itself, including nought to clear it. */
+export function apnsBadgePayloadOf(badge: number): Record<string, unknown> {
+  return { aps: { badge } }
 }
 
 /** An item as a notification's alert: who and where, then its status and its own words. */
@@ -295,14 +305,16 @@ export interface ApnsSending {
 type Attempt = { status: number; reason: string } | { failed: string } | { timedOut: true }
 
 /**
- * The APNs sender: notifications (`send`), background refreshes (`background`)
- * and Live Activity pushes (`live`, `live-out.ts`) over **one** provider token,
- * because Apple refuses a key minted more often than every twenty minutes,
- * whichever kind of push it is.
+ * The APNs sender: notifications (`send`), badge-only alerts (`badge`),
+ * background refreshes (`background`) and Live Activity pushes (`live`,
+ * `live-out.ts`) over **one** provider token, because Apple refuses a key
+ * minted more often than every twenty minutes, whichever kind of push it is.
  */
 export interface ApnsSender extends Pusher<DeviceTo, ApnsNotice> {
-  /** The shared Inbox count, and the threads whose replies were read elsewhere. */
+  /** A refresh and the threads whose replies were read elsewhere; its count argument is legacy. */
   background(to: DeviceTo, badge: number, read?: readonly string[]): Promise<PushAnswer>
+  /** Only the number, with no alert or sound; nought clears the icon. */
+  badge(to: DeviceTo, badge: number): Promise<PushAnswer>
   live(to: DeviceTo, push: LivePushWithBadge): Promise<PushAnswer>
 }
 
@@ -421,6 +433,10 @@ export function apnsPusher(opts: ApnsSending): ApnsSender {
       post(to, apnsBackgroundPayloadOf(badge, read), (bearer, at) =>
         apnsBackgroundHeadersFor(opts.key, to, bearer, at),
       ),
+    badge: (to, badge) =>
+      post(to, apnsBadgePayloadOf(badge), (bearer, at) =>
+        apnsBadgeHeadersFor(opts.key, to, bearer, at),
+      ),
     live: (to, push) =>
       post(to, livePayloadOf(push, now()), (bearer, at) =>
         liveHeadersFor(opts.key, to, push, bearer, at),
@@ -469,6 +485,28 @@ export function apnsBackgroundHeadersFor(
     'apns-expiration': String(Math.floor(nowMs / 1000) + PUSH_TTL_S),
     // Beside the alert's tag, so a refresh cannot collapse a visible notice.
     'apns-collapse-id': `${NOTICE_TAG}-refresh`,
+    'content-type': 'application/json',
+  }
+}
+
+/** The headers of a badge-only alert, kept beside both other collapse ids. */
+export function apnsBadgeHeadersFor(
+  key: ApnsKey,
+  to: DeviceTo,
+  token: string,
+  nowMs: number,
+): Record<string, string> {
+  return {
+    ':method': 'POST',
+    ':path': `/3/device/${to.token}`,
+    authorization: `bearer ${token}`,
+    'apns-push-type': 'alert',
+    'apns-topic': key.topic,
+    // A badge is a user interaction, but this one shows and sounds nothing.
+    'apns-priority': '10',
+    'apns-expiration': String(Math.floor(nowMs / 1000) + PUSH_TTL_S),
+    // Never replace a visible notification or a background refresh.
+    'apns-collapse-id': `${NOTICE_TAG}-badge`,
     'content-type': 'application/json',
   }
 }

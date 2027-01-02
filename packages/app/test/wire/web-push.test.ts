@@ -14,6 +14,7 @@ import { ACTIVITIES_MOST } from '@tade/protocol/push-tokens'
 import {
   type ApnsKey,
   apnsBackgroundPayloadOf,
+  apnsBadgePayloadOf,
   apnsPayloadOf,
   appendPush,
   deskAt,
@@ -1500,7 +1501,7 @@ describe('a native app pushed over tade/1: its token and its Live Activities', (
     changes: false,
   }
 
-  it('wakes the app when an Inbox item stops waiting, even with no Live Activity', async () => {
+  it('keeps the refresh badge-free and sends badge-only alerts as the Inbox count falls', async () => {
     const it_ = await phone({ web: { ...APNS, push_details: false } })
     await it_.push.asked(DEVICE, {
       kind: 'register',
@@ -1513,26 +1514,114 @@ describe('a native app pushed over tade/1: its token and its Live Activities', (
     it_.itemsSee([QUESTION, second])
     await it_.beat()
     expect(it_.apns.backgrounds).toEqual([])
+    expect(it_.apns.badges).toEqual([])
     // One answer elsewhere lowers the icon to the one still waiting, with details off.
     it_.itemsSee([second])
-    await it_.beat(() => it_.apns.backgrounds.length >= 1)
-    const first = it_.apns.backgrounds[0]
-    if (first === undefined) throw new Error('no background push')
+    await it_.beat(() => it_.apns.badges.length >= 1)
+    const first = it_.apns.badges[0]
+    if (first === undefined) throw new Error('no badge push')
     expect(first.to).toEqual({ service: 'apns', token: token(1), sandbox: false })
     expect(first.badge).toBe(1)
-    expect(apnsBackgroundPayloadOf(first.badge).aps).toEqual({ 'content-available': 1, badge: 1 })
-    // The last answer sends nought, which iOS draws as no number and uses to clear the icon.
+    expect(apnsBadgePayloadOf(first.badge)).toEqual({ aps: { badge: 1 } })
+    const refresh = it_.apns.backgrounds[0]
+    if (refresh === undefined) throw new Error('no background push')
+    expect(apnsBackgroundPayloadOf(refresh.badge)).toEqual({
+      aps: { 'content-available': 1 },
+      tade: { answered: true },
+    })
+    // The last answer sends nought, which iOS uses to clear the icon.
     it_.itemsSee([])
-    await it_.beat(() => it_.apns.backgrounds.length >= 2)
-    const last = it_.apns.backgrounds[1]
-    if (last === undefined) throw new Error('no clearing background push')
+    await it_.beat(() => it_.apns.badges.length >= 2)
+    const last = it_.apns.badges[1]
+    if (last === undefined) throw new Error('no clearing badge push')
     expect(last.badge).toBe(0)
-    expect(apnsBackgroundPayloadOf(last.badge).aps).toEqual({ 'content-available': 1, badge: 0 })
+    expect(apnsBadgePayloadOf(last.badge)).toEqual({ aps: { badge: 0 } })
+    expect(apnsBackgroundPayloadOf(last.badge).aps).not.toHaveProperty('badge')
     expect(apnsBackgroundPayloadOf(last.badge).aps).not.toHaveProperty('sound')
     expect(it_.apns.sent).toEqual([])
-    // The same empty Inbox is not a new answer on every beat.
+    // The same empty Inbox sends neither another refresh nor another badge.
     await it_.beat()
     expect(it_.apns.backgrounds).toHaveLength(2)
+    expect(it_.apns.badges).toHaveLength(2)
+  })
+
+  it('sends nought when the last item is answered after an alert carried one', async () => {
+    const it_ = await phone()
+    await it_.push.asked(DEVICE, {
+      kind: 'register',
+      service: 'apns',
+      token: token(1),
+      sandbox: false,
+    })
+    it_.sees([task()])
+    it_.itemsSee([])
+    await it_.beat()
+    it_.itemsSee([QUESTION])
+    await it_.beat(() => it_.apns.sent.length >= 1)
+    expect(it_.apns.sent[0]?.notice.badge).toBe(1)
+    expect(it_.apns.badges).toEqual([])
+    it_.itemsSee([])
+    await it_.beat(() => it_.apns.badges.length >= 1)
+    expect(it_.apns.badges.map((one) => one.badge)).toEqual([0])
+  })
+
+  it('sends badge-only updates inside quiet hours and retries a failed one next beat', async () => {
+    const it_ = await phone({ attention: { quiet: '09:00-17:00' }, localHour: 12 })
+    await it_.push.asked(DEVICE, {
+      kind: 'register',
+      service: 'apns',
+      token: token(1),
+      sandbox: false,
+    })
+    it_.sees([task()])
+    it_.itemsSee([])
+    await it_.beat()
+    it_.apns.answers.push(500)
+    it_.itemsSee([QUESTION])
+    await it_.beat(() => it_.apns.badges.length >= 1)
+    expect(it_.apns.sent).toEqual([])
+    expect(it_.apns.badges[0]).toMatchObject({ badge: 1, answer: { kind: 'later' } })
+    await it_.beat(() => it_.apns.badges.length >= 2)
+    expect(it_.apns.badges[1]).toMatchObject({ badge: 1, answer: { kind: 'sent' } })
+    it_.itemsSee([])
+    await it_.beat(() => it_.apns.badges.length >= 3)
+    expect(it_.apns.badges[2]?.badge).toBe(0)
+    expect(it_.apns.sent).toEqual([])
+  })
+
+  it('never lets an earlier badge send land after a later one', async () => {
+    const it_ = await phone({ attention: { quiet: '09:00-17:00' }, localHour: 12 })
+    await it_.push.asked(DEVICE, {
+      kind: 'register',
+      service: 'apns',
+      token: token(1),
+      sandbox: false,
+    })
+    it_.sees([task()])
+    it_.itemsSee([])
+    await it_.beat()
+    it_.itemsSee([QUESTION])
+    await it_.beat(() => it_.apns.badges.length >= 1)
+
+    const sendBadge = it_.apns.badge.bind(it_.apns)
+    let started = false
+    let release: (() => void) | undefined
+    it_.apns.badge = (to, count) => {
+      if (count !== 0 || started) return sendBadge(to, count)
+      started = true
+      return new Promise((resolve) => {
+        release = () => resolve(sendBadge(to, count))
+      })
+    }
+    it_.itemsSee([])
+    await it_.beat(() => started)
+    it_.itemsSee([QUESTION])
+    await it_.beat()
+    expect(it_.apns.badges).toHaveLength(1)
+    if (release === undefined) throw new Error('the first badge send did not start')
+    release()
+    await settle(() => it_.apns.badges.length >= 3)
+    expect(it_.apns.badges.map((one) => one.badge)).toEqual([1, 0, 1])
   })
 
   it('alerts the phone for the orchestrator’s own question, with its category and answers', async () => {

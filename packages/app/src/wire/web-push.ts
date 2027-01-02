@@ -58,6 +58,7 @@ import {
   type TaskNow,
   type TaskWas,
   type TokenCall,
+  type TokenRow,
   type WebPushing,
   waitingBetween,
   wasOf,
@@ -103,13 +104,11 @@ import { LiveBeat } from './web-live.ts'
 //   twice after a thousand transitions, which is the safe direction.
 // - **The hour's sends** are a list of moments per device, filtered on every
 //   read, so the budget cannot be a leak either.
-// - **Retries are not retried.** A `later` is dropped and its key is *not*
-//   marked, so the next transition on that task notifies — which is a retry
-//   paced by what happens rather than by a timer, and is the only kind of
-//   retry a window with no scheduler can honestly offer. `TRIES` bounds how
-//   many times one device's send may fail before it is left alone until it
-//   subscribes again, so a push service that is down does not get a request
-//   every beat for an hour.
+// - **Alert retries are paced by transitions.** A `later` is dropped and its
+//   key is *not* marked, so the next transition on that task notifies. `TRIES`
+//   bounds how many times one device's alert send may fail before it is left
+//   alone until it subscribes again. Badge-only updates are different: they
+//   carry no alert and are retried on the next beat while their count differs.
 // - **A `410` is acted on once**: the row is written `gone at the push
 //   service` and the fold stops handing it over, so a dead endpoint is not
 //   posted to on the next beat.
@@ -245,6 +244,13 @@ interface Standing {
   replies: string[] | null
 }
 
+/** The last count a phone was sent, and the token that carried it. */
+interface BadgeStanding {
+  token: string
+  sandbox: boolean
+  count: number
+}
+
 /**
  * The window's notifications: the `WebPushing` half, and the beat.
  *
@@ -283,6 +289,10 @@ export class WebPush {
   /** Whether all four parts of an APNs key are set, read or not: a set one that will not read says so itself. */
   private apnsSet = false
   private sendingTo = new Set<string>()
+  /** Native alerts and badge-only alerts, one ordered queue per phone. */
+  private readonly nativeQueue = new Map<string, Promise<void>>()
+  /** The last count each phone was sent; a new token starts from the count it sees. */
+  private readonly badges = new Map<string, BadgeStanding>()
   /** Background refreshes in flight, kept apart from the alert failure budget. */
   private readonly wakingTo = new Set<string>()
   /**
@@ -400,6 +410,7 @@ export class WebPush {
     // link, or a Tade Server's sockets for this person alone.
     const posting = this.posts() ? [...(this.deps.posts?.devices() ?? [])] : []
     if (!this.on()) {
+      this.badges.clear()
       // Turned off: no push, no Live Activity — and with nobody posting, the
       // last beat's facts go too, so turning it back on starts from *now*
       // rather than notifying about an hour nobody was told about. Posting
@@ -426,6 +437,7 @@ export class WebPush {
         this.deps.liveItems?.() ?? [],
       )
     if (live.pushes.length === 0 && posting.length === 0) {
+      this.badges.clear()
       this.was = null
       this.foundWas = null
       this.repliedWas = null
@@ -444,12 +456,12 @@ export class WebPush {
     if (reachable.length === 0 && posting.length === 0) return
     const { changes, answered, read } = this.changesNow()
     this.clearRead(reachable, posting, read)
-    if (changes.length === 0 && !answered) return
     for (const push of reachable) {
       // A silent refresh is not an alert: it is not spent against the
       // presence, quiet-hours or hourly limits, and it needs no Live Activity.
       if (answered && push.service !== 'web') void this.wakeOne(push)
-      void this.tellOne(push, changes)
+      if (push.service === 'web') void this.tellOne(push, changes)
+      else this.nativeOne(push, changes)
     }
     if (changes.length > 0) for (const device of posting) this.postOne(device, changes)
   }
@@ -647,6 +659,73 @@ export class WebPush {
   }
 
   /**
+   * One native phone's alert and badge update, serialized with its neighbours.
+   * An earlier request must never land after a later count: APNs collapse ids
+   * do not order requests that are already in flight.
+   */
+  private nativeOne(push: TokenRow, changes: readonly Change[]): void {
+    if (!this.currentNative(push)) return
+    const device = push.device
+    const held = this.badges.get(device)
+    if (held === undefined || held.token !== push.token || held.sandbox !== push.sandbox) {
+      // The first sight of a token is a baseline, not a catch-up notification.
+      this.badges.set(device, {
+        token: push.token,
+        sandbox: push.sandbox,
+        count: this.badgeCount(),
+      })
+    }
+    const before = this.nativeQueue.get(device) ?? Promise.resolve()
+    const next = before
+      .then(() => this.nativeBeat(push, changes))
+      .catch((error: unknown) => {
+        this.deps.tell({
+          type: 'warning',
+          detail: {
+            message: `a native push could not be sent: ${String(error).slice(0, 160)}`,
+            device,
+          },
+        })
+      })
+    this.nativeQueue.set(device, next)
+    void next.then(() => {
+      if (this.nativeQueue.get(device) === next) this.nativeQueue.delete(device)
+    })
+  }
+
+  /** The alert first, then the count if that alert did not carry it. */
+  private async nativeBeat(push: TokenRow, changes: readonly Change[]): Promise<void> {
+    if (!this.on() || !this.currentNative(push)) return
+    await this.tellOne(push, changes)
+    await this.badgeOne(push)
+  }
+
+  /** Whether this is still the phone's paired, live token, rather than a queued old one. */
+  private currentNative(push: TokenRow): boolean {
+    if (this.deps.reach(push.device) === null) return false
+    const held = this.pushes.find((one) => one.device === push.device)
+    return (
+      held !== undefined &&
+      held.forgotten === null &&
+      held.service === push.service &&
+      'token' in held &&
+      held.token === push.token &&
+      held.sandbox === push.sandbox
+    )
+  }
+
+  /** Record a count only while the token that carried it is still the current one. */
+  private markBadge(push: TokenRow, count: number): void {
+    if (!this.currentNative(push)) return
+    const held = this.badges.get(push.device)
+    if (held === undefined) {
+      this.badges.set(push.device, { token: push.token, sandbox: push.sandbox, count })
+    } else if (held.token === push.token && held.sandbox === push.sandbox) {
+      held.count = count
+    }
+  }
+
+  /**
    * Everything one device is told about, or nothing with a reason.
    *
    * The reason is kept out of the journal where it is one of the four ordinary
@@ -737,6 +816,71 @@ export class WebPush {
     }
   }
 
+  /**
+   * A badge-only alert for a count no visible alert carried. It is independent
+   * of presence, quiet hours, the hourly budget and the alert failure budget;
+   * a failure leaves the old count recorded, so the next beat tries again.
+   */
+  private async badgeOne(push: TokenRow): Promise<void> {
+    if (!this.on() || !this.currentNative(push)) return
+    const count = this.badgeCount()
+    const held = this.badges.get(push.device)
+    if (held === undefined || held.token !== push.token || held.sandbox !== push.sandbox) {
+      this.badges.set(push.device, { token: push.token, sandbox: push.sandbox, count })
+      return
+    }
+    if (held.count === count) return
+    try {
+      const to: DeviceTo = { service: push.service, token: push.token, sandbox: push.sandbox }
+      const answer = await this.apnsSenderNow().badge(to, count)
+      if (answer.kind === 'sent') {
+        this.markBadge(push, count)
+        this.deps.tell({
+          type: 'web_pushed',
+          detail: { device: push.device, badge: count, status: answer.status },
+        })
+        return
+      }
+      if (answer.kind === 'gone') {
+        await this.forgetOne(push.device, 'gone at the push service')
+        this.deps.tell({
+          type: 'web_pushed',
+          detail: { device: push.device, badge: count, status: answer.status, why: answer.why },
+        })
+        return
+      }
+      this.deps.tell(
+        answer.kind === 'refused'
+          ? {
+              type: 'warning',
+              detail: {
+                message: `a badge update was refused: ${answer.why}`,
+                device: push.device,
+                badge: count,
+              },
+            }
+          : {
+              type: 'web_pushed',
+              detail: {
+                device: push.device,
+                badge: count,
+                status: answer.status,
+                why: answer.why,
+              },
+            },
+      )
+    } catch (error) {
+      this.deps.tell({
+        type: 'warning',
+        detail: {
+          message: `a badge update could not be sent: ${String(error).slice(0, 160)}`,
+          device: push.device,
+          badge: count,
+        },
+      })
+    }
+  }
+
   /** One notification, and what its answer means for the subscription. */
   private async send(
     push: Push,
@@ -756,10 +900,9 @@ export class WebPush {
         answer = await this.senderNow().send(to, this.addressed(notice))
       } else {
         const to: DeviceTo = { service: push.service, token: push.token, sandbox: push.sandbox }
-        answer = await this.apnsSenderNow().send(to, {
-          ...this.withItem(notice),
-          badge: this.badgeCount(),
-        })
+        const withBadge = { ...this.withItem(notice), badge: this.badgeCount() }
+        answer = await this.apnsSenderNow().send(to, withBadge)
+        if (answer.kind === 'sent') this.markBadge(push, withBadge.badge)
       }
     } catch (error) {
       // A sender that threw is a failure like any other and never a reason a
@@ -1015,6 +1158,7 @@ export class WebPush {
       why,
     })
     this.standing.delete(device)
+    this.badges.delete(device)
     await this.reread()
     this.deps.tell({ type: 'web_subscribed', detail: { device, tool: 'forget', state: why } })
   }

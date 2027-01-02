@@ -90,18 +90,27 @@ export interface Lived {
 export interface BackgroundPush {
   to: DeviceTo
   answer: PushAnswer
-  /** The shared Inbox count, including nought to clear the icon. */
+  /** The caller's count, retained in the old call shape; never put in the refresh payload. */
   badge: number
   /** The threads it says were read elsewhere. */
   read?: readonly string[]
 }
 
-/** An APNs sender that is not one: notifications, refreshes and Live Activity pushes kept. */
+/** One badge-only alert the scripted APNs sender kept. */
+export interface BadgePush {
+  to: DeviceTo
+  answer: PushAnswer
+  badge: number
+}
+
+/** An APNs sender that is not one: notifications, badges, refreshes and Live Activities kept. */
 export interface ScriptedApns extends ScriptedPusher<DeviceTo, ApnsNotice>, ApnsSender {
   /** Every Live Activity push it was asked to send, oldest first. */
   readonly lived: readonly Lived[]
   /** Every background refresh it was asked to send, oldest first. */
   readonly backgrounds: readonly BackgroundPush[]
+  /** Every badge-only alert it was asked to send, oldest first. */
+  readonly badges: readonly BadgePush[]
 }
 
 /** `scriptedPusher` over Apple's own table (`apnsAnswerFor`, `410` as `Unregistered`). */
@@ -110,12 +119,19 @@ export function scriptedApns(answers: readonly number[] = []): ScriptedApns {
   const alerts = scriptedPusher<DeviceTo, ApnsNotice>(answers, read, 200)
   const lived: Lived[] = []
   const backgrounds: BackgroundPush[] = []
+  const badges: BadgePush[] = []
   return Object.assign(alerts, {
     lived,
     backgrounds,
+    badges,
     background(to: DeviceTo, badge: number, threads?: readonly string[]): Promise<PushAnswer> {
       const answer = read(alerts.answers.shift() ?? 200)
       backgrounds.push({ to, answer, badge, ...(threads === undefined ? {} : { read: threads }) })
+      return Promise.resolve(answer)
+    },
+    badge(to: DeviceTo, badge: number): Promise<PushAnswer> {
+      const answer = read(alerts.answers.shift() ?? 200)
+      badges.push({ to, answer, badge })
       return Promise.resolve(answer)
     },
     live(to: DeviceTo, push: LivePushWithBadge): Promise<PushAnswer> {
