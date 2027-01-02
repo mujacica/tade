@@ -15,7 +15,7 @@
 # named tunnel for a name of yours and prints the one command that moves the
 # server to it.
 #
-# The setup link — single-use, thirty minutes, its secret after the `#` — is
+# The setup link — single-use, with no time limit, its secret after the `#` — is
 # written to /var/lib/tade-server/setup-url and to the serial console. Read it
 # over ssh (`sudo cat /var/lib/tade-server/setup-url`); where a cloud keeps the
 # console's text (AWS's get-console-output), anybody who can read that in your

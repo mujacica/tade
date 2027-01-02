@@ -71,6 +71,18 @@ describe('the cloud-init example', () => {
     expect(userData).toContain('cat /var/lib/tade-server/setup-url >/dev/console')
   })
 
+  it('says the initial setup link’s lifetime the same way in the cloud example and installer', () => {
+    // The desk spends this secret on the owner's first passkey, not on a clock.
+    const install = readFileSync(SCRIPT, 'utf8')
+    for (const [where, text] of [
+      ['cloud-init', userData],
+      ['installer', install],
+    ] as const) {
+      expect(text, where).toContain('single-use, with no time limit')
+      expect(text, where).not.toMatch(/single-use, thirty minutes|once, within the hour/)
+    }
+  })
+
   it('hands the install only flags it takes, and none that are the dev channel’s', () => {
     const usage = readFileSync(SCRIPT, 'utf8')
     for (const flag of installArgs().filter((one) => one.startsWith('--')))

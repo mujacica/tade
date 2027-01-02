@@ -1336,7 +1336,8 @@ export class Away implements Subject {
             }),
         // The panel's own Allow and Deny, for the one that is asking now.
         answerAsking: async (at, allow) => {
-          if (this.asking === null || this.asking.at !== at) {
+          const asking = this.asking ?? this.linking
+          if (asking === null || asking.at !== at) {
             throw new Error('that device is not asking any more')
           }
           await this.decide(allow)

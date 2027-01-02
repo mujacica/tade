@@ -697,7 +697,7 @@ report() {
     sleep 1
   done
   if [ -s /var/lib/tade-server/setup-url ]; then
-    say 'Tade Server is running. Make the owner’s passkey with this link — once, within the hour:'
+    say 'Tade Server is running. Make the owner’s passkey with this link — single-use, with no time limit:'
     say ''
     say "  $(cat /var/lib/tade-server/setup-url)"
   else

@@ -86,7 +86,7 @@ import type { AwayDeps } from '../../src/wire/web-deps.ts'
 import { keptFiles } from '../../src/wire/web-files.ts'
 import { runWorkJob } from '../../src/wire/work.ts'
 import type { WorkDoor } from '../../src/wire/work-door.ts'
-import { closeAll, type Machine, machine, revOf, waitFor } from './away-harness.ts'
+import { closeAll, type Machine, machine, paired, revOf, sendTo, waitFor } from './away-harness.ts'
 import { realWriteKey } from './away-settings.ts'
 
 // The laptop's Away speaking `tade/1`: held to the protocol's own server suite
@@ -1431,6 +1431,41 @@ describe('tade/1 at a laptop’s Away: what only a laptop’s door is', () => {
     expect(one.news.some((said) => said.includes('wants to link over tade/1'))).toBe(true)
     await one.away.decide(false)
     expect(await pollOnce(url, given.device_code)).toEqual({ ended: 'expired_or_refused' })
+  })
+
+  it('lets Away’s own button answer a tade/1 code, not only a browser pairing', async () => {
+    const one = await machine()
+    await paired(one.home, one.port)
+    await one.away.open()
+    const url = `http://127.0.0.1:${one.port}`
+    const key = makeDeviceKey()
+    const given = await askToLink({
+      url,
+      key: key.publicKey,
+      label: 'Amir’s iPhone',
+      kind: 'phone',
+    })
+    const held = one.away as unknown as { linking: { at: number } | null }
+    await until(() => held.linking !== null, 'Away showed the code ask')
+    const looking = await sendTo(one.port, '/api/away', {})
+    expect(looking.status).toBe(200)
+    const asking = looking.body.asking as { label: string; at: number } | null
+    expect(asking).toMatchObject({ label: 'Amir’s iPhone' })
+    if (asking === null) throw new Error('Away drew no asking device')
+    const stale = await sendTo(one.port, '/api/away', {
+      press: 'allow',
+      at: asking.at - 1,
+      allow: true,
+    })
+    expect(stale.body.cannot).toBe('another device is asking now')
+    const answered = await sendTo(one.port, '/api/away', {
+      press: 'allow',
+      at: asking.at,
+      allow: true,
+    })
+    expect(answered.status).toBe(200)
+    expect(answered.body).toMatchObject({ cannot: null, problem: null, asking: null })
+    expect('linked' in (await pollOnce(url, given.device_code))).toBe(true)
   })
 
   it('lists a linked device among Away’s, and its socket ends when it is signed out there', async () => {
