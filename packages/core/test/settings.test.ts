@@ -3,6 +3,7 @@ import { ACTING_IS_NOT_YOU, ACTING_IS_NOT_YOU_SHORT } from '../src/away.ts'
 import { ConfigSchema } from '../src/config.ts'
 import { GIVE_WAY_DEFAULT } from '../src/priority.ts'
 import { PUSH_BY_DEFAULT, pushNeedsABranch } from '../src/project.ts'
+import { settingReach } from '../src/reach.ts'
 import { KEYS_AND_AGENTS, SEEN_BY_AGENTS } from '../src/secrets.ts'
 import {
   applySetting,
@@ -1123,6 +1124,31 @@ describe('what a thinking row says where nothing is set', () => {
     )
     expect(thinking?.value).toBe('')
     expect(thinking?.fallback).toBe(DEFAULT_THINKING)
+  })
+
+  it('offers a company’s orchestrator its next accounts where it has more than one', () => {
+    const rows = (accounts: object) =>
+      companyOrchestratorRows(
+        config({
+          orchestrator: { per_company: true },
+          groups: {
+            northwind: {
+              title: 'Northwind',
+              company: true,
+              orchestrator: { account: 'nw', when_full: ['nw-two'] },
+            },
+          },
+          accounts,
+        }),
+        'northwind',
+      ).find((one) => one.path === 'groups.northwind.orchestrator.when_full')
+    const one = { harness: 'durable', company: 'northwind' }
+    expect(rows({ nw: one, 'nw-two': one })).toMatchObject({
+      value: 'nw-two',
+      type: { kind: 'text', list: true },
+      scope: 'northwind',
+    })
+    expect(settingReach('groups.northwind.orchestrator.when_full').reach).toBe('asked')
   })
 
   it('is the default route’s level for a size, where the person chose one', () => {

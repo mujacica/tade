@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto'
 import {
   type Config,
   goneSaid,
+  headersIn,
   type LaneId,
   modelsAsked,
   orchestratorAccount,
@@ -244,7 +245,7 @@ export class Machine implements Subject {
         await this.wire.opts.client.addAccount({ name, harness: panel.target, folder })
         await this.told(`${name} is added, in ${folder}.`)
       },
-      // Its name and address; its key is its own press after, and headers Away's or `tade accounts endpoint`.
+      // Its name and address; its key and headers are their own presses after.
       'account-endpoint': async (panel, text) => {
         if (!panel.target) return
         const [name = '', endpoint = '', ...rest] = text.trim().split(/\s+/)
@@ -257,7 +258,39 @@ export class Machine implements Subject {
           endpoint,
         })
         await this.told(
-          `${name.toLowerCase()} is added. Set its key beside it if it wants one; nothing runs on it until you link it to a project or choose it.`,
+          `${name.toLowerCase()} is added. Set its key or headers beside it if it wants them; nothing runs on it until you link it to a project or choose it.`,
+        )
+      },
+      // Both at once, as Away's Change is: a model left out is taken away.
+      'account-endpoint-at': async (panel, text) => {
+        if (!panel.target) return
+        const [endpoint = '', model = '', ...rest] = text.trim().split(/\s+/)
+        if (endpoint === '' || rest.length > 0)
+          throw new Error('say its address and then its model: http://localhost:11434/v1 qwen3')
+        await this.told(
+          await this.wire.opts.client.setEndpoint(panel.target, {
+            endpoint,
+            model: model === '' ? null : model,
+          }),
+        )
+      },
+      // One at a time, the others left as they are: a field has one line, and values are never drawn.
+      'account-header': async (panel, text) => {
+        if (!panel.target) return
+        const name = panel.target
+        const client = this.wire.opts.client
+        const gone = /^\s*([^:]+?)\s*:\s*$/.exec(text)?.[1]
+        const said = gone === undefined ? headersIn([text]) : {}
+        const title = (gone ?? Object.keys(said)[0] ?? '').toLowerCase()
+        const now = Object.entries(client.config?.accounts[name]?.headers ?? {})
+        const others = now.filter(([one]) => one.toLowerCase() !== title)
+        if (gone !== undefined && others.length === now.length)
+          throw new Error(`${name} is sent no header called ${gone}`)
+        await client.setEndpoint(name, { headers: { ...Object.fromEntries(others), ...said } })
+        await this.told(
+          gone === undefined
+            ? `${name} is sent ${Object.keys(said)[0]} with every request.`
+            : `${name} is sent ${gone} no more.`,
         )
       },
       'account-move-own': async (_panel, text) => {
@@ -498,6 +531,8 @@ export class Machine implements Subject {
     // The own sign-in by the name somebody gave it, where they did.
     const own = this.views.find((one) => one.harness === harness && one.name === null)?.ownName
     const folder = this.views.find((one) => one.harness === harness && one.name === name)?.folder
+    const at = name === null ? undefined : this.wire.opts.client.config?.accounts[name]
+    const custom = at?.kind === 'endpoint'
     try {
       switch (verb) {
         case 'sign-in':
@@ -579,12 +614,38 @@ export class Machine implements Subject {
           })
           this.wire.draw()
           return
+        case 'endpoint': {
+          if (!name) return
+          const now = [at?.endpoint, at?.model].filter(Boolean).join(' ')
+          this.wire.put({
+            ...this.wire.state,
+            panel: {
+              ...promptPanel('account-endpoint-at', `Change ${name}`, 'ADDRESS AND MODEL', now),
+              target: name,
+            },
+          })
+          this.wire.draw()
+          return
+        }
+        case 'header':
+          if (!name) return
+          this.wire.put({
+            ...this.wire.state,
+            panel: {
+              ...promptPanel('account-header', `${name}'s headers`, 'HEADER'),
+              target: name,
+              headers: Object.keys(at?.headers ?? {}),
+            },
+          })
+          this.wire.draw()
+          return
         case 'name':
           this.wire.put({
             ...this.wire.state,
             panel: {
               ...promptPanel('account-own-name', 'Name your own sign-in', 'NAME', own ?? ''),
               target: harness,
+              empty: true,
             },
           })
           this.wire.draw()
@@ -604,7 +665,12 @@ export class Machine implements Subject {
           if (!name) return
           this.wire.put({
             ...this.wire.state,
-            panel: { ...promptPanel('account-key', `${name}'s API key`, 'KEY'), target: name },
+            panel: {
+              ...promptPanel('account-key', `${name}'s API key`, 'KEY'),
+              target: name,
+              // A server of their own may want none; an API-key account is nothing without.
+              ...(custom ? { empty: true } : {}),
+            },
           })
           this.wire.draw()
           return

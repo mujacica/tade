@@ -88,7 +88,11 @@ export function accountActions(
           account: at,
         })
       } else if (one.kind === 'endpoint') {
-        actions.push({ id: id('key', harness, at), label: 'Set its key…', harness, account: at })
+        actions.push(
+          { id: id('endpoint', harness, at), label: 'Change…', harness, account: at },
+          { id: id('key', harness, at), label: 'Set its key…', harness, account: at },
+          { id: id('header', harness, at), label: 'Its headers…', harness, account: at },
+        )
       } else if (one.canSignIn) {
         actions.push({
           id: id('sign-in', harness, at),

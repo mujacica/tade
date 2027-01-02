@@ -417,6 +417,56 @@ describe('doing something to an account', () => {
     expect(panel.target).toBe('work')
   })
 
+  it('changes a custom endpoint: its address and model, and one header at a time', async () => {
+    const world = wiring({ project: 'shop' })
+    const client = world.wire.opts.client as unknown as Record<string, unknown>
+    const headers = { 'X-Team': 'made-up-a', 'X-Org': 'made-up-b' }
+    Object.assign(client, {
+      config: {
+        accounts: {
+          box: { kind: 'endpoint', endpoint: 'http://box.test/v1', model: 'qwen3', headers },
+        },
+      },
+      setEndpoint: async (...req: unknown[]) => {
+        world.did.push({ what: 'setEndpoint', with: req })
+        return 'box is changed.'
+      },
+    })
+    const subject = machine(world)
+    const ask = async (verb: string) => {
+      await subject.accountAction(`account:${verb}:durable:box`)
+      return world.at().panel as ReturnType<typeof promptPanel>
+    }
+    const answer = async (panel: ReturnType<typeof promptPanel>, text: string) => {
+      world.did.length = 0
+      await subject.prompts()[panel.purpose]?.(panel, text, undefined)
+      return world.did.find((one) => one.what === 'setEndpoint')?.with
+    }
+    const change = await ask('endpoint')
+    expect(change).toMatchObject({ target: 'box', text: 'http://box.test/v1 qwen3' })
+    expect(await answer(change, 'http://new.test/v1 llama')).toEqual([
+      'box',
+      { endpoint: 'http://new.test/v1', model: 'llama' },
+    ])
+    expect(await answer(change, 'http://new.test/v1')).toEqual([
+      'box',
+      { endpoint: 'http://new.test/v1', model: null },
+    ])
+    // It is asked for by name: no value it has is on the panel.
+    const header = await ask('header')
+    expect(header.headers).toEqual(['X-Team', 'X-Org'])
+    expect(JSON.stringify(header)).not.toContain('made-up')
+    expect(await answer(header, 'x-team: made-up-c')).toEqual([
+      'box',
+      { headers: { 'X-Org': 'made-up-b', 'x-team': 'made-up-c' } },
+    ])
+    expect(world.at().panel).toMatchObject({ saved: 'box is sent x-team with every request.' })
+    expect(await answer(header, 'X-Org:')).toEqual(['box', { headers: { 'X-Team': 'made-up-a' } }])
+    await expect(answer(header, 'X-Else:')).rejects.toThrow('no header called X-Else')
+    // Its key may be taken away, which an API-key account's may not.
+    expect((await ask('key')).empty).toBe(true)
+  })
+
   it('signs in through the harness’s own sign-in, on a screen of its own', async () => {
     const world = wiring({ project: 'shop', credentials: {} })
     ;(world.wire.opts as unknown as { client: Record<string, unknown> }).client.signInFor = () => ({

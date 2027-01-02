@@ -363,7 +363,7 @@ const ALLOWED_UNDER: readonly RegExp[] = [
   /^(?:projects|groups)\.[a-z0-9-]+\.worker$/,
   // A group's push is `asked` where one project's is `open`: it is every project's in it.
   /^groups\.[a-z0-9-]+\.(?:push|title)$/,
-  /^groups\.[a-z0-9-]+\.orchestrator\.(?:account|model|provider|thinking)$/,
+  /^groups\.[a-z0-9-]+\.orchestrator\.(?:account|when_full|model|provider|thinking)$/,
   // Which projects share what, and removing a group: `neverMoved` holds one that would
   // change what no words reach.
   /^groups\.[a-z0-9-]+(?:\.projects\.[a-z0-9-]+)?$/,

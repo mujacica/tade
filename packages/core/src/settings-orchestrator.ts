@@ -9,7 +9,7 @@ import { HARNESS_CHOICES } from './model.ts'
 import { orchestratorAt, perCompany, reachSays, switchSays } from './orchestrators.ts'
 import { accountsOffered, ownSignInOn } from './own-sign-in.ts'
 import { PERSONALITIES, PERSONALITY_ABOUT } from './personality.ts'
-import { orchestratorAccount, ownSignInName } from './project.ts'
+import { ownSignInName } from './project.ts'
 import { catalogModelLevels } from './routes.ts'
 import type { Setting, SettingGroup } from './settings.ts'
 import { accountsAbout, asChosen, modelType, NO_ACCOUNT, ownSignInSaid } from './settings-models.ts'
@@ -208,6 +208,7 @@ export function companyOrchestratorRows(config: Config, company: string): Settin
   const section = 'Its orchestrator'
   const { account, provider, model, thinking } = config.groups[company]?.orchestrator ?? {}
   const reaches = config.groups[company]?.tade_reaches === true
+  const next = config.groups[company]?.orchestrator?.when_full ?? []
   const names = accountsOfCompany(config, company).map((one) => one ?? 'default')
   const about = Object.fromEntries(
     names.map((one) => [
@@ -231,6 +232,23 @@ export function companyOrchestratorRows(config: Config, company: string): Settin
       section,
       scope: company,
     },
+    // Only where there is another of its accounts to go on as, or one is named already.
+    ...(names.length > 1 || next.length > 0
+      ? [
+          {
+            path: orchestratorAt(company, 'when_full'),
+            title: 'Its orchestrator’s accounts when its plan is full',
+            means: `which of ${groupTitle(config, company)}’s accounts its orchestrator goes on as, in order, while its own has used up its plan, and back once there is room; none named, it stays where it is`,
+            value: next.join(' '),
+            fallback: 'none: it stays on its own',
+            type: { kind: 'text', placeholder: names.join(' '), list: true } as const,
+            live: true,
+            section,
+            scope: company,
+            keywords: ['swap', 'limit', 'run out', 'quota', 'plan'],
+          },
+        ]
+      : []),
     {
       path: orchestratorAt(company, 'model'),
       title: 'Its orchestrator’s model',

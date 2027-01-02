@@ -140,10 +140,12 @@ function tadePart(answer, call) {
   const others = tade.offers.filter((one) => one.account !== tade.account)
   const may = others.filter((one) => one.off === '')
   const next = tade.next ?? []
+  // With the own sign-in off, nobody's account is not it: Tade was not started.
+  const runs = now?.words ?? (answer.own === false ? 'no account yet' : 'your own sign-in')
   return part('tade', 'Tade runs as', {
     said: 'Only accounts allowed to see every project: Tade’s conversation has every project in it. Changing it asks first.',
     rows: [
-      row('tade-now', now?.words ?? 'your own sign-in', {
+      row('tade-now', runs, {
         said: 'now',
         facts: [
           ...(others.length === 0

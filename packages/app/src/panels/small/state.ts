@@ -5,6 +5,7 @@ import {
   ownerNamed,
   TADE,
 } from '@tade/core/pure'
+import { pastedText } from '@tade/input'
 import type { Panel } from '../../panels.ts'
 import { pageBy } from '../frame.ts'
 import { close, type PanelOutcome, scrolled, stay, typed } from '../outcome.ts'
@@ -241,6 +242,10 @@ export interface PromptPanel {
     | 'account-in-folder'
     /** A custom endpoint to add, `name address`: `target` is the harness. */
     | 'account-endpoint'
+    /** Where a custom endpoint is and what it runs, `address model`: `target` is the account. */
+    | 'account-endpoint-at'
+    /** One header a custom endpoint is sent, `Name: value`: `target` is the account. */
+    | 'account-header'
     /** The folder the own sign-in's label moves to, `name folder` where it has none: `target` is the harness. */
     | 'account-move-own'
     /** What a harness's own sign-in is called: `target` is the harness. */
@@ -294,6 +299,10 @@ export interface PromptPanel {
   /** What the field is, said before it. */
   label: string
   text: string
+  /** Nothing typed is an answer: it takes away what was there. */
+  empty?: boolean
+  /** The headers a custom endpoint is sent now, by name alone: a value is a credential. */
+  headers?: readonly string[]
   /** A note that is about every project, not the one you are in. */
   everywhere: boolean
   /** For a new channel, where there are several orchestrators: those it may belong to. */
@@ -681,7 +690,7 @@ export function findKey(
 }
 
 function savePrompt(panel: PromptPanel): PanelOutcome {
-  if (panel.text.trim() === '' && panel.purpose !== 'account-folder') {
+  if (panel.text.trim() === '' && panel.purpose !== 'account-folder' && !panel.empty) {
     const said =
       panel.purpose === 'note'
         ? 'Write the note first.'
@@ -693,7 +702,13 @@ function savePrompt(panel: PromptPanel): PanelOutcome {
               ? 'Say the folder.'
               : panel.purpose === 'account-endpoint'
                 ? 'Say its name and its address.'
-                : 'Give it a name.'
+                : panel.purpose === 'account-endpoint-at'
+                  ? 'Say its address.'
+                  : panel.purpose === 'account-header'
+                    ? 'Say the header, as Name: value.'
+                    : panel.purpose === 'account-key'
+                      ? 'Paste the key.'
+                      : 'Give it a name.'
     return stay({ ...panel, error: said })
   }
   return { panel: { ...panel, busy: true, error: null }, submit: true, choice: 'save' }
@@ -715,6 +730,9 @@ export function promptKey(panel: PromptPanel, key: string | undefined, data: str
   if (key === 'backspace') return stay({ ...panel, text: [...panel.text].slice(0, -1).join('') })
   if (key === 'ctrl+u') return stay({ ...panel, text: '' })
   if (key === 'space') return stay({ ...panel, text: `${panel.text} `, error: null })
+  // Two headers pasted would be joined into one, its value wrong and never drawn.
+  if (panel.purpose === 'account-header' && /[\r\n]/.test((pastedText(data) ?? '').trim()))
+    return stay({ ...panel, error: 'One header at a time.' })
   const text = typed(data, key)
   // Branch names have no spaces, so a space typed into one is a dash.
   const typedText = panel.purpose === 'rename-branch' ? text.replace(/\s/g, '-') : text

@@ -3836,7 +3836,7 @@ export class Workbench {
       return ownOffSays(
         task,
         name,
-        `choose an account with Account in its menu, or for new agents with \`tade accounts use <account>${where}\``,
+        `choose an account with Account in its menu, or for new agents in Settings › Accounts or with \`tade accounts use <account>${where}\``,
       )
     }
     const trouble = name ? folderTrouble(this.config, this.home, name) : null

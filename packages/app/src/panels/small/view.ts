@@ -356,11 +356,20 @@ export function prompt(panel: PromptPanel, ctx: PanelContext): Drawn {
       rows.push(row().space().text(line, skin.hint).build())
     rows.push(blank(inner))
   }
+  if (panel.headers) {
+    const has =
+      panel.headers.length === 0
+        ? 'none yet'
+        : panel.headers.map((one) => printable(one)).join(', ')
+    for (const line of wrapTo(`It is sent: ${has}.`, inner - 2, 6))
+      rows.push(row().space().text(line, skin.label).build())
+    rows.push(blank(inner))
+  }
   // An account's key goes into the same file every other key goes into, and
   // this is the moment somebody is deciding to put one there. `wrapTo` and
   // not a slice: what would be cut on a narrow terminal is the way out, and
   // a sentence that stops mid-word with no mark reads as a bug.
-  if (panel.purpose === 'account-key') {
+  if (panel.purpose === 'account-key' || panel.purpose === 'account-header') {
     for (const line of wrapTo(KEYS_AND_AGENTS, inner - 2, 12)) {
       rows.push(row().space().text(line, skin.hint).build())
     }
@@ -370,7 +379,7 @@ export function prompt(panel: PromptPanel, ctx: PanelContext): Drawn {
     row().space().text(panel.label, skin.label).build(),
     row()
       .space()
-      .field(printable(panel.text), inner - 2, { caret: true })
+      .field(typedShown(panel), inner - 2, { caret: true })
       .build(),
   )
   // A field shows the end of what is typed; a note is read whole, under it.
@@ -444,6 +453,17 @@ export function prompt(panel: PromptPanel, ctx: PanelContext): Drawn {
   return box(printable(panel.title), rows, width, skin, { corner: 'esc' })
 }
 
+/** What is typed, as its field draws it: a credential as dots, a header's name as itself. */
+function typedShown(panel: PromptPanel): string {
+  if (panel.purpose !== 'account-key' && panel.purpose !== 'account-header')
+    return printable(panel.text)
+  // A header's name ends at its colon, and has no space: what is after either is its value.
+  const ends = panel.purpose === 'account-header' ? panel.text.search(/[:\s]/) : -1
+  const at = panel.purpose === 'account-key' ? 0 : ends < 0 ? panel.text.length : ends + 1
+  const value = [...panel.text.slice(at)].map((one) => (one === ' ' ? ' ' : '•')).join('')
+  return `${printable(panel.text.slice(0, at))}${value}`
+}
+
 /** What each prompt about where an account is says above its field. */
 const FOLDER_SAID: Partial<Record<PromptPanel['purpose'], string>> = {
   'account-folder':
@@ -451,7 +471,11 @@ const FOLDER_SAID: Partial<Record<PromptPanel['purpose'], string>> = {
   'account-in-folder':
     'Its name, then a Claude Code folder you already have: work ~/.claude-work. Tade changes nothing of yours in it.',
   'account-endpoint':
-    'Its name, then where an OpenAI-compatible server is, usually ending in /v1: local http://localhost:11434/v1. Its key is set beside it after; headers, from Away or with `tade accounts endpoint`.',
+    'Its name, then where an OpenAI-compatible server is, usually ending in /v1: local http://localhost:11434/v1. Its key and headers are set beside it after.',
+  'account-endpoint-at':
+    'Where it is, usually ending in /v1, then the model it runs where nothing names one: http://localhost:11434/v1 qwen3. Leave the model out for its only one.',
+  'account-header':
+    'One header sent with every request, as Name: value. It takes the place of one by the same name; Name: with nothing after it takes that one away.',
   'account-move-own':
     'A signed-in Claude Code folder. Everything that runs as your own sign-in runs as this account instead; ~/.claude is left as it is. With no name yet, say one first: work ~/.claude-work.',
 }

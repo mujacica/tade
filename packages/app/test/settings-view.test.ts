@@ -8,6 +8,7 @@ import { ITEM } from '../src/panels/frame.ts'
 import { pageOf, sideOf as sideOfPage } from '../src/panels/settings/page.ts'
 import { visibleItems, visibleSettings } from '../src/panels/settings/state.ts'
 import { formLayout } from '../src/panels/settings/view.ts'
+import { promptPanel } from '../src/panels/small/state.ts'
 import type { Drawn } from '../src/ui.ts'
 import { context, drawnAt, GROUPS, panelFor, plainRows, WIDTHS } from './settings-panel.ts'
 
@@ -738,5 +739,35 @@ describe('a harness that is not installed, on the Accounts page', () => {
     ).join('\n')
     expect(named).toContain('▸ sentry')
     expect(named).not.toContain('its own sign-in')
+  })
+})
+
+describe('asking for a credential', () => {
+  const drawn = (panel: ReturnType<typeof promptPanel>, width: number) =>
+    drawPanel(panel, context({ width }))
+      .panel.rows.map((one) => stripTerminalSequences(one))
+      .join('\n')
+
+  it.each([48, 100])('never draws a key or a header’s value, at %i columns', (width) => {
+    const key = promptPanel('account-key', "box's API key", 'KEY', 'made-up-key')
+    expect(drawn(key, width)).not.toContain('made-up')
+    expect(drawn(key, width)).toContain('•••')
+    const header = {
+      ...promptPanel('account-header', "box's headers", 'HEADER', 'X-Team: made-up'),
+      headers: ['X-Org'],
+    }
+    expect(drawn(header, width)).toContain('X-Team:')
+    expect(drawn(header, width)).not.toContain('made-up')
+    expect(drawn(header, width)).toContain('It is sent: X-Org.')
+  })
+
+  it('draws an address and its model as they are typed', () => {
+    const at = promptPanel(
+      'account-endpoint-at',
+      'Change box',
+      'ADDRESS AND MODEL',
+      'http://b/v1 q',
+    )
+    expect(drawn(at, 100)).toContain('http://b/v1 q')
   })
 })

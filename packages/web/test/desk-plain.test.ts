@@ -270,6 +270,16 @@ describe('accounts', () => {
     ])
   })
 
+  it('say Tade has no account with the own sign-in off and none chosen, and offer one', () => {
+    const offers = [{ account: 'work', words: 'work', off: '' }]
+    const tade = { account: null, offers, next: [] }
+    const said = (own: boolean) => JSON.stringify(accountsPage({ ...ACCOUNTS, own, tade }).parts[0])
+    expect(said(false)).toContain('no account yet')
+    expect(said(false)).not.toContain('your own sign-in')
+    expect(said(false)).toContain('Move Tade')
+    expect(said(true)).toContain('your own sign-in')
+  })
+
   it('say where Tade goes on when its plan is full, and change it', () => {
     const made = accountsPage(ACCOUNTS)
     expect(JSON.stringify(made.parts[0])).toContain('it goes on as side')

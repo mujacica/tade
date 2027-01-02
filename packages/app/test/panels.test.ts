@@ -1519,6 +1519,29 @@ describe('the Accounts page', () => {
     })
   })
 
+  it('offers a custom endpoint its address, its key and its headers, and no sign-in', () => {
+    const box = account({ name: 'box', kind: 'endpoint', canSignIn: false, forNewAgents: false })
+    const ids = accountActions([box]).map((action) => action.id)
+    expect(ids.slice(0, 3)).toEqual([
+      'account:endpoint:durable:box',
+      'account:key:durable:box',
+      'account:header:durable:box',
+    ])
+    expect(ids).not.toContain('account:sign-in:durable:box')
+  })
+
+  it('takes one header at a time, and nothing typed only where that takes something away', () => {
+    const header = promptPanel('account-header', "box's headers", 'HEADER')
+    const pasted = '\x1b[200~X-Team: a\nX-Org: b\x1b[201~'
+    expect(panelKey(header, undefined, pasted).panel).toMatchObject({
+      text: '',
+      error: 'One header at a time.',
+    })
+    const key = promptPanel('account-key', "box's API key", 'KEY')
+    expect(panelKey(key, 'enter', '\r').submit).toBeUndefined()
+    expect(panelKey({ ...key, empty: true }, 'enter', '\r').submit).toBe(true)
+  })
+
   it('still offers what adds an account, and the own sign-in back, with that off and none added', () => {
     expect(accountActions([], true).map((action) => action.id)).toEqual([
       'account:add:durable:',
