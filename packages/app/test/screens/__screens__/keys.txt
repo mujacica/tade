@@ -6,13 +6,13 @@
   ▄▄▄ │ ▌   wa│ Project by number            ctrl   +   shift   +   1–9    the project in that place a… █│              
    #  │       │ Tade from a lane             ctrl   +   ]    in a terminal or an agent, then a key here █│              
   ▀▀▀ │   ⠋ re│ Search                       ctrl   +   k    agents, files · leader first in nano, vim  █│              
-──────│     wo│ Next agent                   tab    the next agent, then the orchestrator               █│              
-▖ ▄▄▄ │       │ Previous agent               shift   +   tab    back through the same                   █│              
-▌  M  │ ▸ SMAR│ Talk to Tade                 ctrl   +   /    type to the orchestrator                   █│              
-▘ ▀▀▀ │ ▸ AUTO│ Next waiting agent           ctrl   +   q    the agent waiting on you                   █│              
-      ┃ ▾ CHAN│ New agent                    ctrl   +   n    start one in the project you are in        █│changed,      
-      │  M pac│ New terminal                 ctrl   +   t    a terminal in the bottom panel             █│nature.       
-      │  A src│ New thread                   ctrl   +   shift   +   t    a new one, in Threads          █│              
+  ▄▄▄ │     wo│ Next agent                   tab    the next agent, then the orchestrator               █│              
+   □  │       │ Previous agent               shift   +   tab    back through the same                   █│              
+  ▀▀▀ │ ▸ SMAR│ Talk to Tade                 ctrl   +   /    type to the orchestrator                   █│              
+──────│ ▸ AUTO│ Next waiting agent           ctrl   +   q    the agent waiting on you                   █│              
+▖ ▄▄▄ ┃ ▾ CHAN│ New agent                    ctrl   +   n    start one in the project you are in        █│changed,      
+▌  M  │  M pac│ New terminal                 ctrl   +   t    a terminal in the bottom panel             █│nature.       
+▘ ▀▀▀ │  A src│ New thread                   ctrl   +   shift   +   t    a new one, in Threads          █│              
       │  M src│ Threads                      ctrl   +   j    the Threads place, where you left it       █│              
       │       │ Previous unread thread       alt   +   up    the unread one above, in Threads           █│              
 ──────│ ▾ FILE│ Next unread thread           alt   +   down    the unread one below, in Threads         █│              

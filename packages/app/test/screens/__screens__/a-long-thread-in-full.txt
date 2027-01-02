@@ -6,13 +6,13 @@
   ▄▄▄ │                                          ▕│                                                      │  T  Tade  12:59                                     ▕
    #  │  # general                             2 ▕│                                                      │     Check 8 passed on both.                         ▕
   ▀▀▀ │  # releases                ? asks you  1 ▕│                                                      │                                                     ▕
-──────│  # incidents                             ▕│                                                      │  Y  You  13:00                                      ▕
-▖ ▄▄▄ │                                          ▕│                                                      │     And check 9?                                    ▕
-▌  M  │  + Add channel                           ▕│                                                      │                                                     ▕
-▘ ▀▀▀ │                                          ▕│  ▸ Archived · 1                                      │  T  Tade  13:01                                     ▕
-      │                                          ▕│                                                      │     Check 10 passed on both.                        ▕
-      │                                          ▕│ Today                                                │                                                     ▕
-      │                                          ▕│ ──────────────────────────────────────────────────── │  Y  You  13:02                                      ▕
+  ▄▄▄ │  # incidents                             ▕│                                                      │  Y  You  13:00                                      ▕
+   □  │                                          ▕│                                                      │     And check 9?                                    ▕
+  ▀▀▀ │  + Add channel                           ▕│                                                      │                                                     ▕
+──────│                                          ▕│  ▸ Archived · 1                                      │  T  Tade  13:01                                     ▕
+▖ ▄▄▄ │                                          ▕│                                                      │     Check 10 passed on both.                        ▕
+▌  M  │                                          ▕│ Today                                                │                                                     ▕
+▘ ▀▀▀ │                                          ▕│ ──────────────────────────────────────────────────── │  Y  You  13:02                                      ▕
       │                                          ▕│  Y  You  12:20                                       │     And check 11?                                   ▕
       │                                          ▕│     read the Regal plan and tell me what is weak in  │                                                     ▕
       │                                          ▕│     it                                               │  T  Tade  13:03                                     ▕

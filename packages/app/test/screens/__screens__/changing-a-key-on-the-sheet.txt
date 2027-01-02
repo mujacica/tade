@@ -6,13 +6,13 @@
   ▄▄▄ │ ▌   wa│ Project by nu╭─ Next waiting agent ───────────────────────────────── esc ─╮hat place a… █│              
    #  │       │ Tade from a l│                                                            │n a key here █│              
   ▀▀▀ │   ⠋ re│ Search       │              Press the keys for Next waiting agent.        │n nano, vim  █│              
-──────│     wo│ Next agent   │                                                            │             █│              
-▖ ▄▄▄ │       │ Previous agen│                        ctrl   +   g                        │             █│              
-▌  M  │ ▸ SMAR│ Talk to Tade │                                                            │             █│              
-▘ ▀▀▀ │ ▸ AUTO│▌Next waiting │ ✓ Nothing in pi or your shell uses this.                   │             █│              
-      ┃ ▾ CHAN│ New agent    │                                                            │re in        █│changed,      
-      │  M pac│ New terminal │ Suggested:    ctrl   +   space      F5      ctrl   +   t   │             █│nature.       
-      │  A src│ New thread   │ Not a key that types a character.                          │ads          █│              
+  ▄▄▄ │     wo│ Next agent   │                                                            │             █│              
+   □  │       │ Previous agen│                        ctrl   +   g                        │             █│              
+  ▀▀▀ │ ▸ SMAR│ Talk to Tade │                                                            │             █│              
+──────│ ▸ AUTO│▌Next waiting │ ✓ Nothing in pi or your shell uses this.                   │             █│              
+▖ ▄▄▄ ┃ ▾ CHAN│ New agent    │                                                            │re in        █│changed,      
+▌  M  │  M pac│ New terminal │ Suggested:    ctrl   +   space      F5      ctrl   +   t   │             █│nature.       
+▘ ▀▀▀ │  A src│ New thread   │ Not a key that types a character.                          │ads          █│              
       │  M src│ Threads      │                                                            │eft it       █│              
       │       │ Previous unre│                               Try another     Use ctrl+g   │ds           █│              
 ──────│ ▾ FILE│ Next unread t╰────────────────────────────────────────────────────────────╯eads         █│              

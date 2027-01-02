@@ -914,6 +914,7 @@ export class Search implements Subject {
       ['run:new-thread', 'New thread'],
       ['run:new-thread-agent', 'New thread with an agent'],
       ['run:open-project', 'Open project'],
+      ['run:every-todo', 'To-do'],
       ['run:plans', 'Plans'],
       ['run:spend', 'Spend'],
       ['run:extensions', 'Extensions'],

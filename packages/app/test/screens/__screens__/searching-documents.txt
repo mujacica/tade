@@ -6,13 +6,13 @@
   ▄▄▄ │ ▌ │                                                                                                  │          
    #  │   │ DOCUMENTS  3                                                                                    ▕│          
   ▀▀▀ │   │▌ ¶ STRIPE-V15-RESEARCH.md  stripe-v15-research · checkout                        waiting on you ▕│          
-──────│   │  ¶ REFUND-AUDIT.md  stripe-refund-audit · checkout                                      decided ▕│          
-▖ ▄▄▄ │   │  ¶ notes.md  old-stripe-spike · checkout                                                        ▕│          
-▌  M  │ ▸ │                                                                                                 ▕│          
-▘ ▀▀▀ │ ▸ │                                                                                                 ▕│          
-      ┃ ▾ │                                                                                                 ▕│ged,      
-      │  M│                                                                                                 ▕│re.       
-      │  A│                                                                                                 ▕│          
+  ▄▄▄ │   │  ¶ REFUND-AUDIT.md  stripe-refund-audit · checkout                                      decided ▕│          
+   □  │   │  ¶ notes.md  old-stripe-spike · checkout                                                        ▕│          
+  ▀▀▀ │ ▸ │                                                                                                 ▕│          
+──────│ ▸ │                                                                                                 ▕│          
+▖ ▄▄▄ ┃ ▾ │                                                                                                 ▕│ged,      
+▌  M  │  M│                                                                                                 ▕│re.       
+▘ ▀▀▀ │  A│                                                                                                 ▕│          
       │  M│                                                                                                 ▕│          
       │   │                                                                                                 ▕│          
 ──────│ ▾ │                                                                                                 ▕│          

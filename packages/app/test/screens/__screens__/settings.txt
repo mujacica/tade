@@ -6,13 +6,13 @@
   ▄▄│                             │  push never · approvals bypass · checks before push · red hold · wakes 8 · …   │    
    #│▌ Agents                    ▕│                                                                                │    
   ▀▀│▌   push never · approvals… ▕│▌Accounts ›                                                                    █│    
-────│▌                           ▕│▌                                                                              █│    
-▖ ▄▄│  Talking to Tade           ▕│ Where agents work                 ◉ checkout     ○ worktree                   █│    
-▌  M│    Tade on its default · … ▕│                                                                               █│    
-▘ ▀▀│                            ▕│ When agents commit               own-files                            ▾       ▕│    
-    │  Away & notifications    ● ▕│                                                                               ▕│    
-    │    away off · reach loopb… ▕│ What agents push                 never               ▾  ● 2 projects: never › ▕│    
-    │                            ▕│                                                                               ▕│    
+  ▄▄│▌                           ▕│▌                                                                              █│    
+   □│  Talking to Tade           ▕│ Where agents work                 ◉ checkout     ○ worktree                   █│    
+  ▀▀│    Tade on its default · … ▕│                                                                               █│    
+────│                            ▕│ When agents commit               own-files                            ▾       ▕│    
+▖ ▄▄│  Away & notifications    ● ▕│                                                                               ▕│    
+▌  M│    away off · reach loopb… ▕│ What agents push                 never               ▾  ● 2 projects: never › ▕│    
+▘ ▀▀│                            ▕│                                                                               ▕│    
     │  Projects              ▲ 1 ▕│ Approvals                         ◉ bypass     ○ policy          ↻ on restart ▕│    
     │    2 differ from machine   ▕│                                                                               ▕│    
 ────│                            ▕│ Tools held by a Tade Server     ████──── off                                  ▕│    

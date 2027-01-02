@@ -6,13 +6,13 @@
   ▄▄▄ │     wants you╭─ In the background · 2 running ────────────────────────────────────── esc ─╮                     
    #  │              │                                                                           ▕│                     
   ▀▀▀ │ ▌ ⠋ refunds  │ Watch tade CI on 46b3b4202                                         Stop   ▕│                     
-──────│ ▌   working  │ command · 6m of 30m                                                       ▕│                     
-▖ ▄▄▄ │              │ › checks: 3 of 5 done · types ✓ · tests running                           ▕│                     
-▌  M  │ ▸ SMART QUEUE│                                                                           ▕│                     
-▘ ▀▀▀ │ ▸ AUTOMATIONS│ Find what fills the disk                                           Stop   ▕│                     
-      ┃ ▾ CHANGES  3 │ helper · 1m                                                               ▕│                     
-      │  M package.js│                                                                           ▕│                     
-      │  A src/webhoo│ RECENTLY ENDED                                                            ▕│                     
+  ▄▄▄ │ ▌   working  │ command · 6m of 30m                                                       ▕│                     
+   □  │              │ › checks: 3 of 5 done · types ✓ · tests running                           ▕│                     
+  ▀▀▀ │ ▸ SMART QUEUE│                                                                           ▕│                     
+──────│ ▸ AUTOMATIONS│ Find what fills the disk                                           Stop   ▕│                     
+▖ ▄▄▄ ┃ ▾ CHANGES  3 │ helper · 1m                                                               ▕│                     
+▌  M  │  M package.js│                                                                           ▕│                     
+▘ ▀▀▀ │  A src/webhoo│ RECENTLY ENDED                                                            ▕│                     
       │  M src/webhoo│ typecheck harbor-web                                               ran 3m ▕│                     
       │              │ command · ok · exit 0                                                     ▕│                     
 ──────│ ▾ FILES      │ › Found 0 errors.                                                         ▕│                     

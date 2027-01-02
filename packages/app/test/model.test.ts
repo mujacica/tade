@@ -1097,4 +1097,13 @@ describe('every line’s time, after the leader', () => {
     })
     expect(keyAction('times', state)).toEqual({ kind: 'none' })
   })
+
+  it('opens every to-do only after the leader too', () => {
+    const state = initialState()
+    expect(keyAction('every-todo', { ...state, leading: true })).toEqual({
+      kind: 'run',
+      action: 'every-todo',
+    })
+    expect(keyAction('every-todo', state)).toEqual({ kind: 'none' })
+  })
 })

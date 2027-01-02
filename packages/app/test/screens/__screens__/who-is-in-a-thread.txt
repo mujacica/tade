@@ -6,13 +6,13 @@
   ▄▄▄ │                                          ▕│ ─────────────────────────────────────────────────── ▕│ 6 msgs · started Sun 13 Sep 12:10                    
    #  │  T  Tade                             +   ▕│  Y  You  12:10  ★                                   █│ Messages go to Tade                                  
   ▀▀▀ │  # general                             2 ▕│     Cut 0.6.0 once the two agents land. Track it    █│   tade/release-0-6-0  task                ? asks you 
-──────│  # releases                ? asks you  1 ▕│     here.                                           █│──────────────────────────────────────────────────────
-▖ ▄▄▄ │  # incidents                             ▕│      T  5 replies  ! Needs you  2 new               █│                                                     ▕
-▌  M  │                                          ▕│                                                     █│  T  Tade  12:45                                     ▕
-▘ ▀▀▀ │  N  Northwind                        +   ▕│  T  Tade  12:20                                     █│     Made Weekly release notes: posts a thread here  ▕
-      ┃  # northwind                           1 ▕│     Ship Tade Mobile 0.1.0 to TestFlight            █│     each Friday.                                    ▕
-      │                                          ▕│     Reply in thread                                 █│                                                     ▕
-      │  B  Bluefin                          +   ▕│                                                     █│  R  release-0-6-0  AGENT   13:40                    ▕
+  ▄▄▄ │  # releases                ? asks you  1 ▕│     here.                                           █│──────────────────────────────────────────────────────
+   □  │  # incidents                             ▕│      T  5 replies  ! Needs you  2 new               █│                                                     ▕
+  ▀▀▀ │                                          ▕│                                                     █│  T  Tade  12:45                                     ▕
+──────│  N  Northwind                        +   ▕│  T  Tade  12:20                                     █│     Made Weekly release notes: posts a thread here  ▕
+▖ ▄▄▄ ┃  # northwind                           1 ▕│     Ship Tade Mobile 0.1.0 to TestFlight            █│     each Friday.                                    ▕
+▌  M  │                                          ▕│     Reply in thread                                 █│                                                     ▕
+▘ ▀▀▀ │  B  Bluefin                          +   ▕│                                                     █│  R  release-0-6-0  AGENT   13:40                    ▕
       │                                          ▕│  W  Weekly release notes · 202…  AUTOMATION   13:00 █│     ▌ ? Wants to push to origin/main: git push      ▕
       │  ?  Harbor · nobody answers              ▕│     Weekly release notes                            █│     ▌   --follow-tags origin main                   █
 ──────│  # harbor                                ▕│     Reply in thread                                 █│     ▌ 1   Allow   ★  2   Deny…    3   Always        █

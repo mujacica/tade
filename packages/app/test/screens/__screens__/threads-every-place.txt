@@ -6,13 +6,13 @@
   ▄▄▄ │                                          ▕│                                                                                                             
    #  │  # general                               ▕│                                                                                                             
   ▀▀▀ │  # releases                ? asks you  1 ▕│                                                                                                             
-──────│  # incidents                             ▕│                                                                                                             
-▖ ▄▄▄ │                                          ▕│                                                                                                             
-▌  M  │  + Add channel                           ▕│                                                                                                             
+  ▄▄▄ │  # incidents                             ▕│                                                                                                             
+   □  │                                          ▕│                                                                                                             
+  ▀▀▀ │  + Add channel                           ▕│                                                                                                             
+──────│                                          ▕│                                                                                                             
+▖ ▄▄▄ ┃                                          ▕│                                                                                                             
+▌  M  │                                          ▕│                                                                                                             
 ▘ ▀▀▀ │                                          ▕│                                                                                                             
-      ┃                                          ▕│                                                                                                             
-      │                                          ▕│                                                                                                             
-      │                                          ▕│                                                                                                             
       │                                          ▕│                                                                                                             
       │                                          ▕│ Start the first thread                                                                                      
 ──────│                                          ▕│ Press n, or click the box below, and write. Each message starts a thread, and Tade answers in it; @name     

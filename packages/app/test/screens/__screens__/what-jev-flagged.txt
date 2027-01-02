@@ -6,13 +6,13 @@
   ▄▄▄│                                                                                                            │     
    # │ Read today                                                                                                █│     
   ▀▀▀│                                                                                                           █│     
-─────│ 2 changes · 4 flagged · 0.8¢ · 2 looks                                                                    █│     
-▖ ▄▄▄│                                                                                                           █│     
-▌  M │ Where they stand                                                                                          █│     
-▘ ▀▀▀│                                                                                                           █│     
-     │   ✗ told, no verdict  1                                                                                   █│     
-     │   ◐ its agent         1                                                                                   █│     
-     │   ● judged            2                                                                                   █│     
+  ▄▄▄│ 2 changes · 4 flagged · 0.8¢ · 2 looks                                                                    █│     
+   □ │                                                                                                           █│     
+  ▀▀▀│ Where they stand                                                                                          █│     
+─────│                                                                                                           █│     
+▖ ▄▄▄│   ✗ told, no verdict  1                                                                                   █│     
+▌  M │   ◐ its agent         1                                                                                   █│     
+▘ ▀▀▀│   ● judged            2                                                                                   █│     
      │                                                                                                           █│     
      │ 2 findings with no verdict. The oldest has waited 6h 0m.                                                  █│     
      │                                                                                                           █│     

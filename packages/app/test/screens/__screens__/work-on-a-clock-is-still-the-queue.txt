@@ -1,16 +1,16 @@
  ▄▀   T A D E      checkout ⠋ ◌   ×  ≡     +                                  ⠋ 1 working      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  ▄▄▄ │ ▾ AGENTS  1                         +    █│ bump-ma…    agent    actions     +          claude-opus-5 ▾     ×   
-   ✓  │                                          █│─────────────────────────────────────────────────────────────────────
-  ▀▀▀ │ ▌ ⠋ bump-mailer                          █│                                                                     
-  ▄▄▄ │ ▌   working                              █│                                                                     
-   #  │                                          █│                                                                     
-  ▀▀▀ │ ▾ SMART QUEUE  1                         █│                                                                     
-──────│                                          █│                                                                     
-▖ ▄▄▄ │   ◷ release-notes                18:00   █│                                                                     
-▌  M  ┃     ❯ waits for its time                 █│                                                                     
-▘ ▀▀▀ │     “Draft the release notes from wha…   █│                                                                     
-      │                                          ▕│                                                                     
+  ▄▄▄█│ ▾ AGENTS  1                         +    █│ bump-ma…    agent    actions     +          claude-opus-5 ▾     ×   
+   ✓ █│                                          █│─────────────────────────────────────────────────────────────────────
+  ▀▀▀█│ ▌ ⠋ bump-mailer                          █│                                                                     
+  ▄▄▄█│ ▌   working                              █│                                                                     
+   # █│                                          █│                                                                     
+  ▀▀▀█│ ▾ SMART QUEUE  1                         █│                                                                     
+  ▄▄▄█│                                          █│                                                                     
+   □ █│   ◷ release-notes                18:00   █│                                                                     
+  ▀▀▀█┃     ❯ waits for its time                 █│                                                                     
+─────▕│     “Draft the release notes from wha…   █│                                                                     
+▖ ▄▄▄▕│                                          ▕│                                                                     
 ──────│ ▾ AUTOMATIONS  3                         ▕│                                                                     
       │                                          ▕│                                                                     
    ▦  │   ↻ morning brief                08:45   ▕│                                                                     

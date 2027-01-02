@@ -6,13 +6,13 @@
   ▄▄│ ● Checks                   ▕│                                                                                │    
    #│                            ▕│ Reads the errors, traces, logs and metrics your projects send to Sentry, and  █│    
   ▀▀│ ● Dependencies             ▕│ hands fixes to agents.                                                        █│    
-────│                            ▕│                                                                               █│    
-▖ ▄▄│ ● Jev                      ▕│ ▲ no Sentry token: set $SENTRY_AUTH_TOKEN to a user auth token (org:read,     █│    
-▌  M│                            ▕│   project:read, event:read, event:write), or log in with sentry-cli           █│    
-▘ ▀▀│ ◐ Sentry                 ! ▕│                                                                               █│    
-    │                            ▕│ Not read: extensions.sentry.orgg                                              █│    
-    │ ● Impeccable               ▕│                                                                               █│    
-    │                            ▕│   Set up…     Turn off                                                        █│    
+  ▄▄│                            ▕│                                                                               █│    
+   □│ ● Jev                      ▕│ ▲ no Sentry token: set $SENTRY_AUTH_TOKEN to a user auth token (org:read,     █│    
+  ▀▀│                            ▕│   project:read, event:read, event:write), or log in with sentry-cli           █│    
+────│ ◐ Sentry                 ! ▕│                                                                               █│    
+▖ ▄▄│                            ▕│ Not read: extensions.sentry.orgg                                              █│    
+▌  M│ ● Impeccable               ▕│                                                                               █│    
+▘ ▀▀│                            ▕│   Set up…     Turn off                                                        █│    
     │ ◐ Done-gate              ! ▕│                                                                               █│    
     │                            ▕│ HOW IT IS USED                                                                █│    
 ────│ ✗ standup                ! ▕│ · Says what is breaking in production (sentry_issues, sentry_issue,           █│    

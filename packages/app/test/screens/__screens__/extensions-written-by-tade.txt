@@ -6,13 +6,13 @@
   ▄▄│ ● Checks                   ▕│                                                                                │    
    #│                            ▕│ Tools Tade wrote for itself. One you turn on loads at the next start.         ▕│    
   ▀▀│ ● Dependencies             ▕│                                                                               ▕│    
-────│                            ▕│ ○ standup-notes  off                                       Read     Turn on   ▕│    
-▖ ▄▄│ ● Jev                      ▕│   Reads out what each agent did yesterday, because you ask every morning.     ▕│    
-▌  M│                            ▕│                                                                               ▕│    
-▘ ▀▀│ ◐ Sentry                 ! ▕│                                                                               ▕│    
-    │                            ▕│                                                                               ▕│    
-    │ ● Impeccable               ▕│                                                                               ▕│    
-    │                            ▕│                                                                               ▕│    
+  ▄▄│                            ▕│ ○ standup-notes  off                                       Read     Turn on   ▕│    
+   □│ ● Jev                      ▕│   Reads out what each agent did yesterday, because you ask every morning.     ▕│    
+  ▀▀│                            ▕│                                                                               ▕│    
+────│ ◐ Sentry                 ! ▕│                                                                               ▕│    
+▖ ▄▄│                            ▕│                                                                               ▕│    
+▌  M│ ● Impeccable               ▕│                                                                               ▕│    
+▘ ▀▀│                            ▕│                                                                               ▕│    
     │ ◐ Done-gate              ! ▕│                                                                               ▕│    
     │                            ▕│                                                                               ▕│    
 ────│ ✗ standup                ! ▕│                                                                               ▕│    

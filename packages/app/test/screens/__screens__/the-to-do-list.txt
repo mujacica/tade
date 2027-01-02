@@ -3,22 +3,22 @@
   ▄▄▄╭─ To-do ────────────────────────────────────────────────────────────────────────────────────────────── esc ─╮     
    ✓ │ over  This project    Its group    Everything                                                              │─────
   ▀▀▀│  ▏type to find one, or to add one for yourself                                                             │     
-  ▄▄▄│                                                                                                            │     
-   # │ For you to look at 1                                                                                      ▕│     
-  ▀▀▀│  □ Refunds go through the ledger                                                        finished · tested ▕│     
-─────│    checkout · 50m ago                                                                                     ▕│     
-▖ ▄▄▄│ Working 1                                                                                                 ▕│     
-▌  M │▌ □ Move checkout to Stripe v15                                                            2 of 3 finished ▕│     
-▘ ▀▀▀│▌   checkout, search · 2m ago                                                                              ▕│     
-     │ Yours 1                                                                                                   ▕│     
-     │  □ Call the print shop about the label size                                                         yours ▕│     
+  ▄▄▄│ ctrl+s   Any state ▾    ctrl+p   Every project ▾                                                           │     
+   # │                                                                                                            │     
+  ▀▀▀│ For you to look at 1                                                                                      ▕│     
+  ▄▄▄│  □ Refunds go through the ledger                                                        finished · tested ▕│     
+   4 │    checkout · 50m ago                                                                                     ▕│     
+  ▀▀▀│ Working 1                                                                                                 ▕│     
+─────│▌ □ Move checkout to Stripe v15                                                            2 of 3 finished ▕│     
+▖ ▄▄▄│▌   checkout, search · 2m ago                                                                              ▕│     
+▌  M │ Yours 1                                                                                                   ▕│     
+▘ ▀▀▀│  □ Call the print shop about the label size                                                         yours ▕│     
      │    no agent · 1d ago                                                                                      ▕│     
      │ Later 1                                                                                                   ▕│     
-     │  □ Look at the import costs again                                                                reminder ▕│     
-─────│    no agent · back Wed 16 Sept, 14:00                                                                     ▕│     
-     │ Done 1                                                                                                    ▕│─╮   
-   ▦ │  ■ Paginate the search results                                     finished · tested · merged · confirmed ▕│ │   
-   ≡ │    search · 2h ago                                                                                        ▕│ │   
+─────│  □ Look at the import costs again                                                                reminder ▕│     
+     │    no agent · back Wed 16 Sept, 14:00                                                                     ▕│─╮   
+   ▦ │ ▸ Done 1                                                                                                  ▕│ │   
+   ≡ │                                                                                                           ▕│ │   
    ○ │                                                                                                           ▕│─╯   
      │                                                                                                           ▕│     
 ━   o│                                                                                                           ▕│↓   ━
@@ -26,7 +26,7 @@
      │                                                                                                           ▕│    ▕
      │                                                                                                           ▕│    ▕
      │                                                                                                            │    ▕
-     │ enter ticks · type to find or add · tab scope · shift+tab open only · 4 open       □ Open only    Close    │    ▕
+     │ 4 open · enter ticks · type to find or add · tab scope · ctrl+d done                              Close    │    ▕
  ❯ wh╰────────────────────────────────────────────────────────────────────────────────────────────────────────────╯    ▕
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything                                                                                                      

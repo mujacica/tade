@@ -6,13 +6,13 @@
   ▄▄│                             │                                                                                │    
    #│  Agents                    ▕│ Where the repository is        ~/src/checkout                    ↻ on restart █│    
   ▀▀│    push never · approvals… ▕│                                                                               █│    
-────│                            ▕│▌Shown as                       checkout                                       █│    
-▖ ▄▄│  Talking to Tade           ▕│▌                              what to call checkout on screen; its task ids,  █│    
-▌  M│    Tade on its default · … ▕│▌                              its commits and its journal keep the name chec… █│    
-▘ ▀▀│                            ▕│▌                                                                              █│    
-    │  Away & notifications      ▕│ Links                                                                         ▕│    
-    │    away off · reach loopb… ▕│   northwind         claude-opus-5-6 · thinking high …     Change     Remove   ▕│    
-    │                            ▕│   your own sign-in  any model · every kind of work        Change     Remove   ▕│    
+  ▄▄│                            ▕│▌Shown as                       checkout                                       █│    
+   □│  Talking to Tade           ▕│▌                              what to call checkout on screen; its task ids,  █│    
+  ▀▀│    Tade on its default · … ▕│▌                              its commits and its journal keep the name chec… █│    
+────│                            ▕│▌                                                                              █│    
+▖ ▄▄│  Away & notifications      ▕│ Links                                                                         ▕│    
+▌  M│    away off · reach loopb… ▕│   northwind         claude-opus-5-6 · thinking high …     Change     Remove   ▕│    
+▘ ▀▀│                            ▕│   your own sign-in  any model · every kind of work        Change     Remove   ▕│    
     │▌ Projects              ▲ 1 ▕│                     when the plans before it are full                         ▕│    
     │▌   2 open                  ▕│ Add an account                                                                ▕│    
 ────│▌                           ▕│   spare                                                                 Add   ▕│    

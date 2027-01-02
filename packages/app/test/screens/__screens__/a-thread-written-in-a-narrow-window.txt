@@ -3,7 +3,7 @@
 ▖ ▄▄▄█│ THREADS                        / search  ▕│ # general                   
 ▌  1 █│                                          ▕│─────────────────────────────
 ▘ ▀▀▀█│  ↳ Threads                  Catch up   3 ▕│  ↑ 1 unread                 
-  ▄▄▄█│                                          ▕│  Y  You  13:48             ▕
+  ▄▄▄▕│                                          ▕│  Y  You  13:48             ▕
    # ▕│  # general                             2 ▕│     why is my laptop’s fan ▕
   ▀▀▀▕│  # releases                ? asks you  1 ▕│     going?                 ▕
 ──────┃  # incidents                             ▕│      T  1 reply    1 new   █

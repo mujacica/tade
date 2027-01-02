@@ -6,13 +6,13 @@
   ▄▄▄ │ ▌   wants you to approve npm …  30m 00s  █│                                                                     
    #  │                                          █│                                                                     
   ▀▀▀ │   ⠋ refunds                   460k tok   █│                                                                     
-──────│     working        ╭─ Close 2 finished agents? ─────────────────────────────── esc ─╮                           
-▖ ▄▄▄ │                    │                                                                │                           
-▌  M  │   ✓ Send an email w│   ✓ refund-emails                                              │                           
-▘ ▀▀▀ │     finished       │   ✓ webhook-retries                                            │                           
-      ┃                    │                                                                │ignature API changed,      
-      │   ✓ webhook-retries│ Each stops, with its worktree and branch; conversations stay.  │ructEvent signature.       
-      │     finished · Retr│ What main lacks is kept: bring it back from the to-do list.    │                           
+  ▄▄▄ │     working        ╭─ Close 2 finished agents? ─────────────────────────────── esc ─╮                           
+   □  │                    │                                                                │                           
+  ▀▀▀ │   ✓ Send an email w│   ✓ refund-emails                                              │                           
+──────│     finished       │   ✓ webhook-retries                                            │                           
+▖ ▄▄▄ ┃                    │                                                                │ignature API changed,      
+▌  M  │   ✓ webhook-retries│ Each stops, with its worktree and branch; conversations stay.  │ructEvent signature.       
+▘ ▀▀▀ │     finished · Retr│ What main lacks is kept: bring it back from the to-do list.    │                           
       │                    │                                                                │                           
       │ ▸ SMART QUEUE      │                                        Keep them     Close 2   │                           
 ──────│ ▸ AUTOMATIONS      ╰────────────────────────────────────────────────────────────────╯                           

@@ -6,13 +6,13 @@
   ▄▄▄ │ ▌   wa│ 2.5M                1h 32m                   2             3            1              █│               
    #  │       │ tokens              agents working           you said      agents       commit         █│               
   ▀▀▀ │   ⠋ re│ 81% from cache      2h 5m open · 3 runs                    5 turns      +212 −38       █│               
-──────│     wo│                                                                                        █│               
-▖ ▄▄▄ │       │ TOKENS PER HOUR                                                                        █│               
-▌  M  │ ▸ SMAR│                                                                         2.5M           █│               
-▘ ▀▀▀ │ ▸ AUTO│   2.5M                                                                  ████           █│               
-      ┃ ▾ CHAN│                                                                         ████           █│ changed,      
-      │  M pac│                                                                         ████           █│gnature.       
-      │  A src│                                                                         ████           █│               
+  ▄▄▄ │     wo│                                                                                        █│               
+   □  │       │ TOKENS PER HOUR                                                                        █│               
+  ▀▀▀ │ ▸ SMAR│                                                                         2.5M           █│               
+──────│ ▸ AUTO│   2.5M                                                                  ████           █│               
+▖ ▄▄▄ ┃ ▾ CHAN│                                                                         ████           █│ changed,      
+▌  M  │  M pac│                                                                         ████           █│gnature.       
+▘ ▀▀▀ │  A src│                                                                         ████           █│               
       │  M src│      0                                                                  ████           █│               
       │       │        00   01   02   03   04   05   06   07   08   09   10   11   12   13   14        ▕│               
 ──────│ ▾ FILE│                                                                                        ▕│               

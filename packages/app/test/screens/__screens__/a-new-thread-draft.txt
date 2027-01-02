@@ -6,13 +6,13 @@
   ▄▄▄ │                                          ▕│                                                                                                             
    #  │  # general                             2 ▕│                                                                                                             
   ▀▀▀ │  # releases                ? asks you  1 ▕│                                                                                                             
-──────│  # incidents                             ▕│                                                                                                             
+  ▄▄▄ │  # incidents                             ▕│                                                                                                             
+   □  │                                          ▕│                                                                                                             
+  ▀▀▀ │  + Add channel                           ▕│                                                                                                             
+──────│                                          ▕│                                                                                                             
 ▖ ▄▄▄ │                                          ▕│                                                                                                             
-▌  M  │  + Add channel                           ▕│                                                                                                             
+▌  M  │                                          ▕│                                                                                                             
 ▘ ▀▀▀ │                                          ▕│                                                                                                             
-      │                                          ▕│                                                                                                             
-      │                                          ▕│                                                                                                             
-      │                                          ▕│                                                                                                             
       │                                          ▕│                                                                                                             
       │                                          ▕│  ▸ Archived · 1                                                                                             
       │                                          ▕│                                                                                                             

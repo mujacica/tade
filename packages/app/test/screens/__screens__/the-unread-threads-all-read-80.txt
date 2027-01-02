@@ -1,16 +1,16 @@
  ▄▀   T A D E    Threads  every channel               ! 1  ⠋ 1   in checkout    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  ▄▄▄ │ THREADS                        / search  ▕│ Threads                     
-   ✓  │                                          ▕│ Marked all as read   Undo  u
-  ▀▀▀ │  ↳ Threads                               ▕│─────────────────────────────
-  ▄▄▄ │                                          ▕│                             
-   #  │  # general                               ▕│    Why does the sear… 16m   
-  ▀▀▀ │  # releases                              ▕│    # general  agent: Fix…   
-──────│                                          ▕│                             
-▖ ▄▄▄ │  + Add channel                           ▕│    Can 0.9 go out to… 40m   
-▌  M  ┃                                          ▕│    # releases  agent: Al…   
-▘ ▀▀▀ │                                          ▕│                             
-      │                                          ▕│    Which of our te… 12:20   
+  ▄▄▄█│ THREADS                        / search  ▕│ Threads                     
+   ✓ █│                                          ▕│ Marked all as read   Undo  u
+  ▀▀▀█│  ↳ Threads                               ▕│─────────────────────────────
+  ▄▄▄█│                                          ▕│                             
+   # █│  # general                               ▕│    Why does the sear… 16m   
+  ▀▀▀█│  # releases                              ▕│    # general  agent: Fix…   
+  ▄▄▄█│                                          ▕│                             
+   □ █│  + Add channel                           ▕│    Can 0.9 go out to… 40m   
+  ▀▀▀█┃                                          ▕│    # releases  agent: Al…   
+─────▕│                                          ▕│                             
+▖ ▄▄▄▕│                                          ▕│    Which of our te… 12:20   
 ──────│                                          ▕│    # general  agent: hea…   
       │                                          ▕│                             
    ▦  │                                          ▕│                             

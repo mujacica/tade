@@ -6,13 +6,13 @@
   ▄▄▄ │                                          ▕│     │ Cache the install  │ ▕
    #  │  # general                             1 ▕│     │ in CI              │ ▕
   ▀▀▀ │  # releases                            1 ▕│     │ ✓ Finished         │ ▕
-──────│  # incidents                             ▕│     │   14m 00s · Opus … │ ▕
-▖ ▄▄▄ │                                          ▕│     └────────────────────┘ ▕
-▌  M  │  + Add channel                           ▕│                            ▕
-▘ ▀▀▀ │                                          ▕│  C  cache-ci  13:46        ▕
-      │                                          ▕│     opened #42: Cache the  ▕
-      │                                          ▕│     install                █
-      │                                          ▕│                            █
+  ▄▄▄ │  # incidents                             ▕│     │   14m 00s · Opus … │ ▕
+   □  │                                          ▕│     └────────────────────┘ ▕
+  ▀▀▀ │  + Add channel                           ▕│                            ▕
+──────│                                          ▕│  C  cache-ci  13:46        ▕
+▖ ▄▄▄ │                                          ▕│     opened #42: Cache the  ▕
+▌  M  │                                          ▕│     install                █
+▘ ▀▀▀ │                                          ▕│                            █
       ┃                                          ▕│  T  Tade  13:48            █
       │                                          ▕│     ▌ CI passed            █
       │                                          ▕│                            █

@@ -6,13 +6,13 @@
   ▄▄▄ │                                          ▕│     started an agent on a  ▕
    #  │  # general                             1 ▕│     cache.                 ▕
   ▀▀▀ │  # releases                            1 ▕│                            ▕
-──────│  # incidents                             ▕│     ┌ cache-ci ──────────┐ ▕
-▖ ▄▄▄ │                                          ▕│     │ Cache the install  │ ▕
-▌  M  │  + Add channel                           ▕│     │ in CI              │ ▕
-▘ ▀▀▀ │                                          ▕│     │ ⠋ Running the tes… │ █
-      │                                          ▕│     │   11m 00s · Opus … │ █
-      │                                          ▕│     │ 1 of 3 steps       │ █
-      │                                          ▕│     │ ✓ Read the         │ █
+  ▄▄▄ │  # incidents                             ▕│     ┌ cache-ci ──────────┐ ▕
+   □  │                                          ▕│     │ Cache the install  │ ▕
+  ▀▀▀ │  + Add channel                           ▕│     │ in CI              │ ▕
+──────│                                          ▕│     │ ⠋ Running the tes… │ █
+▖ ▄▄▄ │                                          ▕│     │   11m 00s · Opus … │ █
+▌  M  │                                          ▕│     │ 1 of 3 steps       │ █
+▘ ▀▀▀ │                                          ▕│     │ ✓ Read the         │ █
       ┃                                          ▕│     │   workflow         │ █
       │                                          ▕│     │ ⠋ Cache the        │ █
       │                                          ▕│     │   install          │ █

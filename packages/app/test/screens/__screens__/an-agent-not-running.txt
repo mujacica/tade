@@ -6,13 +6,13 @@
   ▄▄▄ │ ▌   stopped · not finished  1h00m·$0.20  █│  Stopped before it finished, and no agent is running.               
    #  │                                          █│                                                                     
   ▀▀▀ │ ▸ SMART QUEUE          nothing is queued █│    Open its agent   where it stopped                                
-──────│ ▸ AUTOMATIONS         nothing on a clock █│                                                                     
-▖ ▄▄▄ │ ▾ CHANGES                        vs main █│                                                                     
-▌  M  │   nothing changed                        █│                                                                     
-▘ ▀▀▀ │                                          █│                                                                     
-      ┃ ▾ FILES                                  █│                                                                     
-      │   ▾ src/                                 █│                                                                     
-      │       webhooks.test.ts                   █│                                                                     
+  ▄▄▄ │ ▸ AUTOMATIONS         nothing on a clock █│                                                                     
+   □  │ ▾ CHANGES                        vs main █│                                                                     
+  ▀▀▀ │   nothing changed                        █│                                                                     
+──────│                                          █│                                                                     
+▖ ▄▄▄ ┃ ▾ FILES                                  █│                                                                     
+▌  M  │   ▾ src/                                 █│                                                                     
+▘ ▀▀▀ │       webhooks.test.ts                   █│                                                                     
       │       webhooks.ts                        █│                                                                     
       │   ▸ test/                                █│                                                                     
 ──────│     package.json                         █│                                                                     

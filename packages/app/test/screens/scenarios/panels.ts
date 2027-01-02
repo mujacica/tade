@@ -16,7 +16,7 @@ import {
   noteHeadlinePanel,
   promptPanel,
 } from '../../../src/panels/small/state.ts'
-import { todosPanel } from '../../../src/panels/todos/state.ts'
+import { type TodosView, todosPanel } from '../../../src/panels/todos/state.ts'
 import { waitsPanel } from '../../../src/panels/waits/state.ts'
 import { base, finished, frame, NOW, type Scenario, unfinished, utcDate } from './fixtures.ts'
 
@@ -155,6 +155,48 @@ const CHOOSING_PAYERS = {
   ollama: { said: 'Ollama key (saved)', usable: true },
   deepseek: { said: 'DeepSeek — no key', usable: false },
 }
+
+/** Everything asked for on this machine, in every part of the list. */
+const EVERY_TODO: TodosView = {
+  over: null,
+  talks: [],
+  reading: false,
+  leftOut: 0,
+  now: NOW,
+  items: [
+    todo('Refunds go through the ledger', 50, [
+      { task: 'checkout/refunds', stage: 'finished', tested: 'passed' },
+    ]),
+    todo('Move checkout to Stripe v15', 2, [
+      { task: 'checkout/stripe-v15', stage: 'finished', tested: 'passed' },
+      { task: 'search/stripe-links', stage: 'finished' },
+      { task: 'checkout/receipts', stage: 'working' },
+    ]),
+    todo('Call the print shop about the label size', 1500, []),
+    todo('Look at the import costs again', 1600, [], {
+      until: NOW + 3 * 24 * 60 * 60_000,
+    }),
+    todo(
+      'Paginate the search results',
+      120,
+      [
+        {
+          task: 'search/pagination',
+          stage: 'finished',
+          tested: 'passed',
+          reviewed: { state: 'merged', url: 'https://github.com/acme/search/pull/88' },
+        },
+      ],
+      { confirmed: { at: '2026-09-13T13:00:00.000Z', by: 'you' } },
+    ),
+  ],
+}
+
+/** Two orchestrators to choose between, each with its projects. */
+const TODO_TALKS = [
+  { id: '@tade', name: 'Tade', projects: ['search'] },
+  { id: 'northwind', name: 'Northwind', projects: ['checkout'] },
+]
 
 export const PANEL_SCREENS: Scenario[] = [
   {
@@ -302,44 +344,47 @@ export const PANEL_SCREENS: Scenario[] = [
   {
     name: 'the-to-do-list',
     about:
-      '/todos: every instruction of yours, one row each however many agents work on it, by where it stands: for you to look at, working, your own, later and done. The box is yours to tick, typing narrows it and adds one of your own, and tab widens it from the project to its group and everything.',
+      'Every to-do on this machine, from the rail’s To-do, Find or the leader then `o`: one row each however many agents work on it, by where it stands, over the filters for where it stands and its project. What is done is folded; typing narrows, and adds one of your own.',
     state: { ...base(), panel: { ...todosPanel('all'), index: 1 } },
+    frame: frame({ todosOpen: 4, panel: { todos: EVERY_TODO } }),
+  },
+  {
+    name: 'the-to-do-list-of-a-project',
+    about:
+      '/todos: the project you are in, every part of its list shown and only what is open a press away; tab widens it to its group and everything.',
+    state: { ...base(), panel: todosPanel('project') },
     frame: frame({
       panel: {
         todos: {
-          over: null,
-          reading: false,
-          leftOut: 0,
-          now: NOW,
-          items: [
-            todo('Refunds go through the ledger', 50, [
-              { task: 'checkout/refunds', stage: 'finished', tested: 'passed' },
-            ]),
-            todo('Move checkout to Stripe v15', 2, [
-              { task: 'checkout/stripe-v15', stage: 'finished', tested: 'passed' },
-              { task: 'search/stripe-links', stage: 'finished' },
-              { task: 'checkout/receipts', stage: 'working' },
-            ]),
-            todo('Call the print shop about the label size', 1500, []),
-            todo('Look at the import costs again', 1600, [], {
-              until: NOW + 3 * 24 * 60 * 60_000,
-            }),
-            todo(
-              'Paginate the search results',
-              120,
-              [
-                {
-                  task: 'search/pagination',
-                  stage: 'finished',
-                  tested: 'passed',
-                  reviewed: { state: 'merged', url: 'https://github.com/acme/search/pull/88' },
-                },
-              ],
-              { confirmed: { at: '2026-09-13T13:00:00.000Z', by: 'you' } },
-            ),
-          ],
+          ...EVERY_TODO,
+          over: 'checkout',
+          items: EVERY_TODO.items.filter((one) => one.projects.includes('checkout')),
         },
       },
+    }),
+  },
+  {
+    name: 'the-to-do-list-filtered',
+    about:
+      'Every to-do narrowed to one project and one orchestrator’s list: each filter that is on is lit, how many were found is said under them with the press that clears them, and what is done is shown because the filter found it.',
+    state: {
+      ...base(),
+      panel: { ...todosPanel('all'), project: 'search', whose: '@tade' },
+    },
+    frame: frame({
+      todosOpen: 4,
+      panel: { todos: { ...EVERY_TODO, talks: TODO_TALKS, leftOut: 2 } },
+    }),
+  },
+  {
+    name: 'the-to-do-list-choosing-a-filter',
+    about:
+      'Choosing where a to-do stands, on a narrow window: the options take the list’s place, and the filters wrap where the row has no room for the next.',
+    state: { ...base(), panel: { ...todosPanel('all'), picking: 'part', index: 1 } },
+    frame: frame({
+      width: 60,
+      height: 30,
+      panel: { todos: { ...EVERY_TODO, talks: TODO_TALKS } },
     }),
   },
   {

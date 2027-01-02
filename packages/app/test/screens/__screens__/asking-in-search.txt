@@ -6,13 +6,13 @@
   ▄▄▄ │ ▌ │                                                                                                  │          
    #  │   │ MIGHT MEAN  2                                                                                   ▕│          
   ▀▀▀ │   │▌ ■ Stop stripe-v15                                                                              ▕│          
-──────│   │  ● stripe-v15  in checkout                                                       waiting on you ▕│          
-▖ ▄▄▄ │   │                                                                                                 ▕│          
-▌  M  │ ▸ │                                                                                                 ▕│          
-▘ ▀▀▀ │ ▸ │                                                                                                 ▕│          
-      ┃ ▾ │                                                                                                 ▕│ged,      
-      │  M│                                                                                                 ▕│re.       
-      │  A│                                                                                                 ▕│          
+  ▄▄▄ │   │  ● stripe-v15  in checkout                                                       waiting on you ▕│          
+   □  │   │                                                                                                 ▕│          
+  ▀▀▀ │ ▸ │                                                                                                 ▕│          
+──────│ ▸ │                                                                                                 ▕│          
+▖ ▄▄▄ ┃ ▾ │                                                                                                 ▕│ged,      
+▌  M  │  M│                                                                                                 ▕│re.       
+▘ ▀▀▀ │  A│                                                                                                 ▕│          
       │  M│                                                                                                 ▕│          
       │   │                                                                                                 ▕│          
 ──────│ ▾ │                                                                                                 ▕│          

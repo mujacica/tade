@@ -6,13 +6,13 @@
   ▄▄│                             │  Tade on its default · does not learn you                                      │    
    #│  Agents                    ▕│                                                                                │    
   ▀▀│    push never · approvals… ▕│ Model                the harness decides                  ▾                   ▕│    
-────│                            ▕│                                                                               ▕│    
-▖ ▄▄│▌ Talking to Tade           ▕│ Thinking             high                                 ▾                   ▕│    
-▌  M│▌   Tade on its default · … ▕│                                                                               ▕│    
-▘ ▀▀│▌                           ▕│ Provider             the model names it                          ↻ on restart ▕│    
-    │  Away & notifications    ● ▕│                                                                               ▕│    
-    │    away off · reach loopb… ▕│▌Personality          Vanilla                              ▾                   ▕│    
-    │                            ▕│▌                    ╭─  ───────────────────────────────────── ▴ ─╮            ▕│    
+  ▄▄│                            ▕│                                                                               ▕│    
+   □│▌ Talking to Tade           ▕│ Thinking             high                                 ▾                   ▕│    
+  ▀▀│▌   Tade on its default · … ▕│                                                                               ▕│    
+────│▌                           ▕│ Provider             the model names it                          ↻ on restart ▕│    
+▖ ▄▄│  Away & notifications    ● ▕│                                                                               ▕│    
+▌  M│    away off · reach loopb… ▕│▌Personality          Vanilla                              ▾                   ▕│    
+▘ ▀▀│                            ▕│▌                    ╭─  ───────────────────────────────────── ▴ ─╮            ▕│    
     │  Projects              ▲ 1 ▕│ Learn how you talk  │  ▏                                         │            ▕│    
     │    2 differ from machine   ▕│                     │ PERSONALITY                                │            ▕│    
 ────│                            ▕│                     │▌ Vanilla                                 ✓ │            ▕│    

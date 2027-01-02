@@ -6,13 +6,13 @@
   ▄▄▄ │ ▌   wants you to approve npm …  30m 00s  █│                                                                     
    #  │                                          █│                                                                     
   ▀▀▀ │   ⠋ refunds                   460k tok   █│                                                                     
-──────│     working     ╭─ Headline ───────────────────────────────────────────────────── esc ─╮                        
-▖ ▄▄▄ │                 │                                                                      │                        
-▌  M  │ ▸ SMART QUEUE   │ the staging key rotates on the 1st                                   │                        
-▘ ▀▀▀ │ ▸ AUTOMATIONS   │                                                                      │                        
-      ┃ ▸ CHANGES  3    │ WHAT IT IS ABOUT AND WHAT IT DOES                                    │ature API changed,      
-      │ ▸ FILES         │  ▏                                                                   │tEvent signature.       
-      │ ▾ NOTES  4      │                                                                      │                        
+  ▄▄▄ │     working     ╭─ Headline ───────────────────────────────────────────────────── esc ─╮                        
+   □  │                 │                                                                      │                        
+  ▀▀▀ │ ▸ SMART QUEUE   │ the staging key rotates on the 1st                                   │                        
+──────│ ▸ AUTOMATIONS   │                                                                      │                        
+▖ ▄▄▄ ┃ ▸ CHANGES  3    │ WHAT IT IS ABOUT AND WHAT IT DOES                                    │ature API changed,      
+▌  M  │ ▸ FILES         │  ▏                                                                   │tEvent signature.       
+▘ ▀▀▀ │ ▾ NOTES  4      │                                                                      │                        
       │                 │                                                  Cancel     Save ⏎   │                        
       │   the staging ke╰──────────────────────────────────────────────────────────────────────╯                        
 ──────│   the 1st                                █│  ▸ bash npm i stripe@15                                             

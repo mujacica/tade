@@ -6,13 +6,13 @@
   ▄▄▄ │ ▌   wants you to approve npm …  30m 00s  █│                                                                     
    #  │                                          █│                                                                     
   ▀▀▀ │   ⠋ refunds                   460k tok   █│                                                                     
-──────│     working    ╭─ AWAY VIEW ────────────────────────────────────────────────────── esc ─╮                       
-▖ ▄▄▄ │                │                                                                        │                       
-▌  M  │ ▸ SMART QUEUE  │ ○ Off — nothing is listening                    Settings › Away view   │                       
-▘ ▀▀▀ │ ▸ AUTOMATIONS  │                                                                        │                       
-      ┃ ▾ CHANGES  3   │ DEVICES                                                                │ture API changed,      
-      │  M package.json│ No device has been paired.                                             │Event signature.       
-      │  A src/webhooks│                                                                        │                       
+  ▄▄▄ │     working    ╭─ AWAY VIEW ────────────────────────────────────────────────────── esc ─╮                       
+   □  │                │                                                                        │                       
+  ▀▀▀ │ ▸ SMART QUEUE  │ ○ Off — nothing is listening                    Settings › Away view   │                       
+──────│ ▸ AUTOMATIONS  │                                                                        │                       
+▖ ▄▄▄ ┃ ▾ CHANGES  3   │ DEVICES                                                                │ture API changed,      
+▌  M  │  M package.json│ No device has been paired.                                             │Event signature.       
+▘ ▀▀▀ │  A src/webhooks│                                                                        │                       
       │  M src/webhooks│ an agent on this machine could pair itself     Disconnect everything   │                       
       │                ╰────────────────────────────────────────────────────────────────────────╯                       
 ──────│ ▾ FILES                                  ▕│  ▸ bash npm i stripe@15                                             

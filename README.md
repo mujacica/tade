@@ -67,7 +67,7 @@ the agents spent — never graded by the agent that did it, and never remembered
   agents it concerns.
 - **A to-do list of what you asked for.** Each instruction that became work is one item, in your
   words, however many agents work on it: opened, it says what came of it. Your own to-dos and
-  reminders are on it too, and start no agent (`/todos`, `tade todo add`, and To-do on the Desk).
+  reminders are on it too, and start no agent (`/todos`, To-do down the rail, `tade todo add`, and To-do on the Desk).
   Tade keeps all of it but one box: it is yours to tick.
 - **What your agents wrote, to read.** The plans, audits and mockups of an orchestrator's, a group's
   or a project's agents by the day they were written, in the window (`/documents`) and away, each a

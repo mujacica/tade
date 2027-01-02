@@ -6,19 +6,19 @@
   ▄▄▄ │     wants approval: gh api               ▕│                                                                                                             
    #  │                                          ▕│                                                                                                             
   ▀▀▀ │   ⠋ remote-link                          ▕│                                                                                                             
-──────│     working · running the suite          ▕│                                                                                                             
+  ▄▄▄ │     working · running the suite          ▕│                                                                                                             
+   □  │                                          ▕│                                                                                                             
+  ▀▀▀ │   ⠋ mirror-branches                      ▕│                                                                                                             
+──────│     working                              ▕│                                                                                                             
 ▖ ▄▄▄ │                                          ▕│                                                                                                             
-▌  M  │   ⠋ mirror-branches                      ▕│                                                                                                             
-▘ ▀▀▀ │     working                              ▕│                                                                                                             
-▖ ▄▄▄ │                                          ▕│                                                                                                             
-▌  V  │ ▾ SMART QUEUE  1                         ▕│                                                                                                             
+▌  M  │ ▾ SMART QUEUE  1                         ▕│                                                                                                             
 ▘ ▀▀▀ │                                          ▕│                                                                                                             
-  ▄▄▄ │   ◌ linear-door                          ▕│                                                                                                             
-   L  │     ❯ waits its turn                     ▕│                                                                                                             
-  ▀▀▀ │                                          ▕│                                                      ██████                                                 
-      │ ▾ AUTOMATIONS  2                         ▕│                                                      ██████                                                 
-      │                                          ▕│                                                      ██████                                                 
-      │   ◎ New Sentry errors            14:20   ▕│                                                ██████                                                       
+▖ ▄▄▄ │   ◌ linear-door                          ▕│                                                                                                             
+▌  V  │     ❯ waits its turn                     ▕│                                                                                                             
+▘ ▀▀▀ │                                          ▕│                                                      ██████                                                 
+  ▄▄▄ │ ▾ AUTOMATIONS  2                         ▕│                                                      ██████                                                 
+   L  │                                          ▕│                                                      ██████                                                 
+  ▀▀▀ │   ◎ New Sentry errors            14:20   ▕│                                                ██████                                                       
       │     tade · every hour            tells   ▕│                                                ██████                                                       
       │                                          ▕│                                                ██████                                                       
       │   ‖ Nightly dependency check    paused   ▕│                                                                                                             

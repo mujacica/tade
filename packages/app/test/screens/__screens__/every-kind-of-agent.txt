@@ -6,13 +6,13 @@
   ▄▄▄ │     working                       $5.73  █│                                                                     
    #  │                                          █│                                                                     
   ▀▀▀ │ ▌ ● Update notes panel to match the n…   █│                                                                     
-──────│ ▌   idle · waiting for you               █│                                                                     
-▖ ▄▄▄ │                                          █│                                                                     
-▌  M  │   ! stripe-v15                   ×  ≡    █│                                                                     
-▘ ▀▀▀ │     wants you to approve npm i …  $1.26  █│                                                                     
-      ┃                                          ▕│                                                                     
-      │   ✕ reload                               ▕│                                                                     
-      │     agent exited with code 1             ▕│                                                                     
+  ▄▄▄ │ ▌   idle · waiting for you               █│                                                                     
+   □  │                                          █│                                                                     
+  ▀▀▀ │   ! stripe-v15                   ×  ≡    █│                                                                     
+──────│     wants you to approve npm i …  $1.26  █│                                                                     
+▖ ▄▄▄ ┃                                          ▕│                                                                     
+▌  M  │   ✕ reload                               ▕│                                                                     
+▘ ▀▀▀ │     agent exited with code 1             ▕│                                                                     
       │                                          ▕│                                                                     
       │   ✓ refunds                              ▕│                                                                     
 ──────│     finished · Refunds charge once, w…   ▕│  ● Upgrading stripe to v15. The webhook signature API changed,      

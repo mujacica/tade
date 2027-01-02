@@ -1,0 +1,34 @@
+ ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  ▄▄▄╭─ To-do · checkout ─────────────────────────────────────────────────────────────────────────────────── esc ─╮     
+   ✓ │ over  This project    Its group    Everything                                                              │─────
+  ▀▀▀│  ▏type to find one, or to add one for yourself                                                             │     
+  ▄▄▄│                                                                                                            │     
+   # │ For you to look at 1                                                                                      ▕│     
+  ▀▀▀│▌ □ Refunds go through the ledger                                                        finished · tested ▕│     
+  ▄▄▄│▌   checkout · 50m ago                                                                                     ▕│     
+   □ │ Working 1                                                                                                 ▕│     
+  ▀▀▀│  □ Move checkout to Stripe v15                                                            2 of 3 finished ▕│     
+─────│    checkout, search · 2m ago                                                                              ▕│     
+▖ ▄▄▄│                                                                                                           ▕│     
+▌  M │                                                                                                           ▕│     
+▘ ▀▀▀│                                                                                                           ▕│     
+     │                                                                                                           ▕│     
+     │                                                                                                           ▕│     
+─────│                                                                                                           ▕│     
+     │                                                                                                           ▕│─╮   
+   ▦ │                                                                                                           ▕│ │   
+   ≡ │                                                                                                           ▕│ │   
+   ○ │                                                                                                           ▕│─╯   
+     │                                                                                                           ▕│     
+━   o│                                                                                                           ▕│↓   ━
+     │                                                                                                           ▕│     
+     │                                                                                                           ▕│    ▕
+     │                                                                                                           ▕│    ▕
+     │                                                                                                            │    ▕
+     │ enter ticks · type to find or add · tab scope · shift+tab open only · 2 open       □ Open only    Close    │    ▕
+ ❯ wh╰────────────────────────────────────────────────────────────────────────────────────────────────────────────╯    ▕
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Ask Tade anything                                                                                                      
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ away off                   claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

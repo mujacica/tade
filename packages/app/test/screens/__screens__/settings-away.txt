@@ -6,13 +6,13 @@
   ▄▄│                             │  away off · reach loopback · home network · public none · passkey 12h · tru…   │    
    #│  Agents                    ▕│                                                                                │    
   ▀▀│    push never · approvals… ▕│ NOTIFICATIONS                                                                 █│    
-────│                            ▕│▌Notifications           ████──── off                                          █│    
-▖ ▄▄│  Talking to Tade           ▕│▌                        a desktop notification when an agent starts wanting   █│    
-▌  M│    Tade on its default · … ▕│▌                        you while the window is behind something else, once … █│    
-▘ ▀▀│                            ▕│▌                                                                              █│    
-    │▌ Away & notifications    ● ▕│ Inbox attention           ◉ full     ○ quiet     ○ off                        █│    
-    │▌   away off · reach loopb… ▕│                                                                               █│    
-    │▌                           ▕│ Serve the away view     ████──── off                                          █│    
+  ▄▄│                            ▕│▌Notifications           ████──── off                                          █│    
+   □│  Talking to Tade           ▕│▌                        a desktop notification when an agent starts wanting   █│    
+  ▀▀│    Tade on its default · … ▕│▌                        you while the window is behind something else, once … █│    
+────│                            ▕│▌                                                                              █│    
+▖ ▄▄│▌ Away & notifications    ● ▕│ Inbox attention           ◉ full     ○ quiet     ○ off                        █│    
+▌  M│▌   away off · reach loopb… ▕│                                                                               █│    
+▘ ▀▀│▌                           ▕│ Serve the away view     ████──── off                                          █│    
     │  Projects              ▲ 1 ▕│                                                                               █│    
     │    2 differ from machine   ▕│ Mac app on this Mac     ████──── off                                          ▕│    
 ────│                            ▕│                                                                               ▕│    

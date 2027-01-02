@@ -23,7 +23,8 @@ import { noneYet, type ProjectMark } from './standing.ts'
 import { clockOf, shortened } from './text.ts'
 
 // The rail: down the left, the Inbox first — what waits on you on every
-// machine, which is no one project's — then, under a rule, every machine the
+// machine, which is no one project's — then Threads, and every to-do on this
+// machine (`todosTile`), and under a rule every machine the
 // window draws, this one first. Drawn while a server is linked or anything
 // waits on you (`resolveLayout`'s `rail`): with one machine and nothing
 // waiting there is nothing to choose between, and the window is as it always
@@ -219,6 +220,27 @@ function threadsTile(frame: Frame, skin: Skin): Pick<TileOf, 'label' | 'tone' | 
   }
 }
 
+/** Every to-do's tile, under Threads: what it is pressed as. */
+export const TODOS_TILE: Target = { kind: 'action', name: 'every-todo' }
+
+/**
+ * The To-do tile's face: how many are open, on the neutral grey rather than a colour, because
+ * nothing here asks for you (that is the Inbox's count). An empty box where none is open or how
+ * many is not known, which is never drawn as nought.
+ */
+function todosTile(frame: Frame, skin: Skin): Pick<TileOf, 'label' | 'tone' | 'edge' | 'line'> {
+  const open = frame.todosOpen ?? 0
+  return {
+    label: open === 0 ? '□' : open > 999 ? '1k+' : String(open),
+    tone: null,
+    edge: null,
+    line: () => ({
+      parts: open === 0 ? [] : [{ text: `${open} open`, paint: skin.hint }],
+      sep: '',
+    }),
+  }
+}
+
 /** The columns a tile's box takes, and the room after it before the divider. */
 const TILE = { box: 3, after: 1 } as const
 
@@ -375,8 +397,8 @@ function tadesOf(view: MachineView, state: AppState, frame: Frame): TadeOf[] {
  * none, which is every window with no server linked and nothing waiting.
  *
  * Its first tile is the **Inbox**: amber while nothing waits on you, violet
- * with the count of what does on every machine (`inboxFace`) — and under a
- * rule each machine. The tile that is shown — the Inbox while DECISIONS is
+ * with the count of what does on every machine (`inboxFace`) — then Threads and
+ * every To-do, and under a rule each machine. The tile that is shown — the Inbox while DECISIONS is
  * open, else the machine you stand on — highlights its whole tile within the
  * rail's own width.
  *
@@ -410,7 +432,12 @@ export function renderRail(
   const views = machineViews(state, frame)
   const inbox = state.side === 'decisions'
   const threads = state.side === 'threads'
-  const chosen = inbox || threads ? undefined : chosenView(views, state.machine)
+  // The list floats over whichever place was open, and is the one in front while it does.
+  const todos =
+    state.panel?.kind === 'todos' &&
+    state.panel.scope === 'all' &&
+    state.panel.orchestrator === undefined
+  const chosen = inbox || threads || todos ? undefined : chosenView(views, state.machine)
   const badges = badgesOf(views)
   const named = width >= RAIL.named
   const counted = width >= RAIL.counted
@@ -422,7 +449,7 @@ export function renderRail(
     edge: inboxed.edge,
     dim: inboxed.dim,
     target: INBOX_TILE,
-    on: inbox,
+    on: inbox && !todos,
     name: 'Inbox',
     line: (room) => {
       const line = inboxLine(frame, room)
@@ -436,10 +463,11 @@ export function renderRail(
   tiles.push({
     ...threadsTile(frame, skin),
     target: THREADS_TILE,
-    on: threads,
+    on: threads && !todos,
     name: 'Threads',
     marks: [],
   })
+  tiles.push({ ...todosTile(frame, skin), target: TODOS_TILE, on: todos, name: 'To-do', marks: [] })
   views.forEach((view, i) => {
     const badge = badges[i] ?? { letter: '?', tone: MACHINE_TONES[0] ?? 0 }
     const tally = tallyOf(view)
@@ -463,8 +491,8 @@ export function renderRail(
     // The words start after the box and its room, and stop a column short of the edge.
     const room = Math.max(0, wide - (2 + TILE.box + TILE.after) - 1)
     tiles.forEach((tile, i) => {
-      // The rule falls under the Inbox and Threads, which are every machine's, above the machines.
-      if (i === 2) rows.push({ text: skin.chrome('─'.repeat(wide)), hits: [] })
+      // The rule falls under the Inbox, Threads and To-do, above the machines.
+      if (i === 3) rows.push({ text: skin.chrome('─'.repeat(wide)), hits: [] })
       const lit = sameTarget(pointer.hover, tile.target)
       const ground = (row: { text: string; hits: Hit[] }) =>
         tile.on

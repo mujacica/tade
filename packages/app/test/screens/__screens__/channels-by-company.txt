@@ -6,13 +6,13 @@
   ▄▄▄ │                                          ▕│                                                      │                                                      
    #  │  T  Tade                             +   ▕│                                                      │                                                      
   ▀▀▀ │  # general                             2 ▕│                                                      │                                                      
-──────│  # releases                ? asks you  1 ▕│                                                      │                                                      
-▖ ▄▄▄ │  # incidents                             ▕│                                                      │                                                      
+  ▄▄▄ │  # releases                ? asks you  1 ▕│                                                      │                                                      
+   □  │  # incidents                             ▕│                                                      │                                                      
+  ▀▀▀ │                                          ▕│                                                      │                                                      
+──────│  N  Northwind                        +   ▕│                                                      │                                                      
+▖ ▄▄▄ │  # northwind                           1 ▕│                                                      │                                                      
 ▌  M  │                                          ▕│                                                      │                                                      
-▘ ▀▀▀ │  N  Northwind                        +   ▕│                                                      │                                                      
-      │  # northwind                           1 ▕│                                                      │                                                      
-      │                                          ▕│                                                      │                                                      
-      │  B  Bluefin                          +   ▕│                                                      │                                                      
+▘ ▀▀▀ │  B  Bluefin                          +   ▕│                                                      │                                                      
       │                                          ▕│                                                      │                                                      
       │  ?  Harbor · nobody answers              ▕│                                                      │                                                      
       │  # harbor                                ▕│                                                      │  Y  You  Today at 13:53                              

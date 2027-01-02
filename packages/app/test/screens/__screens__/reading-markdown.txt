@@ -6,13 +6,13 @@
   ▄│ checkout                                                                                                      ▕│   
    │                                                                                                               ▕│   
   ▀│ Takes the money, and gives it back when it has to.                                                            ▕│   
-───│                                                                                                               ▕│   
-▖ ▄│ Running it                                                                                                    ▕│   
+  ▄│                                                                                                               ▕│   
+   │ Running it                                                                                                    ▕│   
+  ▀│                                                                                                               ▕│   
+───│ - pnpm dev starts it against the Stripe test keys                                                             ▕│   
+▖ ▄│ - pnpm test runs everything, webhooks included                                                                ▕│   
 ▌  │                                                                                                               ▕│   
-▘ ▀│ - pnpm dev starts it against the Stripe test keys                                                             ▕│   
-   │ - pnpm test runs everything, webhooks included                                                                ▕│   
-   │                                                                                                               ▕│   
-   │   const event = await stripe.webhooks.constructEventAsync(body, sig, key)                                     ▕│   
+▘ ▀│   const event = await stripe.webhooks.constructEventAsync(body, sig, key)                                     ▕│   
    │                                                                                                               ▕│   
    │ │ Never force-push to main.                                                                                   ▕│   
 ───│                                                                                                               ▕│   

@@ -6,13 +6,13 @@
   ▄▄│                             │  away on · reach loopback · home network · public none · passkey 12h · trus…   │    
    #│  Agents                    ▕│                                                                                │    
   ▀▀│    push never · approvals… ▕│ NOTIFICATIONS                                                                 █│    
-────│                            ▕│▌Notifications           ████──── off                                          █│    
-▖ ▄▄│  Talking to Tade           ▕│▌                        a desktop notification when an agent starts wanting   █│    
-▌  M│    Tade on its default · … ▕│▌                        you while the window is behind something else, once … █│    
-▘ ▀▀│                            ▕│▌                                                                              █│    
-    │▌ Away & notifications    ● ▕│ Inbox attention           ◉ full     ○ quiet     ○ off                        █│    
-    │▌   away on · reach loopba… ▕│                                                                               █│    
-    │▌                           ▕│ Serve the away view     ────████ on                                         ● █│    
+  ▄▄│                            ▕│▌Notifications           ████──── off                                          █│    
+   □│  Talking to Tade           ▕│▌                        a desktop notification when an agent starts wanting   █│    
+  ▀▀│    Tade on its default · … ▕│▌                        you while the window is behind something else, once … █│    
+────│                            ▕│▌                                                                              █│    
+▖ ▄▄│▌ Away & notifications    ● ▕│ Inbox attention           ◉ full     ○ quiet     ○ off                        █│    
+▌  M│▌   away on · reach loopba… ▕│                                                                               █│    
+▘ ▀▀│▌                           ▕│ Serve the away view     ────████ on                                         ● █│    
     │  Projects              ▲ 1 ▕│                                                                               █│    
     │    2 differ from machine   ▕│ ● On — this Mac and your tailnet reach it                           port 7654 █│    
     │                            ▕│                                                                               █│    

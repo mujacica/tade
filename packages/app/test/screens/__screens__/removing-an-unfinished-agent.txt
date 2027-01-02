@@ -6,13 +6,13 @@
   ▄▄▄ │ ▌   wants you to approve npm …  30m 00s  █│                                                                     
    #  │                                          █│                                                                     
   ▀▀▀ │   ⠋ refunds        ╭─ Remove pagination? ───────────────────────────────────── esc ─╮                           
-──────│     working        │                                                                │                           
-▖ ▄▄▄ │                    │ Nothing has said it is finished:                               │                           
-▌  M  │ ▸ SMART QUEUE      │   stopped · not finished                                       │                           
-▘ ▀▀▀ │ ▸ AUTOMATIONS      │                                                                │                           
-      ┃ ▾ CHANGES  3       │ Its work is in the project's checkout, which stays.            │ignature API changed,      
-      │  M package.json    │                                                                │ructEvent signature.       
-      │  A src/webhooks.tes│ Takes it off the list; the checkout and the conversation stay. │                           
+  ▄▄▄ │     working        │                                                                │                           
+   □  │                    │ Nothing has said it is finished:                               │                           
+  ▀▀▀ │ ▸ SMART QUEUE      │   stopped · not finished                                       │                           
+──────│ ▸ AUTOMATIONS      │                                                                │                           
+▖ ▄▄▄ ┃ ▾ CHANGES  3       │ Its work is in the project's checkout, which stays.            │ignature API changed,      
+▌  M  │  M package.json    │                                                                │ructEvent signature.       
+▘ ▀▀▀ │  A src/webhooks.tes│ Takes it off the list; the checkout and the conversation stay. │                           
       │  M src/webhooks.ts │                                                                │                           
       │                    │       Keep it     Resume     Mark finished     Remove anyway   │                           
 ──────│ ▾ FILES            ╰────────────────────────────────────────────────────────────────╯                           

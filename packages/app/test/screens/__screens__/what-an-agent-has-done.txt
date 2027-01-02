@@ -6,13 +6,13 @@
   ▄▄▄ │ ▌   wants you to approve npm …  30m 00s  █│  tade/stripe-v15                                  3 ahead of main  █
    #  │                                          █│  #418 stripe v15                                            draft  █
   ▀▀▀ │   ⠋ refunds                   460k tok   █│    ✗ checks · review required                          5h 0m open  █
-──────│     working              4m 12s · $0.62  █│                                                                    █
-▖ ▄▄▄ │                                          █│  THIS AGENT’S COMMITS ────────────────────────────────  2 +172 −66 █
-▌  M  │ ▸ SMART QUEUE          nothing is queued █│  ● a1b2c3d move to the stripe v15 paym…  6 files +148 −62  12m ago █
-▘ ▀▀▀ │ ▸ AUTOMATIONS         nothing on a clock █│  ● 9f0e1d2 keep the old webhook shape …  2 files +24 −4  1h 0m ago █
-      ┃ ▾ REVIEWS  3                             ▕│  ◌ 3 files not committed   shared checkout — nobody’s to attribu…  █
-      │                                          ▕│                                                                    █
-      │   #418 stripe v15                 draft  ▕│  CHECKS ────────────────────────  ✓✓✗  red at a1b2c3d    Run all   █
+  ▄▄▄ │     working              4m 12s · $0.62  █│                                                                    █
+   □  │                                          █│  THIS AGENT’S COMMITS ────────────────────────────────  2 +172 −66 █
+  ▀▀▀ │ ▸ SMART QUEUE          nothing is queued █│  ● a1b2c3d move to the stripe v15 paym…  6 files +148 −62  12m ago █
+──────│ ▸ AUTOMATIONS         nothing on a clock █│  ● 9f0e1d2 keep the old webhook shape …  2 files +24 −4  1h 0m ago █
+▖ ▄▄▄ ┃ ▾ REVIEWS  3                             ▕│  ◌ 3 files not committed   shared checkout — nobody’s to attribu…  █
+▌  M  │                                          ▕│                                                                    █
+▘ ▀▀▀ │   #418 stripe v15                 draft  ▕│  CHECKS ────────────────────────  ✓✓✗  red at a1b2c3d    Run all   █
       │     ✗ checks…               5h 0m open   ▕│  ✓ format    ▁   2.1s  13m ago     493 files checked · 0 errors  ▾ █
       │                                          ▕│  ✓ types     ▂   6.4s  13m ago                                   ▾ █
 ──────│   #412 retry refunds once  open · ready  ▕│  ✗ tests     █ 1m 04s  12m ago                                     █

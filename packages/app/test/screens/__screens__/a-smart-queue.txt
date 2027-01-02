@@ -6,13 +6,13 @@
   ▄▄▄ │     tests failed twice                   █│  ! Held: fix-charge failed: tests failed twice.                     
    #  │                                          █│                                                                     
   ▀▀▀ │   ⠋ bump-mailer                          █│    Wait for a retry     Start anyway     Remove                     
-──────│     working                              █│                                                                     
-▖ ▄▄▄ │                                          █│  THE CHAIN IT IS IN                                                 
-▌  M  │ ▾ SMART QUEUE  5                   plan  █│  FIRST               THIS ONE            AFTER IT                   
-▘ ▀▀▀ │   all   next                             █│  ╭──────────────╮    ┏━━━━━━━━━━━━━━┓    ╭──────────────╮           
-      │                                          █│  │ ✕ fix-charge │───▶┃ ! add-refun… ┃───▶│ ◌ refund-em… │           
-      │ ▌ ! add-refunds                   held   █│  │   tests fai… │    ┃   ◆ fix-cha… ┃    │   ◆ after a… │           
-      │ ▌ │ ◆ fix-charge failed: tests failed…   █│  ╰──────────────╯    ┗━━━━━━━━━━━━━━┛    ╰──────────────╯           
+  ▄▄▄ │     working                              █│                                                                     
+   □  │                                          █│  THE CHAIN IT IS IN                                                 
+  ▀▀▀ │ ▾ SMART QUEUE  5                   plan  █│  FIRST               THIS ONE            AFTER IT                   
+──────│   all   next                             █│  ╭──────────────╮    ┏━━━━━━━━━━━━━━┓    ╭──────────────╮           
+▖ ▄▄▄ │                                          █│  │ ✕ fix-charge │───▶┃ ! add-refun… ┃───▶│ ◌ refund-em… │           
+▌  M  │ ▌ ! add-refunds                   held   █│  │   tests fai… │    ┃   ◆ fix-cha… ┃    │   ◆ after a… │           
+▘ ▀▀▀ │ ▌ │ ◆ fix-charge failed: tests failed…   █│  ╰──────────────╯    ┗━━━━━━━━━━━━━━┛    ╰──────────────╯           
       │ ▌ │ “Add partial refunds to the charg…   █│                                                                     
       │   │                                      █│                                                                     
       │   ╰─◌ refund-emails           ‖  ×  ≡    █│  WHY IT WAITS                                                       

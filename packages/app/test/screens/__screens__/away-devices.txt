@@ -6,13 +6,13 @@
   ▄▄▄ │ ▌   wants you t│                                                                        │                       
    #  │                │ THIS LAPTOP                                                            │                       
   ▀▀▀ │   ⠋ refunds    │ http://localhost:7654                                     Open   Copy  │                       
-──────│     working    │ No pairing or passkey needed on this Mac.                              │                       
-▖ ▄▄▄ │                │ Also http://127.0.0.1:7654                                             │                       
-▌  M  │ ▸ SMART QUEUE  │                                                                        │                       
-▘ ▀▀▀ │ ▸ AUTOMATIONS  │ PHONE & OTHER DEVICES                                                  │                       
-      ┃ ▾ CHANGES  3   │ https://studio.yak-bebop.ts.net                                        │ture API changed,      
-      │  M package.json│ Tailscale · pairing and a passkey are required                         │Event signature.       
-      │  A src/webhooks│ PAIR A DEVICE                                                New code  │                       
+  ▄▄▄ │     working    │ No pairing or passkey needed on this Mac.                              │                       
+   □  │                │ Also http://127.0.0.1:7654                                             │                       
+  ▀▀▀ │ ▸ SMART QUEUE  │                                                                        │                       
+──────│ ▸ AUTOMATIONS  │ PHONE & OTHER DEVICES                                                  │                       
+▖ ▄▄▄ ┃ ▾ CHANGES  3   │ https://studio.yak-bebop.ts.net                                        │ture API changed,      
+▌  M  │  M package.json│ Tailscale · pairing and a passkey are required                         │Event signature.       
+▘ ▀▀▀ │  A src/webhooks│ PAIR A DEVICE                                                New code  │                       
       │  M src/webhooks│                                                                        │                       
       │                │ DEVICES  2 paired · 1 connected                                        │                       
 ──────│ ▾ FILES        │                                                                        │                       

@@ -6,13 +6,13 @@
   ▄▄▄ │ ▌   wants you to approve npm …  30m 00s  █│                                                                     
    #  │                                          █│                                                                     
   ▀▀▀ │   ⠋ refunds                   460k tok   █│                                                                     
-──────│     working     ╭─ New note ───────────────────────────────────────────────────── esc ─╮                        
-▖ ▄▄▄ │                 │                                                                      │                        
-▌  M  │ ▸ SMART QUEUE   │ NOTE ABOUT CHECKOUT                                                  │                        
-▘ ▀▀▀ │ ▸ AUTOMATIONS   │  The staging key rotates on the 1st▏                                 │                        
-      ┃ ▾ CHANGES  3    │                                                                      │ature API changed,      
-      │  M package.json │   ◉ About checkout     ○ About everything                            │tEvent signature.       
-      │  A src/webhooks.│ Kept word for word.                                                  │                        
+  ▄▄▄ │     working     ╭─ New note ───────────────────────────────────────────────────── esc ─╮                        
+   □  │                 │                                                                      │                        
+  ▀▀▀ │ ▸ SMART QUEUE   │ NOTE ABOUT CHECKOUT                                                  │                        
+──────│ ▸ AUTOMATIONS   │  The staging key rotates on the 1st▏                                 │                        
+▖ ▄▄▄ ┃ ▾ CHANGES  3    │                                                                      │ature API changed,      
+▌  M  │  M package.json │   ◉ About checkout     ○ About everything                            │tEvent signature.       
+▘ ▀▀▀ │  A src/webhooks.│ Kept word for word.                                                  │                        
       │  M src/webhooks.│                                                                      │                        
       │                 │                                             Cancel     Save note ⏎   │                        
 ──────│ ▾ FILES         ╰──────────────────────────────────────────────────────────────────────╯                        

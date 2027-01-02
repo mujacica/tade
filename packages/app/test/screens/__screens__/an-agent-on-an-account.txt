@@ -6,13 +6,13 @@
   ▄▄▄ │     working                       $5.73  █│                                                                     
    #  │                                          █│                                                                     
   ▀▀▀ │ ▌ ● Update notes panel to matc…  ×  ≡    █│                                                                     
-──────│ ▌   idle · waiting for you               █│ ❯ the notes panel should read like the agent rows do now            
-▖ ▄▄▄ │                                          █│                                                                     
-▌  M  │   ! stripe-v15                300k tok   █│● The rows went to two lines each in 4f2a1c9 — a name, and what it is
-▘ ▀▀▀ │     wants you to approve npm i …  $1.26  ▕│  panel is still one line and a date.                                
-      ┃                                          ▕│                                                                     
-      │   ✓ refunds                              ▕│  Read notes.ts, edited notes.ts · +5 −2 · 6s                        
-      │     finished · Refunds charge once, w…   ▕│                                                                     
+  ▄▄▄ │ ▌   idle · waiting for you               █│ ❯ the notes panel should read like the agent rows do now            
+   □  │                                          █│                                                                     
+  ▀▀▀ │   ! stripe-v15                300k tok   █│● The rows went to two lines each in 4f2a1c9 — a name, and what it is
+──────│     wants you to approve npm i …  $1.26  ▕│  panel is still one line and a date.                                
+▖ ▄▄▄ ┃                                          ▕│                                                                     
+▌  M  │   ✓ refunds                              ▕│  Read notes.ts, edited notes.ts · +5 −2 · 6s                        
+▘ ▀▀▀ │     finished · Refunds charge once, w…   ▕│                                                                     
       │                                          ▕│● A note is two lines now, like an agent: its headline, then who said
       │   ⠋ Receipts print the tax rate of to…   ▕│                                                                     
 ──────│     working                              ▕│✻ Worked for 16s · 2 tool calls · ↑ 22k ↓ 1.4k tokens · done 0:00    

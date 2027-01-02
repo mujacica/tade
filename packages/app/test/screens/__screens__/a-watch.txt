@@ -6,13 +6,13 @@
   ▄▄▄ │     tests failed twice                   █│  Every hour, it looks with sentry.new-errors, and starts work on    
    #  │                                          █│  what it finds.                                                     
   ▀▀▀ │   ⠋ bump-mailer                          █│                                                                     
-──────│     working                              █│  SIZE         Small                                                 
-▖ ▄▄▄ │                                          █│  MODEL      openrouter/openai/gpt-5-mini                            
-▌  M  │   ⠋ fix-checkout-3e                      █│  NEXT       Mon 14 Sep 10:00 · Mon 14 Sep 11:00 · Mon 14 Sep 12:…   
-▘ ▀▀▀ │     working                              █│  IF MISSED  runs once when Tade opens                               
-      │                                          █│  AT MOST    2 agents a look                                         
-      │ ▾ SMART QUEUE  5                   plan  █│  FROM       sentry · turned on by you                               
-      │   all   next                             █│                                                                     
+  ▄▄▄ │     working                              █│  SIZE         Small                                                 
+   □  │                                          █│  MODEL      openrouter/openai/gpt-5-mini                            
+  ▀▀▀ │   ⠋ fix-checkout-3e                      █│  NEXT       Mon 14 Sep 10:00 · Mon 14 Sep 11:00 · Mon 14 Sep 12:…   
+──────│     working                              █│  IF MISSED  runs once when Tade opens                               
+▖ ▄▄▄ │                                          █│  AT MOST    2 agents a look                                         
+▌  M  │ ▾ SMART QUEUE  5                   plan  █│  FROM       sentry · turned on by you                               
+▘ ▀▀▀ │   all   next                             █│                                                                     
       │                                          █│  FOUND                                                              
       │   ◌ docs-typos                    next   █│  Mon 14 Sep 09:00  could not start · CHECKOUT-3F: Error: card_dec…  
       ┃     ◆ waiting for room                   █│                    Sentry answered 502: Bad Gateway                 

@@ -6,13 +6,13 @@
   ▄▄▄ │ ▸ CHANGES  3                     vs main ▕│                                                                     
    #  │ ▾ FILES                                  ▕│                                                                     
   ▀▀▀ │   ▾ src/                               • ▕│                                                                     
-──────│       webhooks.test.ts                 U ▕│                                                                     
-▖ ▄▄▄ │       webhooks.ts                      M ▕│                                                                     
-▌  M  │   ▸ test/                              • ▕│                                                                     
-▘ ▀▀▀ │     package.json                         ▕│                                                                     
-      ┃     README.md                            ▕│  ● Upgrading stripe to v15. The webhook signature API changed,      
-      │                                          ▕│    so src/webhooks.ts needs the new constructEvent signature.       
-      │ ▸ NOTES  4                          +    ▕│                                                                     
+  ▄▄▄ │       webhooks.test.ts                 U ▕│                                                                     
+   □  │       webhooks.ts                      M ▕│                                                                     
+  ▀▀▀ │   ▸ test/                              • ▕│                                                                     
+──────│     package.json                         ▕│                                                                     
+▖ ▄▄▄ ┃     README.md                            ▕│  ● Upgrading stripe to v15. The webhook signature API changed,      
+▌  M  │                                          ▕│    so src/webhooks.ts needs the new constructEvent signature.       
+▘ ▀▀▀ │ ▸ NOTES  4                          +    ▕│                                                                     
       │ ▾ GIT                                    ▕│  ▸ Read src/webhooks.ts                                             
       │   repo     ~/src/checkout                ▕│  ▸ Edit src/webhooks.ts  +12 −4                                     
 ──────│   branch   tade/stripe-v15               ▕│  ▸ bash npm i stripe@15                                             

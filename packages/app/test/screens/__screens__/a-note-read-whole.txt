@@ -6,13 +6,13 @@
   ▄▄▄ │ ▌   wants you to approve npm …  30m 00s  █│                                                                     
    #  │                                          █│                                                                     
   ▀▀▀ │   ⠋ refunds     ╭─ Note ───────────────────────────────────────────────────────── esc ─╮                        
-──────│     working     │                                                                      │                        
-▖ ▄▄▄ │                 │ Refunds via the ledger                                               │                        
-▌  M  │ ▸ SMART QUEUE   │ About checkout/refunds                                               │                        
-▘ ▀▀▀ │ ▸ AUTOMATIONS   │ Said by the orchestrator · Thu 3 Sep 09:00                           │                        
-      ┃ ▸ CHANGES  3    │                                                                      │ature API changed,      
-      │ ▸ FILES         │ NOTE                                                                 │tEvent signature.       
-      │ ▾ NOTES  4      │  refunds go through the ledger service, never the gateway▏           │                        
+  ▄▄▄ │     working     │                                                                      │                        
+   □  │                 │ Refunds via the ledger                                               │                        
+  ▀▀▀ │ ▸ SMART QUEUE   │ About checkout/refunds                                               │                        
+──────│ ▸ AUTOMATIONS   │ Said by the orchestrator · Thu 3 Sep 09:00                           │                        
+▖ ▄▄▄ ┃ ▸ CHANGES  3    │                                                                      │ature API changed,      
+▌  M  │ ▸ FILES         │ NOTE                                                                 │tEvent signature.       
+▘ ▀▀▀ │ ▾ NOTES  4      │  refunds go through the ledger service, never the gateway▏           │                        
       │                 │                                                                      │                        
       │   the staging ke│   Forget     Copy     Headline…             Cancel     Save note ⏎   │                        
 ──────│   the 1st       ╰──────────────────────────────────────────────────────────────────────╯                        

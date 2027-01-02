@@ -6,13 +6,13 @@
   ▄▄▄ │                                          ▕│                                                                                                             
    #  │  # general                               ▕│ ON A CLOCK 1                                                                                                
   ▀▀▀ │  # releases                ? asks you  1 ▕│                                                                                                             
-──────│  # incidents                             ▕│  ↻ Weekly release notes  every Friday at 16:00                                                              
-▖ ▄▄▄ │                                          ▕│    asks the orchestrator · a thread each run in #releases                                                   
-▌  M  │  + Add channel                           ▕│     Pause   Run now  next 16:00                                                                             
+  ▄▄▄ │  # incidents                             ▕│  ↻ Weekly release notes  every Friday at 16:00                                                              
+   □  │                                          ▕│    asks the orchestrator · a thread each run in #releases                                                   
+  ▀▀▀ │  + Add channel                           ▕│     Pause   Run now  next 16:00                                                                             
+──────│                                          ▕│                                                                                                             
+▖ ▄▄▄ ┃                                          ▕│                                                                                                             
+▌  M  │                                          ▕│ PAUSED 1                                                                                                    
 ▘ ▀▀▀ │                                          ▕│                                                                                                             
-      ┃                                          ▕│                                                                                                             
-      │                                          ▕│ PAUSED 1                                                                                                    
-      │                                          ▕│                                                                                                             
       │                                          ▕│  ‖ Tags pushed  every day at 09:00                                                                          
       │                                          ▕│    asks the orchestrator · posts in #releases                                                               
 ──────│                                          ▕│     Resume  paused                                                                                          

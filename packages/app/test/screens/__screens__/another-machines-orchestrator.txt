@@ -3,11 +3,11 @@
   ▄▄▄█│ ▾ AGENTS  3                         +    █│                                                                                                             
    ✓ █│                                          █│                                                                                                             
   ▀▀▀█│   ! Webhooks ring the doorbell           █│                                                      ██████                                                 
-  ▄▄▄█│     wants approval: gh api               █│                                                      ██████                                                 
+  ▄▄▄▕│     wants approval: gh api               █│                                                      ██████                                                 
    # ▕│                                          █│                                                      ██████                                                 
   ▀▀▀▕│   ⠋ remote-link                          █│                                                ██████                                                       
-─────▕│     working · running the suite          █│                                                ██████                                                       
-▖ ▄▄▄▕┃                                          ▕│                                                ██████                                                       
+  ▄▄▄▕│     working · running the suite          █│                                                ██████                                                       
+   □ ▕┃                                          ▕│                                                ██████                                                       
 ──────│   ⠋ mirror-branches                      ▕│                                                                                                             
       │     working                              ▕│                                                                                                             
    ▦  │                                          ▕│                                                                                                             

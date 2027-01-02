@@ -6,13 +6,13 @@
   ▄▄│ ● Checks                   ▕│                                                                                │    
    #│                            ▕│ Off MCP servers, decided or not · Turn on is yours · nothing here holds it.   █│    
   ▀▀│ ● Dependencies             ▕│                                                                               █│    
-────│                            ▕│ ○ Postgres  postgres                                   Install…     Turn on   █│    
-▖ ▄▄│ ● Jev                      ▕│   Read a database's schema and query it.                                      █│    
-▌  M│                            ▕│   mcp-server-postgres ${project}                                              █│    
-▘ ▀▀│ ◐ Sentry                 ! ▕│   postgres needs a credential: paste one                                      █│    
-    │                            ▕│   install: npm install --global @modelcontextprotocol/server-postgres         █│    
-    │ ● Impeccable               ▕│   Its credential is a connection string, kept where credentials are kept.     █│    
-    │                            ▕│                                                                               █│    
+  ▄▄│                            ▕│ ○ Postgres  postgres                                   Install…     Turn on   █│    
+   □│ ● Jev                      ▕│   Read a database's schema and query it.                                      █│    
+  ▀▀│                            ▕│   mcp-server-postgres ${project}                                              █│    
+────│ ◐ Sentry                 ! ▕│   postgres needs a credential: paste one                                      █│    
+▖ ▄▄│                            ▕│   install: npm install --global @modelcontextprotocol/server-postgres         █│    
+▌  M│ ● Impeccable               ▕│   Its credential is a connection string, kept where credentials are kept.     █│    
+▘ ▀▀│                            ▕│                                                                               █│    
     │ ◐ Done-gate              ! ▕│ ○ GitHub  github                                                    Turn on   █│    
     │                            ▕│   Issues, pull requests and code search on GitHub.                            █│    
 ────│ ✗ standup                ! ▕│   https://api.githubcopilot.com/mcp/                                          █│    

@@ -3,7 +3,7 @@
   ▄▄▄█│ ▾ AGENTS  2                         +    █│ plans                                                               
    ✓ █│                                          █│─────────────────────────────────────────────────────────────────────
   ▀▀▀█│   ! stripe-v15                880k tok   █│                                                                     
-  ▄▄▄█│     wants you to approve npm …  30m 00s  █│  No plans yet.                                                      
+  ▄▄▄▕│     wants you to approve npm …  30m 00s  █│  No plans yet.                                                      
    # ▕│                                          █│  The orchestrator planning work starts one.                         
   ▀▀▀▕│   ⠋ refunds                   460k tok   █│                                                                     
 ──────┃     working              4m 12s · $0.62  █│                                                                     

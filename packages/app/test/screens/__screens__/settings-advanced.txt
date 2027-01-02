@@ -6,13 +6,13 @@
   ▄▄│                             │  push never · approvals bypass · checks before push · red hold · wakes 8 · …   │    
    #│▌ Agents                    ▕│                                                                                │    
   ▀▀│▌   push never · approvals… ▕│▌No attribution                  ████──── off                                  ▕│    
-────│▌                           ▕│▌                                keep Tade’s name, and any AI’s, out of        ▕│    
-▖ ▄▄│  Talking to Tade           ▕│▌                                commits, branches, reviews and model request… ▕│    
-▌  M│    Tade on its default · … ▕│▌                                                                              █│    
-▘ ▀▀│                            ▕│ Budget a day                      ‹   no budget   ›           ● checkout: 5 › █│    
-    │  Away & notifications    ● ▕│                                                                               ▕│    
-    │    away off · reach loopb… ▕│ Tokens a day                      ‹   no budget   ›                           ▕│    
-    │                            ▕│                                                                               ▕│    
+  ▄▄│▌                           ▕│▌                                keep Tade’s name, and any AI’s, out of        ▕│    
+   □│  Talking to Tade           ▕│▌                                commits, branches, reviews and model request… ▕│    
+  ▀▀│    Tade on its default · … ▕│▌                                                                              █│    
+────│                            ▕│ Budget a day                      ‹   no budget   ›           ● checkout: 5 › █│    
+▖ ▄▄│  Away & notifications    ● ▕│                                                                               ▕│    
+▌  M│    away off · reach loopb… ▕│ Tokens a day                      ‹   no budget   ›                           ▕│    
+▘ ▀▀│                            ▕│                                                                               ▕│    
     │  Projects              ▲ 1 ▕│                                                                               ▕│    
     │    2 differ from machine   ▕│ MODELS                                                                        ▕│    
 ────│                            ▕│ Agent model                      the harness decides                  ▾       ▕│    

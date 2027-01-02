@@ -6,13 +6,13 @@
   ▄▄▄ │ ▌   working                                       █│                                                            
    #  │                                                   █│                                                            
   ▀▀▀ │ ▸ SMART QUEUE                   nothing is queued █│                                                            
-──────│ ▾ AUTOMATIONS  5                    1 not looking █│                                                            
-▖ ▄▄▄ │                                                   █│                                                            
-▌  M  │   ◎ CI on this branch                     14:10   █│                                                            
-▘ ▀▀▀ │     checkout · every 10 minutes           tells   █│                                                            
-      │     14:00 · 1 new                                 █│                                                            
-      │                                                   █│                                                            
-      │   ! Vulnerable dependencies               07:00   █│                                                            
+  ▄▄▄ │ ▾ AUTOMATIONS  5                    1 not looking █│                                                            
+   □  │                                                   █│                                                            
+  ▀▀▀ │   ◎ CI on this branch                     14:10   █│                                                            
+──────│     checkout · every 10 minutes           tells   █│                                                            
+▖ ▄▄▄ │     14:00 · 1 new                                 █│                                                            
+▌  M  │                                                   █│                                                            
+▘ ▀▀▀ │   ! Vulnerable dependencies               07:00   █│                                                            
       │     checkout · every day at 07:00        agents   █│                                                            
       │     could not look 07:00                          █│                                                            
       ┃     the npm registry answered 503: Service…  ×    █│                                                            

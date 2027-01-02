@@ -6,13 +6,13 @@
   ▄▄│ ● Checks                   ▕│                                                                                │    
    #│                            ▕│ Reads what agents changed and flags what looks wrong, for you or the agent to █│    
   ▀▀│ ● Dependencies             ▕│ check. It gives a likelihood, never a verdict.                                █│    
-────│                            ▕│                                                                               █│    
-▖ ▄▄│▌● Jev                      ▕│   Settings…     What Jev flagged     Review the latest commits     Turn off   █│    
-▌  M│▌                           ▕│                                                                               █│    
-▘ ▀▀│ ◐ Sentry                 ! ▕│ HOW IT IS USED                                                                █│    
-    │                            ▕│ · Reads branches that go quiet against the review pack, once its watch is     █│    
-    │ ● Impeccable               ▕│   on.                                                                         ▕│    
-    │                            ▕│ · Hands what it flagged to the agent that wrote it, which answers with        ▕│    
+  ▄▄│                            ▕│                                                                               █│    
+   □│▌● Jev                      ▕│   Settings…     What Jev flagged     Review the latest commits     Turn off   █│    
+  ▀▀│▌                           ▕│                                                                               █│    
+────│ ◐ Sentry                 ! ▕│ HOW IT IS USED                                                                █│    
+▖ ▄▄│                            ▕│ · Reads branches that go quiet against the review pack, once its watch is     █│    
+▌  M│ ● Impeccable               ▕│   on.                                                                         ▕│    
+▘ ▀▀│                            ▕│ · Hands what it flagged to the agent that wrote it, which answers with        ▕│    
     │ ◐ Done-gate              ! ▕│   jev_account.                                                                ▕│    
     │                            ▕│ · Sweeps what nobody answered to the orchestrator, which writes the verdict   ▕│    
 ────│ ✗ standup                ! ▕│   (jev_verdict).                                                              ▕│    

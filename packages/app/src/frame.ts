@@ -749,6 +749,8 @@ export interface Frame {
   threads?: ThreadsFacts | { loading: string }
   /** What is still open of what was asked for in the project in front (`wire/todos.ts`); null until read. */
   todos?: readonly Todo[] | null
+  /** How many to-dos are open on this machine, for the rail's To-do tile; null until read. */
+  todosOpen?: number | null
   /**
    * Every plan, for the Plans screen (`wire/plans.ts`): asked only while it is
    * open, and null before the first look at the tasks, which is not *no plans*.

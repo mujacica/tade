@@ -6,13 +6,13 @@
   ▄▄▄ │                                          ▕│                                                      │                                                      
    #  │  # general                             1 ▕│                                                      │                                                      
   ▀▀▀ │  # releases                            1 ▕│                                                      │  Y  You  Today at 13:40                              
-──────│  # incidents                             ▕│                                                      │ Why is CI slow since Tuesday? Fix it if it is the    
-▖ ▄▄▄ │                                          ▕│                                                      │ install.                                             
-▌  M  │  + Add channel                           ▕│                                                      │  ⠋ Working                                           
-▘ ▀▀▀ │                                          ▕│                                                      │──────────────────────────────────────────────────────
-      │                                          ▕│                                                      │ 1 reply  ⠋ working                                   
-      │                                          ▕│                                                      │──────────────────────────────────────────────────────
-      │                                          ▕│                                                      │                                                      
+  ▄▄▄ │  # incidents                             ▕│                                                      │ Why is CI slow since Tuesday? Fix it if it is the    
+   □  │                                          ▕│                                                      │ install.                                             
+  ▀▀▀ │  + Add channel                           ▕│                                                      │  ⠋ Working                                           
+──────│                                          ▕│                                                      │──────────────────────────────────────────────────────
+▖ ▄▄▄ │                                          ▕│                                                      │ 1 reply  ⠋ working                                   
+▌  M  │                                          ▕│                                                      │──────────────────────────────────────────────────────
+▘ ▀▀▀ │                                          ▕│                                                      │                                                      
       │                                          ▕│                                                      │  T  Tade  13:42                                      
       │                                          ▕│                                                      │     The install takes six of its nine minutes. I     
       │                                          ▕│                                                      │     started an agent on a cache.                     

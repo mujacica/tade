@@ -6,13 +6,13 @@
   ▄▄│                             │                                                                                │    
    #│  Agents                    ▕│ Where the repository is       ~/src/search                       ↻ on restart █│    
   ▀▀│    push never · approvals… ▕│                                                                               █│    
-────│                            ▕│ Shown as                      search                                          █│    
-▖ ▄▄│  Talking to Tade           ▕│                                                                               █│    
-▌  M│    Tade on its default · … ▕│ Brief                         none                               ↻ on restart █│    
-▘ ▀▀│                            ▕│                                                                               █│    
-    │  Away & notifications    ● ▕│ Where agents work                                                             █│    
-    │    away off · reach loopb… ▕│     ◉ as all projects do (checkout)                                           █│    
-    │                            ▕│     ○ checkout                                                                █│    
+  ▄▄│                            ▕│ Shown as                      search                                          █│    
+   □│  Talking to Tade           ▕│                                                                               █│    
+  ▀▀│    Tade on its default · … ▕│ Brief                         none                               ↻ on restart █│    
+────│                            ▕│                                                                               █│    
+▖ ▄▄│  Away & notifications    ● ▕│ Where agents work                                                             █│    
+▌  M│    away off · reach loopb… ▕│     ◉ as all projects do (checkout)                                           █│    
+▘ ▀▀│                            ▕│     ○ checkout                                                                █│    
     │▌ Projects              ▲ 1 ▕│     ○ worktree                                                                █│    
     │▌   2 differ from machine   ▕│                                                                               ▕│    
 ────│▌                           ▕│▌What agents push              never                                ▾          ▕│    

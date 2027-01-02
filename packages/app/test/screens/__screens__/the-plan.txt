@@ -6,13 +6,13 @@
   ▄▄▄ │     tests failed twice                   █│  FIRST               THEN                THEN                       
    #  │                                          █│  ╭──────────────╮    ╭──────────────╮    ╭──────────────╮           
   ▀▀▀ │   ⠋ bump-mailer                          █│  │ ✕ fix-charge │───▶│ ! add-refun… │─┬─▶│ ◌ refund-em… │           
-──────│     working                              █│  │   tests fai… │    │   ◆ fix-cha… │ │  │   ◆ after a… │           
-▖ ▄▄▄ │                                          █│  ╰──────────────╯    ╰──────────────╯ │  ╰──────────────╯           
-▌  M  │ ▾ SMART QUEUE  5                   plan  █│                                       │                             
-▘ ▀▀▀ │   all   next                             █│  ╭──────────────╮                     │                             
-      │                                          █│  │ ⠋ bump-mail… │─────────────────────╯                             
-      │   ! add-refunds                   held   █│  │   working    │                                                   
-      │   │ ◆ fix-charge failed: tests failed…   █│  ╰──────────────╯                                                   
+  ▄▄▄ │     working                              █│  │   tests fai… │    │   ◆ fix-cha… │ │  │   ◆ after a… │           
+   □  │                                          █│  ╰──────────────╯    ╰──────────────╯ │  ╰──────────────╯           
+  ▀▀▀ │ ▾ SMART QUEUE  5                   plan  █│                                       │                             
+──────│   all   next                             █│  ╭──────────────╮                     │                             
+▖ ▄▄▄ │                                          █│  │ ⠋ bump-mail… │─────────────────────╯                             
+▌  M  │   ! add-refunds                   held   █│  │   working    │                                                   
+▘ ▀▀▀ │   │ ◆ fix-charge failed: tests failed…   █│  ╰──────────────╯                                                   
       │   │ “Add partial refunds to the charg…   █│                                                                     
       │   │                                      █│                                                                     
       ┃   ╰─◌ refund-emails                      █│  WHY THIS ORDER                                                     

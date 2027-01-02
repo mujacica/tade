@@ -6,13 +6,13 @@
   ▄▄▄ │     wants you to approve npm …  30m 00s  █││ ✻ Refund emails                                              │    ┆
    #  │                                          █│╰──────────────────────────────────────────────────────────────╯    ┆
   ▀▀▀ │ ▌ ⠋ refunds                   460k tok   █│                                                                    ┆
-──────│ ▌   working              4m 12s · $0.62  █│> the ledger is the only place a refund is final                    ┆
-▖ ▄▄▄ │                                          █│                                                                    ┆
-▌  M  │ ▸ SMART QUEUE          nothing is queued █│● I read src/refunds.ts and src/ledger.ts. The gateway call is      ┆
-▘ ▀▀▀ │ ▸ AUTOMATIONS         nothing on a clock █│  fire-and-forget, so a refund that fails there is still marked     ┆
-      ┃ ▾ CHANGES  3                     vs main █│  refunded in our own table.                                        ┆
-      │  M package.json                    +2 −1 █│  ⎿ Read src/refunds.ts (212 lines)                                 ┆
-      │  A src/webhooks.test.ts              +48 █│  ⎿ Read src/ledger.ts (96 lines)                                   ┆
+  ▄▄▄ │ ▌   working              4m 12s · $0.62  █│> the ledger is the only place a refund is final                    ┆
+   □  │                                          █│                                                                    ┆
+  ▀▀▀ │ ▸ SMART QUEUE          nothing is queued █│● I read src/refunds.ts and src/ledger.ts. The gateway call is      ┆
+──────│ ▸ AUTOMATIONS         nothing on a clock █│  fire-and-forget, so a refund that fails there is still marked     ┆
+▖ ▄▄▄ ┃ ▾ CHANGES  3                     vs main █│  refunded in our own table.                                        ┆
+▌  M  │  M package.json                    +2 −1 █│  ⎿ Read src/refunds.ts (212 lines)                                 ┆
+▘ ▀▀▀ │  A src/webhooks.test.ts              +48 █│  ⎿ Read src/ledger.ts (96 lines)                                   ┆
       │  M src/webhooks.ts                +12 −4 █│                                                                    ┆
       │                                          ▕│● Moving the write behind the ledger’s acknowledgement.             ┆
 ──────│ ▾ FILES                                  ▕│  ⎿ Edit src/refunds.ts  +18 −6                                     ┆

@@ -6,13 +6,13 @@
   ▄▄│ in ~/src/tade                                                                                                │    
    #│                                                                                                              │    
   ▀▀│ $ gh run watch 18422907713 --exit-status --interval 10                                                       │    
-────│                                                                                                              │    
-▖ ▄▄│ OUTPUT                                                                                        Show earlier   │    
-▌  M│ refreshing every 10s · look 12                                                                              ▕│    
-▘ ▀▀│ refreshing every 10s · look 13                                                                              ▕│    
-    │ refreshing every 10s · look 14                                                                              ▕│    
-    │ refreshing every 10s · look 15                                                                              ▕│    
-    │ refreshing every 10s · look 16                                                                              ▕│    
+  ▄▄│                                                                                                              │    
+   □│ OUTPUT                                                                                        Show earlier   │    
+  ▀▀│ refreshing every 10s · look 12                                                                              ▕│    
+────│ refreshing every 10s · look 13                                                                              ▕│    
+▖ ▄▄│ refreshing every 10s · look 14                                                                              ▕│    
+▌  M│ refreshing every 10s · look 15                                                                              ▕│    
+▘ ▀▀│ refreshing every 10s · look 16                                                                              ▕│    
     │ refreshing every 10s · look 17                                                                              ▕│    
     │ refreshing every 10s · look 18                                                                              ▕│    
 ────│ refreshing every 10s · look 19                                                                              █│    

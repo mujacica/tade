@@ -6,13 +6,13 @@
   ▄▄▄ │ ▌   tests failed twice                   █│  Its last run failed.                                               
    #  │                                          █│                                                                     
   ▀▀▀ │   ⠋ bump-mailer                          █│    Open its agent   where it stopped                                
-──────│     working                              █│                                                                     
+  ▄▄▄ │     working                              █│                                                                     
+   □  │                                          █│                                                                     
+  ▀▀▀ │ ▾ SMART QUEUE  5                   plan  █│                                                                     
+──────│   all   next                             █│                                                                     
 ▖ ▄▄▄ │                                          █│                                                                     
-▌  M  │ ▾ SMART QUEUE  5                   plan  █│                                                                     
-▘ ▀▀▀ │   all   next                             █│                                                                     
-      │                                          █│                                                                     
-      │   ! add-refunds                   held   █│                                                                     
-      │   │ ◆ fix-charge failed: tests failed…   █│                                                                     
+▌  M  │   ! add-refunds                   held   █│                                                                     
+▘ ▀▀▀ │   │ ◆ fix-charge failed: tests failed…   █│                                                                     
       │   │ “Add partial refunds to the charg…   █│                                                                     
       │   │                                      █│                                                                     
       │   ╰─◌ refund-emails                      █│                                                                     

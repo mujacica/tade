@@ -6,13 +6,13 @@
   ▄▄▄ │                                          ▕│                                                                                                             
    #  │  # general                             2 ▕│  ● Disk space in Downloads                                                                     1 new  49m   
   ▀▀▀ │  # releases                ? asks you  1 ▕│    agent: 41 GB in 212 files older than a year, most of it .dmg installers.                                 
-──────│  # incidents                             ▕│                                                                                                             
-▖ ▄▄▄ │                                          ▕│  ● Fan noise on the laptop                                                                     1 new  10m   
-▌  M  │  + Add channel                           ▕│    Tade: Window at 0.2 cores, agents idle. Something outside Tade. Started an agent here to lo…  ◆ working  
+  ▄▄▄ │  # incidents                             ▕│                                                                                                             
+   □  │                                          ▕│  ● Fan noise on the laptop                                                                     1 new  10m   
+  ▀▀▀ │  + Add channel                           ▕│    Tade: Window at 0.2 cores, agents idle. Something outside Tade. Started an agent here to lo…  ◆ working  
+──────│                                          ▕│                                                                                                             
+▖ ▄▄▄ │                                          ▕│    Regal plan scrutiny                                                                              12:22   
+▌  M  │                                          ▕│    You: ok, write it up as a one-pager                                                                      
 ▘ ▀▀▀ │                                          ▕│                                                                                                             
-      │                                          ▕│    Regal plan scrutiny                                                                              12:22   
-      │                                          ▕│    You: ok, write it up as a one-pager                                                                      
-      │                                          ▕│                                                                                                             
       │                                          ▕│                                                                                                             
       │                                          ▕│  ▾ Archived · 1                                                                                             
       │                                          ▕│                                                                                                             

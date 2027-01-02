@@ -52,7 +52,7 @@ describe('the to-do panel', () => {
     const empty = plainRows(
       drawPanel(
         todosPanel('all'),
-        context({ todos: { items: [], now, over: null, reading: false, leftOut: 2 } }),
+        context({ todos: { items: [], now, talks: [], over: null, reading: false, leftOut: 2 } }),
       ).panel,
     ).join('\n')
     expect(empty).toContain('Nothing else asked for here.')
@@ -65,6 +65,7 @@ describe('the to-do panel', () => {
           todos: {
             items: [item('open/wait', {}, 'asked')],
             now,
+            talks: [],
             over: null,
             reading: false,
             leftOut: 0,
@@ -146,5 +147,88 @@ describe('the to-do panel', () => {
     expect(panel.query).toBe('call shop')
     expect(todosKey(panel, 'enter', '', items)).toMatchObject({ submit: true, choice: 'add' })
     expect(todosClick(todosPanel(), 'add', items).submit).toBe(false)
+  })
+})
+
+describe('the list of every to-do', () => {
+  const now = Date.parse('2026-12-31T09:00:00.000Z')
+  const mine = item('call', { kind: 'yours', projects: [], project: '', work: [] })
+  const every = [...items, mine]
+  const talks = [
+    { id: '@tade', name: 'Tade', projects: ['app'] },
+    { id: 'northwind', name: 'Northwind', projects: ['shop'] },
+  ]
+  const by = { now, talks }
+  const view = { items: every, now, talks, over: null, reading: false, leftOut: 0 }
+  type Every = ReturnType<typeof todosPanel>
+  const panelOf = (outcome: ReturnType<typeof todosKey>): Every => {
+    if (outcome.panel?.kind !== 'todos') throw new Error('no panel')
+    return outcome.panel
+  }
+  const press = (panel: Every, ...keys: string[]) =>
+    keys.reduce((was, key) => panelOf(todosKey(was, key, '', every, by)), panel)
+  const click = (panel: Every, ...controls: string[]) =>
+    controls.reduce((was, control) => panelOf(todosClick(was, control, every, by)), panel)
+  const ids = (panel: Every) => todoChoices(every, panel, by).map((one) => one.id)
+  const text = (panel: Every, over: Partial<typeof view> = {}) =>
+    plainRows(drawPanel(panel, context({ todos: { ...view, ...over } })).panel).join('\n')
+
+  it('folds what is done until it is pressed or a filter finds it', () => {
+    const all = todosPanel('all')
+    expect(ids(all)).toEqual(['app/login', 'shop/refunds', 'call'])
+    expect(text(all)).toContain('▸ Done 1')
+    expect(ids(press(all, 'ctrl+d'))).toContain('app/signup')
+    expect(ids(click(all, 'done'))).toContain('app/signup')
+    expect(ids(panelOf(todosKey(all, undefined, 'signup', every, by)))).toEqual(['app/signup'])
+  })
+
+  it('filters by where it stands, its project and whose list, by key and by press', () => {
+    const all = todosPanel('all')
+    const open = press(all, 'ctrl+s', 'down', 'enter')
+    expect(open).toMatchObject({ part: 'open', picking: null })
+    expect(press(open, 'shift+tab').part).toBe('')
+    // Every project, app, shop, No project.
+    const shop = click(all, 'filter:project', 'pick:2')
+    expect(ids(shop)).toEqual(['shop/refunds'])
+    expect(ids(click(all, 'filter:project', 'pick:3'))).toEqual(['call'])
+    const northwind = press(all, 'ctrl+o', 'down', 'down', 'space')
+    expect(northwind.whose).toBe('northwind')
+    expect(ids(northwind)).toEqual(['shop/refunds'])
+  })
+
+  it('leaves the options by escape or the same press, with nothing changed', () => {
+    const picking = press(todosPanel('all'), 'ctrl+p')
+    expect(picking.picking).toBe('project')
+    expect(press(picking, 'escape')).toMatchObject({ picking: null, project: '' })
+    expect(click(picking, 'filter:project').picking).toBeNull()
+  })
+
+  it('says how many were found or that nothing matches, and clears them all at once', () => {
+    const shop = click(todosPanel('all'), 'filter:project', 'pick:2')
+    expect(text(shop)).toContain('1 found')
+    const none = { ...shop, query: 'nowhere' }
+    expect(text(none)).toContain('Nothing on this list matches.')
+    // And on a narrow window the way out of it is still whole.
+    const narrow = plainRows(drawPanel(none, context({ width: 60, todos: view })).panel).join('\n')
+    expect(narrow).toContain('Nothing on this list matches.')
+    expect(narrow).toContain('Clear the filter')
+    for (const clear of [press(none, 'ctrl+u'), click(none, 'clear')])
+      expect(clear).toMatchObject({ query: '', part: '', project: '', whose: '' })
+    expect(text(todosPanel('all'))).not.toContain('found')
+  })
+
+  it('offers whose list only where there are several orchestrators', () => {
+    const one = { now, talks: [] }
+    const key = todosKey(todosPanel('all'), 'ctrl+o', '', every, one)
+    expect(panelOf(key).picking).toBeNull()
+    expect(text(todosPanel('all'), { talks: [] })).not.toContain('Every orchestrator')
+    expect(text(todosPanel('all'))).toContain('Every orchestrator')
+  })
+
+  it('has the filters only on the list of every one, and drops them with its scope', () => {
+    expect(press(todosPanel('project'), 'ctrl+p').picking).toBeNull()
+    expect(press(todosPanel('all', 'northwind'), 'ctrl+p').picking).toBeNull()
+    const shop = click(todosPanel('all'), 'filter:project', 'pick:2')
+    expect(press(shop, 'tab')).toMatchObject({ scope: 'project', project: '' })
   })
 })

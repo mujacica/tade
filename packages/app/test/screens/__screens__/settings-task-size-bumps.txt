@@ -6,13 +6,13 @@
   ▄▄│                             │  push never · approvals bypass · checks before push · red hold · wakes 8 · …   │    
    #│▌ Agents                    ▕│                                                                                │    
   ▀▀│▌   push never · approvals… ▕│                                                                               ▕│    
-────│▌                           ▕│ Swap accounts to                 none: nothing moves                          ▕│    
-▖ ▄▄│  Talking to Tade           ▕│                                                                               ▕│    
-▌  M│    Tade on its default · … ▕│                                                                               ▕│    
-▘ ▀▀│                            ▕│ THREADS                                                                       ▕│    
-    │  Away & notifications    ● ▕│ EVERY THREAD                                                                  ▕│    
-    │    away off · reach loopb… ▕│ Model for threads                medium — Default model               ▾       █│    
-    │                            ▕│                                                                               █│    
+  ▄▄│▌                           ▕│ Swap accounts to                 none: nothing moves                          ▕│    
+   □│  Talking to Tade           ▕│                                                                               ▕│    
+  ▀▀│    Tade on its default · … ▕│                                                                               ▕│    
+────│                            ▕│ THREADS                                                                       ▕│    
+▖ ▄▄│  Away & notifications    ● ▕│ EVERY THREAD                                                                  ▕│    
+▌  M│    away off · reach loopb… ▕│ Model for threads                medium — Default model               ▾       █│    
+▘ ▀▀│                            ▕│                                                                               █│    
     │  Projects              ▲ 1 ▕│ Thinking for threads             as medium tasks (the harness decide… ▾       ▕│    
     │    2 differ from machine   ▕│                                                                               ▕│    
 ────│                            ▕│ Account for threads              as medium tasks (own sign-in)        ▾       ▕│    

@@ -6,13 +6,13 @@
   ▄▄│                             │                                                                                │    
    #│  Agents                    ▕│ New group                          type a name to make one                    █│    
   ▀▀│    push never · approvals… ▕│                                                                               █│    
-────│                            ▕│ Called                             Client A                                   █│    
-▖ ▄▄│  Talking to Tade           ▕│                                                                               █│    
-▌  M│    Tade on its default · … ▕│ PROJECTS IN IT                                                                █│    
-▘ ▀▀│                            ▕│ checkout                          ────████ on                                 █│    
-    │  Away & notifications      ▕│                                                                               █│    
-    │    away off · reach loopb… ▕│ search                            ────████ on                                 ▕│    
-    │                            ▕│                                                                               ▕│    
+  ▄▄│                            ▕│ Called                             Client A                                   █│    
+   □│  Talking to Tade           ▕│                                                                               █│    
+  ▀▀│    Tade on its default · … ▕│ PROJECTS IN IT                                                                █│    
+────│                            ▕│ checkout                          ────████ on                                 █│    
+▖ ▄▄│  Away & notifications      ▕│                                                                               █│    
+▌  M│    away off · reach loopb… ▕│ search                            ────████ on                                 ▕│    
+▘ ▀▀│                            ▕│                                                                               ▕│    
     │  Projects              ● 2 ▕│▌infra                             ████──── off                                ▕│    
     │    2 differ from machine   ▕│▌                                  whether infra is in this group; its own     ▕│    
 ────│                            ▕│▌                                  answers stay and still win.                 ▕│    

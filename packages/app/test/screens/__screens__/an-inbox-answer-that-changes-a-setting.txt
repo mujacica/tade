@@ -6,15 +6,15 @@
   ▄▄▄█│                                          █│                                                                █│                                           
    # █│ ▌●? Two agents ran rm -rf on a bui… 4m   █│   Two agents ran rm -rf on a build folder today. Hold risky    █│  ! stripe-v15                          2m 
   ▀▀▀█│                                          █│   commands for you from now on?                                █│    checkout                               
-─────█│  ●! stripe-v15                      2m   █│                                                                █│    allow Bash: npm i stripe@15            
-▖ ▄▄▄█│     checkout                             █│   1   Hold them for me    ★ recommended                        █│                                           
-▌  M █│                                          █│       sets Approvals: bypass → policy                          █│  ? Register the webhook on acme/chec… 14m 
-▘ ▀▀▀█│  ●? Register the webhook on acme/… 14m   █│         approvals decide what agents may do without asking     █│    tade › intake-webhooks                 
+  ▄▄▄█│  ●! stripe-v15                      2m   █│                                                                █│    allow Bash: npm i stripe@15            
+   □ █│     checkout                             █│   1   Hold them for me    ★ recommended                        █│                                           
+  ▀▀▀█│                                          █│       sets Approvals: bypass → policy                          █│  ? Register the webhook on acme/chec… 14m 
+─────█│  ●? Register the webhook on acme/… 14m   █│         approvals decide what agents may do without asking     █│    tade › intake-webhooks                 
 ▖ ▄▄▄█┃     tade › intake-webhooks               █│         you first                                              █│    Register the webhook on acme/checkou…  
-▌  V █│                                          █│                                                                █│                                           
-▘ ▀▀▀█│ ▾ DOCUMENTS TO DECIDE  1                 █│   2   Leave it at bypass                                       █│  ¶ rankings-audit                      1h 
-  ▄▄▄█│                                          █│                                                                █│    search                                 
-   L ▕│   ¶ rankings-audit                  1h   █│   ──────────────────────────────────────────────────────────   █│    The ranking cache never expires: fix…  
+▌  M █│                                          █│                                                                █│                                           
+▘ ▀▀▀▕│ ▾ DOCUMENTS TO DECIDE  1                 █│   2   Leave it at bypass                                       █│  ¶ rankings-audit                      1h 
+▖ ▄▄▄▕│                                          █│                                                                █│    search                                 
+▌  V ▕│   ¶ rankings-audit                  1h   █│   ──────────────────────────────────────────────────────────   █│    The ranking cache never expires: fix…  
 ──────│     search                               █│     Answer in your own words…                                  █│                                           
       │                                          ▕│   ──────────────────────────────────────────────────────────   █│  ◇ ledger-retry                        3h 
    ▦  │ ▾ PROPOSALS AND REQUESTS  1              ▕│                                                                █│    checkout                               

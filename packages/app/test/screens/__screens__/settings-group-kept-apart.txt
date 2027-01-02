@@ -6,13 +6,13 @@
   ▄▄│                             │                                                                                │    
    #│  Agents                    ▕│ New group                          type a name to make one                    █│    
   ▀▀│    push never · approvals… ▕│                                                                               █│    
-────│                            ▕│▌Called                             Client A                                   █│    
-▖ ▄▄│  Talking to Tade           ▕│▌                                  what to call this group; config.yaml and    █│    
-▌  M│    Tade on its default · … ▕│▌                                  every project in it keep the name client-a  █│    
-▘ ▀▀│                            ▕│▌                                                                              █│    
-    │  Away & notifications      ▕│ Company                                                    Make it ordinary   █│    
-    │    away off · reach loopb… ▕│   Only these carry its projects.                                              ▕│    
-    │                            ▕│   client-a-max      its own                                    Take it away   ▕│    
+  ▄▄│                            ▕│▌Called                             Client A                                   █│    
+   □│  Talking to Tade           ▕│▌                                  what to call this group; config.yaml and    █│    
+  ▀▀│    Tade on its default · … ▕│▌                                  every project in it keep the name client-a  █│    
+────│                            ▕│▌                                                                              █│    
+▖ ▄▄│  Away & notifications      ▕│ Company                                                    Make it ordinary   █│    
+▌  M│    away off · reach loopb… ▕│   Only these carry its projects.                                              ▕│    
+▘ ▀▀│                            ▕│   client-a-max      its own                                    Take it away   ▕│    
     │  Projects              ● 2 ▕│   spare                                                             Give it   ▕│    
     │    2 differ from machine   ▕│   your own sign-in  it may see every project, which a company’s account ma…   ▕│    
 ────│                            ▕│                                                                               ▕│    

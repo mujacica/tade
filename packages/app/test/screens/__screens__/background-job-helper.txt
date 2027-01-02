@@ -6,13 +6,13 @@
   ▄▄│                                                                                                             ▕│    
    #│ ASKED                                                                                                       ▕│    
   ▀▀│ Find what fills the disk on this Mac. Look at the caches, the simulators and the build folders first,       ▕│    
-────│ largest first.                                                                                              ▕│    
+  ▄▄│ largest first.                                                                                              ▕│    
+   □│                                                                                                             ▕│    
+  ▀▀│ Say what is safe to remove and how much each gives back. Remove nothing.                                    ▕│    
+────│                                                                                                             ▕│    
 ▖ ▄▄│                                                                                                             ▕│    
-▌  M│ Say what is safe to remove and how much each gives back. Remove nothing.                                    ▕│    
+▌  M│                                                                                                             ▕│    
 ▘ ▀▀│                                                                                                             ▕│    
-    │                                                                                                             ▕│    
-    │                                                                                                             ▕│    
-    │                                                                                                             ▕│    
     │                                                                                                             ▕│    
     │                                                                                                             ▕│    
 ────│                                                                                                             ▕│    

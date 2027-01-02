@@ -6,13 +6,13 @@
   ▄▄▄ │     tests failed twice                   ▕│  refund-emails                                                     █
    #  │                                          ▕│                                                                    █
   ▀▀▀ │   ⠋ bump-mailer                          ▕│  ◌ Waits on add-refunds, bump-mailer.                              █
-──────│     working                              ▕│                                                                    █
-▖ ▄▄▄ │                                          ▕│  THE CHAIN IT IS IN                                                █
-▌  M  │ ▾ SMART QUEUE  5                   plan  ▕│  FIRST               THEN                THIS ONE                  █
-▘ ▀▀▀ │   all   next                             ▕│  ╭──────────────╮    ╭──────────────╮    ┏━━━━━━━━━━━━━━┓          █
-      │                                          ▕│  │ ✕ fix-charge │───▶│ ! add-refun… │─┬─▶┃ ◌ refund-em… ┃          █
-      │ ▌   ◌ refund-emails                      ▕│  │   tests fai… │    │   ◆ fix-cha… │ │  ┃   ◆ after a… ┃          █
-      │ ▌     ◆ after add-refunds +1 — it ema…   ▕│  ╰──────────────╯    ╰──────────────╯ │  ┗━━━━━━━━━━━━━━┛          █
+  ▄▄▄ │     working                              ▕│                                                                    █
+   □  │                                          ▕│  THE CHAIN IT IS IN                                                █
+  ▀▀▀ │ ▾ SMART QUEUE  5                   plan  ▕│  FIRST               THEN                THIS ONE                  █
+──────│   all   next                             ▕│  ╭──────────────╮    ╭──────────────╮    ┏━━━━━━━━━━━━━━┓          █
+▖ ▄▄▄ │                                          ▕│  │ ✕ fix-charge │───▶│ ! add-refun… │─┬─▶┃ ◌ refund-em… ┃          █
+▌  M  │ ▌   ◌ refund-emails                      ▕│  │   tests fai… │    │   ◆ fix-cha… │ │  ┃   ◆ after a… ┃          █
+▘ ▀▀▀ │ ▌     ◆ after add-refunds +1 — it ema…   ▕│  ╰──────────────╯    ╰──────────────╯ │  ┗━━━━━━━━━━━━━━┛          █
       │ ▌     “Email the customer when a refu…   ▕│                                       │                            █
       │                                          ▕│  ╭──────────────╮                     │                            █
       ┃   ◌ docs-typos                    next   ▕│  │ ⠋ bump-mail… │─────────────────────╯                            █

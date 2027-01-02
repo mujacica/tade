@@ -6,13 +6,13 @@
   ▄▄▄ │                                          ▕│                             
    #  │  # general                               ▕│                             
   ▀▀▀ │  # releases                            1 ▕│                             
-──────│  # incidents                             ▕│                             
-▖ ▄▄▄ │                                          ▕│                             
-▌  M  │  + Add channel                           ▕│                             
-▘ ▀▀▀ │                                          ▕│                             
-      │                                          ▕│  Y  You  Today at 13:40     
-      │                                          ▕│ Why is CI slow since        
-      │                                          ▕│ Tuesday? Fix it if it is    
+  ▄▄▄ │  # incidents                             ▕│                             
+   □  │                                          ▕│                             
+  ▀▀▀ │  + Add channel                           ▕│                             
+──────│                                          ▕│                             
+▖ ▄▄▄ │                                          ▕│  Y  You  Today at 13:40     
+▌  M  │                                          ▕│ Why is CI slow since        
+▘ ▀▀▀ │                                          ▕│ Tuesday? Fix it if it is    
       ┃                                          ▕│ the install.                
       │                                          ▕│  ✕ Failed                   
       │                                          ▕│                             

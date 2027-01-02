@@ -6,13 +6,13 @@
   ▄▄│                             │                                                                                │    
    #│  Agents                    ▕│ Where the repository is       ~/src/checkout                     ↻ on restart █│    
   ▀▀│    push never · approvals… ▕│                                                                               █│    
-────│                            ▕│ Shown as                      checkout                                        █│    
-▖ ▄▄│  Talking to Tade           ▕│                                                                               █│    
-▌  M│    Tade on its default · … ▕│ Brief                         none                               ↻ on restart █│    
-▘ ▀▀│                            ▕│                                                                               █│    
-    │  Away & notifications      ▕│ Group                         Client A                             ▾        ● █│    
-    │    away off · reach loopb… ▕│                                                                               ▕│    
-    │                            ▕│ Said twice                     Use the group’s                                ▕│    
+  ▄▄│                            ▕│ Shown as                      checkout                                        █│    
+   □│  Talking to Tade           ▕│                                                                               █│    
+  ▀▀│    Tade on its default · … ▕│ Brief                         none                               ↻ on restart █│    
+────│                            ▕│                                                                               █│    
+▖ ▄▄│  Away & notifications      ▕│ Group                         Client A                             ▾        ● █│    
+▌  M│    away off · reach loopb… ▕│                                                                               ▕│    
+▘ ▀▀│                            ▕│ Said twice                     Use the group’s                                ▕│    
     │▌ Projects              ● 2 ▕│                                                                               ▕│    
     │▌   2 differ from machine   ▕│ Where agents work                                                this machine ▕│    
 ────│▌                           ▕│     ◉ as this machine says (checkout)                                         ▕│    

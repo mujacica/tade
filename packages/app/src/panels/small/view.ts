@@ -7,7 +7,7 @@ import {
   terminalsOpen,
 } from '@tade/core/pure'
 import { type Hit, sameTarget } from '../../hits.ts'
-import { DEFAULT_BINDINGS, keyCaps, LEADER_TIMES } from '../../keys.ts'
+import { DEFAULT_BINDINGS, keyCaps, LEADER_TIMES, LEADER_TODOS } from '../../keys.ts'
 import { blank, box, type Drawn, Row } from '../../ui.ts'
 import { markOwner, ownersMarked } from '../../view/owner-marks.ts'
 import { cap, fitTo, pad, wrapTo } from '../cells.ts'
@@ -103,6 +103,13 @@ export function keysSheet(panel: KeysPanel, ctx: PanelContext): PanelDrawing {
         .keys([LEADER_TIMES])
         .space(2),
       'in the conversation · again for only each stretch’s',
+    ),
+    means(
+      label('Every to-do')
+        .keys(keyCaps(ctx.bindings.leader || DEFAULT_BINDINGS.leader || 'ctrl+]'))
+        .keys([LEADER_TODOS])
+        .space(2),
+      'everything asked for on this machine, with a filter',
     ),
     means(
       label('In Threads').keys(['U']).keys(['C']).space(2),

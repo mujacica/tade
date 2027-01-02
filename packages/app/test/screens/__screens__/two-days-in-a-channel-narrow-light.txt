@@ -6,13 +6,13 @@
   ▄▄▄ │                                          ▕│     │ ✓ Finished                           │   ▕
    #  │  # general                             1 ▕│     └──────────────────────────────────────┘   ▕
   ▀▀▀ │  # releases                ? asks you  1 ▕│                                                ▕
-──────│  # incidents                             ▕│  T  Tade  14:40                                ▕
-▖ ▄▄▄ │                                          ▕│     @login-safari has it. The browser says:    ▕
-▌  M  │  + Add channel                           ▕│                                                █
-▘ ▀▀▀ │                                          ▕│     │ This Set-Cookie was blocked: it has no   █
-      │                                          ▕│     │ SameSite.                                █
-      │                                          ▕│                                                █
-      │                                          ▕│     See the run (https://ci.example/run/41),   █
+  ▄▄▄ │  # incidents                             ▕│  T  Tade  14:40                                ▕
+   □  │                                          ▕│     @login-safari has it. The browser says:    ▕
+  ▀▀▀ │  + Add channel                           ▕│                                                █
+──────│                                          ▕│     │ This Set-Cookie was blocked: it has no   █
+▖ ▄▄▄ │                                          ▕│     │ SameSite.                                █
+▌  M  │                                          ▕│                                                █
+▘ ▀▀▀ │                                          ▕│     See the run (https://ci.example/run/41),   █
       │                                          ▕│     then cookies.ts.                           █
       │                                          ▕│                                                █
       │                                          ▕│ Today                                          █

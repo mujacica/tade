@@ -1110,7 +1110,7 @@ one in the lower pane. It is the only other machine the window draws; no Tade li
   every string reduced to text (`printable`) and bounded there, so anything new drawn from a server is
   a field of `Machine` added in that fold, never a read of a line in a view. `wire/servers.ts`
   (`Servers`) is the subject, so `app.ts` never heard of any of it.
-- **The rail is the Inbox, then every machine** (`view/rail.ts`), drawn while a server is linked or
+- **The rail is the Inbox, Threads and To-do, then every machine** (`view/rail.ts`), drawn while a server is linked or
   anything waits on you — `railShown`, decided once, so the drawing and the lanes' sizes
   (`Window.layout`, its `waiting` dep) agree. **It runs beside the sidebar and the pane only**, which
   start `railWidth + 1` in; the bottom panel and the buttons are the whole width (`Layout.stripWidth`),
@@ -1120,7 +1120,7 @@ one in the lower pane. It is the only other machine the window draws; no Tade li
   Inbox's count) in a full cell (`skin.tile`, `[M]` plain) between two half-row caps. The unused halves
   separate the two-row boxes without spacer rows. **The edge is the most severe of what is there**
   (`edgeOf`: waiting, red, working, settled, in the marks' tones, `skin.railEdge`), steady but for working, which breathes
-  on the spinner's clock (`breathesOut`); the agents' own glyphs are never drawn here. **The Inbox
+  on the spinner's clock (`breathesOut`); To-do's count is neutral grey, because it asks for nobody; the agents' own glyphs are never drawn here. **The Inbox
   is the one tile that pulses, and only briefly**: when something starts waiting on you, and more
   softly every few minutes it goes unseen — `@tade/core`'s `inboxAttention`, stepped once a look
   (`Decisions.attend`), the same step the away view and the desk run (`assets/inbox-attention.js`,

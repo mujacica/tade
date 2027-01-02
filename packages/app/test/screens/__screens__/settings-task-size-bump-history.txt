@@ -6,13 +6,13 @@
   ▄▄│                             │  push never · approvals bypass · checks before push · red hold · wakes 8 · …   │    
    #│▌ Agents                    ▕│                                                                                │    
   ▀▀│▌   push never · approvals… ▕│ CHECKS                                                                        ▕│    
-────│▌                           ▕│ Full run                                                                      ▕│    
-▖ ▄▄│  Talking to Tade           ▕│     ◉ as it comes (batched where the project has test:related)                ▕│    
-▌  M│    Tade on its default · … ▕│     ○ per-task                                                                ▕│    
-▘ ▀▀│                            ▕│     ○ batched                                                                 ▕│    
-    │  Away & notifications    ● ▕│                                                                               ▕│    
-    │    away off · reach loopb… ▕│ Show what CI says               ────████ on                                   ▕│    
-    │                            ▕│                                                                               ▕│    
+  ▄▄│▌                           ▕│ Full run                                                                      ▕│    
+   □│  Talking to Tade           ▕│     ◉ as it comes (batched where the project has test:related)                ▕│    
+  ▀▀│    Tade on its default · … ▕│     ○ per-task                                                                ▕│    
+────│                            ▕│     ○ batched                                                                 ▕│    
+▖ ▄▄│  Away & notifications    ● ▕│                                                                               ▕│    
+▌  M│    away off · reach loopb… ▕│ Show what CI says               ────████ on                                   ▕│    
+▘ ▀▀│                            ▕│                                                                               ▕│    
     │  Projects              ▲ 1 ▕│                                                                               ▕│    
     │    2 differ from machine   ▕│ QUEUE                                                                         ▕│    
 ────│                            ▕│ Automated work on a full plan   ────████ on                                   ▕│    

@@ -6,13 +6,13 @@
   ▄▄│ in ~/src/harbor-web                                                                                          │    
    #│                                                                                                              │    
   ▀▀│ $ cd ../parcel-api && pnpm test --reporter=dot                                                               │    
-────│                                                                                                              │    
-▖ ▄▄│ OUTPUT                                                                                                       │    
-▌  M│ What it printed is no longer kept.                                                                          ▕│    
+  ▄▄│                                                                                                              │    
+   □│ OUTPUT                                                                                                       │    
+  ▀▀│ What it printed is no longer kept.                                                                          ▕│    
+────│                                                                                                             ▕│    
+▖ ▄▄│                                                                                                             ▕│    
+▌  M│                                                                                                             ▕│    
 ▘ ▀▀│                                                                                                             ▕│    
-    │                                                                                                             ▕│    
-    │                                                                                                             ▕│    
-    │                                                                                                             ▕│    
     │                                                                                                             ▕│    
     │                                                                                                             ▕│    
 ────│                                                                                                             ▕│    

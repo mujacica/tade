@@ -6,13 +6,13 @@
   ▄▄│                             │▌Archive quiet threads after               ‹   14   ›                          ▕│    
    #│  Agents                    ▕│▌                                        Agents › Threads — days; a thread     ▕│    
   ▀▀│    push never · approvals… ▕│▌                                        nothing was said in for this long is… ▕│    
-────│                            ▕│▌                                                                              ▕│    
-▖ ▄▄│  Talking to Tade           ▕│ general — Archive quiet threads in #g…   ‹  as every thread (14 days)  ›      ▕│    
-▌  M│    Tade on its default · … ▕│                                         Agents › Threads                      ▕│    
+  ▄▄│                            ▕│▌                                                                              ▕│    
+   □│  Talking to Tade           ▕│ general — Archive quiet threads in #g…   ‹  as every thread (14 days)  ›      ▕│    
+  ▀▀│    Tade on its default · … ▕│                                         Agents › Threads                      ▕│    
+────│                            ▕│                                                                               ▕│    
+▖ ▄▄│  Away & notifications    ● ▕│ Conversations of removed tasks           14 days, 10 GB                       ▕│    
+▌  M│    away off · reach loopb… ▕│                                         This machine › Journal                ▕│    
 ▘ ▀▀│                            ▕│                                                                               ▕│    
-    │  Away & notifications    ● ▕│ Conversations of removed tasks           14 days, 10 GB                       ▕│    
-    │    away off · reach loopb… ▕│                                         This machine › Journal                ▕│    
-    │                            ▕│                                                                               ▕│    
     │  Projects              ▲ 1 ▕│                                                                               ▕│    
     │    2 differ from machine   ▕│ ────────────────────────────────────────────────────────────────────────      ▕│    
 ────│                            ▕│ Not it?  Ask Tade — it reads every setting and says which                     ▕│    

@@ -6,13 +6,13 @@
   ▄▄▄ │ ▌   wants you to approve npm …  30m 00s  █│                                                                     
    #  │                                          █│                                                                     
   ▀▀▀ │   ⠋ refunds       ╭─ Documents ─────────────────────────────────────────────────────╮                           
-──────│     working       │  Today                                                         ▕│                           
-▖ ▄▄▄ │                   │▌ search-plan.md                     to decide · search · 15:50 ▕│                           
-▌  M  │ ▸ SMART QUEUE     │  checkout-before-after.png checkout · opens in its app · 14:30 ▕│                           
-▘ ▀▀▀ │ ▸ AUTOMATIONS     │  refunds-december.csv                         checkout · 13:30 ▕│                           
-      ┃ ▾ CHANGES  3      │────────────────────────────────────────────────────────────────▕│ignature API changed,      
-      │  M package.json   │  Yesterday                                                     ▕│ructEvent signature.       
-      │  A src/webhooks.te│  label-guide.pdf           checkout · opens in its app · 18:30 ▕│                           
+  ▄▄▄ │     working       │  Today                                                         ▕│                           
+   □  │                   │▌ search-plan.md                     to decide · search · 15:50 ▕│                           
+  ▀▀▀ │ ▸ SMART QUEUE     │  checkout-before-after.png checkout · opens in its app · 14:30 ▕│                           
+──────│ ▸ AUTOMATIONS     │  refunds-december.csv                         checkout · 13:30 ▕│                           
+▖ ▄▄▄ ┃ ▾ CHANGES  3      │────────────────────────────────────────────────────────────────▕│ignature API changed,      
+▌  M  │  M package.json   │  Yesterday                                                     ▕│ructEvent signature.       
+▘ ▀▀▀ │  A src/webhooks.te│  label-guide.pdf           checkout · opens in its app · 18:30 ▕│                           
       │  M src/webhooks.ts│  load-report.html        search · opens in the browser · 17:05 ▕│                           
       │                   │  settings       6 pictures · search · opens in its app · 14:30 ▕│                           
 ──────│ ▾ FILES           ╰─────────────────────────────────────────────────────────────────╯                           

@@ -6,15 +6,15 @@
   ▄▄▄█│                                          █│                                                                ▕│                                           
    # █│  ●! stripe-v15                      2m   █│   ¶ audit.md  read it                                          ▕│  ◇ ledger-retry                        3h 
   ▀▀▀█│     checkout                             █│                                                                ▕│    checkout                               
-─────█│                                          █│   1   A, tidy only                                             ▕│    Leftover: a refund retried after a t…  
-▖ ▄▄▄█│  ●? Register the webhook on acme/… 14m   █│                                                                ▕│                                           
-▌  M █│     tade › intake-webhooks               █│   2   B, and remove the ten keys    ★ recommended              ▕│  ✗ refunds                            25m 
-▘ ▀▀▀█│                                          █│                                                                █│    checkout                               
+  ▄▄▄█│                                          █│   1   A, tidy only                                             ▕│    Leftover: a refund retried after a t…  
+   □ █│  ●? Register the webhook on acme/… 14m   █│                                                                ▕│                                           
+  ▀▀▀█│     tade › intake-webhooks               █│   2   B, and remove the ten keys    ★ recommended              ▕│  ✗ refunds                            25m 
+─────█│                                          █│                                                                █│    checkout                               
 ▖ ▄▄▄█┃ ▌ ¶ Which settings redesign: tidy … 1h   █│   3   C, Tade as the front door                                █│    tests failed at 4f2a91c: refunds.tes…  
-▌  V █│ ▌   search › rankings-audit              █│                                                                █│                                           
-▘ ▀▀▀█│                                          █│   ──────────────────────────────────────────────────────────   █│                                           
-  ▄▄▄█│ ▾ PROPOSALS AND REQUESTS  1              █│     Answer in your own words…                                  █│                                           
-   L ▕│                                          █│   ──────────────────────────────────────────────────────────   █│                                           
+▌  M █│ ▌   search › rankings-audit              █│                                                                █│                                           
+▘ ▀▀▀▕│                                          █│   ──────────────────────────────────────────────────────────   █│                                           
+▖ ▄▄▄▕│ ▾ PROPOSALS AND REQUESTS  1              █│     Answer in your own words…                                  █│                                           
+▌  V ▕│                                          █│   ──────────────────────────────────────────────────────────   █│                                           
 ──────│   ◇ ledger-retry                    3h   █│                                                                █│                                           
       │     checkout                             █│    Read it    Open agent    Hand to Tade    Later              █│                                           
    ▦  │                                          █│                                                                █│                                           

@@ -6,13 +6,13 @@
   ▄▄│                             │  intake on · what a server’s boxes may reach none · what one person may spe…   │    
    #│                            ▕│ from  GitHub    Linear                                                         │    
   ▀▀│  Talking to Tade           ▕│                                                                                │    
-────│    Tade on its default · … █│ Accept work from outside                ────████ on                         ● █│    
-▖ ▄▄│                            █│                                                                               █│    
-▌  M│  Away & notifications    ● █│ Connect GitHub                                                Open     Copy   █│    
-▘ ▀▀│    away off · reach loopb… █│   http://localhost:7654/connect                                               █│    
-    │                            █│   here, or from another machine through `ssh -L 7654:localhost:7654`          █│    
-    │  Projects              ▲ 1 █│                                                                               █│    
-    │    2 differ from machine   █│▌Accept requests                         ────████ on                         ● █│    
+  ▄▄│    Tade on its default · … █│ Accept work from outside                ────████ on                         ● █│    
+   □│                            █│                                                                               █│    
+  ▀▀│  Away & notifications    ● █│ Connect GitHub                                                Open     Copy   █│    
+────│    away off · reach loopb… █│   http://localhost:7654/connect                                               █│    
+▖ ▄▄│                            █│   here, or from another machine through `ssh -L 7654:localhost:7654`          █│    
+▌  M│  Projects              ▲ 1 █│                                                                               █│    
+▘ ▀▀│    2 differ from machine   █│▌Accept requests                         ────████ on                         ● █│    
     │                            █│▌                                        on: requests github hands over may    █│    
     │  Project groups            █│▌                                        become work in the projects below; o… ▕│    
 ────│    none yet                █│▌                                                                              ▕│    

@@ -6,13 +6,13 @@
   ▄▄│                             │                                                                               ▕│    
    #│  Agents                    ▕│ ────────────────────────────────────────────────────────────────────────      ▕│    
   ▀▀│    push never · approvals… ▕│▌Nothing matches.  Ask Tade — it reads every setting and says which            ▕│    
-────│                            ▕│▌                                                                              ▕│    
-▖ ▄▄│  Talking to Tade           ▕│                                                                               ▕│    
-▌  M│    Tade on its default · … ▕│                                                                               ▕│    
+  ▄▄│                            ▕│▌                                                                              ▕│    
+   □│  Talking to Tade           ▕│                                                                               ▕│    
+  ▀▀│    Tade on its default · … ▕│                                                                               ▕│    
+────│                            ▕│                                                                               ▕│    
+▖ ▄▄│  Away & notifications    ● ▕│                                                                               ▕│    
+▌  M│    away off · reach loopb… ▕│                                                                               ▕│    
 ▘ ▀▀│                            ▕│                                                                               ▕│    
-    │  Away & notifications    ● ▕│                                                                               ▕│    
-    │    away off · reach loopb… ▕│                                                                               ▕│    
-    │                            ▕│                                                                               ▕│    
     │  Projects              ▲ 1 ▕│                                                                               ▕│    
     │    2 differ from machine   ▕│                                                                               ▕│    
 ────│                            ▕│                                                                               ▕│    

@@ -6,13 +6,13 @@
   ▄▄▄ │                                          ▕│                                                      │                                                      
    #  │  # general                             1 ▕│                                                      │                                                      
   ▀▀▀ │  # releases                ? asks you  1 ▕│                                                      │  Y  You  Today at 13:00                              
-──────│  # incidents                             ▕│                                                      │ login fails on Safari since this morning, can you    
-▖ ▄▄▄ │                                          ▕│                                                      │ get it fixed?                                        
-▌  M  │  + Add channel                           ▕│                                                      │──────────────────────────────────────────────────────
-▘ ▀▀▀ │                                          ▕│                                                      │ 3 replies                                            
-      │                                          ▕│ Today                                                │──────────────────────────────────────────────────────
-      │                                          ▕│ ──────────────────────────────────────────────────── │                                                      
-      │                                          ▕│  Y  You  12:02                                       │     ┌ login-safari ─────────────── Open agent › ─┐   
+  ▄▄▄ │  # incidents                             ▕│                                                      │ login fails on Safari since this morning, can you    
+   □  │                                          ▕│                                                      │ get it fixed?                                        
+  ▀▀▀ │  + Add channel                           ▕│                                                      │──────────────────────────────────────────────────────
+──────│                                          ▕│                                                      │ 3 replies                                            
+▖ ▄▄▄ │                                          ▕│ Today                                                │──────────────────────────────────────────────────────
+▌  M  │                                          ▕│ ──────────────────────────────────────────────────── │                                                      
+▘ ▀▀▀ │                                          ▕│  Y  You  12:02                                       │     ┌ login-safari ─────────────── Open agent › ─┐   
       │                                          ▕│     what is eating my disk in ~/Downloads?           │     │ ⠋ Running the tests · Opus 5.5             │   
       │                                          ▕│      T  1 reply  Today at 12:04                      │     └────────────────────────────────────────────┘   
       │                                          ▕│                                                      │                                                      

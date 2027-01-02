@@ -6,15 +6,15 @@
   ▄▄▄█│                                          █│  tade › intake-webhooks                         2 of 5   ‹  ›  █│                                           
    # █│  ●! stripe-v15                      2m   █│  ? asks you · waiting 14m                                      █│  ¶ rankings-audit                      1h 
   ▀▀▀█│     checkout                             █│                                                                █│    search                                 
-─────█│                                          █│   Register the webhook on acme/checkout now, or wait for the   █│    The ranking cache never expires: fix…  
-▖ ▄▄▄█│ ▌●? Register the webhook on acme/… 14m   █│   doorbell? Registering now means a test delivery reaches      █│                                           
-▌  M █│ ▌   tade › intake-webhooks               █│   the watch today; waiting keeps the repository untouched      █│  ◇ ledger-retry                        3h 
-▘ ▀▀▀█│                                          █│   until the doorbell lands.                                    █│    checkout                               
+  ▄▄▄█│                                          █│   Register the webhook on acme/checkout now, or wait for the   █│    The ranking cache never expires: fix…  
+   □ █│ ▌●? Register the webhook on acme/… 14m   █│   doorbell? Registering now means a test delivery reaches      █│                                           
+  ▀▀▀█│ ▌   tade › intake-webhooks               █│   the watch today; waiting keeps the repository untouched      █│  ◇ ledger-retry                        3h 
+─────█│                                          █│   until the doorbell lands.                                    █│    checkout                               
 ▖ ▄▄▄█┃ ▾ DOCUMENTS TO DECIDE  1                 █│                                                                █│    Leftover: a refund retried after a t…  
-▌  V █│                                          █│   1   Register it now    ★ recommended                         █│                                           
-▘ ▀▀▀█│   ¶ rankings-audit                  1h   █│                                                                █│  ✗ refunds                            25m 
-  ▄▄▄█│     search                               █│   2   Wait for the doorbell                                    █│    checkout                               
-   L ▕│                                          █│                                                                █│    tests failed at 4f2a91c: refunds.tes…  
+▌  M █│                                          █│   1   Register it now    ★ recommended                         █│                                           
+▘ ▀▀▀▕│   ¶ rankings-audit                  1h   █│                                                                █│  ✗ refunds                            25m 
+▖ ▄▄▄▕│     search                               █│   2   Wait for the doorbell                                    █│    checkout                               
+▌  V ▕│                                          █│                                                                █│    tests failed at 4f2a91c: refunds.tes…  
 ──────│ ▾ PROPOSALS AND REQUESTS  1              █│   ──────────────────────────────────────────────────────────   █│                                           
       │                                          █│     Answer in your own words…                                  █│                                           
    ▦  │   ◇ ledger-retry                    3h   ▕│   ──────────────────────────────────────────────────────────   █│                                           

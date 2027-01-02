@@ -1,0 +1,30 @@
+ ▄▀   T A D E      checkout    search    infra      +       
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ ▾ ╭─ To-do ────────────────────────────────────── esc ─╮t  
+   │ over  This project    Its group    Everything      │───
+ ▌ │  ▏type to find one, or to add one for yourself     │   
+ ▌ │ ctrl+s   Any state ▾    ctrl+p   Every project ▾   │   
+   │ ctrl+o   Every orchestrator ▾                      │   
+   │                                                    │   
+   │  ◉ Any state                                      ▕│ipe
+   │▌ ○ Open                                           ▕│ks.
+ ▸ │  ○ For you to look at                             ▕│   
+ ▸ │  ○ Working                                        ▕│ook
+ ▾ │  ○ Yours                                          ▕│ook
+  M│  ○ Later                                          ▕│rip
+  A│  ○ Started by agents                              ▕│   
+  M│  ○ Done                                           ▕│   
+   │                                                   ▕│   
+ ▾ │                                                   ▕│   
+   │                                                   ▕│   
+━  │                                                   ▕│  ━
+   │                                                   ▕│   
+   │                                                   ▕│  ▕
+   │                                                   ▕│  ▕
+   │                                                    │  ▕
+   │ 4 open · enter chooses · esc goes back    Close    │  ▕
+ ❯ ╰────────────────────────────────────────────────────╯✓✗▕
+────────────────────────────────────────────────────────────
+ Ask Tade anything                                          
+────────────────────────────────────────────────────────────
+   Extensions     Settings     Keep awake    $1.40 billed ▾ 

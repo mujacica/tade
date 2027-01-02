@@ -6,15 +6,15 @@
   ▄▄▄█│                                          █│                                                                █│                                           
    # █│  ●! stripe-v15                      2m   █│   Which fix should follow the rankings audit?                  █│  ◇ ledger-retry                        3h 
   ▀▀▀█│     checkout                             █│                                                                █│    checkout                               
-─────█│                                          █│   Executive summary                                            █│    Leftover: a refund retried after a t…  
-▖ ▄▄▄█│  ●? Register the webhook on acme/… 14m   █│   The ranking cache keeps serving expired results.             █│                                           
-▌  M █│     tade › intake-webhooks               █│   Fix expiry in place, or rebuild the index nightly.           █│  ✗ refunds                            25m 
-▘ ▀▀▀█│                                          █│   Recommend nightly rebuilds: they leave the live cache        █│    checkout                               
+  ▄▄▄█│                                          █│   Executive summary                                            █│    Leftover: a refund retried after a t…  
+   □ █│  ●? Register the webhook on acme/… 14m   █│   The ranking cache keeps serving expired results.             █│                                           
+  ▀▀▀█│     tade › intake-webhooks               █│   Fix expiry in place, or rebuild the index nightly.           █│  ✗ refunds                            25m 
+─────█│                                          █│   Recommend nightly rebuilds: they leave the live cache        █│    checkout                               
 ▖ ▄▄▄█┃ ▌ ¶ Which fix should follow the ra… 1h   █│   alone.                                                       █│    tests failed at 4f2a91c: refunds.tes…  
-▌  V █│ ▌   search › rankings-audit              █│   Each option below is recorded as your answer and carried     █│                                           
-▘ ▀▀▀█│                                          █│   out by Tade.                                                 █│                                           
-  ▄▄▄█│ ▾ PROPOSALS AND REQUESTS  1              █│                                                                █│                                           
-   L ▕│                                          █│   ¶ audit.md  read it                                          █│                                           
+▌  M █│ ▌   search › rankings-audit              █│   Each option below is recorded as your answer and carried     █│                                           
+▘ ▀▀▀▕│                                          █│   out by Tade.                                                 █│                                           
+▖ ▄▄▄▕│ ▾ PROPOSALS AND REQUESTS  1              █│                                                                █│                                           
+▌  V ▕│                                          █│   ¶ audit.md  read it                                          █│                                           
 ──────│   ◇ ledger-retry                    3h   █│                                                                ▕│                                           
       │     checkout                             █│   1   Fix cache expiry                                         ▕│                                           
    ▦  │                                          █│                                                                ▕│                                           

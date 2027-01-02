@@ -6,13 +6,13 @@
   ▄▄▄ │ ▌   wants you to approve npm …  30m 00s  █│                                                                     
    #  │                                          █│                                                                     
   ▀▀▀ │   ⠋ refunds                   460k tok   █│                                                                     
-──────│     working          ╭─ Close Tade? ──────────────────────────────────────── esc ─╮                             
-▖ ▄▄▄ │                      │                                                            │                             
-▌  M  │ ▸ SMART QUEUE        │ 2 terminals are open in this window.                       │                             
-▘ ▀▀▀ │ ▸ AUTOMATIONS        │                                                            │                             
-      ┃ ▾ CHANGES  3         │ Closing Tade closes them. Agents keep working.             │ signature API changed,      
-      │  M package.json      │                                                            │structEvent signature.       
-      │  A src/webhooks.test.│                                  Cancel     Close anyway   │                             
+  ▄▄▄ │     working          ╭─ Close Tade? ──────────────────────────────────────── esc ─╮                             
+   □  │                      │                                                            │                             
+  ▀▀▀ │ ▸ SMART QUEUE        │ 2 terminals are open in this window.                       │                             
+──────│ ▸ AUTOMATIONS        │                                                            │                             
+▖ ▄▄▄ ┃ ▾ CHANGES  3         │ Closing Tade closes them. Agents keep working.             │ signature API changed,      
+▌  M  │  M package.json      │                                                            │structEvent signature.       
+▘ ▀▀▀ │  A src/webhooks.test.│                                  Cancel     Close anyway   │                             
       │  M src/webhooks.ts   ╰────────────────────────────────────────────────────────────╯                             
       │                                          ▕│  ▸ Edit src/webhooks.ts  +12 −4                                     
 ──────│ ▾ FILES                                  ▕│  ▸ bash npm i stripe@15                                             

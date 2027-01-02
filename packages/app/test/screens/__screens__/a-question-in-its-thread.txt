@@ -6,13 +6,13 @@
   ▄▄▄ │                                          ▕│ ─────────────────────────────────────────────────── ▕│                                                      
    #  │  # general                               ▕│  Y  You  12:10  ★                                   █│                                                      
   ▀▀▀ │  # releases                ? asks you  1 ▕│     Cut 0.6.0 once the two agents land. Track it    █│                                                      
-──────│  # incidents                             ▕│     here.                                           █│                                                      
-▖ ▄▄▄ │                                          ▕│      T  5 replies  ! Needs you  2 new               █│                                                      
-▌  M  │  + Add channel                           ▕│                                                     █│                                                      
-▘ ▀▀▀ │                                          ▕│  T  Tade  12:20                                     █│                                                      
-      ┃                                          ▕│     Ship Tade Mobile 0.1.0 to TestFlight            █│                                                      
-      │                                          ▕│     Reply in thread                                 █│                                                      
-      │                                          ▕│                                                     █│  T  Tade  Today at 12:20                             
+  ▄▄▄ │  # incidents                             ▕│     here.                                           █│                                                      
+   □  │                                          ▕│      T  5 replies  ! Needs you  2 new               █│                                                      
+  ▀▀▀ │  + Add channel                           ▕│                                                     █│                                                      
+──────│                                          ▕│  T  Tade  12:20                                     █│                                                      
+▖ ▄▄▄ ┃                                          ▕│     Ship Tade Mobile 0.1.0 to TestFlight            █│                                                      
+▌  M  │                                          ▕│     Reply in thread                                 █│                                                      
+▘ ▀▀▀ │                                          ▕│                                                     █│  T  Tade  Today at 12:20                             
       │                                          ▕│  W  Weekly release notes · 202…  AUTOMATION   13:00 █│ Ship Tade Mobile 0.1.0 to TestFlight                 
       │                                          ▕│     Weekly release notes                            █│                                                      
 ──────│                                          ▕│     Reply in thread                                 █│  M  mobile-0-1-0-testflight  AGENT   13:20           

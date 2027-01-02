@@ -6,13 +6,13 @@
   ▄▄│                             │                                                                                │    
    #│  Agents                    ▕│                                                                               ▕│    
   ▀▀│    push never · approvals… ▕│ Only these checks              every check                                    ▕│    
-────│                            ▕│                                                                               ▕│    
-▖ ▄▄│  Talking to Tade           ▕│ When several links could run                                                  ▕│    
-▌  M│    Tade on its default · … ▕│     ◉ as all projects do (in-order)                                           ▕│    
-▘ ▀▀│                            ▕│     ○ in-order                                                                ▕│    
-    │  Away & notifications      ▕│     ○ evenly                                                                  ▕│    
-    │    away off · reach loopb… ▕│                                                                               ▕│    
-    │                            ▕│ Variables allowed              none                                           ▕│    
+  ▄▄│                            ▕│                                                                               ▕│    
+   □│  Talking to Tade           ▕│ When several links could run                                                  ▕│    
+  ▀▀│    Tade on its default · … ▕│     ◉ as all projects do (in-order)                                           ▕│    
+────│                            ▕│     ○ in-order                                                                ▕│    
+▖ ▄▄│  Away & notifications      ▕│     ○ evenly                                                                  ▕│    
+▌  M│    away off · reach loopb… ▕│                                                                               ▕│    
+▘ ▀▀│                            ▕│ Variables allowed              none                                           ▕│    
     │▌ Projects              ▲ 1 ▕│                                                                               ▕│    
     │▌   2 open                  ▕│ Connections allowed            none                                           ▕│    
 ────│▌                           ▕│                                                                               ▕│    

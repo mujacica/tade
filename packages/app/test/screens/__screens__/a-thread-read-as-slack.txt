@@ -6,13 +6,13 @@
   ▄▄▄ │                                          ▕│                                                      │ which of our test files are slowest?                 
    #  │  # general                             3 ▕│                                                      │──────────────────────────────────────────────────────
   ▀▀▀ │  # releases                ? asks you  1 ▕│                                                      │ 2 replies                                            
-──────│  # incidents                             ▕│                                                      │──────────────────────────────────────────────────────
-▖ ▄▄▄ │                                          ▕│                                                      │                                                      
-▌  M  │  + Add channel                           ▕│                                                      │  A  s1ak  AGENT   13:44                              
-▘ ▀▀▀ │                                          ▕│  ▸ Archived · 1                                      │     Three files take most of the time — see run 41   
-      │                                          ▕│                                                      │     (https://ci.example/run/41):                     
-      │                                          ▕│ Today                                                │     - heart.test.ts waits on a real git repo         
-      │                                          ▕│ ──────────────────────────────────────────────────── │     - screens.test.ts draws every scenario           
+  ▄▄▄ │  # incidents                             ▕│                                                      │──────────────────────────────────────────────────────
+   □  │                                          ▕│                                                      │                                                      
+  ▀▀▀ │  + Add channel                           ▕│                                                      │  A  s1ak  AGENT   13:44                              
+──────│                                          ▕│  ▸ Archived · 1                                      │     Three files take most of the time — see run 41   
+▖ ▄▄▄ │                                          ▕│                                                      │     (https://ci.example/run/41):                     
+▌  M  │                                          ▕│ Today                                                │     - heart.test.ts waits on a real git repo         
+▘ ▀▀▀ │                                          ▕│ ──────────────────────────────────────────────────── │     - screens.test.ts draws every scenario           
       │                                          ▕│  Y  You  12:20                                       │                                                      
       │                                          ▕│     read the Regal plan and tell me what is weak in  │     ┌─────────────────┬─────────┐                    
       │                                          ▕│     it                                               │     │ File            │ Seconds │                    

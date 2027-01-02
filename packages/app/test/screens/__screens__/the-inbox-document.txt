@@ -6,15 +6,15 @@
   ▄▄▄█│                                          █│                                                                █│                                           
    # █│  ●! stripe-v15                      2m   █│   The ranking cache never expires: fix it in place, or         █│  ◇ ledger-retry                        3h 
   ▀▀▀█│     checkout                             █│   rebuild the index nightly?                                   █│    checkout                               
-─────█│                                          █│                                                                █│    Leftover: a refund retried after a t…  
-▖ ▄▄▄█│  ●? Register the webhook on acme/… 14m   █│   Recommendation: Rebuild the index nightly.                   █│                                           
-▌  M █│     tade › intake-webhooks               █│   Accept approves and starts work waiting for approval;        █│  ✗ refunds                            25m 
-▘ ▀▀▀█│                                          █│   Reject records nothing follows.                              █│    checkout                               
+  ▄▄▄█│                                          █│                                                                █│    Leftover: a refund retried after a t…  
+   □ █│  ●? Register the webhook on acme/… 14m   █│   Recommendation: Rebuild the index nightly.                   █│                                           
+  ▀▀▀█│     tade › intake-webhooks               █│   Accept approves and starts work waiting for approval;        █│  ✗ refunds                            25m 
+─────█│                                          █│   Reject records nothing follows.                              █│    checkout                               
 ▖ ▄▄▄█┃ ▾ DOCUMENTS TO DECIDE  1                 █│                                                                █│    tests failed at 4f2a91c: refunds.tes…  
-▌  V █│                                          █│   ¶ audit.md  read it                                          █│                                           
-▘ ▀▀▀█│ ▌ ¶ rankings-audit                  1h   █│                                                                █│                                           
-  ▄▄▄█│ ▌   search                               █│   1   Accept     2   Reject                                    █│                                           
-   L ▕│                                          █│                                                                █│                                           
+▌  M █│                                          █│   ¶ audit.md  read it                                          █│                                           
+▘ ▀▀▀▕│ ▌ ¶ rankings-audit                  1h   █│                                                                █│                                           
+▖ ▄▄▄▕│ ▌   search                               █│   1   Accept     2   Reject                                    █│                                           
+▌  V ▕│                                          █│                                                                █│                                           
 ──────│ ▾ PROPOSALS AND REQUESTS  1              █│   ──────────────────────────────────────────────────────────   █│                                           
       │                                          █│     Answer in your own words…                                  █│                                           
    ▦  │   ◇ ledger-retry                    3h   ▕│   ──────────────────────────────────────────────────────────   █│                                           

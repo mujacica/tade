@@ -4,11 +4,11 @@
    ✓ █│                                          ▕│                                                 
   ▀▀▀█│   none yet — + starts one                ▕│                        ██████                   
   ▄▄▄█│                                          ▕│                        ██████                   
-   # █│ ▸ SMART QUEUE          nothing is queued ▕│                        ██████                   
+   # ▕│ ▸ SMART QUEUE          nothing is queued ▕│                        ██████                   
   ▀▀▀▕│ ▸ AUTOMATIONS         nothing on a clock ▕│                  ██████                         
-─────▕│ ▾ CHANGES                                ▕│                  ██████                         
-▖ ▄▄▄▕┃   no checkout here                       ▕│                  ██████                         
-▌  M ▕│                                          ▕│                                                 
+  ▄▄▄▕│ ▾ CHANGES                                ▕│                  ██████                         
+   □ ▕┃   no checkout here                       ▕│                  ██████                         
+  ▀▀▀▕│                                          ▕│                                                 
 ──────│ ▾ FILES                                  ▕│                                                 
       │   …                                      ▕│                                                 
    ▦  │                                          ▕│          + New agent      Open project          

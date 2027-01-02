@@ -2,12 +2,17 @@ import {
   groupOf,
   groupTitle,
   membersOf,
+  NO_PROJECT,
   openProjectsOf,
   orchestratorFor,
   orchestratorName,
+  orchestratorsOf,
+  perCompany,
+  siftedWhose,
   TADE,
   TODO_READS,
   type Todo,
+  type TodoTalk,
   todoKept,
   todoOpen,
   todoPart,
@@ -19,13 +24,20 @@ import {
 import { addTodo, confirmTodo, stillWorking } from '@tade/workbench'
 import { acknowledge } from '../flash.ts'
 import type { Frame } from '../frame.ts'
-import { type TodosPanel, type TodosView, todoChoices, todosPanel } from '../panels/todos/state.ts'
+import {
+  type TodosPanel,
+  type TodosView,
+  todoChoices,
+  todoSift,
+  todosPanel,
+} from '../panels/todos/state.ts'
 import type { PanelInputs } from '../panels.ts'
 import { type Actions, type Subject, type Submits, type Wiring, why } from './context.ts'
 
 // The to-do list in the window: `/todos` opens it over the project you are in,
 // tab widens it to the project's group and then to everything — the union the
-// orchestrator answers from too (`tade_todos`).
+// orchestrator answers from too (`tade_todos`). The rail's To-do, Find and the leader then `o`
+// open it on everything, where it can be filtered.
 //
 // **Read while somebody looks, and never per frame.** The list is a fold over
 // the journal's lines of a few kinds (`TODO_READS`), read off the window's
@@ -35,13 +47,15 @@ import { type Actions, type Subject, type Submits, type Wiring, why } from './co
 
 /** How stale the list may be while it is open before it is read again. */
 const REREAD_MS = 5_000
-/** And while only the side's TO-DO shows it. */
+/** And while only the side's TO-DO and the rail's count show it. */
 const SIDE_MS = 30_000
 
 export class Todos implements Subject {
   private readonly wire: Wiring
   private items: readonly Todo[] = []
   private readAt: number | null = null
+  /** How many are open on this machine, kept until the list or the open projects change. */
+  private counted: { items: readonly Todo[]; projects: unknown; open: number } | null = null
   private reading: Promise<void> | null = null
 
   constructor(wire: Wiring) {
@@ -52,6 +66,7 @@ export class Todos implements Subject {
     return {
       '/todos': () => this.show(),
       todos: () => this.show(),
+      'every-todo': () => this.show(undefined, true),
       // From an orchestrator's `≡`: the list over the projects that are its.
       'todos-of:': (id) => this.show(id),
       'todo-tick:': (id) => this.tick(id),
@@ -64,13 +79,35 @@ export class Todos implements Subject {
    */
   facts(): Partial<Frame> {
     const { project, side } = this.wire.state
-    if (project === null || side !== 'agents' || !this.wire.live) return {}
+    if (!this.wire.live) return {}
     this.freshen(SIDE_MS)
-    if (this.readAt === null) return { todos: null }
+    const todosOpen = this.readAt === null ? null : this.openHere()
+    if (project === null || side !== 'agents') return { todosOpen }
+    if (this.readAt === null) return { todos: null, todosOpen }
     const now = this.wire.now()
     const open = todosIn(this.items, new Set([project])).filter(todoOpen)
     // What was left until a time is out of the way until then.
-    return { todos: todosInOrder(open, now).filter((one) => todoPart(one, now) !== 'later') }
+    return {
+      todos: todosInOrder(open, now).filter((one) => todoPart(one, now) !== 'later'),
+      todosOpen,
+    }
+  }
+
+  /** How many are open of every to-do here; counted once a read, as a frame asks for it. */
+  private openHere(): number {
+    const { projects } = this.wire.opts.config
+    if (this.counted?.items !== this.items || this.counted.projects !== projects)
+      this.counted = {
+        items: this.items,
+        projects,
+        open: todosVisible(this.items, this.openProjects()).filter(todoOpen).length,
+      }
+    return this.counted.open
+  }
+
+  private openProjects(): ReadonlySet<string> | null {
+    const exists = this.wire.opts.configExists ?? this.wire.opts.client.configExists
+    return openProjectsOf(this.wire.opts.config.projects, exists)
   }
 
   panel(): Frame['panel'] {
@@ -82,7 +119,9 @@ export class Todos implements Subject {
 
   inputs(): PanelInputs {
     const panel = this.wire.state.panel
-    return panel?.kind === 'todos' ? { todos: this.view(panel).items } : {}
+    if (panel?.kind !== 'todos') return {}
+    const view = this.view(panel)
+    return { todos: view.items, todosBy: view }
   }
 
   submits(): Submits {
@@ -91,7 +130,8 @@ export class Todos implements Subject {
         const adds = choice === 'add'
         const backs = String(choice ?? '').startsWith('back:')
         const at = Number(String(choice ?? '').replace(/^(tick|back):/, ''))
-        const item = adds ? undefined : todoChoices(this.view(panel).items, panel)[at]
+        const view = this.view(panel)
+        const item = adds ? undefined : todoChoices(view.items, panel, view)[at]
         // One an agent is still at work on asks once: the second press on it is the answer.
         const asks = item && !backs && item.confirmed === null ? stillWorking(item) : null
         const sure = asks !== null && panel.sure !== item?.id ? { id: item?.id, asks } : null
@@ -149,12 +189,15 @@ export class Todos implements Subject {
 
   /** What was typed, put on the list as one of their own; why it could not be, or null. */
   private async add(panel: TodosPanel): Promise<string | null> {
-    const { project } = this.wire.state
+    const sift = todoSift(panel)
+    const named = sift.project === NO_PROJECT ? null : sift.project
+    const project = panel.scope === 'project' ? this.wire.state.project : named
+    const whose = panel.orchestrator ?? siftedWhose(sift, this.talks())
     try {
       await addTodo(this.wire.opts.client.log, {
         words: panel.query,
-        ...(panel.scope === 'project' && project ? { project } : {}),
-        ...(panel.orchestrator === undefined ? {} : { with: panel.orchestrator }),
+        ...(project ? { project } : {}),
+        ...(whose === undefined ? {} : { with: whose }),
         by: 'you',
       })
       await this.read()
@@ -172,11 +215,23 @@ export class Todos implements Subject {
     if (error !== null) this.wire.note(error)
   }
 
-  private show(orchestrator?: string): void {
+  /** The orchestrators to choose between, and the projects that are each one's; none where there is one. */
+  private talks(): TodoTalk[] {
+    const { config } = this.wire.opts
+    if (!perCompany(config)) return []
+    const names = Object.keys(config.projects)
+    return orchestratorsOf(config).map((id) => ({
+      id,
+      name: orchestratorName(config, id),
+      projects: names.filter((one) => orchestratorFor(config, one) === id),
+    }))
+  }
+
+  private show(orchestrator?: string, every = false): void {
     this.wire.put({
       ...this.wire.state,
       panel: todosPanel(
-        orchestrator === undefined && this.wire.state.project ? 'project' : 'all',
+        !every && orchestrator === undefined && this.wire.state.project ? 'project' : 'all',
         orchestrator,
       ),
     })
@@ -217,12 +272,11 @@ export class Todos implements Subject {
               : { projects: null, over: null, namedProject: false }
     const now = this.wire.now()
     const inScope = todosIn(this.items, scoped.projects, id ?? TADE)
-    const exists = this.wire.opts.configExists ?? this.wire.opts.client.configExists
-    const openProjects = config ? openProjectsOf(config.projects, exists) : null
-    const shown = scoped.namedProject ? inScope : todosVisible(inScope, openProjects)
+    const shown = scoped.namedProject ? inScope : todosVisible(inScope, this.openProjects())
     return {
       items: todosInOrder(shown, now),
       now,
+      talks: this.talks(),
       over: scoped.over,
       reading: this.readAt === null,
       leftOut: inScope.length - shown.length,

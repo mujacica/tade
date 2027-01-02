@@ -1,16 +1,16 @@
  ▄▀   T A D E    Threads  every channel                                                    ! 1 waiting  ⠋ 1 working   in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  ▄▄▄ │ THREADS                        / search  ▕│ Threads                                                                                                     
-   ✓  │                                          ▕│─────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  ▀▀▀ │  ↳ Threads                               ▕│                                                                                                             
-  ▄▄▄ │                                          ▕│ Nothing new                                                                                                 
-   #  │  # general                               ▕│ Threads you start, write in or follow are listed here.                                                      
-  ▀▀▀ │                                          ▕│                                                                                                             
-──────│  + Add channel                           ▕│                                                                                                             
-▖ ▄▄▄ │                                          ▕│                                                                                                             
-▌  M  ┃                                          ▕│                                                                                                             
-▘ ▀▀▀ │                                          ▕│                                                                                                             
-      │                                          ▕│                                                                                                             
+  ▄▄▄█│ THREADS                        / search  ▕│ Threads                                                                                                     
+   ✓ █│                                          ▕│─────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ▀▀▀█│  ↳ Threads                               ▕│                                                                                                             
+  ▄▄▄█│                                          ▕│ Nothing new                                                                                                 
+   # █│  # general                               ▕│ Threads you start, write in or follow are listed here.                                                      
+  ▀▀▀█│                                          ▕│                                                                                                             
+  ▄▄▄█│  + Add channel                           ▕│                                                                                                             
+   □ █│                                          ▕│                                                                                                             
+  ▀▀▀█┃                                          ▕│                                                                                                             
+─────▕│                                          ▕│                                                                                                             
+▖ ▄▄▄▕│                                          ▕│                                                                                                             
 ──────│                                          ▕│                                                                                                             
       │                                          ▕│                                                                                                             
    ▦  │                                          ▕│                                                                                                             

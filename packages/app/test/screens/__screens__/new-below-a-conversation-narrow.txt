@@ -3,7 +3,7 @@
 ▖ ▄▄▄█│ THREADS                        / search  ▕│ ‹ Thread  # general                           ⋯ 
 ▌  1 █│                                          ▕│─────────────────────────────────────────────────
 ▘ ▀▀▀█│  ↳ Threads                  Catch up   2 ▕│  Y  You  Yesterday at 14:20                    █
-  ▄▄▄█│                                          ▕│ login fails on Safari since this morning, can  ▕
+  ▄▄▄▕│                                          ▕│ login fails on Safari since this morning, can  ▕
    # ▕│  # general                             1 ▕│ you get it fixed? https://status.example/login ▕
   ▀▀▀▕│  # releases                ? asks you  1 ▕│────────────────────────────────────────────────▕
 ──────┃  # incidents                             ▕│ 3 replies                                      ▕

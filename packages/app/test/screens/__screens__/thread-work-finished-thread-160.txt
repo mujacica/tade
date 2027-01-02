@@ -6,13 +6,13 @@
   ▄▄▄ │                                          ▕│                                                      │ install.                                            █
    #  │  # general                             1 ▕│                                                      │  ✓ Done                                             █
   ▀▀▀ │  # releases                            1 ▕│                                                      │─────────────────────────────────────────────────────█
-──────│  # incidents                             ▕│                                                      │ 2 replies                                           █
-▖ ▄▄▄ │                                          ▕│                                                      │─────────────────────────────────────────────────────█
-▌  M  │  + Add channel                           ▕│                                                      │                                                     █
-▘ ▀▀▀ │                                          ▕│                                                      │  T  Tade  13:42                                     █
-      │                                          ▕│                                                      │     The install takes six of its nine minutes. I    █
-      │                                          ▕│                                                      │     started an agent on a cache.                    █
-      │                                          ▕│                                                      │                                                     █
+  ▄▄▄ │  # incidents                             ▕│                                                      │ 2 replies                                           █
+   □  │                                          ▕│                                                      │─────────────────────────────────────────────────────█
+  ▀▀▀ │  + Add channel                           ▕│                                                      │                                                     █
+──────│                                          ▕│                                                      │  T  Tade  13:42                                     █
+▖ ▄▄▄ │                                          ▕│                                                      │     The install takes six of its nine minutes. I    █
+▌  M  │                                          ▕│                                                      │     started an agent on a cache.                    █
+▘ ▀▀▀ │                                          ▕│                                                      │                                                     █
       │                                          ▕│                                                      │     ┌ cache-ci ────────────────── Open agent › ─┐   █
       │                                          ▕│                                                      │     │ Cache the install in CI                   │   █
       │                                          ▕│                                                      │     │ ✓ Finished · 14m 00s · Opus 5.5           │   █

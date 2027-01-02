@@ -3,7 +3,7 @@
 ▖ ▄▄▄█│ THREADS                        / search  ▕│ # general                                                                     │ Thread  # general                                                ⋯   wide   × 
 ▌  1 █│                                          ▕│───────────────────────────────────────────────────────────────────────────────│───────────────────────────────────────────────────────────────────────────────
 ▘ ▀▀▀█│  ↳ Threads                  Catch up   2 ▕│  ↑ 1 unread                                                                   │  Y  You  Yesterday at 14:20                                                  █
-  ▄▄▄█│                                          ▕│      T  L  3 replies  Today at 12:52  1 new                                  ▕│ login fails on Safari since this morning, can you get it fixed?              ▕
+  ▄▄▄▕│                                          ▕│      T  L  3 replies  Today at 12:52  1 new                                  ▕│ login fails on Safari since this morning, can you get it fixed?              ▕
    # ▕│  # general                             1 ▕│                                                                              █│ https://status.example/login                                                 ▕
   ▀▀▀▕│  # releases                ? asks you  1 ▕│ Today                                                                    NEW █│──────────────────────────────────────────────────────────────────────────────▕
 ──────┃  # incidents                             ▕│ ──────────────────────────────────────────────────────────────────────────── █│ 3 replies                                                                    ▕

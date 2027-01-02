@@ -1,16 +1,16 @@
  ▄▀   T A D E    Threads  every channel               ! 1  ⠋ 1   in checkout    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  ▄▄▄ │ THREADS                        / search  ▕│ Threads                     
-   ✓  │                                          ▕│  Catch up                   
-  ▀▀▀ │  ↳ Threads                  Catch up   3 ▕│  Mark all as read           
-  ▄▄▄ │                                          ▕│─────────────────────────────
-   #  │  # general                             2 ▕│                            █
-  ▀▀▀ │  # releases                            1 ▕│  ● Why does … 2 new  16m   █
-──────│                                          ▕│    # general  agent: Fi…   █
-▖ ▄▄▄ │  + Add channel                           ▕│                            █
-▌  M  ┃                                          ▕│ ▌● Can 0.9 g… 1 new  40m   █
-▘ ▀▀▀ │                                          ▕│ ▌  # releases  agent: A…   █
-      │                                          ▕│                            █
+  ▄▄▄█│ THREADS                        / search  ▕│ Threads                     
+   ✓ █│                                          ▕│  Catch up                   
+  ▀▀▀█│  ↳ Threads                  Catch up   3 ▕│  Mark all as read           
+  ▄▄▄█│                                          ▕│─────────────────────────────
+   # █│  # general                             2 ▕│                            █
+  ▀▀▀█│  # releases                            1 ▕│  ● Why does … 2 new  16m   █
+  ▄▄▄█│                                          ▕│    # general  agent: Fi…   █
+   □ █│  + Add channel                           ▕│                            █
+  ▀▀▀█┃                                          ▕│ ▌● Can 0.9 g… 1 new  40m   █
+─────▕│                                          ▕│ ▌  # releases  agent: A…   █
+▖ ▄▄▄▕│                                          ▕│                            █
 ──────│                                          ▕│  ● Write t… 1 new  13:00   █
       │                                          ▕│    # rele…  a…  ⏱ Weekl…   █
    ▦  │                                          ▕│                            █

@@ -2719,6 +2719,7 @@ export function keyAction(key: string, state: AppState): KeyAction {
   // leader, so a `t` typed on the line is still a `t`.
   if (key === 'times')
     return state.leading ? { kind: 'run', action: 'transcript-times' } : { kind: 'none' }
+  if (key === 'every-todo') return state.leading ? { kind: 'run', action: key } : { kind: 'none' }
   const machine = /^machine-([1-9])$/.exec(key)
   if (machine && state.leading) return { kind: 'run', action: `stand-nth:${machine[1]}` }
   if (key === 'keys') return { kind: 'run', action: key }

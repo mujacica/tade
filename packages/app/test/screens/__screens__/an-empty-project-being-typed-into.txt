@@ -6,13 +6,13 @@
   ▄▄▄ │                                          ▕│                                                                     
    #  │ ▸ SMART QUEUE          nothing is queued ▕│                                  ██████                             
   ▀▀▀ │ ▸ AUTOMATIONS         nothing on a clock ▕│                                  ██████                             
-──────│ ▾ CHANGES                                ▕│                                  ██████                             
-  ▄▄▄ │   nothing changed                        ▕│                            ██████                                   
-   M  │                                          ▕│                            ██████                                   
-  ▀▀▀ │ ▾ FILES                                  ▕│                            ██████                                   
-      ┃   ▸ src/                                 ▕│                                                                     
-      │   ▸ test/                                ▕│                                                                     
-      │     package.json                         ▕│                                                                     
+  ▄▄▄ │ ▾ CHANGES                                ▕│                                  ██████                             
+   □  │   nothing changed                        ▕│                            ██████                                   
+  ▀▀▀ │                                          ▕│                            ██████                                   
+──────│ ▾ FILES                                  ▕│                            ██████                                   
+  ▄▄▄ ┃   ▸ src/                                 ▕│                                                                     
+   M  │   ▸ test/                                ▕│                                                                     
+  ▀▀▀ │     package.json                         ▕│                                                                     
       │     README.md                            ▕│                    + New agent      Open project                    
       │                                          ▕│                                                                     
 ──────│ ▸ NOTES                             +    ▕│                             in checkout                             

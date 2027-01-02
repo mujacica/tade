@@ -6,13 +6,13 @@
   ▄│ On line 9  is the await safe inside the retry loop?▏                         to  Tade         Keep     Close   │   
    │    1 │ import Stripe from 'stripe'                                                                            ▕│   
   ▀│    2 │ import { refund } from './ledger.ts'                                                                   ▕│   
-───│    3 │                                                                                                        ▕│   
-▖ ▄│    4 │ /** Every event Stripe sends us, checked before anything acts on it. */                                ▕│   
-▌  │    5 │ export async function handle(body: string, sig: string): Promise<void> {                               ▕│   
-▘ ▀│    6 │   const key = process.env.STRIPE_WEBHOOK_SECRET                                                        ▕│   
-   │    7 │   if (!key) throw new Error('no webhook secret')                                                       ▕│   
-   │−     │   const event = stripe.webhooks.constructEvent(body, sig, key)                                         ▐│   
-   │+•  8 │   const cryptoProvider = Stripe.createSubtleCryptoProvider()                                           ▐│   
+  ▄│    3 │                                                                                                        ▕│   
+   │    4 │ /** Every event Stripe sends us, checked before anything acts on it. */                                ▕│   
+  ▀│    5 │ export async function handle(body: string, sig: string): Promise<void> {                               ▕│   
+───│    6 │   const key = process.env.STRIPE_WEBHOOK_SECRET                                                        ▕│   
+▖ ▄│    7 │   if (!key) throw new Error('no webhook secret')                                                       ▕│   
+▌  │−     │   const event = stripe.webhooks.constructEvent(body, sig, key)                                         ▐│   
+▘ ▀│+•  8 │   const cryptoProvider = Stripe.createSubtleCryptoProvider()                                           ▐│   
    │+▶  9 │   const event = await stripe.webhooks.constructEventAsync(                                             ▐│   
    │+  10 │     body, sig, key, undefined, cryptoProvider,                                                         ▐│   
 ───│+  11 │   )                                                                                                    ▐│   

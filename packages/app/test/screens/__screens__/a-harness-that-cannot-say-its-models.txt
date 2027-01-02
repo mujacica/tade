@@ -6,13 +6,13 @@
   ▄│                                                                                                                │   
    │ Names its own models (codex debug models), and the codex on this machine did not answer                       ▕│   
   ▀│                                                                                                               ▕│   
+  ▄│                                                                                                               ▕│   
+   │                                                                                                               ▕│   
+  ▀│                                                                                                               ▕│   
 ───│                                                                                                               ▕│   
 ▖ ▄│                                                                                                               ▕│   
 ▌  │                                                                                                               ▕│   
 ▘ ▀│                                                                                                               ▕│   
-   │                                                                                                               ▕│   
-   │                                                                                                               ▕│   
-   │                                                                                                               ▕│   
    │                                                                                                               ▕│   
    │                                                                                                               ▕│   
 ───│                                                                                                               ▕│   

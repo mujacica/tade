@@ -241,5 +241,7 @@ describe('every line’s time in the conversation', () => {
     expect(afterLeader('t')).toBe('times')
     expect(appKey('t', held)).toBeNull()
     expect(afterLeader('x')).toBeNull()
+    expect(afterLeader('o')).toBe('every-todo')
+    expect(appKey('o', held)).toBeNull()
   })
 })

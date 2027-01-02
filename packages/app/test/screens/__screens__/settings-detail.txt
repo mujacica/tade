@@ -6,13 +6,13 @@
   ▄▄│                             │▌What agents push              never                                ▾          ▕│    
    #│▌ Agents                    ▕│▌                                                                              ▕│    
   ▀▀│▌   push never · approvals… ▕│ PROJECTS                                                                      ▕│    
-────│▌                           ▕│ checkout                      never                                ▾          ▕│    
-▖ ▄▄│  Talking to Tade           ▕│                                                                               ▕│    
-▌  M│    Tade on its default · … ▕│ search                        never                                ▾          ▕│    
+  ▄▄│▌                           ▕│ checkout                      never                                ▾          ▕│    
+   □│  Talking to Tade           ▕│                                                                               ▕│    
+  ▀▀│    Tade on its default · … ▕│ search                        never                                ▾          ▕│    
+────│                            ▕│                                                                               ▕│    
+▖ ▄▄│  Away & notifications    ● ▕│ infra                         never                                ▾          ▕│    
+▌  M│    away off · reach loopb… ▕│                                                                               ▕│    
 ▘ ▀▀│                            ▕│                                                                               ▕│    
-    │  Away & notifications    ● ▕│ infra                         never                                ▾          ▕│    
-    │    away off · reach loopb… ▕│                                                                               ▕│    
-    │                            ▕│                                                                               ▕│    
     │  Projects              ▲ 1 ▕│ What it means   never: nothing leaves the machine; branch: the branch they    ▕│    
     │    2 differ from machine   ▕│                 are on; branch-and-review: their own branch, with a review    ▕│    
 ────│                            ▕│                 opened on it. Unset follows where agents work — branch-and-r… ▕│    

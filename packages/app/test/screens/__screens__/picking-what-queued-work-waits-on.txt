@@ -6,13 +6,13 @@
   ▄▄▄ │ ▌ │ WAITS ON NOW                                                                                    ▕│          
    #  │   │  ■ an-agent-of-its-own-user-cannot-work-in                              tade  removed — drop it ▕│          
   ▀▀▀ │   │    why  tab to say why                                                                          ▕│          
-──────│   │▌ ■ setup-says-bwrap-needs                                                         tade  working ▕│          
-▖ ▄▄▄ │   │▌   why  setup has to pass first                                                                 ▕│          
-▌  M  │ ▸ │                                                                                                 ▕│          
-▘ ▀▀▀ │ ▸ │ AGENTS AT WORK                                                                                  ▕│          
-      ┃ ▾ │  □ remote-backups-and-upgrades                                                  tade  needs you ▕│ged,      
-      │  M│    Remote backups, and upgrading a remote from the Mac                                          ▕│re.       
-      │  A│  □ pagination                                                                 checkout  working ▕│          
+  ▄▄▄ │   │▌ ■ setup-says-bwrap-needs                                                         tade  working ▕│          
+   □  │   │▌   why  setup has to pass first                                                                 ▕│          
+  ▀▀▀ │ ▸ │                                                                                                 ▕│          
+──────│ ▸ │ AGENTS AT WORK                                                                                  ▕│          
+▖ ▄▄▄ ┃ ▾ │  □ remote-backups-and-upgrades                                                  tade  needs you ▕│ged,      
+▌  M  │  M│    Remote backups, and upgrading a remote from the Mac                                          ▕│re.       
+▘ ▀▀▀ │  A│  □ pagination                                                                 checkout  working ▕│          
       │  M│    Paginate the order history                                                                   ▕│          
       │   │                                                                                                 ▕│          
 ──────│ ▾ │ QUEUED                                                                                          ▕│          

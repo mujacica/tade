@@ -6,13 +6,13 @@
   ▄▄▄ │                                          ▕│  T  Tade  12:59                                                                                            ▕
    #  │  # general                             2 ▕│     Check 8 passed on both.                                                                                ▕
   ▀▀▀ │  # releases                ? asks you  1 ▕│                                                                                                            ▕
-──────│  # incidents                             ▕│  Y  You  13:00                                                                                             ▕
-▖ ▄▄▄ │                                          ▕│     And check 9?                                                                                           ▕
-▌  M  │  + Add channel                           ▕│                                                                                                            ▕
-▘ ▀▀▀ │                                          ▕│  T  Tade  13:01                                                                                            ▕
-      │                                          ▕│     Check 10 passed on both.                                                                               ▕
-      │                                          ▕│                                                                                                            ▕
-      │                                          ▕│  Y  You  13:02                                                                                             ▕
+  ▄▄▄ │  # incidents                             ▕│  Y  You  13:00                                                                                             ▕
+   □  │                                          ▕│     And check 9?                                                                                           ▕
+  ▀▀▀ │  + Add channel                           ▕│                                                                                                            ▕
+──────│                                          ▕│  T  Tade  13:01                                                                                            ▕
+▖ ▄▄▄ │                                          ▕│     Check 10 passed on both.                                                                               ▕
+▌  M  │                                          ▕│                                                                                                            ▕
+▘ ▀▀▀ │                                          ▕│  Y  You  13:02                                                                                             ▕
       │                                          ▕│     And check 11?                                                                                          ▕
       │                                          ▕│                                                                                                            ▕
       │                                          ▕│  T  Tade  13:03                                                                                            ▕

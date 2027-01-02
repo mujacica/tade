@@ -6,13 +6,13 @@
   ▄▄▄ │ ▌   wants you to approve npm …  30m 00s  █│                                                                     
    #  │                                          █│                                                                     
   ▀▀▀ │   ⠋ refunds        ╭─ Remove stripe-v15? ───────────────────────────────────── esc ─╮                           
-──────│     working        │                                                                │                           
-▖ ▄▄▄ │                    │ Its worktree has work that isn't merged:                       │                           
-▌  M  │ ▸ SMART QUEUE      │   M package.json                                               │                           
-▘ ▀▀▀ │ ▸ AUTOMATIONS      │   A src/webhooks.test.ts                                       │                           
-      ┃ ▾ CHANGES  3       │   M src/webhooks.ts                                            │ignature API changed,      
-      │  M package.json    │   Its branch has changes that main doesn't have.               │ructEvent signature.       
-      │  A src/webhooks.tes│ All of it is kept: bring it back from the to-do list.          │                           
+  ▄▄▄ │     working        │                                                                │                           
+   □  │                    │ Its worktree has work that isn't merged:                       │                           
+  ▀▀▀ │ ▸ SMART QUEUE      │   M package.json                                               │                           
+──────│ ▸ AUTOMATIONS      │   A src/webhooks.test.ts                                       │                           
+▖ ▄▄▄ ┃ ▾ CHANGES  3       │   M src/webhooks.ts                                            │ignature API changed,      
+▌  M  │  M package.json    │   Its branch has changes that main doesn't have.               │ructEvent signature.       
+▘ ▀▀▀ │  A src/webhooks.tes│ All of it is kept: bring it back from the to-do list.          │                           
       │  M src/webhooks.ts │                                                                │                           
       │                    │ Deletes the worktree and branch; the conversation stays.       │                           
 ──────│ ▾ FILES            │                                                                │                           

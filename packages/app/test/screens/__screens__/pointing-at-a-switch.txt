@@ -6,13 +6,13 @@
   ▄▄│                             │  sends to nothing                                                              │    
    #│  Agents                    ▕│                                                                                │    
   ▀▀│    push never · approvals… ▕│▌Updates ›                                                                     █│    
-────│                            ▕│▌                                                                              █│    
-▖ ▄▄│  Talking to Tade           ▕│ Send to                     $TADE_TELEMETRY_DSN, or nothing i…   ↻ on restart █│    
-▌  M│    Tade on its default · … ▕│                                                                               █│    
-▘ ▀▀│                            ▕│ Crashes and warnings       ────████ on                           ↻ on restart █│    
-    │  Away & notifications    ● ▕│                                                                               █│    
-    │    away off · reach loopb… ▕│ What happened around them  ────████ on                           ↻ on restart █│    
-    │                            ▕│                                                                               █│    
+  ▄▄│                            ▕│▌                                                                              █│    
+   □│  Talking to Tade           ▕│ Send to                     $TADE_TELEMETRY_DSN, or nothing i…   ↻ on restart █│    
+  ▀▀│    Tade on its default · … ▕│                                                                               █│    
+────│                            ▕│ Crashes and warnings       ────████ on                           ↻ on restart █│    
+▖ ▄▄│  Away & notifications    ● ▕│                                                                               █│    
+▌  M│    away off · reach loopb… ▕│ What happened around them  ────████ on                           ↻ on restart █│    
+▘ ▀▀│                            ▕│                                                                               █│    
     │  Projects              ▲ 1 ▕│ Numbers                    ────████ on                           ↻ on restart █│    
     │    2 differ from machine   ▕│                                                                               █│    
 ────│                            ▕│ What agents do             ────████ on                           ↻ on restart █│    
