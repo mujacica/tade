@@ -130,19 +130,22 @@ export async function lookHere(home = tadeHome()): Promise<Look> {
  * Claude Code and Codex for its sign-ins, cloudflared for its tunnel —
  * folded into the same Programs list as every port's, where Tade Server is installed: its home or its node's is on this
  * machine. Elsewhere nothing: a laptop has no box to run and no tunnel to
- * keep. Imported only when asked, so neither
- * package is loaded for a question about anything else.
+ * keep. Each package's home is asked on its own first, and the rest imported
+ * only where there is one: loading both held every laptop's window for 80 ms,
+ * to find it has neither.
  */
 export async function serverDeclared(env: NodeJS.ProcessEnv = process.env): Promise<Declared[]> {
-  const [{ nodeHome, sandboxesDeclared, signInsDeclared }, { serverHome }, { tunnelDeclared }] =
-    await Promise.all([
-      import('@tade/node'),
-      import('@tade/server/home'),
-      import('@tade/server/tunnel'),
-    ])
+  const [{ nodeHome }, { serverHome }] = await Promise.all([
+    import('@tade/node/home'),
+    import('@tade/server/home'),
+  ])
   const server = serverHome(env)
   const node = nodeHome(env)
   if (!existsSync(server) && !existsSync(node)) return []
+  const [{ sandboxesDeclared, signInsDeclared }, { tunnelDeclared }] = await Promise.all([
+    import('@tade/node'),
+    import('@tade/server/tunnel'),
+  ])
   return [...sandboxesDeclared(node), ...signInsDeclared(node), ...tunnelDeclared(server)]
 }
 

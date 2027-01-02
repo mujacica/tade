@@ -27,10 +27,7 @@ export const masterDir = (home: string) => join(home, 'master')
 // the node and the server's wizard alike.
 export { KEYS_FILE, keyVariable, secretsFrom } from '@tade/server/node-keys'
 
-/** The node's home unless said: `TADE_NODE_HOME`, else beside the server's. */
-export function nodeHome(env: NodeJS.ProcessEnv = process.env): string {
-  return env.TADE_NODE_HOME || '/var/lib/tade-node'
-}
+export { nodeHome } from './home.ts'
 
 export interface RunningNode {
   readonly agent: NodeAgent
