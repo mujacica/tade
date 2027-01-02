@@ -167,7 +167,7 @@ export type LivePush =
   | { event: 'update'; state: LiveState; loud: boolean }
   | { event: 'end'; state: LiveState }
 
-/** One Live Activity push with the receiving device's Inbox count for its icon. */
+/** One Live Activity push with the shared Inbox count for the app icon. */
 export type LivePushWithBadge = LivePush & { badge: number }
 
 /** A task as a Live Activity reads one: its mark, its clause and since when. */

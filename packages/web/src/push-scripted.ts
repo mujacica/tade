@@ -90,7 +90,7 @@ export interface Lived {
 export interface BackgroundPush {
   to: DeviceTo
   answer: PushAnswer
-  /** The receiving device's Inbox count, including nought to clear the icon. */
+  /** The shared Inbox count, including nought to clear the icon. */
   badge: number
   /** The threads it says were read elsewhere. */
   read?: readonly string[]

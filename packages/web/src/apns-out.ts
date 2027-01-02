@@ -291,7 +291,7 @@ type Attempt = { status: number; reason: string } | { failed: string } | { timed
  * whichever kind of push it is.
  */
 export interface ApnsSender extends Pusher<DeviceTo, ApnsNotice> {
-  /** The device's Inbox count, and the threads whose replies were read elsewhere. */
+  /** The shared Inbox count, and the threads whose replies were read elsewhere. */
   background(to: DeviceTo, badge: number, read?: readonly string[]): Promise<PushAnswer>
   live(to: DeviceTo, push: LivePushWithBadge): Promise<PushAnswer>
 }
