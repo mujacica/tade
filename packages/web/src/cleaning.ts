@@ -1,4 +1,5 @@
 import { Worker } from 'node:worker_threads'
+import { keptThread } from '@tade/core/kept-code'
 import type { Places } from './command.ts'
 import {
   type CallWaiting,
@@ -144,6 +145,7 @@ function onThread<T>(job: object, length: number, size: string, opts: Thread): P
     const worker = new Worker(opts.entry ?? THREAD, {
       name: 'tade cleaning',
       workerData: { ...job, roots: [...pathRoots()] },
+      ...keptThread(),
     })
     // Never a reason for the process to stay: the request waiting on it is.
     worker.unref()

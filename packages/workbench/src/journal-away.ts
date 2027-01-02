@@ -1,5 +1,6 @@
 import { Worker } from 'node:worker_threads'
 import type { EventFilter, TadeEvent, Todo } from '@tade/core'
+import { keptThread } from '@tade/core/kept-code'
 import { TODO_READS } from '@tade/core/todos'
 
 // A journal read on a thread of its own. The index is a synchronous database,
@@ -83,7 +84,11 @@ function ask<T>(
       void worker.terminate()
       then()
     }
-    const worker = new Worker(opts.entry ?? THREAD, { name: 'tade journal', workerData: job })
+    const worker = new Worker(opts.entry ?? THREAD, {
+      name: 'tade journal',
+      workerData: job,
+      ...keptThread(),
+    })
     // Never a reason for the process to stay: the request waiting on it is.
     worker.unref()
     const timer = setTimeout(
@@ -92,6 +97,9 @@ function ask<T>(
     )
     const rows: T[] = []
     worker.on('message', (piece: AwayPiece) => {
+      // Never handed on as a list: whoever asked would keep it and break on it later.
+      if (!Array.isArray(piece?.rows))
+        return done(() => reject(new Error('reading the journal answered with no list of lines')))
       for (const row of piece.rows) rows.push(row as T)
       if (piece.more) worker.postMessage('more')
       else done(() => resolve({ rows, until: piece.until ?? null }))

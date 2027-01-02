@@ -29,6 +29,7 @@ import {
   whoAnswers,
   writtenFor,
 } from '@tade/core'
+import { keptTrouble } from '@tade/core/kept-code'
 import { askedInThread } from '@tade/core/talk-words'
 import { machineWatch } from '@tade/extension-resources'
 import { type ExtensionWorkbench, gatedOf } from '@tade/extensions-core'
@@ -82,7 +83,7 @@ import {
 } from './model.ts'
 import { aboutEvent } from './notices.ts'
 import { talkingWith, talkOf } from './talks.ts'
-import { type Entry, REPEAT_MS, tadeDid } from './transcript.ts'
+import { type Entry, REPEAT_MS, tadeDid, timesSaid } from './transcript.ts'
 import { THREADS_ACTIONS } from './view/threads.ts'
 import { ModelLists } from './wire/account-models.ts'
 import { AccountsHere } from './wire/accounts-here.ts'
@@ -483,7 +484,7 @@ export function saidLine(line: Said): string {
   const words = (() => {
     switch (line.kind) {
       case 'problem':
-        return `✗ ${line.text}`
+        return `✗ ${timesSaid(line)}`
       case 'said':
         return line.by === 'orchestrator' ? `orchestrator: ${line.text}` : line.text
       case 'you':
@@ -493,7 +494,7 @@ export function saidLine(line: Said): string {
         return `orchestrator ran ${what}: ${line.state === 'ok' ? 'done' : `failed${line.result ? ` — ${line.result}` : ''}`}`
       }
       default:
-        return line.text
+        return timesSaid(line)
     }
   })()
   return `${clockOf(line.at)} ${printable(words)}`
@@ -1747,6 +1748,8 @@ export class Heart {
     this.put(withProjects(this.current, Object.keys(config.projects), titlesOf(config)))
     this.settings.sayHeld(config)
     if (this.opts.startTrouble) this.wire.note(new Error(this.opts.startTrouble))
+    const codeTrouble = keptTrouble()
+    if (codeTrouble !== null) this.wire.note(codeTrouble)
     // What the window before left running: carried on, or said lost.
     void this.background.jobs.open().catch((err: unknown) => this.wire.note(err))
     // What was asked in a thread and not answered before the window closed: said where it was asked.

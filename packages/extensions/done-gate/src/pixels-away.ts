@@ -1,4 +1,5 @@
 import { Worker } from 'node:worker_threads'
+import { keptThread } from '@tade/core/kept-code'
 
 // Pictures compared on a thread of their own (`pixels.ts`): one desktop
 // picture is half a second of arithmetic, and this runs in the window.
@@ -15,7 +16,11 @@ const THREAD = new URL('./pixels-thread.ts', import.meta.url)
 export function sharesApart(pairs: Pairs, ms = MOST_MS): Promise<number[]> {
   if (pairs.length === 0) return Promise.resolve([])
   return new Promise((resolve, reject) => {
-    const worker = new Worker(THREAD, { name: 'tade pictures', workerData: pairs })
+    const worker = new Worker(THREAD, {
+      name: 'tade pictures',
+      workerData: pairs,
+      ...keptThread(),
+    })
     // Never a reason for the process to stay: what waits on it is.
     worker.unref()
     const done = (then: () => void) => {

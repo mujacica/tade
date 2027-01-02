@@ -43,7 +43,7 @@ import type { MenuItem, MenuSubject, ThinkerOffers } from '../panels/menu/state.
 import type { PromptPanel } from '../panels/small/state.ts'
 import type { Panel, PanelInputs } from '../panels.ts'
 import type { ServerSource } from '../servers.ts'
-import type { ThinkerEvent } from '../transcript.ts'
+import { type ThinkerEvent, tadeTrouble } from '../transcript.ts'
 import type { Hold } from './awake.ts'
 import type { Following } from './follow-commit.ts'
 import type { MachineNetwork } from './network.ts'
@@ -261,7 +261,13 @@ export function wiringFor(
     layout: () => window.layout(),
     openedAt: opts.now?.() ?? Date.now(),
     draw: () => window.draw(),
-    note: (err) => window.put(notice(window.state(), why(err), window.now())),
+    // `notice`, for what went wrong: counted on its one line where it goes on.
+    note: (err) => {
+      const state = window.state()
+      const said = why(err)
+      const transcript = tadeTrouble(state.transcript, said, window.now())
+      window.put({ ...state, notice: said, transcript })
+    },
     outbox,
   }
 }

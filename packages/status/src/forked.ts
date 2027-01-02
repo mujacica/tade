@@ -1,5 +1,6 @@
 import { type ChildProcess, fork } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
+import { keptChild } from '@tade/core/kept-code'
 import { CLOSED, type StatusAnswer, type StatusAsk, type StatusCollector } from './collector.ts'
 import { answeredOf, isReady } from './serve.ts'
 
@@ -226,17 +227,18 @@ class InChild implements StatusCollector {
   private start(): Running | null {
     if (this.closed || Date.now() < this.restartAt) return null
     let proc: ChildProcess
+    const kept = keptChild()
     try {
       proc = fork(this.entry, [...this.args], {
         // Never the terminal's: the window is drawing on it.
-        stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
+        stdio: ['ignore', 'ignore', 'pipe', 'ipc', ...kept.stdio],
         // Its own process group, as every probe is, so the terminal never
         // takes it for the program in front of it. Its life is still the
         // window's: it ends when the channel does.
         detached: true,
         // None of the window's own flags: an inspector port it is holding
         // is not one a second process can open.
-        execArgv: [...CHILD_FLAGS],
+        execArgv: [...CHILD_FLAGS, ...kept.flags],
         serialization: 'json',
       })
     } catch (err) {

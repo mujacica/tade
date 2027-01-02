@@ -1,4 +1,5 @@
 import { Worker } from 'node:worker_threads'
+import { keptThread } from '@tade/core/kept-code'
 import type { WorkAnswer, WorkJob } from './work.ts'
 
 // The thread agents' records are read on, as the window holds it.
@@ -76,6 +77,7 @@ export function workThread(opts: WorkThreadOptions): WorkDoor & { close(): void 
     const made = new Worker(opts.entry, {
       name: 'tade agents’ work',
       resourceLimits: { maxOldGenerationSizeMb: HEAP_MB },
+      ...keptThread(),
     })
     made.unref()
     made.on('message', (said: FromWork) => {

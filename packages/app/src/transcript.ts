@@ -107,6 +107,8 @@ type EntryOf =
       kind: 'tade'
       text: string
       at: number
+      /** How often it was said, past once (`saidAgain`). */
+      times?: number
       /** The whole of what was told, where `text` is its first line: the away view's to unfold. */
       whole?: string
     }
@@ -151,7 +153,13 @@ type EntryOf =
       done?: number
     }
   /** Something went wrong, in words you can act on. */
-  | { kind: 'problem'; text: string; at: number }
+  | {
+      kind: 'problem'
+      text: string
+      at: number
+      /** How often it was said, past once (`saidAgain`). */
+      times?: number
+    }
   /** Something worth asking, offered with the words to ask it: click to send. */
   | { kind: 'suggestion'; text: string; ask: string; at: number }
 
@@ -874,7 +882,51 @@ export function ran(
 
 /** Something went wrong outside the orchestrator: shown where you were looking for the answer. */
 export function problem(transcript: Transcript, text: string, at: number): Transcript {
-  return push({ ...transcript, thinking: null, writing: null }, { kind: 'problem', text, at })
+  return saidAgain({ ...transcript, thinking: null, writing: null }, { kind: 'problem', text, at })
+}
+
+/** How long after it was last said the same trouble is still the same one, going on. */
+export const SAME_TROUBLE_MS = 60 * 60_000
+
+/** `tadeDid` for what went wrong: said again past `REPEAT_MS`, it is counted on its one line. */
+export function tadeTrouble(transcript: Transcript, text: string, at: number): Transcript {
+  const after = tadeDid(transcript, text, at)
+  return after.entries === transcript.entries
+    ? after
+    : saidAgain({ ...transcript, heard: after.heard }, { kind: 'tade', text, at })
+}
+
+/**
+ * Trouble, as one line however often it comes back: the line goes to the end, where it is seen,
+ * with how often it was said. Something you said since starts it over, since the line above
+ * belongs to what you asked then.
+ */
+function saidAgain(
+  transcript: Transcript,
+  entry: Extract<Entry, { kind: 'tade' | 'problem' }>,
+): Transcript {
+  const found = transcript.entries.findLastIndex(
+    (one) => one.kind === entry.kind && one.text === entry.text,
+  )
+  const was = transcript.entries[found]
+  if (
+    (was?.kind !== 'problem' && was?.kind !== 'tade') ||
+    was.read === true ||
+    entry.at - was.at >= SAME_TROUBLE_MS ||
+    found < lastYou(transcript.entries) ||
+    // The turn that ended on it is told by that line.
+    turnOf(transcript, was) !== undefined
+  )
+    return push(transcript, entry)
+  return push(
+    { ...transcript, entries: transcript.entries.filter((_, n) => n !== found) },
+    { ...entry, times: (was.times ?? 1) + 1 },
+  )
+}
+
+/** A line of Tade's own in words, with how often it was said where that is more than once. */
+export function timesSaid(entry: Extract<Entry, { kind: 'tade' | 'problem' }>): string {
+  return entry.times === undefined ? entry.text : `${entry.text} (${entry.times} times)`
 }
 
 /** Offer something worth asking, with the words that ask it. */

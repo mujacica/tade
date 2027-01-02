@@ -97,6 +97,14 @@ export function opensWindow(args: readonly string[]): boolean {
   return command === undefined || command === 'app'
 }
 
+/** Whether these arguments start a Tade that stays up, whose own files may change under it. */
+export function staysUp(args: readonly string[]): boolean {
+  if (args.some((arg) => ANSWERS.has(arg))) return false
+  const [command, what] = args.filter((arg) => !arg.startsWith('-'))
+  if (command === 'server' || command === 'node') return what === 'run'
+  return command === 'serve' || opensWindow(args)
+}
+
 /** The room the terminal says it has. */
 const roomOf = (out: OpeningTerminal) => ({ columns: out.columns ?? 0, rows: out.rows ?? 0 })
 

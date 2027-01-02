@@ -1,4 +1,5 @@
 import { Worker } from 'node:worker_threads'
+import { keptThread } from '@tade/core/kept-code'
 import type { Order, Report } from './protocol.ts'
 
 // The driver's end of the thread the emulators run on.
@@ -129,7 +130,7 @@ export class EmulatorThread {
     if (this.gone) return null
     let worker: Worker
     try {
-      worker = new Worker(this.opts.entry, { name: 'tade terminal emulators' })
+      worker = new Worker(this.opts.entry, { name: 'tade terminal emulators', ...keptThread() })
     } catch (error) {
       // Not started at all is not started again: every lane keeps running, and
       // what it shows is what was known — which for one just opened is nothing.

@@ -24,6 +24,7 @@ import {
   KEPT_AS,
   resultPreview,
   type Transcript,
+  timesSaid,
   toolMore,
   toolNamed,
   turnOf,
@@ -325,7 +326,7 @@ function entryLines(entry: Entry, width: number, skin: Skin, now: number): Drawn
       return lines.map((text, i) => ({ text: `${i === 0 ? mark : ' '} ${text}`, linkable: true }))
     }
     case 'tade':
-      return wrapped(entry.text, width, `${skin.busy('●')} `, skin.hint).map((text) => ({
+      return wrapped(timesSaid(entry), width, `${skin.busy('●')} `, skin.hint).map((text) => ({
         text,
         linkable: true,
       }))
@@ -375,7 +376,7 @@ function entryLines(entry: Entry, width: number, skin: Skin, now: number): Drawn
       return out
     }
     case 'problem':
-      return wrapped(entry.text, width, `${skin.bad('✗')} `, skin.bad).map((text) => ({
+      return wrapped(timesSaid(entry), width, `${skin.bad('✗')} `, skin.bad).map((text) => ({
         text,
         linkable: true,
       }))

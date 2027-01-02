@@ -15,11 +15,13 @@ import {
   READ_FROM_END,
   REPEAT_MS,
   resultPreview,
+  SAME_TROUBLE_MS,
   said,
   suggest,
   TRANSCRIPT_MAX,
   type Transcript,
   tadeDid,
+  tadeTrouble,
   thinking,
   toolDetail,
   toolMore,
@@ -229,6 +231,30 @@ describe('the conversation', () => {
     expect(line?.hits).toContainEqual(
       expect.objectContaining({ target: { kind: 'link', url: 'https://sentry.io/issues/1/' } }),
     )
+  })
+
+  it('says trouble that goes on once, and counts it', () => {
+    for (const say of [tadeTrouble, problem]) {
+      let current = emptyTranscript()
+      for (let minute = 0; minute < 20; minute++)
+        current = say(
+          tadeDid(current, `minute ${minute}`, minute * 60_000),
+          'it broke',
+          minute * 60_000,
+        )
+      const broke = text(current).filter((line) => line.includes('it broke'))
+      expect(broke).toEqual([expect.stringContaining('it broke (20 times)')])
+      // Where it is seen: at the end, as of the last time.
+      expect(current.entries.at(-1)).toMatchObject({ text: 'it broke', at: 19 * 60_000 })
+    }
+  })
+
+  it('says trouble anew once you have spoken since, or long after it stopped', () => {
+    const once = tadeTrouble(emptyTranscript(), 'it broke', 0)
+    const spoken = tadeTrouble(youSaid(once, 'again', 50_000), 'it broke', 60_000)
+    expect(text(spoken).filter((line) => line.includes('it broke'))).toHaveLength(2)
+    const later = tadeTrouble(once, 'it broke', SAME_TROUBLE_MS)
+    expect(text(later).filter((line) => line.includes('it broke'))).toHaveLength(2)
   })
 
   it('keeps every line its width, and a bounded history', () => {

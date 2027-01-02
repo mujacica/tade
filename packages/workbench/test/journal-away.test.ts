@@ -59,6 +59,18 @@ it('throws, naming the read, where the thread could not read', async () => {
   )
 })
 
+it('throws where what came back is no list of lines, rather than handing it on', async () => {
+  // How the thread answered before its pieces had a shape: a window of one half, a thread of the other.
+  const entry = new URL(
+    `data:text/javascript,${encodeURIComponent(
+      "import { parentPort } from 'node:worker_threads'; parentPort.postMessage([])",
+    )}`,
+  )
+  await expect(readAway({ path: 'unused', index: null }, {}, { entry })).rejects.toThrow(
+    'answered with no list of lines',
+  )
+})
+
 it('ends a thread that does not answer rather than waiting forever', async () => {
   await expect(
     readAway({ path: 'unused', index: null }, { task: 'stuck' }, { entry: THREAD, ms: 5 }),

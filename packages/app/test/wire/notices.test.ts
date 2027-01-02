@@ -19,6 +19,7 @@ function world(home = tmp('tade-notices-')) {
   const written: { type: string; detail: Record<string, unknown> }[] = []
   const asked: EventFilter[] = []
   let look = async (): Promise<TadeEvent[]> => journal
+  let refuses = false
   const wire = {
     opts: {
       home,
@@ -47,6 +48,7 @@ function world(home = tmp('tade-notices-')) {
   const thinker = {
     busy: () => busy,
     tellWhenFree: async (one: Telling) => {
+      if (refuses) throw new Error('events is not iterable')
       if (!held.includes(one)) held.push(one)
       if (!busy) await send()
     },
@@ -80,6 +82,9 @@ function world(home = tmp('tade-notices-')) {
       look = async () => {
         throw new Error('the journal cannot be read')
       }
+    },
+    refuses: (on: boolean) => {
+      refuses = on
     },
     idle: async () => {
       busy = false
@@ -137,6 +142,27 @@ describe('what Tade has to tell, held until it can be read', () => {
     await t.idle()
     await vi.waitFor(() => expect(t.told).toHaveLength(2))
     expect(t.told).toEqual(['theirs: The person answered: "ship it"', 'the disk is low'])
+  })
+
+  it('keeps what could not be told, says so once, and tells it by itself when it can', async () => {
+    const t = world()
+    t.refuses(true)
+    await t.tell('decide app/fix', parked('app/fix'))
+    for (let minute = 0; minute < 3; minute++) {
+      t.later(60_000)
+      await t.idle()
+      t.notices.beat()
+      await new Promise((resolve) => setImmediate(resolve))
+    }
+    expect(t.told).toEqual([])
+    expect(t.noted).toHaveLength(1)
+    expect(String(t.noted[0])).toContain('kept and tried again every minute')
+    // Nobody says a word: the clock is what tells it.
+    t.refuses(false)
+    t.later(60_000)
+    t.notices.beat()
+    await vi.waitFor(() => expect(t.told.join()).toContain('decide app/fix'))
+    expect(t.told).toHaveLength(1)
   })
 
   it('keeps what waits for the next window, and forgets it once it is told', async () => {

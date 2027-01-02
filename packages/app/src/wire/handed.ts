@@ -3,7 +3,7 @@ import { withoutCredentials } from '@tade/web'
 import { eventTell, refusalTold } from '../inbox.ts'
 import { withTranscript } from '../model.ts'
 import { aboutEvent, type NoticeFacts, type NoticeText } from '../notices.ts'
-import { tadeDid } from '../transcript.ts'
+import { tadeDid, tadeTrouble } from '../transcript.ts'
 import { type Wiring, why } from './context.ts'
 import { offerLeftovers } from './leftovers.ts'
 import { knownHere } from './web-lanes.ts'
@@ -66,7 +66,7 @@ function sayUnheard(wire: Wiring, event: TadeEvent): void {
   const said = mended
     ? `${event.task} could not reach Tade — every Tade call it made was refused — so it was ${mended}.`
     : `${event.task} cannot reach Tade: every Tade call it makes is refused, and it could not be mended${typeof event.detail.error === 'string' ? ` (${event.detail.error})` : ''}. Stop it and start it again.`
-  wire.put(withTranscript(wire.state, tadeDid(wire.state.transcript, said, wire.now())))
+  wire.put(withTranscript(wire.state, tadeTrouble(wire.state.transcript, said, wire.now())))
 }
 
 /** What telling needs of the orchestrator: whether it is there, and its two channels. */
@@ -97,6 +97,6 @@ export function tellOrKeep(
   void orchestrator.tell(text, facts).catch((err) => {
     orchestrator.note(text, facts)
     const said = `Could not tell the orchestrator ${what} (${why(err)}), so it goes with the next thing you say.`
-    wire.put(withTranscript(wire.state, tadeDid(wire.state.transcript, said, wire.now())))
+    wire.put(withTranscript(wire.state, tadeTrouble(wire.state.transcript, said, wire.now())))
   })
 }

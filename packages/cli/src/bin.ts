@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { nodeTooOld } from './node.ts'
 import { stopProfilingLeaking } from './node-options.ts'
-import { opensWindow, sayOpening, unsayOpening } from './opening.ts'
+import { opensWindow, sayOpening, staysUp, unsayOpening } from './opening.ts'
 import { endsQuietly } from './pipe.ts'
 import { needsNode } from './version.ts'
 
@@ -32,6 +32,10 @@ endsQuietly(process.stdout, () =>
 // that long reads as a command that did nothing, so the mark goes up at once
 // and turns until the window takes the screen (`opening.ts`).
 if (opensWindow(process.argv.slice(2))) sayOpening()
+
+// Before anything else is loaded: from here on it runs the code it started with, whatever
+// happens to the files (`kept-code.ts`). What went wrong is said once there is a conversation.
+if (staysUp(process.argv.slice(2))) (await import('@tade/core/kept-code')).keepOwnCode()
 
 // Loaded rather than imported, so that a dependency which did not install is a
 // sentence instead of a stack trace out of Node's module loader. Everything

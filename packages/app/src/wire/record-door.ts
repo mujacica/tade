@@ -1,4 +1,5 @@
 import { Worker } from 'node:worker_threads'
+import { keptThread } from '@tade/core/kept-code'
 import type { HistoryAsk, HistoryPage } from '@tade/harnesses-core'
 import type { RecordAnswer, RecordJob } from './record.ts'
 
@@ -79,6 +80,7 @@ export function recordThread(opts: RecordThreadOptions): RecordDoor & { close():
       name: 'tade record',
       workerData: opts.data,
       resourceLimits: { maxOldGenerationSizeMb: HEAP_MB },
+      ...keptThread(),
     })
     made.unref()
     made.on('message', (said: FromThread) => {

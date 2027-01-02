@@ -53,7 +53,7 @@ import { checksIn } from './away-checks.ts'
 import { agentLaneOf, closedIn, type ProjectLine, projectAble } from './away-lifecycle.ts'
 import type { ActionsView, NoteShown } from './frame.ts'
 import { queuedRev } from './queued-rev.ts'
-import { type Entry, KEPT_AS, type Transcript, turnOf } from './transcript.ts'
+import { type Entry, KEPT_AS, type Transcript, timesSaid, turnOf } from './transcript.ts'
 
 // What the away view is handed, built out of what the window already holds.
 //
@@ -1011,7 +1011,7 @@ function chatLine(entry: Entry): Omit<ChatIn, 'id' | 'at'> {
         },
       }
     case 'problem':
-      return { ...plain, kind: 'problem', text: entry.text }
+      return { ...plain, kind: 'problem', text: timesSaid(entry) }
     // Where Tade's grammar sent something, and something it offers to ask with
     // the words a press would send: each its own kind, as the strip draws it.
     case 'routed':
@@ -1019,7 +1019,7 @@ function chatLine(entry: Entry): Omit<ChatIn, 'id' | 'at'> {
     case 'suggestion':
       return { ...plain, kind: 'suggestion', text: entry.text, ask: entry.ask }
     case 'tade':
-      return { ...plain, kind: 'tade', text: entry.whole ?? entry.text }
+      return { ...plain, kind: 'tade', text: entry.whole ?? timesSaid(entry) }
   }
 }
 

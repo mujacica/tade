@@ -8,6 +8,7 @@ import {
   type OpeningTerminal,
   opensWindow,
   sayOpening,
+  staysUp,
   TICK_MS,
   unsayOpening,
 } from '../src/opening.ts'
@@ -236,6 +237,19 @@ describe('saying the window is opening', () => {
     expect(opensWindow(['--version'])).toBe(false)
     expect(opensWindow(['app', '--help'])).toBe(false)
     expect(opensWindow(['help'])).toBe(false)
+  })
+
+  it('knows which commands stay up, and so keep the code they started with', () => {
+    for (const args of [[], ['app'], ['--safe'], ['serve'], ['server', 'run'], ['node', 'run']])
+      expect(staysUp(args), args.join(' ')).toBe(true)
+    for (const args of [
+      ['status'],
+      ['server'],
+      ['server', 'link'],
+      ['serve', '--help'],
+      ['--version'],
+    ])
+      expect(staysUp(args), args.join(' ')).toBe(false)
   })
 
   it('is nothing down a pipe', () => {

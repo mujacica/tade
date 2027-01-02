@@ -13,7 +13,7 @@ import {
   settling,
   standingOf,
 } from '../notices.ts'
-import { clockOf, type Thinker, type Wiring } from './context.ts'
+import { clockOf, type Thinker, type Wiring, why } from './context.ts'
 
 // What Tade has to tell one orchestrator, kept here until it can be read.
 //
@@ -66,7 +66,10 @@ export class Notices implements Telling {
     this.deps = deps
   }
 
-  /** Settles once it is sent, or held and written down. Throws where it could not be: it is the caller's again. */
+  /**
+   * Settles once it is sent, or held and written down: a try that failed is said, and the clock
+   * tries again (`beat`). Throws where the thinker can hold nothing: it is the caller's again.
+   */
   async tell(thinker: Thinker, text: NoticeText, facts: NoticeFacts = {}): Promise<void> {
     const one: Notice = { ...facts, text, at: facts.at ?? this.wire.now() }
     if (one.key) this.waiting = this.waiting.filter((each) => each.key !== one.key)
@@ -76,9 +79,15 @@ export class Notices implements Telling {
     try {
       await this.send(thinker)
     } catch (err) {
-      this.waiting = this.waiting.filter((each) => each !== one)
-      void this.save()
-      throw err
+      if (!thinker.tellWhenFree) {
+        this.waiting = this.waiting.filter((each) => each !== one)
+        void this.save()
+        throw err
+      }
+      // Put back by `settled`, unless it broke before that. Kept here, it is told by itself.
+      const there = (each: Notice) => each === one || (one.key && each.key === one.key)
+      if (!this.waiting.some(there)) this.waiting.push(one)
+      this.failed(err)
     }
     if (this.waiting.includes(one)) await this.save()
   }
@@ -187,12 +196,17 @@ export class Notices implements Telling {
   private nudge(): void {
     const thinker = this.thinker
     if (!thinker || this.waiting.length === 0) return
-    void this.send(thinker).catch((err: unknown) => {
-      // Said once, not on every beat it goes on failing.
-      const why = String(err)
-      if (why !== this.trouble) this.wire.note(err)
-      this.trouble = why
-    })
+    void this.send(thinker).catch((err: unknown) => this.failed(err))
+  }
+
+  /** Said once, not on every beat it goes on failing. */
+  private failed(err: unknown): void {
+    const said = why(err)
+    if (said !== this.trouble)
+      this.wire.note(
+        `Could not tell the orchestrator what waits for it (${said}), so it is kept and tried again every minute.`,
+      )
+    this.trouble = said
   }
 
   private send(thinker: Thinker): Promise<void> {
