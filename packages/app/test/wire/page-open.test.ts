@@ -50,6 +50,20 @@ describe('an HTML document pressed', () => {
     expect(terminal.written).not.toContain('the source of it')
   })
 
+  it('opens from search as a page, and a project’s own HTML file as its source', async () => {
+    const path = page()
+    repo.commit('a page of the app’s', { 'index.html': '<p>the app’s own</p>\n' })
+    const app = await start()
+    const files = (app as unknown as { files: Files }).files
+    files.openFound(path, null)
+    await until('the opener', () => opened.length === 1)
+    expect(opened[0]?.args.at(-1)).toBe(path)
+    terminal.written = ''
+    files.openFound(join(repo.root, 'index.html'), null)
+    await until('its source', () => shown().includes('own</p>'))
+    expect(opened).toHaveLength(1)
+  })
+
   it('says why where the browser would not start', async () => {
     const path = page()
     const app = await start({
